@@ -1,0 +1,23 @@
+/** Kullanıcı rolleri. Rol yalnızca yönetim tarafından değiştirilir. */
+export const ROLES = ['MEMBER', 'MODERATOR', 'ADMIN'] as const;
+export type Role = (typeof ROLES)[number];
+
+export const ROLE_LABELS: Record<Role, string> = {
+  MEMBER: 'Üye',
+  MODERATOR: 'Moderatör',
+  ADMIN: 'Sistem Yöneticisi',
+};
+
+/** Hesap durumları. Yalnız ACTIVE hesaplar giriş yapabilir ve işlem yapabilir. */
+export const USER_STATUSES = ['PENDING', 'ACTIVE', 'REJECTED', 'SUSPENDED'] as const;
+export type UserStatus = (typeof USER_STATUSES)[number];
+
+export const USER_STATUS_LABELS: Record<UserStatus, string> = {
+  PENDING: 'Onay bekliyor',
+  ACTIVE: 'Aktif',
+  REJECTED: 'Reddedildi',
+  SUSPENDED: 'Askıya alındı',
+};
+
+/** Yönetim alanına erişebilen roller. */
+export const STAFF_ROLES: readonly Role[] = ['MODERATOR', 'ADMIN'];

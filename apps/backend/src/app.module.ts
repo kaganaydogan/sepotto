@@ -1,0 +1,25 @@
+import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { PrismaModule } from './prisma/prisma.module.js';
+import { HealthController } from './health/health.controller.js';
+import { SessionGuard } from './auth/session.guard.js';
+import { RolesGuard } from './auth/roles.guard.js';
+import { AuthModule } from './auth/auth.module.js';
+
+@Module({
+  imports: [
+    // Varsayılan: IP başına dakikada 120 istek. Giriş gibi uçlarda @Throttle ile daraltılır.
+    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
+    PrismaModule,
+    AuthModule,
+  ],
+  controllers: [HealthController],
+  providers: [
+    // Sıra önemli: önce istek sınırı, sonra oturum, sonra rol kontrolü.
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: SessionGuard },
+    { provide: APP_GUARD, useClass: RolesGuard },
+  ],
+})
+export class AppModule {}

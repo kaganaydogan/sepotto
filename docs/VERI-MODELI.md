@@ -1,0 +1,93 @@
+# Veri Modeli
+
+Tek kaynak: `apps/backend/prisma/schema.prisma`. Tabloları görmek için: `pnpm db:studio`.
+
+```mermaid
+erDiagram
+    User ||--o{ Session : "oturumları"
+    User ||--o{ Listing : "ilan verir"
+    User ||--o{ Favorite : "favoriler"
+    User ||--o{ Report : "şikâyet eder"
+    User ||--o{ Notification : "bildirim alır"
+    User ||--o{ AccountRequest : "hesap talebi"
+    Category ||--o{ Category : "alt kategori"
+    Category ||--o{ CategoryField : "özel alanlar"
+    Category ||--o{ Listing : "içerir"
+    Listing ||--o{ ListingPhoto : "fotoğraflar"
+    Listing ||--o{ ListingStatusHistory : "durum geçmişi"
+    Listing ||--o{ Favorite : "favorilenir"
+    Listing ||--o{ Conversation : "hakkında konuşulur"
+    Listing ||--o{ Report : "şikâyet edilir"
+    Conversation ||--o{ Message : "mesajlar"
+    User ||--o{ Conversation : "alıcı / satıcı"
+    User ||--o{ Block : "engeller"
+
+    User {
+        uuid id
+        string email "benzersiz"
+        enum role "MEMBER | MODERATOR | ADMIN"
+        enum status "PENDING | ACTIVE | REJECTED | SUSPENDED"
+    }
+    Listing {
+        uuid id
+        int number "ilan no"
+        uuid ownerId
+        uuid categoryId
+        enum status "DRAFT ... PUBLISHED ... DELETED"
+        decimal price
+        json attributes "kategoriye özel alan değerleri"
+    }
+    ListingPhoto {
+        uuid listingId
+        string storageKey
+        bool isCover
+        int sortOrder
+    }
+```
+
+## Önemli kurallar (veritabanı düzeyinde)
+
+| Kural | Nasıl sağlanıyor |
+|---|---|
+| Aynı e-postayla iki hesap olmaz | `User.email` benzersiz |
+| Aynı favori iki kez eklenmez | `Favorite` birincil anahtarı `(userId, listingId)` |
+| Aynı ilan + aynı iki kişi = tek konuşma | `Conversation (listingId, buyerId)` benzersiz |
+| Mesaj çift gönderilmez | `Message (conversationId, senderId, clientMessageId)` benzersiz |
+| Aynı kişinin aynı ilana tek açık şikâyeti | Kısmi benzersiz indeks `WHERE status = 'OPEN'` |
+| Pasif kategori silinmez, eski ilanlar korunur | `Category.isActive` |
+| Silinen ilan fiziksel olarak silinmez | `Listing.status = DELETED` |
+| Türkçe arama hızlı | `Listing.searchText` üzerinde `pg_trgm` GIN indeksi |
+
+## İlan durumları
+
+Tek kaynak `packages/shared/src/listing-status.ts`. Bu tablo o dosyanın birebir özetidir:
+
+| İşlem | Kim yapar | Hangi durumlardan | Yeni durum | Gerekçe |
+|---|---|---|---|---|
+| SUBMIT (onaya gönder) | Sahibi | Taslak, Reddedildi, Pasif | Onay bekliyor | — |
+| APPROVE (onayla) | Moderatör | Onay bekliyor | Yayında | — |
+| REJECT (reddet) | Moderatör | Onay bekliyor | Reddedildi | Zorunlu |
+| REMOVE (yayından kaldır) | Moderatör | Yayında, Onay bekliyor, Pasif | Kaldırıldı | Zorunlu |
+| DEACTIVATE (pasife al) | Sahibi | Yayında | Pasif | — |
+| COMPLETE (tamamlandı) | Sahibi | Yayında, Pasif | Tamamlandı | — |
+| EDIT_PUBLISHED (yayındakini düzenle) | Sahibi | Yayında | Onay bekliyor | — |
+| DELETE (sil) | Sahibi | Kaldırıldı ve Silindi dışında hepsi | Silindi | — |
+
+```mermaid
+stateDiagram-v2
+    [*] --> DRAFT
+    DRAFT --> PENDING_REVIEW: SUBMIT
+    REJECTED --> PENDING_REVIEW: SUBMIT
+    INACTIVE --> PENDING_REVIEW: SUBMIT
+    PENDING_REVIEW --> PUBLISHED: APPROVE
+    PENDING_REVIEW --> REJECTED: REJECT
+    PUBLISHED --> PENDING_REVIEW: EDIT_PUBLISHED
+    PUBLISHED --> INACTIVE: DEACTIVATE
+    PUBLISHED --> COMPLETED: COMPLETE
+    INACTIVE --> COMPLETED: COMPLETE
+    PUBLISHED --> REMOVED: REMOVE
+    PENDING_REVIEW --> REMOVED: REMOVE
+    INACTIVE --> REMOVED: REMOVE
+```
+
+Silme (DELETE) okunabilirlik için diyagramda gösterilmedi.

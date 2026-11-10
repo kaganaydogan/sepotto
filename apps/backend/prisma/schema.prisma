@@ -1,0 +1,373 @@
+// Sepotto — veritabanı şeması
+// Değişiklikten sonra: pnpm db:migrate  (migration oluşturur ve uygular)
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ───────────────────────── Kimlik ─────────────────────────
+
+enum Role {
+  MEMBER
+  MODERATOR
+  ADMIN
+}
+
+enum UserStatus {
+  PENDING
+  ACTIVE
+  REJECTED
+  SUSPENDED
+}
+
+model User {
+  id             String     @id @default(uuid(7)) @db.Uuid
+  email          String     @unique // her zaman küçük harfle saklanır
+  passwordHash   String
+  firstName      String
+  lastName       String
+  phone          String?
+  showPhone      Boolean    @default(false) // satıcı özetinde telefon görünsün mü
+  role           Role       @default(MEMBER)
+  status         UserStatus @default(PENDING)
+  statusReason   String? // ret / askı gerekçesi
+  notifyMessages Boolean    @default(true)
+  notifyListing  Boolean    @default(true)
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  sessions        Session[]
+  resetTokens     PasswordResetToken[]
+  accountRequests AccountRequest[]
+  listings        Listing[]
+  favorites       Favorite[]
+  reports         Report[]
+  notifications   Notification[]
+  sentMessages    Message[]
+  buyerChats      Conversation[]       @relation("Buyer")
+  sellerChats     Conversation[]       @relation("Seller")
+  blocking        Block[]              @relation("Blocker")
+  blockedBy       Block[]              @relation("Blocked")
+
+  @@index([status])
+}
+
+model Session {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  userId     String   @db.Uuid
+  tokenHash  String   @unique // tarayıcıdaki token'ın SHA-256 özeti
+  userAgent  String?
+  expiresAt  DateTime
+  lastSeenAt DateTime @default(now())
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+enum AccountRequestType {
+  FREEZE
+  DELETE
+}
+
+enum RequestStatus {
+  OPEN
+  DONE
+  CANCELLED
+}
+
+model AccountRequest {
+  id           String             @id @default(uuid(7)) @db.Uuid
+  userId       String             @db.Uuid
+  type         AccountRequestType
+  status       RequestStatus      @default(OPEN)
+  note         String?
+  resolvedById String?            @db.Uuid
+  createdAt    DateTime           @default(now())
+  resolvedAt   DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// ───────────────────────── Katalog ─────────────────────────
+
+model Category {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  parentId  String?  @db.Uuid // null ise ana kategori
+  name      String
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  parent   Category?       @relation("CategoryTree", fields: [parentId], references: [id])
+  children Category[]      @relation("CategoryTree")
+  fields   CategoryField[]
+  listings Listing[]
+
+  @@index([parentId])
+}
+
+enum FieldType {
+  TEXT
+  NUMBER
+  SELECT
+  BOOLEAN
+}
+
+/// Kategoriye özel alan tanımı (ör. Vasıta › Kilometre)
+model CategoryField {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  categoryId String    @db.Uuid
+  key        String // ilan.attributes içindeki anahtar, ör. "kilometre"
+  label      String
+  type       FieldType
+  required   Boolean   @default(false)
+  options    String[]  @default([]) // SELECT için seçenekler
+  sortOrder  Int       @default(0)
+  isActive   Boolean   @default(true)
+
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([categoryId, key])
+}
+
+// ───────────────────────── İlanlar ─────────────────────────
+
+enum ListingStatus {
+  DRAFT
+  PENDING_REVIEW
+  PUBLISHED
+  REJECTED
+  INACTIVE
+  COMPLETED
+  REMOVED
+  DELETED
+}
+
+model Listing {
+  id           String        @id @default(uuid(7)) @db.Uuid
+  number       Int           @unique @default(autoincrement()) // kullanıcıya gösterilen ilan no
+  ownerId      String        @db.Uuid
+  categoryId   String?       @db.Uuid // taslakta boş olabilir
+  title        String        @default("")
+  description  String        @default("")
+  price        Decimal?      @db.Decimal(12, 2)
+  currency     String        @default("TRY")
+  city         String?
+  district     String?
+  attributes   Json          @default("{}") // kategoriye özel alan değerleri
+  status       ListingStatus @default(DRAFT)
+  statusReason String? // son ret / kaldırma gerekçesi
+  searchText   String        @default("") // tr küçük harfli başlık + açıklama
+  publishedAt  DateTime?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  owner         User                   @relation(fields: [ownerId], references: [id])
+  category      Category?              @relation(fields: [categoryId], references: [id])
+  photos        ListingPhoto[]
+  statusHistory ListingStatusHistory[]
+  favorites     Favorite[]
+  conversations Conversation[]
+  reports       Report[]
+
+  @@index([status, publishedAt(sort: Desc)])
+  @@index([ownerId, status])
+  @@index([categoryId, status])
+  // Türkçe "içinde geçiyor" araması için trigram indeksi (pg_trgm eklentisi migration'da kurulur)
+  @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin, map: "Listing_searchText_trgm_idx")
+}
+
+model ListingPhoto {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  listingId  String   @db.Uuid
+  storageKey String // storage/ altındaki göreli yol (büyük boy)
+  thumbKey   String // küçük boy
+  width      Int
+  height     Int
+  sortOrder  Int      @default(0)
+  isCover    Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  listing Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+
+  @@index([listingId, sortOrder])
+}
+
+model ListingStatusHistory {
+  id         String         @id @default(uuid(7)) @db.Uuid
+  listingId  String         @db.Uuid
+  fromStatus ListingStatus?
+  toStatus   ListingStatus
+  actorId    String         @db.Uuid
+  reason     String?
+  createdAt  DateTime       @default(now())
+
+  listing Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+
+  @@index([listingId, createdAt])
+}
+
+model Favorite {
+  userId    String   @db.Uuid
+  listingId String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  listing Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+
+  @@id([userId, listingId]) // aynı favori iki kez eklenemez
+}
+
+// ───────────────────────── Mesajlaşma ─────────────────────────
+
+model Conversation {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  listingId     String   @db.Uuid
+  buyerId       String   @db.Uuid // ilgilenen üye
+  sellerId      String   @db.Uuid // ilan sahibi
+  lastMessageAt DateTime @default(now())
+  createdAt     DateTime @default(now())
+
+  listing  Listing   @relation(fields: [listingId], references: [id])
+  buyer    User      @relation("Buyer", fields: [buyerId], references: [id])
+  seller   User      @relation("Seller", fields: [sellerId], references: [id])
+  messages Message[]
+
+  @@unique([listingId, buyerId]) // aynı ilan + aynı iki kişi = tek konuşma
+  @@index([buyerId, lastMessageAt(sort: Desc)])
+  @@index([sellerId, lastMessageAt(sort: Desc)])
+}
+
+model Message {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  conversationId  String    @db.Uuid
+  senderId        String    @db.Uuid
+  body            String
+  clientMessageId String // çift gönderimi engeller
+  readAt          DateTime?
+  createdAt       DateTime  @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User         @relation(fields: [senderId], references: [id])
+
+  @@unique([conversationId, senderId, clientMessageId])
+  @@index([conversationId, createdAt])
+}
+
+model Block {
+  blockerId String   @db.Uuid
+  blockedId String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  blocker User @relation("Blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked User @relation("Blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@id([blockerId, blockedId])
+}
+
+// ───────────────────────── Şikâyet ─────────────────────────
+
+enum ReportReason {
+  PROHIBITED_ITEM
+  MISLEADING
+  INAPPROPRIATE
+  DUPLICATE
+  OTHER
+}
+
+enum ReportStatus {
+  OPEN
+  CLOSED // gerekçeyle kapatıldı, işlem yapılmadı
+  ACTIONED // ilan yayından kaldırıldı
+}
+
+model Report {
+  id           String       @id @default(uuid(7)) @db.Uuid
+  listingId    String       @db.Uuid
+  reporterId   String       @db.Uuid
+  reason       ReportReason
+  description  String?
+  status       ReportStatus @default(OPEN)
+  resolution   String? // karar gerekçesi
+  resolvedById String?      @db.Uuid
+  resolvedAt   DateTime?
+  createdAt    DateTime     @default(now())
+
+  listing  Listing @relation(fields: [listingId], references: [id])
+  reporter User    @relation(fields: [reporterId], references: [id])
+
+  // "Aynı kişinin aynı ilana tek açık şikâyeti" kuralı migration içinde
+  // kısmi benzersiz indeksle sağlanır (WHERE status = 'OPEN').
+  @@index([status, createdAt])
+}
+
+// ───────────────────────── Bildirim ─────────────────────────
+
+enum NotificationType {
+  NEW_MESSAGE
+  LISTING_APPROVED
+  LISTING_REJECTED
+  LISTING_REMOVED
+  REPORT_RESOLVED
+}
+
+model Notification {
+  id         String           @id @default(uuid(7)) @db.Uuid
+  userId     String           @db.Uuid
+  type       NotificationType
+  title      String // genel metin; özel mesaj içeriği KONULMAZ
+  targetType String // "listing" | "conversation"
+  targetId   String           @db.Uuid
+  readAt     DateTime?
+  createdAt  DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+  @@index([userId, createdAt(sort: Desc)])
+}
+
+// ───────────────────────── Yönetim ─────────────────────────
+
+/// Sistem ayarları (anahtar → değer), ör. maxPhotos = 8
+model SystemSetting {
+  key         String   @id
+  value       Json
+  updatedById String?  @db.Uuid
+  updatedAt   DateTime @updatedAt
+}
+
+/// İşlem geçmişi: her yönetim işlemi buraya yazılır
+model AuditLog {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  actorId    String   @db.Uuid
+  action     String // ör. "user.approve", "listing.reject", "setting.update"
+  targetType String
+  targetId   String
+  reason     String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt(sort: Desc)])
+  @@index([targetType, targetId])
+}

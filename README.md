@@ -1,0 +1,86 @@
+# İlan Platformu
+
+Üyelerin ilan verdiği, ilanların moderasyondan geçtiği ve üyelerin mesajlaştığı web platformu.
+
+## Gereksinimler
+
+- Node.js 24 veya üzeri
+- pnpm 10 (`npm install -g pnpm@10`)
+- PostgreSQL 18
+
+## Kurulum (yeni bir bilgisayarda)
+
+1. **Bağımlılıkları kur**
+
+   ```
+   pnpm install
+   ```
+
+   Ortak paket derlenir ve Prisma client otomatik üretilir.
+
+2. **Veritabanını oluştur**
+
+   ```
+   psql -U postgres -h localhost -c "CREATE DATABASE sepotto;"
+   ```
+
+3. **Ortam dosyasını hazırla**
+
+   ```
+   copy apps\backend\.env.example apps\backend\.env
+   ```
+
+   `DATABASE_URL` içindeki kullanıcı adı ve şifreyi kendi PostgreSQL bilgilerine göre düzenle.
+
+4. **Tabloları oluştur ve deneme verisini yükle**
+
+   ```
+   pnpm db:deploy
+   pnpm db:seed
+   ```
+
+5. **Çalıştır**
+
+   ```
+   pnpm dev
+   ```
+
+   Tarayıcıda http://localhost:5173 adresini aç. "Kurulum kontrolü" sayfasında bütün satırlar **Çalışıyor** olmalı.
+
+## Deneme hesapları
+
+Şifre hepsi için: `OrnekSifre1`
+
+| Rol | E-posta | Durum |
+|---|---|---|
+| Üye | uye@sepotto.test | Aktif |
+| Üye (ikinci) | uye2@sepotto.test | Aktif |
+| Moderatör | moderator@sepotto.test | Aktif |
+| Sistem yöneticisi | yonetici@sepotto.test | Aktif |
+| Üye | bekleyen@sepotto.test | Onay bekliyor |
+| Üye | bekleyen2@sepotto.test | Onay bekliyor |
+
+## Komutlar
+
+| Komut | Ne yapar |
+|---|---|
+| `pnpm dev` | Backend (3000) + frontend (5173) izleme modunda |
+| `pnpm test` | Birim testleri |
+| `pnpm test:e2e` | Backend uçtan uca testleri (veritabanı çalışıyor olmalı) |
+| `pnpm typecheck` | Tip kontrolü |
+| `pnpm lint` | Kod kontrolü (oxlint) |
+| `pnpm db:migrate` | Şema değişikliğinden migration üretir ve uygular |
+| `pnpm db:deploy` | Bekleyen migration'ları uygular (yeni kurulum, sunucu) |
+| `pnpm db:seed` | Deneme verisini yükler (tekrar çalıştırmak güvenli) |
+| `pnpm db:reset` | Veritabanını siler, yeniden kurar ve seed çalıştırır |
+| `pnpm db:studio` | Tabloları tarayıcıda gösterir |
+
+## Mimari
+
+```
+Tarayıcı → Frontend (React, :5173) → /api/v1 → Backend (NestJS, :3000) → PostgreSQL
+                                                                     → storage/ (fotoğraflar)
+packages/shared: frontend ve backend'in ortak kullandığı doğrulama şemaları, roller, ilan durum makinesi
+```
+
+Ayrıntılar ve kodlama kuralları: [GELISTIRME-KURALLARI.md](GELISTIRME-KURALLARI.md)
