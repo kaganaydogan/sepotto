@@ -2,21 +2,30 @@ import { useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Link } from 'react-router'
-import { CircleAlertIcon, CircleCheckIcon } from 'lucide-react'
+import { CircleCheckIcon } from 'lucide-react'
 import { registerSchema, type RegisterResponse } from '@sepotto/shared'
 import { api } from '@/lib/api'
 import { applyApiErrors } from '@/lib/form-errors'
 import { FormField } from '@/components/form-field'
+import { FormNotice } from '@/components/form-notice'
 import { PasswordInput } from '@/components/password-input'
-import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
-import { Checkbox } from '@/components/ui/checkbox'
-import { Field, FieldContent, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
+import { FieldGroup } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
+import { AuthShell } from './auth-shell'
+import { TermsConsent } from './terms-consent'
 
 /** Sunucudan gelen alan hatalarının yazılabileceği form alanları. */
 const FIELDS = Object.keys(registerSchema.shape) as (keyof typeof registerSchema.shape)[]
+
+const loginLink = (
+  <>
+    Zaten hesabınız var mı?{' '}
+    <Link to="/giris" className="font-medium text-primary underline-offset-4 hover:underline">
+      Giriş Yap
+    </Link>
+  </>
+)
 
 /** Kayıt Ol */
 export function RegisterPage() {
@@ -50,52 +59,51 @@ export function RegisterPage() {
   if (registeredEmail) return <RegisterSuccess email={registeredEmail} />
 
   return (
-    <Card className="mx-auto w-full max-w-md">
-      <CardHeader>
-        <CardTitle>
-          <h1 className="text-xl font-semibold">Kayıt Ol</h1>
-        </CardTitle>
-        <CardDescription>Üyelere özel ilan platformuna katılmak için başvurun.</CardDescription>
-      </CardHeader>
+    <AuthShell
+      title="Kayıt Ol"
+      description="Hesabınız yönetici onayından sonra açılır."
+      footer={loginLink}
+    >
+      <form onSubmit={onSubmit} noValidate>
+        <FieldGroup className="gap-4">
+          {formError && <FormNotice notice={{ tone: 'error', message: formError }} />}
 
-      <CardContent>
-        <form onSubmit={onSubmit} noValidate>
-          <FieldGroup className="gap-5">
-            {formError && (
-              <Alert variant="destructive">
-                <CircleAlertIcon />
-                <AlertTitle>{formError}</AlertTitle>
-              </Alert>
-            )}
-
-            <div className="grid gap-5 sm:grid-cols-2">
-              <FormField id="firstName" label="Ad" error={errors.firstName}>
-                {(field) => <Input {...field} autoComplete="given-name" autoCapitalize="words" {...register('firstName')} />}
-              </FormField>
-              <FormField id="lastName" label="Soyad" error={errors.lastName}>
-                {(field) => <Input {...field} autoComplete="family-name" autoCapitalize="words" {...register('lastName')} />}
-              </FormField>
-            </div>
-
-            <FormField id="email" label="E-posta" error={errors.email} hint="Kullandığınız e-posta adresi">
+          <div className="grid gap-5 sm:grid-cols-2">
+            <FormField id="firstName" label="Ad" error={errors.firstName}>
               {(field) => (
-                <Input
-                  {...field}
-                  type="email"
-                  inputMode="email"
-                  autoComplete="email"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  {...register('email')}
-                />
+                <Input {...field} autoComplete="given-name" autoCapitalize="words" className="h-10" {...register('firstName')} />
               )}
             </FormField>
+            <FormField id="lastName" label="Soyad" error={errors.lastName}>
+              {(field) => (
+                <Input {...field} autoComplete="family-name" autoCapitalize="words" className="h-10" {...register('lastName')} />
+              )}
+            </FormField>
+          </div>
 
-            <FormField id="password" label="Şifre" error={errors.password} hint="En az 8 karakter; harf ve rakam içermeli">
+          <FormField id="email" label="E-posta" error={errors.email}>
+            {(field) => (
+              <Input
+                {...field}
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder="ad.soyad@sepotto.test"
+                className="h-10"
+                {...register('email')}
+              />
+            )}
+          </FormField>
+
+          <div className="grid gap-5 sm:grid-cols-2">
+            <FormField id="password" label="Şifre" error={errors.password} hint="En az 8 karakter; harf ve rakam">
               {(field) => (
                 <PasswordInput
                   {...field}
                   autoComplete="new-password"
+                  className="h-10"
                   {...register('password', {
                     // Şifre değişince, daha önce doldurulmuş tekrar alanının eşleşmesi yeniden kontrol edilsin
                     onChange: () => form.getFieldState('passwordConfirm').isTouched && form.trigger('passwordConfirm'),
@@ -103,97 +111,59 @@ export function RegisterPage() {
                 />
               )}
             </FormField>
-
             <FormField id="passwordConfirm" label="Şifre tekrarı" error={errors.passwordConfirm}>
-              {(field) => <PasswordInput {...field} autoComplete="new-password" {...register('passwordConfirm')} />}
-            </FormField>
-
-            <InstitutionNotice />
-
-            <Controller
-              name="acceptTerms"
-              control={control}
-              render={({ field, fieldState }) => (
-                <Field orientation="horizontal" data-invalid={fieldState.invalid || undefined}>
-                  <Checkbox
-                    id="acceptTerms"
-                    ref={field.ref}
-                    name={field.name}
-                    checked={field.value}
-                    onCheckedChange={(checked) => field.onChange(checked === true)}
-                    onBlur={field.onBlur}
-                    aria-invalid={fieldState.invalid}
-                    aria-describedby={fieldState.invalid ? 'acceptTerms-error' : undefined}
-                  />
-                  <FieldContent>
-                    <FieldLabel htmlFor="acceptTerms" className="font-normal">
-                      <span>
-                        <Link to="/kullanim-kosullari" target="_blank" className="underline underline-offset-4">
-                          Kullanım koşullarını
-                        </Link>{' '}
-                        okudum ve kabul ediyorum.
-                      </span>
-                    </FieldLabel>
-                    <FieldError id="acceptTerms-error" errors={[fieldState.error]} />
-                  </FieldContent>
-                </Field>
+              {(field) => (
+                <PasswordInput {...field} autoComplete="new-password" className="h-10" {...register('passwordConfirm')} />
               )}
-            />
+            </FormField>
+          </div>
 
-            <Button type="submit" size="lg" className="w-full" disabled={isSubmitting}>
-              {isSubmitting ? 'Gönderiliyor…' : 'Kayıt Ol'}
-            </Button>
-          </FieldGroup>
-        </form>
-      </CardContent>
+          {/* Bilgilendirme metni + kullanım koşulları: pencerede okunur, "Okudum, kabul ediyorum" */}
+          <Controller
+            name="acceptTerms"
+            control={control}
+            render={({ field, fieldState }) => (
+              <TermsConsent
+                checked={field.value}
+                onCheckedChange={field.onChange}
+                onBlur={field.onBlur}
+                inputRef={field.ref}
+                error={fieldState.error}
+              />
+            )}
+          />
 
-      <CardFooter className="justify-center text-sm text-muted-foreground">
-        Zaten hesabınız var mı?&nbsp;
-        <Link to="/giris" className="font-medium text-foreground underline underline-offset-4">
-          Giriş Yap
-        </Link>
-      </CardFooter>
-    </Card>
-  )
-}
-
-/** Bilgilendirme metni (kısa). Ayrıntısı Aydınlatma Metni sayfasında. */
-function InstitutionNotice() {
-  return (
-    <div className="space-y-1.5 rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">
-      <p className="font-medium text-foreground">Bilgilendirme</p>
-      <p>
-        Bu platform yalnız üyelerin kişisel ilanları içindir. Başvurunuz yönetici tarafından incelenir;
-        onaylanana kadar giriş yapamazsınız.
-      </p>
-      <p>
-        Ad, soyad ve e-posta bilginiz hesabınızı doğrulamak ve platformu işletmek amacıyla işlenir. Ayrıntılar:{' '}
-        <Link to="/aydinlatma-metni" target="_blank" className="underline underline-offset-4">
-          Aydınlatma Metni
-        </Link>
-      </p>
-    </div>
+          <Button type="submit" size="lg" className="h-10 w-full" disabled={isSubmitting}>
+            {isSubmitting ? 'Gönderiliyor…' : 'Kayıt Ol'}
+          </Button>
+        </FieldGroup>
+      </form>
+    </AuthShell>
   )
 }
 
 function RegisterSuccess({ email }: { email: string }) {
   return (
-    <Card className="mx-auto w-full max-w-md" role="status">
-      <CardHeader>
-        <CircleCheckIcon className="mb-2 size-8 text-green-600" aria-hidden />
-        <CardTitle>
-          <h1 className="text-xl font-semibold">Yönetici onayı bekleniyor</h1>
-        </CardTitle>
-        <CardDescription>
-          <strong className="break-all text-foreground">{email}</strong> adresiyle başvurunuz alındı. Hesabınız
-          onaylandığında bu e-posta ve şifrenizle giriş yapabilirsiniz.
-        </CardDescription>
-      </CardHeader>
-      <CardFooter>
-        <Button asChild className="w-full">
+    // Başarı ekranı yumuşakça belirir ("animasyonları azalt" ayarında efekt yok)
+    <div role="status" className="animate-in duration-500 fade-in zoom-in-95 motion-reduce:animate-none">
+      <AuthShell
+        icon={
+          <span className="mb-3 flex size-12 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
+            <CircleCheckIcon className="size-7" aria-hidden />
+          </span>
+        }
+        title="Yönetici onayı bekleniyor"
+        description={
+          <>
+            <strong className="break-all text-foreground">{email}</strong> adresiyle başvurunuz alındı. Hesabınız
+            onaylandığında bu e-posta ve şifrenizle giriş yapabilirsiniz.
+          </>
+        }
+      >
+        <Button asChild size="lg" className="h-10 w-full">
           <Link to="/giris">Giriş sayfasına git</Link>
         </Button>
-      </CardFooter>
-    </Card>
+      </AuthShell>
+    </div>
   )
 }

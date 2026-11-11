@@ -10,10 +10,17 @@ function LegalPage({ title, children }: { title: string; children: ReactNode }) 
     <article className="mx-auto max-w-2xl space-y-6 text-sm leading-relaxed">
       <h1 className="text-2xl font-semibold">{title}</h1>
       {children}
-      <p className="border-t pt-4 text-xs text-muted-foreground">
-        Taslak metindir; bir hukukçu tarafından onaylandıktan sonra kesinleşecektir.
-      </p>
+      <LegalDraftNote />
     </article>
+  )
+}
+
+/** Metinler hukuk birimi onayına kadar taslak (karar tablosu #15). */
+export function LegalDraftNote() {
+  return (
+    <p className="border-t pt-4 text-xs text-muted-foreground">
+      Taslak metindir; bir hukukçu tarafından onaylandıktan sonra kesinleşecektir.
+    </p>
   )
 }
 
@@ -26,9 +33,10 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-export function TermsPage() {
+/** Kullanım Koşulları metni (sayfada ve Kayıt Ol penceresinde kullanılır). */
+export function TermsContent() {
   return (
-    <LegalPage title="Kullanım Koşulları">
+    <>
       <Section title="1. Kapsam">
         <p>
           İlan Platformu, üyelerin kişisel eşya, vasıta, emlak ve benzeri ilanlarını
@@ -69,13 +77,14 @@ export function TermsPage() {
           arasındaki alışverişin sonucundan sorumlu değildir.
         </p>
       </Section>
-    </LegalPage>
+    </>
   )
 }
 
-export function PrivacyNoticePage() {
+/** Aydınlatma Metni (sayfada ve Kayıt Ol penceresinde kullanılır). */
+export function PrivacyNoticeContent() {
   return (
-    <LegalPage title="Aydınlatma Metni">
+    <>
       <p>
         6698 sayılı Kişisel Verilerin Korunması Kanunu (KVKK) uyarınca, veri sorumlusu sıfatıyla site yönetimi olarak
         İlan Platformu kapsamında işlenen kişisel verileriniz hakkında sizi bilgilendiririz.
@@ -112,6 +121,22 @@ export function PrivacyNoticePage() {
           isteme gibi haklara sahipsiniz. Başvurularınızı [KVKK başvuru adresi] üzerinden iletebilirsiniz.
         </p>
       </Section>
+    </>
+  )
+}
+
+export function TermsPage() {
+  return (
+    <LegalPage title="Kullanım Koşulları">
+      <TermsContent />
+    </LegalPage>
+  )
+}
+
+export function PrivacyNoticePage() {
+  return (
+    <LegalPage title="Aydınlatma Metni">
+      <PrivacyNoticeContent />
     </LegalPage>
   )
 }

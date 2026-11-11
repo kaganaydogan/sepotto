@@ -22,7 +22,7 @@ export function PasswordInput({ className, ...props }: Omit<ComponentProps<'inpu
         type="button"
         variant="ghost"
         size="icon-sm"
-        className="absolute top-0.5 right-0.5 text-muted-foreground"
+        className="absolute top-1/2 right-1 -translate-y-1/2 text-muted-foreground"
         aria-label={visible ? 'Şifreyi gizle' : 'Şifreyi göster'}
         onClick={() => setVisible((v) => !v)}
       >
