@@ -21,3 +21,8 @@ export const USER_STATUS_LABELS: Record<UserStatus, string> = {
 
 /** Yönetim alanına erişebilen roller. */
 export const STAFF_ROLES: readonly Role[] = ['MODERATOR', 'ADMIN'];
+
+export const isStaff = (role: Role) => STAFF_ROLES.includes(role);
+
+/** Girişten sonra gidilecek sayfa: üye → Ana Sayfa, yetkili → yönetim alanı. */
+export const homePathFor = (role: Role) => (isStaff(role) ? '/yonetim' : '/');

@@ -1,11 +1,20 @@
-import { Navigate, Outlet } from 'react-router'
+import { Navigate, Outlet, useLocation } from 'react-router'
 import { useMe } from '@/features/auth/use-me'
+import { afterLoginPath, type LoginRedirectState } from '@/features/auth/redirect'
 
-/** Yalnız oturumu olmayanların göreceği sayfalar (Kayıt Ol, Giriş Yap). Oturum açıksa ana sayfaya gönderir. */
+/**
+ * Yalnız oturumu olmayanların göreceği sayfalar (Kayıt Ol, Giriş Yap).
+ * Oturum açıksa (veya giriş az önce başarılı olduysa) kullanıcı rolüne göre yönlendirilir.
+ * Girişten sonraki yönlendirme de buradan yapılır; tek yerde durur.
+ */
 export function GuestOnly() {
   const { data: me, isPending } = useMe()
+  const location = useLocation()
 
   if (isPending) return <p className="p-6 text-muted-foreground">Yükleniyor…</p>
-  if (me) return <Navigate to="/" replace />
+  if (me) {
+    const from = (location.state as LoginRedirectState | null)?.from
+    return <Navigate to={afterLoginPath(me, from)} replace />
+  }
   return <Outlet />
 }

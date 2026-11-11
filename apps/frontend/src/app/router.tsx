@@ -6,7 +6,7 @@ import { SetupCheckPage } from '@/features/home/setup-check-page'
 
 /**
  * Bütün sayfalar burada tanımlanır. Adresler:
- *   /giris, /sifremi-unuttum
+ *   /kayit, /giris, /sifremi-unuttum
  *   /ilan-ver, /ilanlarim, /ilan/:no
  *   /yonetim/...  (RequireAuth roles=[MODERATOR, ADMIN])
  *
@@ -36,9 +36,13 @@ export const router = createBrowserRouter([
             path: '/kayit',
             lazy: () => import('@/features/auth/register-page').then((m) => ({ Component: m.RegisterPage })),
           },
+          {
+            path: '/giris',
+            lazy: () => import('@/features/auth/login-page').then((m) => ({ Component: m.LoginPage })),
+          },
+          { path: '/sifremi-unuttum', element: <p>Şifremi Unuttum</p> },
         ],
       },
-      { path: '/giris', element: <p>Giriş Yap</p> },
       {
         element: <RequireAuth />,
         children: [{ path: '/ilanlarim', element: <p>İlanlarım</p> }],

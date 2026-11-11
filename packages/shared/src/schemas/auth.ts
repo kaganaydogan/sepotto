@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { Role } from '../roles.js';
 
 /**
  * Zorunlu metin alanı. Boşsa yalnız "zorunlu" mesajı çıkar, `rules` hiç çalışmaz
@@ -76,8 +77,24 @@ export interface RegisterResponse {
   status: 'PENDING';
 }
 
+/**
+ * Giriş formu. Şifrede kural kontrolü YOK (yalnız boş olmasın): kurallar zamanla değişebilir,
+ * eski kurala göre konmuş şifreyle de giriş yapılabilmeli. Üst sınır yalnız aşırı uzun girdiyi keser.
+ */
 export const loginSchema = z.object({
-  email: email,
-  password: z.string({ error: 'Şifre zorunlu' }).min(1, 'Şifre zorunlu'),
+  email,
+  password: z
+    .string({ error: 'Şifre zorunlu' })
+    .min(1, 'Şifre zorunlu')
+    .max(128, 'Şifre en fazla 128 karakter olabilir'),
 });
 export type LoginInput = z.infer<typeof loginSchema>;
+
+/** Oturumdaki kullanıcı: GET /auth/me ve POST /auth/login yanıtı. Parola özeti, oturum bilgisi içermez. */
+export interface SessionUser {
+  id: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  role: Role;
+}

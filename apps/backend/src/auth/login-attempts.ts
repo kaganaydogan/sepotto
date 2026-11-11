@@ -1,0 +1,49 @@
+import { Injectable } from '@nestjs/common';
+
+/** Aynı e-postaya art arda en fazla 5 hatalı deneme; sonra 15 dakika kilit (karar tablosu #17). */
+export const LOGIN_LOCK = { maxFailures: 5, windowMs: 15 * 60_000 };
+
+interface Entry {
+  failures: number;
+  /** Bu zamandan sonra sayaç sıfırlanır. */
+  resetAt: number;
+}
+
+/**
+ * E-posta başına hatalı giriş sayacı (deneme sayısını sınırla).
+ * IP sınırı (@Throttle) tek bilgisayardan gelen saldırıyı keser; bu sayaç ise farklı adreslerden
+ * aynı hesabın şifresini tahmin etmeyi keser.
+ *
+ * Sayaç bellekte durur: tek sunucu için yeterli, sunucu yeniden başlarsa sıfırlanır.
+ */
+@Injectable()
+export class LoginAttempts {
+  private readonly entries = new Map<string, Entry>();
+
+  /** Kilitliyse kalan süre (ms), değilse 0. */
+  lockedFor(email: string, now = Date.now()): number {
+    const entry = this.current(email, now);
+    return entry && entry.failures >= LOGIN_LOCK.maxFailures ? entry.resetAt - now : 0;
+  }
+
+  recordFailure(email: string, now = Date.now()) {
+    const entry = this.current(email, now) ?? { failures: 0, resetAt: now + LOGIN_LOCK.windowMs };
+    entry.failures++;
+    this.entries.set(email, entry);
+  }
+
+  /** Doğru şifre girilince sayaç silinir. */
+  reset(email: string) {
+    this.entries.delete(email);
+  }
+
+  /** Süresi dolmuş kaydı siler; geçerli kaydı döner. */
+  private current(email: string, now: number): Entry | undefined {
+    const entry = this.entries.get(email);
+    if (entry && entry.resetAt <= now) {
+      this.entries.delete(email);
+      return undefined;
+    }
+    return entry;
+  }
+}

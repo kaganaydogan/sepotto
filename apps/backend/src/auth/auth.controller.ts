@@ -1,8 +1,16 @@
-import { Body, Controller, Get, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Req, Res } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { registerSchema, type RegisterInput } from '@sepotto/shared';
+import type { Request, Response } from 'express';
+import {
+  loginSchema,
+  registerSchema,
+  type LoginInput,
+  type RegisterInput,
+  type SessionUser,
+} from '@sepotto/shared';
 import { AuthService } from './auth.service.js';
 import { CurrentUser, Public, type AuthUser } from './decorators.js';
+import { cookieOptions, SESSION_COOKIE } from './session.js';
 
 /**
  * Kayıt ucu sınırı: aynı IP'den 15 dakikada en fazla 10 deneme.
@@ -10,13 +18,19 @@ import { CurrentUser, Public, type AuthUser } from './decorators.js';
  */
 export const REGISTER_THROTTLE = { limit: 10, ttl: 15 * 60_000 };
 
+/**
+ * Giriş ucu sınırı: aynı IP'den 15 dakikada en fazla 30 deneme (karar tablosu #17).
+ * Hesap başına sınır ayrıca LoginAttempts içinde (5 hatalı deneme → 15 dakika kilit).
+ */
+export const LOGIN_THROTTLE = { limit: 30, ttl: 15 * 60_000 };
+
 @Controller('auth')
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
 
   /** Oturumdaki kullanıcı. Oturum yoksa SessionGuard 401 döner. */
   @Get('me')
-  me(@CurrentUser() user: AuthUser) {
+  me(@CurrentUser() user: AuthUser): SessionUser {
     const { sessionId: _, ...publicUser } = user;
     return publicUser;
   }
@@ -29,6 +43,29 @@ export class AuthController {
     return this.auth.register(body);
   }
 
-  // TODO POST /auth/login, POST /auth/logout
+  /** Giriş Yap → 200 kullanıcı bilgisi + HttpOnly `sid` cookie */
+  @Public()
+  @Throttle({ default: LOGIN_THROTTLE })
+  @HttpCode(200)
+  @Post('login')
+  async login(
+    @Body({ schema: loginSchema }) body: LoginInput,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<SessionUser> {
+    const { token, expiresAt, user } = await this.auth.login(body, req.headers['user-agent']);
+    res.cookie(SESSION_COOKIE, token, { ...cookieOptions, expires: expiresAt });
+    return user;
+  }
+
+  /** Çıkış Yap → 204. Oturum zaten yoksa da 204 (çift tıklama hata vermez). */
+  @Public()
+  @HttpCode(204)
+  @Post('logout')
+  async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    await this.auth.logout(req.cookies?.[SESSION_COOKIE]);
+    res.clearCookie(SESSION_COOKIE, cookieOptions);
+  }
+
   // TODO POST /auth/forgot-password, POST /auth/reset-password
 }

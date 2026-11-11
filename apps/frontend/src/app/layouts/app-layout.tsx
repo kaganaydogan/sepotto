@@ -1,4 +1,8 @@
 import { Link, Outlet } from 'react-router'
+import { isStaff } from '@sepotto/shared'
+import { useMe } from '@/features/auth/use-me'
+import { useLogout } from '@/features/auth/use-logout'
+import { Button } from '@/components/ui/button'
 
 /** Üye ekranlarının ortak iskeleti: üst menü + içerik + alt bilgi (sonra genişletilecek). */
 export function AppLayout() {
@@ -9,14 +13,7 @@ export function AppLayout() {
           <Link to="/" className="font-semibold">
             İlan Platformu
           </Link>
-          <nav className="ml-auto flex items-center gap-3 text-sm">
-            <Link to="/giris" className="hover:underline">
-              Giriş Yap
-            </Link>
-            <Link to="/kayit" className="hover:underline">
-              Kayıt Ol
-            </Link>
-          </nav>
+          <UserMenu />
         </div>
       </header>
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">
@@ -34,5 +31,43 @@ export function AppLayout() {
         </div>
       </footer>
     </div>
+  )
+}
+
+/** Üst menünün sağı: oturum yoksa Giriş Yap / Kayıt Ol, varsa ad + (yetkiliyse Yönetim) + Çıkış Yap. */
+function UserMenu() {
+  const { data: me, isPending } = useMe()
+  const logout = useLogout()
+
+  // Oturum bilgisi gelene kadar boş: "Giriş Yap" bir an görünüp kaybolmasın
+  if (isPending) return null
+
+  return (
+    <nav className="ml-auto flex items-center gap-3 text-sm">
+      {me ? (
+        <>
+          {isStaff(me.role) && (
+            <Link to="/yonetim" className="hover:underline">
+              Yönetim
+            </Link>
+          )}
+          <span className="hidden text-muted-foreground sm:inline">
+            {me.firstName} {me.lastName}
+          </span>
+          <Button variant="outline" size="sm" onClick={() => logout.mutate()} disabled={logout.isPending}>
+            Çıkış Yap
+          </Button>
+        </>
+      ) : (
+        <>
+          <Link to="/giris" className="hover:underline">
+            Giriş Yap
+          </Link>
+          <Link to="/kayit" className="hover:underline">
+            Kayıt Ol
+          </Link>
+        </>
+      )}
+    </nav>
   )
 }

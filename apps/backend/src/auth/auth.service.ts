@@ -1,16 +1,28 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type { RegisterInput, RegisterResponse } from '@sepotto/shared';
+import type { LoginInput, RegisterInput, RegisterResponse, SessionUser, UserStatus } from '@sepotto/shared';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ApiException } from '../common/api-exception.js';
-import { hashPassword } from './password.js';
+import { dummyPasswordHash, hashPassword, verifyPassword } from './password.js';
+import { LoginAttempts } from './login-attempts.js';
+import { hashToken, newToken, sessionExpiry } from './session.js';
+
+/** Şifre doğru ama hesap aktif değil: kullanıcıya ne olduğunu söyle (PDF: "bekleyen hesap uyarısı"). */
+const INACTIVE_ACCOUNT: Record<Exclude<UserStatus, 'ACTIVE'>, [code: string, message: string]> = {
+  PENDING: ['ACCOUNT_PENDING', 'Hesabınız yönetici onayı bekliyor. Onaylandığında giriş yapabilirsiniz.'],
+  REJECTED: ['ACCOUNT_REJECTED', 'Kayıt başvurunuz onaylanmadı. Ayrıntı için yöneticiye başvurun.'],
+  SUSPENDED: ['ACCOUNT_SUSPENDED', 'Hesabınız askıya alındı. Ayrıntı için yöneticiye başvurun.'],
+};
 
 @Injectable()
 export class AuthService {
   /** Kayıt olunabilecek e-posta alan adları (.env → ALLOWED_EMAIL_DOMAINS). */
   private readonly allowedDomains = parseDomains(process.env.ALLOWED_EMAIL_DOMAINS);
 
-  constructor(private readonly prisma: PrismaService) {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly attempts: LoginAttempts,
+  ) {
     if (this.allowedDomains.length === 0) {
       new Logger('Auth').warn('ALLOWED_EMAIL_DOMAINS tanımlı değil: her alan adından kayıt başvurusu kabul ediliyor.');
     }
@@ -48,6 +60,56 @@ export class AuthService {
       throw e;
     }
     return { status: 'PENDING' };
+  }
+
+  /**
+   * Giriş Yap. Sırasıyla: kilit → parola → hesap durumu → yeni oturum.
+   * Yanlış e-posta ile yanlış parola aynı yanıtı alır; hangisinin yanlış olduğu söylenmez.
+   * Hesap durumu ancak parola doğruysa açıklanır (parolayı bilmeyen hesabın durumunu öğrenemez).
+   */
+  async login(input: LoginInput, userAgent?: string): Promise<{ token: string; expiresAt: Date; user: SessionUser }> {
+    const lockedMs = this.attempts.lockedFor(input.email);
+    if (lockedMs > 0) {
+      const minutes = Math.ceil(lockedMs / 60_000);
+      throw new ApiException(
+        429,
+        'LOGIN_LOCKED',
+        `Çok fazla hatalı deneme yapıldı. ${minutes} dakika sonra tekrar deneyin veya şifrenizi sıfırlayın.`,
+      );
+    }
+
+    const user = await this.prisma.user.findUnique({ where: { email: input.email } });
+    // Hesap yoksa da bir özet kontrol edilir: yanıt süresi hesabın varlığını ele vermesin.
+    const passwordOk = await verifyPassword(user?.passwordHash ?? (await dummyPasswordHash()), input.password);
+    if (!user || !passwordOk) {
+      this.attempts.recordFailure(input.email);
+      throw new ApiException(401, 'INVALID_CREDENTIALS', 'E-posta veya şifre hatalı');
+    }
+    this.attempts.reset(input.email);
+
+    if (user.status !== 'ACTIVE') {
+      const [code, message] = INACTIVE_ACCOUNT[user.status];
+      throw new ApiException(403, code, message);
+    }
+
+    // Her girişte YENİ token: önceden ele geçirilmiş bir token girişle geçerli hâle gelemez.
+    const token = newToken();
+    const expiresAt = sessionExpiry();
+    await this.prisma.$transaction([
+      // Süresi dolmuş eski oturumları temizle (tablo şişmesin)
+      this.prisma.session.deleteMany({ where: { userId: user.id, expiresAt: { lt: new Date() } } }),
+      this.prisma.session.create({
+        data: { userId: user.id, tokenHash: hashToken(token), expiresAt, userAgent: userAgent?.slice(0, 255) },
+      }),
+    ]);
+
+    const { id, email, firstName, lastName, role } = user;
+    return { token, expiresAt, user: { id, email, firstName, lastName, role } };
+  }
+
+  /** Çıkış Yap: oturum kaydı silinir; aynı token bir daha kullanılamaz. Oturum yoksa sessizce geçer. */
+  async logout(token: string | undefined) {
+    if (token) await this.prisma.session.deleteMany({ where: { tokenHash: hashToken(token) } });
   }
 
   private assertCorporateEmail(email: string) {

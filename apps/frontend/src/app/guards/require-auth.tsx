@@ -1,17 +1,41 @@
-import { Navigate, Outlet, useLocation } from 'react-router'
-import type { Role } from '@sepotto/shared'
+import { Link, Navigate, Outlet, useLocation } from 'react-router'
+import { ShieldAlertIcon } from 'lucide-react'
+import { homePathFor, type Role } from '@sepotto/shared'
 import { useMe } from '@/features/auth/use-me'
+import type { LoginRedirectState } from '@/features/auth/redirect'
+import { Button } from '@/components/ui/button'
 
 /**
  * Korumalı rotalar için. Bu yalnız arayüz kolaylığıdır;
  * asıl yetki kontrolü backend'de (SessionGuard / RolesGuard) yapılır.
+ *
+ * - Oturum yoksa → Giriş Yap (girişten sonra bu sayfaya geri dönülür)
+ * - Rol yetmiyorsa → "erişim yetkiniz yok" ekranı (üye yönetim bağlantısını açamaz)
  */
 export function RequireAuth({ roles }: { roles?: Role[] }) {
   const { data: me, isPending } = useMe()
   const location = useLocation()
 
   if (isPending) return <p className="p-6 text-muted-foreground">Yükleniyor…</p>
-  if (!me) return <Navigate to="/giris" replace state={{ from: location.pathname }} />
-  if (roles && !roles.includes(me.role)) return <Navigate to="/" replace />
+  if (!me) {
+    const state: LoginRedirectState = { from: location.pathname + location.search }
+    return <Navigate to="/giris" replace state={state} />
+  }
+  if (roles && !roles.includes(me.role)) return <Forbidden homePath={homePathFor(me.role)} />
   return <Outlet />
+}
+
+function Forbidden({ homePath }: { homePath: string }) {
+  return (
+    <div className="mx-auto max-w-md space-y-4 py-10 text-center" role="alert">
+      <ShieldAlertIcon className="mx-auto size-10 text-destructive" aria-hidden />
+      <h1 className="text-xl font-semibold">Bu sayfaya erişim yetkiniz yok</h1>
+      <p className="text-muted-foreground">
+        Bu alan yalnız yetkili hesaplara açıktır. Bir yanlışlık olduğunu düşünüyorsanız yöneticiye başvurun.
+      </p>
+      <Button asChild>
+        <Link to={homePath}>Ana sayfaya dön</Link>
+      </Button>
+    </div>
+  )
 }
