@@ -2,13 +2,21 @@ import { Body, Controller, Get, HttpCode, Post, Req, Res } from '@nestjs/common'
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import {
+  forgotPasswordSchema,
   loginSchema,
   registerSchema,
+  resetPasswordSchema,
+  resetTokenSchema,
+  type ForgotPasswordInput,
   type LoginInput,
   type RegisterInput,
+  type ResetPasswordInput,
+  type ResetTokenInfo,
+  type ResetTokenInput,
   type SessionUser,
 } from '@sepotto/shared';
 import { AuthService } from './auth.service.js';
+import { PasswordResetService } from './password-reset.service.js';
 import { CurrentUser, Public, type AuthUser } from './decorators.js';
 import { SESSION_COOKIE, sessionCookieOptions } from './session.js';
 
@@ -24,9 +32,21 @@ export const REGISTER_THROTTLE = { limit: 10, ttl: 15 * 60_000 };
  */
 export const LOGIN_THROTTLE = { limit: 30, ttl: 15 * 60_000 };
 
+/**
+ * Şifremi Unuttum sınırı: aynı IP'den 15 dakikada en fazla 10 istek (karar tablosu #27).
+ * Başkalarına toplu e-posta yağdırmayı keser. Hesap başına ayrıca 60 saniyede en fazla 1 e-posta gider.
+ */
+export const FORGOT_THROTTLE = { limit: 10, ttl: 15 * 60_000 };
+
+/** Bağlantı kontrolü ve yeni şifre: aynı IP'den 15 dakikada en fazla 30 istek (token tahmin girişimine karşı). */
+export const RESET_THROTTLE = { limit: 30, ttl: 15 * 60_000 };
+
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly auth: AuthService) {}
+  constructor(
+    private readonly auth: AuthService,
+    private readonly passwordReset: PasswordResetService,
+  ) {}
 
   /** Oturumdaki kullanıcı. Oturum yoksa SessionGuard 401 döner. */
   @Get('me')
@@ -70,5 +90,46 @@ export class AuthController {
     res.clearCookie(SESSION_COOKIE, sessionCookieOptions());
   }
 
-  // TODO POST /auth/forgot-password, POST /auth/reset-password
+  /**
+   * Şifremi Unuttum → her zaman 204. E-posta kayıtlı olsa da olmasa da yanıt aynıdır;
+   * kayıtlıysa bağlantı arka planda gönderilir.
+   */
+  @Public()
+  @Throttle({ default: FORGOT_THROTTLE })
+  @HttpCode(204)
+  @Post('forgot-password')
+  forgotPassword(@Body({ schema: forgotPasswordSchema }) body: ForgotPasswordInput) {
+    this.passwordReset.requestLink(body.email);
+  }
+
+  /**
+   * Yeni Şifre ekranı açılınca bağlantının kontrolü → 200 { email } veya 400 RESET_LINK_*.
+   * Token adreste değil gövdede gider: sunucu kayıtlarına düşmez.
+   */
+  @Public()
+  @Throttle({ default: RESET_THROTTLE })
+  @HttpCode(200)
+  @Post('reset-password/check')
+  checkResetLink(@Body({ schema: resetTokenSchema }) body: ResetTokenInput): Promise<ResetTokenInfo> {
+    return this.passwordReset.checkLink(body.token);
+  }
+
+  /**
+   * Yeni şifreyi kaydet → 204. Bağlantı tüketilir, kullanıcının bütün oturumları kapanır.
+   * Bu tarayıcıda açık bir oturum varsa (başka hesaba ait olsa bile) o da kapanır: kullanıcı Giriş Yap'a
+   * yönlendirilir ve yeni şifresiyle girer.
+   */
+  @Public()
+  @Throttle({ default: RESET_THROTTLE })
+  @HttpCode(204)
+  @Post('reset-password')
+  async resetPassword(
+    @Body({ schema: resetPasswordSchema }) body: ResetPasswordInput,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    await this.passwordReset.resetPassword(body);
+    await this.auth.logout(req.cookies?.[SESSION_COOKIE]);
+    res.clearCookie(SESSION_COOKIE, sessionCookieOptions());
+  }
 }

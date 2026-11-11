@@ -1,8 +1,11 @@
 import { homePathFor, isStaff, type SessionUser } from '@sepotto/shared'
 
-/** Korumalı sayfadan girişe yönlendirilirken taşınan bilgi: giriş sonrası oraya dönülür. */
+/** Giriş Yap ekranına yönlendirilirken taşınan bilgi. */
 export interface LoginRedirectState {
+  /** Korumalı sayfadan gelindiyse o sayfa: giriş sonrası oraya dönülür. */
   from?: string
+  /** Şifre az önce yenilendi: "yeni şifrenizle giriş yapın" mesajı gösterilir. */
+  passwordChanged?: boolean
 }
 
 /**

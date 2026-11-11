@@ -10,7 +10,7 @@ export function AuthLayout() {
   // Sayfa değişince (Giriş ↔ Kayıt) içerik yeniden çizilsin ve geçiş efekti oynasın
   const { pathname } = useLocation()
   return (
-    <div className="relative isolate flex min-h-svh flex-col items-center justify-center overflow-hidden bg-[oklch(0.25_0.07_266)] px-4 py-4">
+    <div className="relative isolate flex min-h-svh flex-col items-center justify-center overflow-clip bg-[oklch(0.25_0.07_266)] px-4 py-4">
       <Backdrop />
 
       <div className="grid w-full max-w-5xl overflow-hidden rounded-2xl border border-white/40 bg-card shadow-2xl shadow-primary/20 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">

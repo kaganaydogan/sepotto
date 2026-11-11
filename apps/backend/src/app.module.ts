@@ -6,6 +6,7 @@ import { HealthController } from './health/health.controller.js';
 import { SessionGuard } from './auth/session.guard.js';
 import { RolesGuard } from './auth/roles.guard.js';
 import { AuthModule } from './auth/auth.module.js';
+import { MailModule } from './mail/mail.module.js';
 import { AdminUsersModule } from './admin-users/admin-users.module.js';
 
 @Module({
@@ -13,6 +14,7 @@ import { AdminUsersModule } from './admin-users/admin-users.module.js';
     // Varsayılan: IP başına dakikada 120 istek. Giriş gibi uçlarda @Throttle ile daraltılır.
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
     PrismaModule,
+    MailModule,
     AuthModule,
     AdminUsersModule,
   ],

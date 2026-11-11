@@ -90,6 +90,52 @@ export const loginSchema = z.object({
 });
 export type LoginInput = z.infer<typeof loginSchema>;
 
+/** Şifre yenileme bağlantısının geçerlilik süresi (karar tablosu #26). */
+export const RESET_LINK_TTL_MINUTES = 30;
+
+/** Şifremi Unuttum formu: yalnız e-posta. */
+export const forgotPasswordSchema = z.object({ email });
+export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
+
+/**
+ * Bağlantıdaki token. Biçimi sunucuda üretilen değerle aynı (base64url); bozuk/uydurma değer
+ * veritabanına hiç sorulmadan "geçersiz bağlantı" olur.
+ */
+const resetToken = z
+  .string({ error: 'Bağlantı geçersiz' })
+  .regex(/^[A-Za-z0-9_-]{20,100}$/, 'Bağlantı geçersiz');
+
+/** Yeni Şifre ekranı açılınca bağlantının kontrolü. */
+export const resetTokenSchema = z.object({ token: resetToken });
+export type ResetTokenInput = z.infer<typeof resetTokenSchema>;
+
+/** Bağlantı geçerliyse: hangi hesabın şifresi yenileniyor (şifre yöneticisi doğru hesaba kaydetsin). */
+export interface ResetTokenInfo {
+  email: string;
+}
+
+const newPasswordFields = {
+  password: newPasswordSchema,
+  passwordConfirm: z.string({ error: 'Şifre tekrarı zorunlu' }).min(1, 'Şifre tekrarı zorunlu'),
+};
+
+/** Şifre ile tekrarı aynı mı? Kayıttaki gibi: diğer alanlar hatalı olsa da eşleşme hatası birlikte gösterilir. */
+const passwordsMatch = {
+  path: ['passwordConfirm'],
+  message: 'Şifreler eşleşmiyor',
+  when: (payload: { value: unknown }) => passwordPair.safeParse(payload.value).success,
+};
+const samePassword = (d: { password: string; passwordConfirm: string }) => d.password === d.passwordConfirm;
+
+/** Yeni Şifre formu (frontend): şifre + tekrarı. Kural kayıttakiyle aynı (karar tablosu #16). */
+export const newPasswordFormSchema = z.object(newPasswordFields).refine(samePassword, passwordsMatch);
+
+/** POST /auth/reset-password gövdesi: token + yeni şifre. Eşleşme sunucuda da kontrol edilir. */
+export const resetPasswordSchema = z
+  .object({ token: resetToken, ...newPasswordFields })
+  .refine(samePassword, passwordsMatch);
+export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
+
 /** Oturumdaki kullanıcı: GET /auth/me ve POST /auth/login yanıtı. Parola özeti, oturum bilgisi içermez. */
 export interface SessionUser {
   id: string;

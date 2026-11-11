@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Link, useLocation } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
@@ -15,13 +15,14 @@ import { Input } from '@/components/ui/input'
 import { AuthShell } from './auth-shell'
 import { ME_QUERY_KEY } from './use-me'
 import type { LoginRedirectState } from './redirect'
+import type { ForgotPasswordState } from './forgot-password-page'
 
 const FIELDS = ['email', 'password'] as const
 
 /** Giriş Yap */
 export function LoginPage() {
   const queryClient = useQueryClient()
-  const cameFromProtectedPage = Boolean((useLocation().state as LoginRedirectState | null)?.from)
+  const redirectState = useLocation().state as LoginRedirectState | null
   const [notice, setNotice] = useState<Notice | null>(null)
 
   const form = useForm({
@@ -31,8 +32,11 @@ export function LoginPage() {
   })
   const {
     register,
+    control,
     formState: { errors, isSubmitting },
   } = form
+  // Şifremi Unuttum ekranına yazılmış e-posta taşınır, kullanıcı yeniden yazmasın
+  const typedEmail = useWatch({ control, name: 'email' }).trim()
 
   const onSubmit = form.handleSubmit(async (values) => {
     setNotice(null)
@@ -53,7 +57,12 @@ export function LoginPage() {
   })
 
   const shownNotice: Notice | null =
-    notice ?? (cameFromProtectedPage ? { tone: 'info', message: 'Bu sayfayı görmek için giriş yapın.' } : null)
+    notice ??
+    (redirectState?.passwordChanged
+      ? { tone: 'success', message: 'Şifreniz güncellendi. Yeni şifrenizle giriş yapabilirsiniz.' }
+      : redirectState?.from
+        ? { tone: 'info', message: 'Bu sayfayı görmek için giriş yapın.' }
+        : null)
 
   return (
     <AuthShell
@@ -95,7 +104,11 @@ export function LoginPage() {
               )}
             </FormField>
             <div className="text-right text-sm">
-              <Link to="/sifremi-unuttum" className="font-medium text-primary underline-offset-4 hover:underline">
+              <Link
+                to="/sifremi-unuttum"
+                state={typedEmail ? ({ email: typedEmail } satisfies ForgotPasswordState) : undefined}
+                className="font-medium text-primary underline-offset-4 hover:underline"
+              >
                 Şifremi Unuttum
               </Link>
             </div>

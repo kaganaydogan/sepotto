@@ -48,6 +48,10 @@
 
    Tarayıcıda http://localhost:5173 adresini aç. "Kurulum kontrolü" sayfasında bütün satırlar **Çalışıyor** olmalı.
 
+   **E-postalar (geliştirme):** gerçek e-posta gönderilmez. Şifremi Unuttum bağlantısı gibi e-postalar `pnpm dev`
+   çalışan terminale `[Mail]` başlığıyla yazdırılır; bağlantıyı oradan kopyalayıp tarayıcıda aç. Bu yalnız
+   `.env` → `WEB_URL` yerel adresken (`localhost`) olur; sunucuda e-posta içeriği güvenlik gereği log'a yazılmaz.
+
 ## Deneme hesapları
 
 Şifre hepsi için: `OrnekSifre1`

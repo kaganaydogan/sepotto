@@ -8,7 +8,8 @@ import { SetupCheckPage } from '@/features/home/setup-check-page'
 
 /**
  * Bütün sayfalar burada tanımlanır. Adresler:
- *   /kayit, /giris, /sifremi-unuttum
+ *   /kayit, /giris
+ *   /sifremi-unuttum, /yeni-sifre#<token>
  *   /ilan-ver, /ilanlarim, /ilan/:no
  *   /yonetim/...  (AdminLayout: yalnız MODERATOR, ADMIN)
  *   /yonetim/kullanicilar/...  (RequireAuth roles=[ADMIN])
@@ -36,8 +37,19 @@ export const router = createBrowserRouter([
             path: '/giris',
             lazy: () => import('@/features/auth/login-page').then((m) => ({ Component: m.LoginPage })),
           },
-          { path: '/sifremi-unuttum', element: <p>Şifremi Unuttum</p> },
         ],
+      },
+      // Şifremi Unuttum ve Yeni Şifre: GuestOnly DIŞINDA. Bu tarayıcıda oturum açık olsa bile
+      // (ör. başka biri açık bırakmış) e-postadaki bağlantı ve "Yeni bağlantı iste" çalışmalı; şifre
+      // kaydedilince sunucu bu tarayıcının oturumunu da kapatır. Giriş yapmamış biri de aynı isteği
+      // gönderebildiği için oturumluya açmak yeni bir yetki vermez.
+      {
+        path: '/sifremi-unuttum',
+        lazy: () => import('@/features/auth/forgot-password-page').then((m) => ({ Component: m.ForgotPasswordPage })),
+      },
+      {
+        path: '/yeni-sifre',
+        lazy: () => import('@/features/auth/reset-password-page').then((m) => ({ Component: m.ResetPasswordPage })),
       },
     ],
   },
