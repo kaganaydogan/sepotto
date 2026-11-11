@@ -14,7 +14,8 @@ import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
 import { useAdminUsers } from './queries'
 import { formatDate } from './format'
-import { Breadcrumb, EmptyState, LoadError, PageHeader, Pager, UserStatusBadge } from './parts'
+import { Breadcrumb, EmptyState, LoadError, PageHeader, Pager } from '@/features/admin/page-parts'
+import { UserStatusBadge } from './parts'
 import { UserAvatar } from '@/components/user-avatar'
 
 /** URL'deki sekme adı ↔ hesap durumu. "tumu" → filtre yok. */

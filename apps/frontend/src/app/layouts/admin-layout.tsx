@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, Navigate, Outlet, useLocation } from 'react-router'
 import {
   ArrowLeftIcon,
+  FolderTreeIcon,
   HistoryIcon,
   LayoutDashboardIcon,
   MenuIcon,
@@ -67,6 +68,19 @@ const SECTIONS: { label: string; items: NavItem[] }[] = [
         icon: HistoryIcon,
         roles: ['ADMIN'],
         isActive: (p) => p.startsWith('/yonetim/kullanicilar/islem-gecmisi'),
+      },
+    ],
+  },
+  {
+    label: 'İçerik',
+    items: [
+      {
+        // Yalnız Sistem Yöneticisi (karar #30)
+        to: '/yonetim/kategoriler',
+        label: 'Kategoriler',
+        icon: FolderTreeIcon,
+        roles: ['ADMIN'],
+        isActive: (p) => p.startsWith('/yonetim/kategoriler'),
       },
     ],
   },

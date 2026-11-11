@@ -8,6 +8,7 @@ import { RolesGuard } from './auth/roles.guard.js';
 import { AuthModule } from './auth/auth.module.js';
 import { MailModule } from './mail/mail.module.js';
 import { AdminUsersModule } from './admin-users/admin-users.module.js';
+import { CategoriesModule } from './categories/categories.module.js';
 
 @Module({
   imports: [
@@ -17,6 +18,7 @@ import { AdminUsersModule } from './admin-users/admin-users.module.js';
     MailModule,
     AuthModule,
     AdminUsersModule,
+    CategoriesModule,
   ],
   controllers: [HealthController],
   providers: [

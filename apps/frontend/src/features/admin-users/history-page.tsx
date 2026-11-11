@@ -4,7 +4,7 @@ import type { UserAuditEntry } from '@sepotto/shared'
 import { cn } from '@/lib/utils'
 import { AuditTimeline } from './audit-list'
 import { dayKey, formatDayHeading } from './format'
-import { Breadcrumb, EmptyState, LoadError, PageHeader, Pager } from './parts'
+import { Breadcrumb, EmptyState, LoadError, PageHeader, Pager } from '@/features/admin/page-parts'
 import { useUserHistory } from './queries'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i

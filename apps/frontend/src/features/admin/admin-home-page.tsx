@@ -17,7 +17,7 @@ import { useMe } from '@/features/auth/use-me'
 import { useAdminSummary } from '@/features/admin-users/queries'
 import { AuditTimeline } from '@/features/admin-users/audit-list'
 import { formatRelative } from '@/features/admin-users/format'
-import { EmptyState, LoadError } from '@/features/admin-users/parts'
+import { EmptyState, LoadError } from './page-parts'
 import { UserAvatar } from '@/components/user-avatar'
 import { cn } from '@/lib/utils'
 

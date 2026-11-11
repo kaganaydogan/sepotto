@@ -13,6 +13,7 @@ import { SetupCheckPage } from '@/features/home/setup-check-page'
  *   /ilan-ver, /ilanlarim, /ilan/:no
  *   /yonetim/...  (AdminLayout: yalnız MODERATOR, ADMIN)
  *   /yonetim/kullanicilar/...  (RequireAuth roles=[ADMIN])
+ *   /yonetim/kategoriler/...   (RequireAuth roles=[ADMIN])
  *
  * Üç iskelet var: AuthLayout (üst menüsüz, tam ekran giriş/kayıt), AppLayout (üst menülü üye ekranları)
  * ve AdminLayout (yan menülü yönetim alanı; yeni yönetim ekranı eklenince yan menüye de eklenir).
@@ -100,6 +101,19 @@ export const router = createBrowserRouter([
             path: 'kullanicilar/:id',
             lazy: () =>
               import('@/features/admin-users/user-detail-page').then((m) => ({ Component: m.AdminUserDetailPage })),
+          },
+          // Kategori yönetimi de yalnız Sistem Yöneticisine açık (karar #30)
+          {
+            path: 'kategoriler',
+            lazy: () =>
+              import('@/features/admin-categories/categories-page').then((m) => ({ Component: m.AdminCategoriesPage })),
+          },
+          {
+            path: 'kategoriler/:id',
+            lazy: () =>
+              import('@/features/admin-categories/category-detail-page').then((m) => ({
+                Component: m.AdminCategoryDetailPage,
+              })),
           },
         ],
       },
