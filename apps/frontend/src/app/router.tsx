@@ -1,6 +1,7 @@
 import { createBrowserRouter } from 'react-router'
 import { AppLayout } from './layouts/app-layout'
 import { AuthLayout } from './layouts/auth-layout'
+import { AdminLayout } from './layouts/admin-layout'
 import { GuestOnly } from './guards/guest-only'
 import { RequireAuth } from './guards/require-auth'
 import { SetupCheckPage } from '@/features/home/setup-check-page'
@@ -9,9 +10,11 @@ import { SetupCheckPage } from '@/features/home/setup-check-page'
  * Bütün sayfalar burada tanımlanır. Adresler:
  *   /kayit, /giris, /sifremi-unuttum
  *   /ilan-ver, /ilanlarim, /ilan/:no
- *   /yonetim/...  (RequireAuth roles=[MODERATOR, ADMIN])
+ *   /yonetim/...  (AdminLayout: yalnız MODERATOR, ADMIN)
+ *   /yonetim/kullanicilar/...  (RequireAuth roles=[ADMIN])
  *
- * İki iskelet var: AuthLayout (üst menüsüz, tam ekran giriş/kayıt) ve AppLayout (üst menülü, diğer her şey).
+ * Üç iskelet var: AuthLayout (üst menüsüz, tam ekran giriş/kayıt), AppLayout (üst menülü üye ekranları)
+ * ve AdminLayout (yan menülü yönetim alanı; yeni yönetim ekranı eklenince yan menüye de eklenir).
  * Sayfalar `lazy` ile yüklenir: her sayfanın kodu yalnız o sayfa açılınca indirilir,
  * uygulamanın ilk açılışı küçük kalır. İskelet ve guard'lar doğrudan import edilir.
  */
@@ -55,11 +58,40 @@ export const router = createBrowserRouter([
         element: <RequireAuth />,
         children: [{ path: '/ilanlarim', element: <p>İlanlarım</p> }],
       },
-      {
-        element: <RequireAuth roles={['MODERATOR', 'ADMIN']} />,
-        children: [{ path: '/yonetim', element: <p>Yönetim Paneli</p> }],
-      },
       { path: '*', element: <p>Sayfa bulunamadı.</p> },
+    ],
+  },
+  {
+    // Yönetim alanı: kendi iskeleti (lacivert yan menü). Yalnız yetkililer girer (AdminLayout kontrol eder).
+    path: '/yonetim',
+    element: <AdminLayout />,
+    HydrateFallback: () => null,
+    children: [
+      {
+        index: true,
+        lazy: () => import('@/features/admin/admin-home-page').then((m) => ({ Component: m.AdminHomePage })),
+      },
+      {
+        // Kullanıcı yönetimi yalnız Sistem Yöneticisine açık (karar #19)
+        element: <RequireAuth roles={['ADMIN']} />,
+        children: [
+          {
+            path: 'kullanicilar',
+            lazy: () => import('@/features/admin-users/users-page').then((m) => ({ Component: m.AdminUsersPage })),
+          },
+          {
+            path: 'kullanicilar/islem-gecmisi',
+            lazy: () =>
+              import('@/features/admin-users/history-page').then((m) => ({ Component: m.AdminUserHistoryPage })),
+          },
+          {
+            path: 'kullanicilar/:id',
+            lazy: () =>
+              import('@/features/admin-users/user-detail-page').then((m) => ({ Component: m.AdminUserDetailPage })),
+          },
+        ],
+      },
+      { path: '*', element: <p className="text-muted-foreground">Sayfa bulunamadı.</p> },
     ],
   },
 ])

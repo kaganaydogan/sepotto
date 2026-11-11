@@ -25,7 +25,7 @@ export function RequireAuth({ roles }: { roles?: Role[] }) {
   return <Outlet />
 }
 
-function Forbidden({ homePath }: { homePath: string }) {
+export function Forbidden({ homePath }: { homePath: string }) {
   return (
     <div className="mx-auto max-w-md space-y-4 py-10 text-center" role="alert">
       <ShieldAlertIcon className="mx-auto size-10 text-destructive" aria-hidden />

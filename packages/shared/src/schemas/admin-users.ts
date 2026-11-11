@@ -1,0 +1,134 @@
+import { z } from 'zod';
+import type { Paginated } from '../api.js';
+import { USER_STATUSES, type Role, type UserStatus } from '../roles.js';
+
+/**
+ * Yönetim › Kullanıcılar — istek şemaları ve yanıt tipleri.
+ * Backend bu şemalarla doğrular; web formları aynı şemayı kullanır.
+ */
+
+export const ADMIN_USERS_PAGE_SIZE = 20;
+
+/** Ret / askı gerekçesi (karar #22): baştaki/sondaki boşluk atılır, 5–500 karakter. */
+export const REASON_MIN = 5;
+export const REASON_MAX = 500;
+
+const requiredReason = z
+  .string({ error: 'Gerekçe zorunlu' })
+  .trim()
+  .min(1, 'Gerekçe zorunlu')
+  // Boşsa yalnız "zorunlu" hatası çıksın; uzunluk kuralları ancak bir şey yazılınca çalışır
+  .pipe(
+    z
+      .string()
+      .min(REASON_MIN, `Gerekçe en az ${REASON_MIN} karakter olmalı`)
+      .max(REASON_MAX, `Gerekçe en fazla ${REASON_MAX} karakter olabilir`),
+  );
+
+/** Etkinleştirmede gerekçe isteğe bağlı; boş bırakılırsa hiç yazılmaz. */
+const optionalReason = z
+  .string()
+  .trim()
+  .max(REASON_MAX, `Gerekçe en fazla ${REASON_MAX} karakter olabilir`)
+  .optional()
+  .transform((v) => (v ? v : undefined));
+
+export const reasonRequiredSchema = z.object({ reason: requiredReason });
+/** Etkinleştirme penceresindeki form (gerekçe isteğe bağlı). */
+export const reasonOptionalFormSchema = z.object({ reason: optionalReason });
+/** Etkinleştirme isteği: gövde hiç gönderilmezse de geçerli, `{}` gibi doğrulanır. */
+export const reasonOptionalSchema = reasonOptionalFormSchema.prefault({});
+export type ReasonRequiredInput = z.infer<typeof reasonRequiredSchema>;
+export type ReasonOptionalInput = z.input<typeof reasonOptionalSchema>;
+
+/** Sorgu metnindeki sayfa numarası: "2" → 2. Bozuk değer 400 döner. */
+const pageParam = z.coerce.number({ error: 'Geçersiz sayfa' }).int('Geçersiz sayfa').min(1).max(10_000).default(1);
+
+/** GET /admin/users?q=&status=&openRequest=1&page= */
+export const adminUserListQuerySchema = z.object({
+  q: z.string().trim().max(100, 'Arama en fazla 100 karakter olabilir').optional(),
+  status: z.enum(USER_STATUSES).optional(),
+  /** "1" → yalnız açık hesap talebi (dondurma/silme) olanlar */
+  openRequest: z
+    .enum(['1', '0'])
+    .optional()
+    .transform((v) => v === '1'),
+  page: pageParam,
+});
+export type AdminUserListQuery = z.infer<typeof adminUserListQuerySchema>;
+
+/** Kullanıcı kimliği (URL'deki :id). Geçersiz biçim veritabanına hiç gitmez. */
+export const userIdSchema = z.uuid({ error: 'Geçersiz kullanıcı' });
+
+/** GET /admin/users/history?page=&userId= — userId verilirse yalnız o hesabın işlemleri */
+export const adminAuditQuerySchema = z.object({ page: pageParam, userId: userIdSchema.optional() });
+export type AdminAuditQuery = z.infer<typeof adminAuditQuerySchema>;
+
+// ───────────── Yanıt tipleri (parola özeti ve oturum bilgisi HİÇBİRİNDE yok) ─────────────
+
+export type AccountRequestKind = 'FREEZE' | 'DELETE';
+
+export const ACCOUNT_REQUEST_LABELS: Record<AccountRequestKind, string> = {
+  FREEZE: 'Dondurma talebi',
+  DELETE: 'Silme talebi',
+};
+
+export interface AdminUserListItem {
+  id: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  role: Role;
+  status: UserStatus;
+  createdAt: string;
+  /** Açık hesap talebi varsa türü (karar #25), yoksa null */
+  openRequest: AccountRequestKind | null;
+}
+
+export interface AdminUserListResponse extends Paginated<AdminUserListItem> {
+  /** Aramaya uyan hesapların duruma göre sayısı (sekmelerdeki rakamlar) */
+  counts: Record<UserStatus, number>;
+}
+
+export interface AuditPerson {
+  id: string;
+  name: string;
+  email: string;
+}
+
+/** İşlem geçmişi satırı: kim, hangi hesaba, ne zaman, ne yaptı, gerekçe. */
+export interface UserAuditEntry {
+  id: string;
+  action: string;
+  actor: AuditPerson;
+  target: AuditPerson;
+  fromStatus: UserStatus | null;
+  toStatus: UserStatus | null;
+  reason: string | null;
+  createdAt: string;
+}
+
+/**
+ * GET /admin/users/summary — yönetim paneli sayaçları ve bildirim zili tek istekte.
+ * Sayılar liste ucuyla aynı veriden: sayaca tıklayınca açılan filtreli listede aynı sayı görünür.
+ */
+export interface AdminUserSummary {
+  counts: Record<UserStatus, number>;
+  /** Açık dondurma/silme talebi olan kullanıcı sayısı (liste: `openRequest=1`) */
+  openRequests: number;
+  /** Son 7 günde yapılan kayıt başvurusu sayısı */
+  newThisWeek: number;
+  /** En eski 5 bekleyen başvuru (ilk başvuran ilk sırada) */
+  pending: AdminUserListItem[];
+  /** Son kullanıcı işlemleri */
+  recent: UserAuditEntry[];
+}
+
+export interface AdminUserDetail extends Omit<AdminUserListItem, 'openRequest'> {
+  phone: string | null;
+  /** Son ret/askı gerekçesi — yalnız yönetimde görünür (karar #22) */
+  statusReason: string | null;
+  updatedAt: string;
+  openRequests: { id: string; type: AccountRequestKind; note: string | null; createdAt: string }[];
+  history: UserAuditEntry[];
+}

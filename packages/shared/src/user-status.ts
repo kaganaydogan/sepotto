@@ -1,0 +1,71 @@
+import type { Role, UserStatus } from './roles.js';
+
+/**
+ * Hesap durum makinesi (karar tablosu #20–#22) — tek doğruluk kaynağı.
+ * Backend her işlemi `checkUserAction` ile kontrol eder;
+ * frontend aynı fonksiyonla hangi düğmelerin görüneceğine karar verir.
+ */
+export const USER_ACTIONS = ['APPROVE', 'REJECT', 'SUSPEND', 'ACTIVATE'] as const;
+export type UserAction = (typeof USER_ACTIONS)[number];
+
+interface UserTransition {
+  from: UserStatus;
+  to: UserStatus;
+  /** Gerekçe zorunlu mu? (ret ve askı: evet · etkinleştirme: isteğe bağlı · onay: alınmaz) */
+  reason: 'required' | 'optional' | 'none';
+}
+
+export const USER_TRANSITIONS: Record<UserAction, UserTransition> = {
+  APPROVE: { from: 'PENDING', to: 'ACTIVE', reason: 'none' },
+  REJECT: { from: 'PENDING', to: 'REJECTED', reason: 'required' },
+  SUSPEND: { from: 'ACTIVE', to: 'SUSPENDED', reason: 'required' },
+  ACTIVATE: { from: 'SUSPENDED', to: 'ACTIVE', reason: 'optional' },
+};
+
+export const USER_ACTION_LABELS: Record<UserAction, string> = {
+  APPROVE: 'Onayla',
+  REJECT: 'Reddet',
+  SUSPEND: 'Askıya Al',
+  ACTIVATE: 'Etkinleştir',
+};
+
+/** İşlem geçmişine yazılan işlem adları (AuditLog.action). */
+export const USER_AUDIT_ACTIONS: Record<UserAction, string> = {
+  APPROVE: 'user.approve',
+  REJECT: 'user.reject',
+  SUSPEND: 'user.suspend',
+  ACTIVATE: 'user.activate',
+};
+
+/** İşlem geçmişi ekranında gösterilen metin: "user.suspend" → "Askıya aldı" */
+export const USER_AUDIT_LABELS: Record<string, string> = {
+  'user.approve': 'Başvuruyu onayladı',
+  'user.reject': 'Başvuruyu reddetti',
+  'user.suspend': 'Hesabı askıya aldı',
+  'user.activate': 'Hesabı etkinleştirdi',
+};
+
+/** İşlemin neden yapılamadığı. `null` → yapılabilir. */
+export type UserActionBlock =
+  | 'SELF' // yönetici kendi hesabına işlem yapamaz (#21)
+  | 'PROTECTED' // ADMIN rolündeki hesap askıya alınamaz (#21)
+  | 'INVALID_STATE'; // bu durumdan bu işleme geçiş yok (#20)
+
+export function checkUserAction(
+  action: UserAction,
+  target: { id: string; status: UserStatus; role: Role },
+  actorId: string,
+): UserActionBlock | null {
+  if (target.id === actorId) return 'SELF';
+  if (USER_TRANSITIONS[action].from !== target.status) return 'INVALID_STATE';
+  if (action === 'SUSPEND' && target.role === 'ADMIN') return 'PROTECTED';
+  return null;
+}
+
+/** Hedef hesap için şu an yapılabilecek işlemler (detay ekranındaki düğmeler). */
+export function availableUserActions(
+  target: { id: string; status: UserStatus; role: Role },
+  actorId: string,
+): UserAction[] {
+  return USER_ACTIONS.filter((a) => checkUserAction(a, target, actorId) === null);
+}

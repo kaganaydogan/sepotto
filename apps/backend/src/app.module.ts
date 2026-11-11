@@ -6,6 +6,7 @@ import { HealthController } from './health/health.controller.js';
 import { SessionGuard } from './auth/session.guard.js';
 import { RolesGuard } from './auth/roles.guard.js';
 import { AuthModule } from './auth/auth.module.js';
+import { AdminUsersModule } from './admin-users/admin-users.module.js';
 
 @Module({
   imports: [
@@ -13,6 +14,7 @@ import { AuthModule } from './auth/auth.module.js';
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
     PrismaModule,
     AuthModule,
+    AdminUsersModule,
   ],
   controllers: [HealthController],
   providers: [

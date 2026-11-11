@@ -1,0 +1,101 @@
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type {
+  AdminUserDetail,
+  AdminUserListResponse,
+  AdminUserSummary,
+  Paginated,
+  UserAction,
+  UserAuditEntry,
+  UserStatus,
+} from '@sepotto/shared'
+import { api } from '@/lib/api'
+
+/** Kullanıcı yönetimi API çağrıları. Bütün anahtarlar ['admin-users', ...] altında. */
+const KEY = ['admin-users'] as const
+
+export interface UserListParams {
+  q: string
+  status: UserStatus | undefined
+  openRequest: boolean
+  page: number
+}
+
+export function useAdminUsers(params: UserListParams) {
+  const search = new URLSearchParams({ page: String(params.page) })
+  if (params.q) search.set('q', params.q)
+  if (params.status) search.set('status', params.status)
+  if (params.openRequest) search.set('openRequest', '1')
+
+  return useQuery({
+    queryKey: [...KEY, 'list', params],
+    queryFn: () => api<AdminUserListResponse>(`/admin/users?${search}`),
+    // Sayfa/sekme değişirken eski liste ekranda kalır (titreme olmaz)
+    placeholderData: keepPreviousData,
+  })
+}
+
+/**
+ * Yönetim paneli sayaçları + bildirim zili. 30 sn'de bir ve sekmeye dönünce yenilenir
+ * (başka bir yönetici işlem yaptıysa veya yeni başvuru geldiyse sayı güncellensin).
+ * `enabled: false` → istek hiç atılmaz (ör. ADMIN olmayan kullanıcı).
+ */
+export function useAdminSummary(enabled = true) {
+  return useQuery({
+    queryKey: [...KEY, 'summary'],
+    queryFn: () => api<AdminUserSummary>('/admin/users/summary'),
+    enabled,
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: 'always',
+  })
+}
+
+export function useAdminUser(id: string) {
+  return useQuery({
+    queryKey: [...KEY, 'detail', id],
+    queryFn: () => api<AdminUserDetail>(`/admin/users/${encodeURIComponent(id)}`),
+  })
+}
+
+export function useUserHistory(page: number, userId?: string) {
+  const search = new URLSearchParams({ page: String(page) })
+  if (userId) search.set('userId', userId)
+  return useQuery({
+    queryKey: [...KEY, 'history', page, userId],
+    queryFn: () => api<Paginated<UserAuditEntry>>(`/admin/users/history?${search}`),
+    placeholderData: keepPreviousData,
+  })
+}
+
+const ACTION_PATHS: Record<UserAction, string> = {
+  APPROVE: 'approve',
+  REJECT: 'reject',
+  SUSPEND: 'suspend',
+  ACTIVATE: 'activate',
+}
+
+/**
+ * Onay / ret / askı / etkinleştirme. Başarılı olunca dönen güncel detay önbelleğe yazılır,
+ * listeler ve işlem geçmişi yeniden çekilir (sekme sayıları güncellensin).
+ */
+export function useUserDecision(id: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ action, reason }: { action: UserAction; reason?: string }) =>
+      api<AdminUserDetail>(`/admin/users/${encodeURIComponent(id)}/${ACTION_PATHS[action]}`, {
+        method: 'POST',
+        body: reason ? { reason } : {},
+      }),
+    onSuccess: (detail) => {
+      queryClient.setQueryData([...KEY, 'detail', id], detail)
+      void queryClient.invalidateQueries({ queryKey: [...KEY, 'list'] })
+      void queryClient.invalidateQueries({ queryKey: [...KEY, 'history'] })
+      void queryClient.invalidateQueries({ queryKey: [...KEY, 'summary'] })
+    },
+  })
+}
+
+/** Kayıt başka bir yöneticinin işlemiyle değiştiyse (409) güncel hâli göstermek için. */
+export function useRefreshAdminUsers() {
+  const queryClient = useQueryClient()
+  return () => queryClient.invalidateQueries({ queryKey: KEY })
+}

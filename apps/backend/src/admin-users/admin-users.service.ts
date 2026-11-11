@@ -1,0 +1,305 @@
+import { Injectable } from '@nestjs/common';
+import {
+  ADMIN_USERS_PAGE_SIZE,
+  USER_AUDIT_ACTIONS,
+  USER_STATUS_LABELS,
+  USER_STATUSES,
+  USER_TRANSITIONS,
+  checkUserAction,
+  type AdminUserDetail,
+  type AdminUserListQuery,
+  type AdminUserListItem,
+  type AdminUserListResponse,
+  type AdminUserSummary,
+  type Paginated,
+  type UserAction,
+  type UserAuditEntry,
+  type UserStatus,
+} from '@sepotto/shared';
+import { Prisma } from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { ApiException } from '../common/api-exception.js';
+import type { AuthUser } from '../auth/decorators.js';
+
+/** İşlem geçmişinde kullanıcı işlemlerinin hedef türü (AuditLog.targetType). */
+const AUDIT_TARGET = 'user';
+
+/** Detay ekranında gösterilen son işlem sayısı. Tamamı "İşlem geçmişi" ekranında. */
+const DETAIL_HISTORY_LIMIT = 50;
+
+/** Yönetim panelinde gösterilen bekleyen başvuru ve son işlem sayısı. */
+const SUMMARY_PENDING_LIMIT = 5;
+const SUMMARY_RECENT_LIMIT = 6;
+
+/**
+ * Yanıta giren alanlar AÇIKÇA seçilir. passwordHash, oturumlar, şifre sıfırlama token'ları
+ * hiçbir zaman seçilmez; böylece yanlışlıkla bile yanıta giremez (karar #24).
+ */
+const LIST_FIELDS = {
+  id: true,
+  email: true,
+  firstName: true,
+  lastName: true,
+  role: true,
+  status: true,
+  createdAt: true,
+  accountRequests: { where: { status: 'OPEN' }, select: { type: true }, orderBy: { createdAt: 'desc' }, take: 1 },
+} satisfies Prisma.UserSelect;
+
+/**
+ * İşlem geçmişine yazılan ek bilgi. Kişilerin adı/e-postası işlem anındaki hâliyle saklanır:
+ * kişi sonradan adını değiştirse de geçmiş kaydı "o gün kim, kime" sorusuna doğru cevap verir.
+ */
+interface UserAuditMetadata {
+  fromStatus: UserStatus;
+  toStatus: UserStatus;
+  actor: { name: string; email: string };
+  target: { name: string; email: string };
+  /** Askıda kapatılan oturum sayısı (oturumun kendisi değil, yalnız sayı) */
+  sessionsClosed?: number;
+}
+
+@Injectable()
+export class AdminUsersService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  /** Liste: arama + durum sekmesi + açık talep filtresi + sayfalama. Sayfa boyutu sabit. */
+  async list(query: AdminUserListQuery): Promise<AdminUserListResponse> {
+    const base: Prisma.UserWhereInput = {
+      AND: [
+        searchWhere(query.q),
+        query.openRequest ? { accountRequests: { some: { status: 'OPEN' } } } : {},
+      ],
+    };
+    const where: Prisma.UserWhereInput = query.status ? { ...base, status: query.status } : base;
+    const pageSize = ADMIN_USERS_PAGE_SIZE;
+
+    const [groups, rows] = await Promise.all([
+      // Sekmelerdeki sayılar: aramaya uyan hesaplar duruma göre (tek sorgu)
+      this.prisma.user.groupBy({ by: ['status'], where: base, _count: { _all: true } }),
+      this.prisma.user.findMany({
+        where,
+        select: LIST_FIELDS,
+        // Onay bekleyenler: ilk başvuran üstte (sıra gibi). Diğerleri: en yeni üstte.
+        orderBy: [{ createdAt: query.status === 'PENDING' ? 'asc' : 'desc' }, { id: 'asc' }],
+        skip: (query.page - 1) * pageSize,
+        take: pageSize,
+      }),
+    ]);
+
+    const counts = Object.fromEntries(USER_STATUSES.map((s) => [s, 0])) as Record<UserStatus, number>;
+    for (const g of groups) counts[g.status] = g._count._all;
+    const total = query.status ? counts[query.status] : Object.values(counts).reduce((a, b) => a + b, 0);
+
+    return { items: rows.map(toListItem), total, page: query.page, pageSize, counts };
+  }
+
+  /**
+   * Yönetim paneli ve bildirim zili: durum sayıları, açık talepler, haftalık başvuru,
+   * en eski bekleyen başvurular ve son işlemler. Sayılar liste ucuyla aynı koşullardan hesaplanır.
+   */
+  async summary(): Promise<AdminUserSummary> {
+    const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    const [groups, openRequests, newThisWeek, pending, logs] = await Promise.all([
+      this.prisma.user.groupBy({ by: ['status'], _count: { _all: true } }),
+      this.prisma.user.count({ where: { accountRequests: { some: { status: 'OPEN' } } } }),
+      this.prisma.user.count({ where: { createdAt: { gte: weekAgo } } }),
+      this.prisma.user.findMany({
+        where: { status: 'PENDING' },
+        select: LIST_FIELDS,
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        take: SUMMARY_PENDING_LIMIT,
+      }),
+      this.prisma.auditLog.findMany({
+        where: { targetType: AUDIT_TARGET },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: SUMMARY_RECENT_LIMIT,
+      }),
+    ]);
+
+    const counts = Object.fromEntries(USER_STATUSES.map((s) => [s, 0])) as Record<UserStatus, number>;
+    for (const g of groups) counts[g.status] = g._count._all;
+
+    return { counts, openRequests, newThisWeek, pending: pending.map(toListItem), recent: logs.map(toAuditEntry) };
+  }
+
+  /** Kullanıcı detayı: bilgiler + açık hesap talepleri + bu hesaba yapılan son işlemler. */
+  async detail(id: string): Promise<AdminUserDetail> {
+    const user = await this.prisma.user.findUnique({
+      where: { id },
+      select: {
+        ...LIST_FIELDS,
+        phone: true,
+        statusReason: true,
+        updatedAt: true,
+        accountRequests: {
+          where: { status: 'OPEN' },
+          select: { id: true, type: true, note: true, createdAt: true },
+          orderBy: { createdAt: 'desc' },
+        },
+      },
+    });
+    if (!user) throw userNotFound();
+
+    const logs = await this.prisma.auditLog.findMany({
+      where: { targetType: AUDIT_TARGET, targetId: id },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: DETAIL_HISTORY_LIMIT,
+    });
+
+    const { accountRequests, createdAt, updatedAt, ...rest } = user;
+    return {
+      ...rest,
+      createdAt: createdAt.toISOString(),
+      updatedAt: updatedAt.toISOString(),
+      openRequests: accountRequests.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() })),
+      history: logs.map(toAuditEntry),
+    };
+  }
+
+  /**
+   * İşlem geçmişi: kullanıcı işlemleri, en yeni üstte. userId verilirse yalnız o hesaba yapılanlar.
+   * Yalnız okunur; silme/düzenleme ucu yok.
+   */
+  async history(page: number, userId?: string): Promise<Paginated<UserAuditEntry>> {
+    const pageSize = ADMIN_USERS_PAGE_SIZE;
+    const where = { targetType: AUDIT_TARGET, ...(userId && { targetId: userId }) };
+    const [total, logs] = await Promise.all([
+      this.prisma.auditLog.count({ where }),
+      this.prisma.auditLog.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+    ]);
+    return { items: logs.map(toAuditEntry), total, page, pageSize };
+  }
+
+  /**
+   * Onay / ret / askı / etkinleştirme. Hepsi tek transaction: durum değişir, (askıda) oturumlar
+   * silinir ve işlem geçmişine yazılır. Biri başarısız olursa hiçbiri kalıcı olmaz.
+   */
+  async decide(actor: AuthUser, id: string, action: UserAction, reason?: string): Promise<AdminUserDetail> {
+    const transition = USER_TRANSITIONS[action];
+
+    await this.prisma.$transaction(async (tx) => {
+      const target = await tx.user.findUnique({
+        where: { id },
+        select: { id: true, email: true, firstName: true, lastName: true, role: true, status: true },
+      });
+      if (!target) throw userNotFound();
+
+      const block = checkUserAction(action, target, actor.id);
+      if (block === 'SELF') {
+        throw new ApiException(403, 'SELF_ACTION', 'Kendi hesabınızda bu işlemi yapamazsınız');
+      }
+      if (block === 'INVALID_STATE') throw stateConflict(target.status);
+      if (block === 'PROTECTED') {
+        throw new ApiException(
+          403,
+          'PROTECTED_ACCOUNT',
+          'Sistem yöneticisi hesabı askıya alınamaz. Önce rolünün değiştirilmesi gerekir.',
+        );
+      }
+
+      // Durum yalnız beklenen durumdaysa değişir (iyimser kilit). Bu arada başka bir yönetici
+      // işlem yaptıysa count 0 olur → 409. Askıda rolün o arada ADMIN'e çevrilmesi de yakalanır.
+      const { count } = await tx.user.updateMany({
+        where: { id, status: transition.from, ...(action === 'SUSPEND' ? { role: { not: 'ADMIN' } } : {}) },
+        data: { status: transition.to, statusReason: transition.to === 'ACTIVE' ? null : (reason ?? null) },
+      });
+      if (count === 0) throw stateConflict();
+
+      // Askı: bütün açık oturumlar silinir → kullanıcı bir sonraki isteğinde 401 alır (karar #23).
+      // (SessionGuard ayrıca her istekte hesabın ACTIVE olduğunu kontrol eder; iki kat koruma.)
+      const sessionsClosed =
+        action === 'SUSPEND' ? (await tx.session.deleteMany({ where: { userId: id } })).count : undefined;
+
+      const metadata: UserAuditMetadata = {
+        fromStatus: transition.from,
+        toStatus: transition.to,
+        actor: { name: `${actor.firstName} ${actor.lastName}`, email: actor.email },
+        target: { name: `${target.firstName} ${target.lastName}`, email: target.email },
+        ...(sessionsClosed !== undefined && { sessionsClosed }),
+      };
+      await tx.auditLog.create({
+        data: {
+          actorId: actor.id,
+          action: USER_AUDIT_ACTIONS[action],
+          targetType: AUDIT_TARGET,
+          targetId: id,
+          reason: reason ?? null,
+          metadata: metadata as unknown as Prisma.InputJsonObject,
+        },
+      });
+    });
+
+    return this.detail(id);
+  }
+}
+
+/**
+ * Arama: ad, soyad veya e-postada "içinde geçiyor", büyük/küçük harf duyarsız.
+ * Birden çok kelime yazılırsa her kelime bir alanda geçmeli ("ayşe yılmaz" → ad Ayşe VE soyad Yılmaz).
+ * Veritabanı tr-TR kurallarıyla karşılaştırır: "İSTANBUL" ↔ "istanbul", "ılgaz" ↔ "Ilgaz".
+ */
+function searchWhere(q: string | undefined): Prisma.UserWhereInput {
+  const terms = (q ?? '').split(/\s+/).filter(Boolean).slice(0, 5);
+  return {
+    AND: terms.map((term) => ({
+      OR: (['firstName', 'lastName', 'email'] as const).map((field) => ({
+        [field]: { contains: escapeLike(term), mode: 'insensitive' as const },
+      })),
+    })),
+  };
+}
+
+/**
+ * Prisma `contains` aranan metni SQL LIKE kalıbına olduğu gibi koyar: "%" her şeyle, "_" herhangi bir
+ * karakterle eşleşir. Kullanıcının yazdığı karakterler harfiyen aransın diye önlerine "\" konur.
+ */
+function escapeLike(term: string): string {
+  return term.replace(/[\\%_]/g, (c) => `\\${c}`);
+}
+
+/** Veritabanı satırı → liste satırı (tarih metne, açık talep türü tek alana). */
+function toListItem({
+  accountRequests,
+  createdAt,
+  ...u
+}: Prisma.UserGetPayload<{ select: typeof LIST_FIELDS }>): AdminUserListItem {
+  return { ...u, createdAt: createdAt.toISOString(), openRequest: accountRequests[0]?.type ?? null };
+}
+
+function toAuditEntry(log: {
+  id: string;
+  action: string;
+  actorId: string;
+  targetId: string;
+  reason: string | null;
+  metadata: Prisma.JsonValue;
+  createdAt: Date;
+}): UserAuditEntry {
+  const m = (log.metadata ?? {}) as Partial<UserAuditMetadata>;
+  return {
+    id: log.id,
+    action: log.action,
+    actor: { id: log.actorId, name: m.actor?.name ?? '—', email: m.actor?.email ?? '' },
+    target: { id: log.targetId, name: m.target?.name ?? '—', email: m.target?.email ?? '' },
+    fromStatus: m.fromStatus ?? null,
+    toStatus: m.toStatus ?? null,
+    reason: log.reason,
+    createdAt: log.createdAt.toISOString(),
+  };
+}
+
+function userNotFound() {
+  return new ApiException(404, 'USER_NOT_FOUND', 'Kullanıcı bulunamadı');
+}
+
+/** Hesap bu arada başka bir işlemle değişti (veya bu durumda bu işlem yapılamaz). */
+function stateConflict(current?: UserStatus) {
+  const now = current ? ` Hesabın şu anki durumu: ${USER_STATUS_LABELS[current]}.` : '';
+  return new ApiException(409, 'USER_STATE_CONFLICT', `Bu işlem artık yapılamıyor.${now} Sayfayı yenileyin.`);
+}
