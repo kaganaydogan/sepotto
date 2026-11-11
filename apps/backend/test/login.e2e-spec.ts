@@ -112,6 +112,34 @@ describe('Giriş Yap (e2e)', () => {
     expect(a).not.toBe(b);
   });
 
+  it('1. aynı tarayıcıda yeniden giriş yapılınca önceki oturum kapanır', async () => {
+    const first = sidFrom(await login(testEmail('uye')).expect(200))!;
+    const second = sidFrom(
+      await http()
+        .post('/api/v1/auth/login')
+        .set('Cookie', `sid=${first}`)
+        .send({ email: testEmail('uye'), password: PASSWORD })
+        .expect(200),
+    );
+    expect(second).not.toBe(first);
+    expect(await prisma.session.count({ where: { tokenHash: hashToken(first) } })).toBe(0);
+    await http().get('/api/v1/auth/me').set('Cookie', `sid=${first}`).expect(401);
+  });
+
+  it('1. site HTTPS ile yayındaysa cookie yalnız HTTPS üzerinden gönderilir (Secure)', async () => {
+    const plain = ([] as string[]).concat((await login(testEmail('uye')).expect(200)).headers['set-cookie'] ?? []);
+    expect(plain.join()).not.toMatch(/Secure/i); // geliştirmede http://localhost
+
+    const original = process.env.WEB_URL;
+    process.env.WEB_URL = 'https://ilan.sepotto.test';
+    try {
+      const res = await login(testEmail('uye')).expect(200);
+      expect(([] as string[]).concat(res.headers['set-cookie'] ?? []).join()).toMatch(/; Secure/i);
+    } finally {
+      process.env.WEB_URL = original;
+    }
+  });
+
   it('2. yanlış parola reddedilir; kayıtlı olmayan e-postayla aynı genel uyarı döner', async () => {
     const wrong = await login(testEmail('uye'), 'Yanlis1234').expect(401);
     const unknown = await login(testEmail('olmayan'), 'Yanlis1234').expect(401);
@@ -201,6 +229,22 @@ describe('Giriş Yap (e2e)', () => {
       }
       expect(statuses.slice(0, LOGIN_THROTTLE.limit).every((s) => s === 400)).toBe(true);
       expect(statuses.at(-1)).toBe(429);
+    } finally {
+      await fresh.close();
+    }
+  });
+
+  it('ters proxy arkasında (TRUST_PROXY) her istemcinin IP sınırı ayrı sayılır', async () => {
+    process.env.TRUST_PROXY = '1';
+    const fresh = await createApp();
+    delete process.env.TRUST_PROXY;
+    try {
+      const from = (ip: string) =>
+        request(fresh.getHttpServer()).post('/api/v1/auth/login').set('X-Forwarded-For', ip).send({});
+      for (let i = 0; i < LOGIN_THROTTLE.limit; i++) await from('10.0.0.1').expect(400);
+      await from('10.0.0.1').expect(429);
+      // Aynı proxy'den gelen başka üye etkilenmez
+      await from('10.0.0.2').expect(400);
     } finally {
       await fresh.close();
     }

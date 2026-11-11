@@ -26,6 +26,8 @@ export class AuthService {
     if (this.allowedDomains.length === 0) {
       new Logger('Auth').warn('ALLOWED_EMAIL_DOMAINS tanımlı değil: her alan adından kayıt başvurusu kabul ediliyor.');
     }
+    // Sahte özet açılışta hazırlansın: ilk "kayıtlı olmayan e-posta" denemesi de diğerleri kadar sürsün
+    void dummyPasswordHash();
   }
 
   /**
@@ -67,7 +69,10 @@ export class AuthService {
    * Yanlış e-posta ile yanlış parola aynı yanıtı alır; hangisinin yanlış olduğu söylenmez.
    * Hesap durumu ancak parola doğruysa açıklanır (parolayı bilmeyen hesabın durumunu öğrenemez).
    */
-  async login(input: LoginInput, userAgent?: string): Promise<{ token: string; expiresAt: Date; user: SessionUser }> {
+  async login(
+    input: LoginInput,
+    meta: { userAgent?: string; previousToken?: string } = {},
+  ): Promise<{ token: string; expiresAt: Date; user: SessionUser }> {
     const lockedMs = this.attempts.lockedFor(input.email);
     if (lockedMs > 0) {
       const minutes = Math.ceil(lockedMs / 60_000);
@@ -96,10 +101,14 @@ export class AuthService {
     const token = newToken();
     const expiresAt = sessionExpiry();
     await this.prisma.$transaction([
+      // Bu tarayıcının önceki oturumu (başka hesapla açılmış olsa bile) kapanır: tarayıcı başına tek oturum
+      ...(meta.previousToken
+        ? [this.prisma.session.deleteMany({ where: { tokenHash: hashToken(meta.previousToken) } })]
+        : []),
       // Süresi dolmuş eski oturumları temizle (tablo şişmesin)
       this.prisma.session.deleteMany({ where: { userId: user.id, expiresAt: { lt: new Date() } } }),
       this.prisma.session.create({
-        data: { userId: user.id, tokenHash: hashToken(token), expiresAt, userAgent: userAgent?.slice(0, 255) },
+        data: { userId: user.id, tokenHash: hashToken(token), expiresAt, userAgent: meta.userAgent?.slice(0, 255) },
       }),
     ]);
 

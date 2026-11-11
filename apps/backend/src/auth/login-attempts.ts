@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 
 /** Aynı e-postaya art arda en fazla 5 hatalı deneme; sonra 15 dakika kilit (karar tablosu #17). */
-export const LOGIN_LOCK = { maxFailures: 5, windowMs: 15 * 60_000 };
+export const LOGIN_LOCK = { maxFailures: 5, windowMs: 15 * 60_000, maxTracked: 10_000 };
 
 interface Entry {
   failures: number;
@@ -27,9 +27,22 @@ export class LoginAttempts {
   }
 
   recordFailure(email: string, now = Date.now()) {
+    // Çok sayıda uydurma e-postayla belleği doldurma girişimine karşı: sınır aşılınca süresi dolanlar silinir
+    if (this.entries.size >= LOGIN_LOCK.maxTracked) this.pruneExpired(now);
     const entry = this.current(email, now) ?? { failures: 0, resetAt: now + LOGIN_LOCK.windowMs };
     entry.failures++;
     this.entries.set(email, entry);
+  }
+
+  /** Takip edilen e-posta sayısı (test için). */
+  get size() {
+    return this.entries.size;
+  }
+
+  private pruneExpired(now: number) {
+    for (const [email, entry] of this.entries) if (entry.resetAt <= now) this.entries.delete(email);
+    // Hâlâ doluysa en eski kayıt silinir (Map ekleme sırasını korur); bellek hiçbir durumda sınırı aşmaz
+    if (this.entries.size >= LOGIN_LOCK.maxTracked) this.entries.delete(this.entries.keys().next().value!);
   }
 
   /** Doğru şifre girilince sayaç silinir. */

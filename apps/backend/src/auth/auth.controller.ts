@@ -10,7 +10,7 @@ import {
 } from '@sepotto/shared';
 import { AuthService } from './auth.service.js';
 import { CurrentUser, Public, type AuthUser } from './decorators.js';
-import { cookieOptions, SESSION_COOKIE } from './session.js';
+import { SESSION_COOKIE, sessionCookieOptions } from './session.js';
 
 /**
  * Kayıt ucu sınırı: aynı IP'den 15 dakikada en fazla 10 deneme.
@@ -53,8 +53,11 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<SessionUser> {
-    const { token, expiresAt, user } = await this.auth.login(body, req.headers['user-agent']);
-    res.cookie(SESSION_COOKIE, token, { ...cookieOptions, expires: expiresAt });
+    const { token, expiresAt, user } = await this.auth.login(body, {
+      userAgent: req.headers['user-agent'],
+      previousToken: req.cookies?.[SESSION_COOKIE],
+    });
+    res.cookie(SESSION_COOKIE, token, { ...sessionCookieOptions(), expires: expiresAt });
     return user;
   }
 
@@ -64,7 +67,7 @@ export class AuthController {
   @Post('logout')
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     await this.auth.logout(req.cookies?.[SESSION_COOKIE]);
-    res.clearCookie(SESSION_COOKIE, cookieOptions);
+    res.clearCookie(SESSION_COOKIE, sessionCookieOptions());
   }
 
   // TODO POST /auth/forgot-password, POST /auth/reset-password

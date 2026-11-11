@@ -16,5 +16,8 @@ export function useMe() {
         throw e
       }
     },
+    // Sekmeye her dönüşte oturum yeniden sorulur: başka sekmede çıkış yapıldıysa veya hesap
+    // askıya alındıysa kullanıcı hemen giriş ekranına döner.
+    refetchOnWindowFocus: 'always',
   })
 }

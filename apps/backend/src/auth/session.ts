@@ -17,9 +17,16 @@ export function sessionExpiry(now = new Date()): Date {
   return new Date(now.getTime() + days * 24 * 60 * 60 * 1000);
 }
 
-export const cookieOptions = {
-  httpOnly: true, // JavaScript okuyamaz
-  sameSite: 'lax' as const, // başka sitelerden gelen POST isteklerinde gönderilmez
-  secure: process.env.NODE_ENV === 'production', // canlıda yalnız HTTPS
-  path: '/',
-};
+/**
+ * Oturum cookie'si ayarları. Fonksiyon olmasının sebebi: .env, modüller yüklendikten SONRA okunur;
+ * sabit olsaydı WEB_URL henüz boşken hesaplanırdı.
+ */
+export function sessionCookieOptions() {
+  return {
+    httpOnly: true, // JavaScript okuyamaz
+    sameSite: 'lax' as const, // başka sitelerden gelen POST isteklerinde gönderilmez
+    // Site HTTPS ile yayındaysa cookie yalnız HTTPS üzerinden gönderilir
+    secure: process.env.WEB_URL?.startsWith('https://') ?? false,
+    path: '/',
+  };
+}

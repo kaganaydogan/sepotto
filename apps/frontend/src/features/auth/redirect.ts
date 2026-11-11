@@ -11,9 +11,18 @@ export interface LoginRedirectState {
  * üye → Ana Sayfa, yetkili → yönetim alanı.
  */
 export function afterLoginPath(user: SessionUser, from: string | undefined): string {
-  // Yalnız uygulama içi adres ("//site.com" gibi dış adreslere yönlendirme yapılmaz)
-  const safeFrom = from?.startsWith('/') && !from.startsWith('//') ? from : undefined
+  const safeFrom = sameOriginPath(from)
   // Üye yönetim bağlantısından geldiyse oraya değil kendi ana sayfasına
   if (safeFrom && (isStaff(user.role) || !safeFrom.startsWith('/yonetim'))) return safeFrom
   return homePathFor(user.role)
+}
+
+/**
+ * Yalnız bu sitenin içindeki bir adres kabul edilir. "//site.com" ve "/\site.com" gibi
+ * tarayıcının başka siteye çevirdiği biçimler reddedilir.
+ */
+function sameOriginPath(path: string | undefined): string | undefined {
+  if (!path?.startsWith('/')) return undefined
+  const url = new URL(path, window.location.origin)
+  return url.origin === window.location.origin ? url.pathname + url.search : undefined
 }

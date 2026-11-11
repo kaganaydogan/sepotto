@@ -20,6 +20,12 @@ describe('hatalı giriş sayacı', () => {
     expect(attempts.lockedFor(email, t0 + LOGIN_LOCK.windowMs)).toBe(0);
   });
 
+  it('takip edilen e-posta sayısı üst sınırı aşmaz (bellek şişirme girişimi)', () => {
+    const attempts = new LoginAttempts();
+    for (let i = 0; i < LOGIN_LOCK.maxTracked + 50; i++) attempts.recordFailure(`uydurma${i}@x.com`, t0);
+    expect(attempts.size).toBeLessThanOrEqual(LOGIN_LOCK.maxTracked);
+  });
+
   it('doğru giriş sayacı sıfırlar; hesaplar birbirini etkilemez', () => {
     const attempts = new LoginAttempts();
     for (let i = 0; i < LOGIN_LOCK.maxFailures - 1; i++) attempts.recordFailure(email, t0);
