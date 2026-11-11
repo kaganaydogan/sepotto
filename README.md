@@ -31,6 +31,7 @@
    ```
 
    `DATABASE_URL` içindeki kullanıcı adı ve şifreyi kendi PostgreSQL bilgilerine göre düzenle.
+   `ALLOWED_EMAIL_DOMAINS` kayıt olunabilecek e-posta alan adlarıdır (deneme hesapları için `sepotto.test`).
 
 4. **Tabloları oluştur ve deneme verisini yükle**
 

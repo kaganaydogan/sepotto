@@ -151,6 +151,26 @@ describe('Altyapı (e2e)', () => {
     expect(res.body.code).toBe('BAD_ORIGIN');
   });
 
+  it('CSRF: web uygulamasından (WEB_URL) gelen istek, proxy Host başlığını değiştirse de kabul edilir', async () => {
+    // Vite proxy'si Host'u backend adresine çevirir; Origin ise web adresi olarak kalır
+    const webOrigin = new URL(process.env.WEB_URL ?? '').origin;
+    await http().post('/api/v1/probe/register').set('Origin', webOrigin).send(validForm).expect(201);
+  });
+
+  it('CSRF: API ile aynı adresten gelen istek kabul edilir', async () => {
+    await http()
+      .post('/api/v1/probe/register')
+      .set('Host', 'ilan.sepotto.test')
+      .set('Origin', 'http://ilan.sepotto.test')
+      .send(validForm)
+      .expect(201);
+  });
+
+  it('CSRF: bozuk Origin ("null") 500 değil 403 döner', async () => {
+    const res = await http().post('/api/v1/probe/register').set('Origin', 'null').send(validForm).expect(403);
+    expect(res.body.code).toBe('BAD_ORIGIN');
+  });
+
   it('bilinmeyen adres 404 ve ortak hata biçimi döner', async () => {
     const res = await http().get('/api/v1/olmayan-adres').expect(404);
     expect(res.body.code).toBe('NOT_FOUND');

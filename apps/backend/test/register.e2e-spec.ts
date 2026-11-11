@@ -1,0 +1,150 @@
+/**
+ * Kayıt Ol — temel akış + güvenlik kontrolleri.
+ * Gerçek veritabanını kullanır; oluşturduğu kullanıcıları sonunda siler.
+ *
+ * Not: kayıt ucu IP başına 15 dakikada 10 istekle sınırlı (REGISTER_THROTTLE).
+ * Ana testler bu sınırın altında kalır; sınırın kendisi en sonda ayrı bir uygulamayla denenir.
+ */
+import type { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import { randomUUID } from 'node:crypto';
+import { loadEnv } from '../src/env.js';
+import { AppModule } from '../src/app.module.js';
+import { configureApp } from '../src/app.setup.js';
+import { PrismaService } from '../src/prisma/prisma.service.js';
+import { REGISTER_THROTTLE } from '../src/auth/auth.controller.js';
+
+loadEnv();
+// Test .env içeriğine bağlı kalmasın: izinli alan adı burada sabitlenir.
+process.env.ALLOWED_EMAIL_DOMAINS = 'sepotto.test';
+
+const runId = randomUUID().slice(0, 8);
+const testEmail = (name: string) => `e2e-${runId}-${name}@sepotto.test`;
+
+const form = (name: string) => ({
+  firstName: 'Ayşe',
+  lastName: 'Kayıt',
+  email: testEmail(name),
+  password: 'Guclu1234',
+  passwordConfirm: 'Guclu1234',
+  acceptTerms: true,
+});
+
+async function createApp() {
+  const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+  const app = configureApp(moduleRef.createNestApplication());
+  await app.init();
+  return app;
+}
+
+describe('Kayıt Ol (e2e)', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+
+  beforeAll(async () => {
+    app = await createApp();
+    prisma = app.get(PrismaService);
+  });
+
+  afterAll(async () => {
+    await prisma.user.deleteMany({ where: { email: { startsWith: `e2e-${runId}-` } } });
+    await app.close();
+  });
+
+  const register = (body: object) => request(app.getHttpServer()).post('/api/v1/auth/register').send(body);
+  const countByEmail = (email: string) => prisma.user.count({ where: { email } });
+
+  it('1. geçerli form → hesap Onay bekliyor durumunda, üye rolüyle kaydedilir', async () => {
+    const res = await register({ ...form('gecerli'), email: `  ${testEmail('gecerli').toUpperCase()} ` }).expect(201);
+
+    // Yanıtta kimlik, parola özeti veya oturum yok
+    expect(res.body).toEqual({ status: 'PENDING' });
+    expect(res.headers['set-cookie']).toBeUndefined();
+
+    const user = await prisma.user.findUniqueOrThrow({ where: { email: testEmail('gecerli') } });
+    expect(user.status).toBe('PENDING');
+    expect(user.role).toBe('MEMBER');
+    expect(user.firstName).toBe('Ayşe');
+    // Parola düz metin saklanmaz; argon2id özeti saklanır
+    expect(user.passwordHash).not.toContain('Guclu1234');
+    expect(user.passwordHash.startsWith('$argon2id$')).toBe(true);
+    expect(await prisma.session.count({ where: { userId: user.id } })).toBe(0);
+  });
+
+  it('2. aynı e-postayla tekrar kayıt → ikinci hesap oluşmaz, hata e-posta alanında', async () => {
+    await register(form('tekrar')).expect(201);
+    const res = await register({ ...form('tekrar'), email: testEmail('tekrar').toUpperCase() }).expect(409);
+
+    expect(res.body.code).toBe('EMAIL_TAKEN');
+    expect(res.body.fieldErrors.email).toHaveLength(1);
+    expect(await countByEmail(testEmail('tekrar'))).toBe(1);
+  });
+
+  it('2. aynı e-postayla aynı anda iki istek → yalnız biri kaydedilir', async () => {
+    const results = await Promise.all([register(form('ayni-anda')), register(form('ayni-anda'))]);
+
+    expect(results.map((r) => r.status).sort((a, b) => a - b)).toEqual([201, 409]);
+    expect(results.find((r) => r.status === 409)?.body.code).toBe('EMAIL_TAKEN');
+    expect(await countByEmail(testEmail('ayni-anda'))).toBe(1);
+  });
+
+  it('2. ön kontrolü geçen yarış durumunda veritabanı kuralı ikinci hesabı engeller', async () => {
+    await prisma.user.create({
+      data: { email: testEmail('yaris'), passwordHash: 'x', firstName: 'Var', lastName: 'Olan' },
+    });
+    // Ön kontrol "kayıt yok" desin: iki isteğin aynı anda geçtiği durumu birebir taklit eder
+    const spy = vi.spyOn(prisma.user, 'findUnique').mockResolvedValueOnce(null);
+
+    const res = await register(form('yaris')).expect(409);
+    // Ön kontrol gerçekten atlandı mı? Atlanmadıysa 409 ön kontrolden gelmiştir, test bir şey kanıtlamaz.
+    expect(spy).toHaveBeenCalledOnce();
+    spy.mockRestore();
+
+    expect(res.body.code).toBe('EMAIL_TAKEN');
+    expect(await countByEmail(testEmail('yaris'))).toBe(1);
+  });
+
+  it('3. şifre tekrarı uyuşmazsa hata şifre tekrarı alanında döner, kayıt oluşmaz', async () => {
+    const res = await register({ ...form('uyusmayan'), passwordConfirm: 'Baska1234' }).expect(400);
+
+    expect(res.body.code).toBe('VALIDATION_ERROR');
+    expect(res.body.fieldErrors).toEqual({ passwordConfirm: ['Şifreler eşleşmiyor'] });
+    expect(await countByEmail(testEmail('uyusmayan'))).toBe(0);
+  });
+
+  it('4. istekte rol/durum gönderilse de hesap üye ve onay bekliyor olarak kalır', async () => {
+    await register({ ...form('rol'), role: 'ADMIN', status: 'ACTIVE', statusReason: 'x' }).expect(201);
+
+    const user = await prisma.user.findUniqueOrThrow({ where: { email: testEmail('rol') } });
+    expect(user.role).toBe('MEMBER');
+    expect(user.status).toBe('PENDING');
+    expect(user.statusReason).toBeNull();
+  });
+
+  it('izinli olmayan e-posta reddedilir, kayıt oluşmaz', async () => {
+    const email = `e2e-${runId}-dis@gmail.com`;
+    const res = await register({ ...form('dis'), email }).expect(400);
+
+    expect(res.body.fieldErrors.email[0]).toContain('@sepotto.test');
+    expect(await countByEmail(email)).toBe(0);
+  });
+
+  it('istek sınırı aşılınca 429 döner', async () => {
+    // Ayrı uygulama: sayaç sıfırdan başlar, sonuç önceki testlere bağlı olmaz
+    const fresh = await createApp();
+    try {
+      const statuses: number[] = [];
+      for (let i = 0; i <= REGISTER_THROTTLE.limit; i++) {
+        // Boş gövde: doğrulamada düşer, veritabanına ve parola özetine hiç ulaşmaz
+        const res = await request(fresh.getHttpServer()).post('/api/v1/auth/register').send({});
+        statuses.push(res.status);
+        if (res.status === 429) expect(res.body.code).toBe('TOO_MANY_REQUESTS');
+      }
+      expect(statuses.slice(0, REGISTER_THROTTLE.limit).every((s) => s === 400)).toBe(true);
+      expect(statuses.at(-1)).toBe(429);
+    } finally {
+      await fresh.close();
+    }
+  });
+});

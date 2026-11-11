@@ -13,13 +13,26 @@ export function AppLayout() {
             <Link to="/giris" className="hover:underline">
               Giriş Yap
             </Link>
+            <Link to="/kayit" className="hover:underline">
+              Kayıt Ol
+            </Link>
           </nav>
         </div>
       </header>
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">
         <Outlet />
       </main>
-      <footer className="border-t py-4 text-center text-xs text-muted-foreground">İlan Platformu</footer>
+      <footer className="border-t py-4 text-xs text-muted-foreground">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-x-4 gap-y-1 px-4">
+          <span>İlan Platformu</span>
+          <Link to="/kullanim-kosullari" className="hover:underline">
+            Kullanım Koşulları
+          </Link>
+          <Link to="/aydinlatma-metni" className="hover:underline">
+            Aydınlatma Metni
+          </Link>
+        </div>
+      </footer>
     </div>
   )
 }
