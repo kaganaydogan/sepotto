@@ -1,27 +1,25 @@
 import type { ReactNode } from 'react'
+import { BRAND } from '@/lib/brand'
 
 /**
- * Kullanım Koşulları ve Aydınlatma Metni (kayıt formu ve alt bilgi).
- * TASLAK: yayına almadan önce bir hukukçu onaylamalı (karar tablosu #15).
- * Köşeli parantezli yerler site bilgisiyle doldurulacak.
+ * Kullanım Koşulları ve Aydınlatma Metni (kayıt formu ve alt bilgi). Karar tablosu #15.
+ * Site ve ürün adı `lib/brand.ts`'den gelir. Metin değişirse LEGAL_UPDATED tarihi de güncellenir.
  */
+const LEGAL_UPDATED = '11 Kasım 2026'
+
 function LegalPage({ title, children }: { title: string; children: ReactNode }) {
   return (
     <article className="mx-auto max-w-2xl space-y-6 text-sm leading-relaxed">
       <h1 className="text-2xl font-semibold">{title}</h1>
       {children}
-      <LegalDraftNote />
+      <LegalUpdatedNote />
     </article>
   )
 }
 
-/** Metinler hukuk birimi onayına kadar taslak (karar tablosu #15). */
-export function LegalDraftNote() {
-  return (
-    <p className="border-t pt-4 text-xs text-muted-foreground">
-      Taslak metindir; bir hukukçu tarafından onaylandıktan sonra kesinleşecektir.
-    </p>
-  )
+/** Metnin son güncellenme tarihi (sayfanın ve Kayıt Ol penceresinin altında). */
+export function LegalUpdatedNote() {
+  return <p className="border-t pt-4 text-xs text-muted-foreground">Son güncelleme: {LEGAL_UPDATED}</p>
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -39,7 +37,7 @@ export function TermsContent() {
     <>
       <Section title="1. Kapsam">
         <p>
-          İlan Platformu, üyelerin kişisel eşya, vasıta, emlak ve benzeri ilanlarını
+          {BRAND.product}, {BRAND.organization} üyelerinin kişisel eşya, vasıta, emlak ve benzeri ilanlarını
           birbirleriyle paylaşması için sunulur. Ticari faaliyet amacıyla kullanılamaz.
         </p>
       </Section>
@@ -86,8 +84,8 @@ export function PrivacyNoticeContent() {
   return (
     <>
       <p>
-        6698 sayılı Kişisel Verilerin Korunması Kanunu (KVKK) uyarınca, veri sorumlusu sıfatıyla site yönetimi olarak
-        İlan Platformu kapsamında işlenen kişisel verileriniz hakkında sizi bilgilendiririz.
+        6698 sayılı Kişisel Verilerin Korunması Kanunu (KVKK) uyarınca, veri sorumlusu sıfatıyla {BRAND.organization} olarak{' '}
+        {BRAND.product} kapsamında işlenen kişisel verileriniz hakkında sizi bilgilendiririz.
       </p>
       <Section title="İşlenen veriler">
         <ul className="list-disc space-y-1 pl-5">
@@ -118,7 +116,9 @@ export function PrivacyNoticeContent() {
       <Section title="Haklarınız">
         <p>
           KVKK'nın 11. maddesi uyarınca verilerinizin işlenip işlenmediğini öğrenme, düzeltilmesini veya silinmesini
-          isteme gibi haklara sahipsiniz. Başvurularınızı [KVKK başvuru adresi] üzerinden iletebilirsiniz.
+          isteme gibi haklara sahipsiniz. Başvurularınızı yazılı olarak veya kayıtlı elektronik posta (KEP), güvenli
+          elektronik imza ya da sitede kayıtlı e-posta adresiniz aracılığıyla veri sorumlusu {BRAND.organization}{' '}
+          yönetimine iletebilirsiniz.
         </p>
       </Section>
     </>

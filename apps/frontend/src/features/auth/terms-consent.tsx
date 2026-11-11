@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { CheckIcon } from 'lucide-react'
-import { LegalDraftNote, PrivacyNoticeContent, TermsContent } from '@/features/legal/legal-pages'
+import { LegalUpdatedNote, PrivacyNoticeContent, TermsContent } from '@/features/legal/legal-pages'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -100,7 +100,7 @@ export function TermsConsent({ checked, onCheckedChange, onBlur, error, inputRef
               </DialogHeader>
               <div className="-mx-6 min-h-0 flex-1 space-y-5 overflow-y-auto border-y px-6 py-4 text-sm leading-relaxed">
                 <Body />
-                <LegalDraftNote />
+                <LegalUpdatedNote />
               </div>
               <DialogFooter>
                 <DialogClose asChild>
