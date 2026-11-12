@@ -7,6 +7,7 @@ import {
   type AdminCategoryField,
   type AdminCategoryNode,
   type AdminCategoryTree,
+  type CategoryFieldOption,
   type CategoryOption,
   type CreateCategoryInput,
   type CreateFieldData,
@@ -41,8 +42,10 @@ export const CATEGORY_AUDIT = {
  * Kategori yazma işlemlerinin kilidi. Bütün kategori değişiklikleri sıraya girer: iki yönetici aynı anda
  * aynı adı ekleyemez, aynı anda sıralama yapınca sıra numaraları karışmaz. Yönetim işlemleri seyrek
  * olduğundan sıraya girmek kimseyi bekletmez. (Sayı yalnız bu kilidin kimliğidir.)
+ * İlan onaya gönderilirken aynı kilit PAYLAŞIMLI alınır (listings.service.ts): gönderim sürerken kategori
+ * pasife alınamaz; birçok ilan aynı anda gönderilebilir.
  */
-const CATEGORY_WRITE_LOCK = 606_001;
+export const CATEGORY_WRITE_LOCK = 606_001;
 
 type Tx = Prisma.TransactionClient;
 
@@ -107,7 +110,30 @@ export class CategoriesService {
     };
   }
 
-  /**
+    /**
+   * İlanda seçilebilir alt kategorinin AKTİF alanları; seçilemiyorsa null (karar #31, #32):
+   * kategori yok, ana kategori (ilan ana kategoriye verilmez), kendisi pasif veya ana kategorisi pasif.
+   * `tx` verilirse aynı transaction içinde okunur (onaya gönderme).
+   */
+  async selectableFields(id: string, tx: Tx = this.prisma): Promise<CategoryFieldOption[] | null> {
+    const c = await tx.category.findUnique({
+      where: { id },
+      select: {
+        isActive: true,
+        parentId: true,
+        parent: { select: { isActive: true } },
+        fields: {
+          where: { isActive: true },
+          orderBy: FIELD_ORDER,
+          select: { key: true, label: true, type: true, required: true, options: true },
+        },
+      },
+    });
+    if (!c || !c.isActive || !c.parentId || !c.parent?.isActive) return null;
+    return c.fields;
+  }
+
+/**
    * İlan verirken seçilebilen kategoriler (karar #32): yalnız aktif ana kategorilerin aktif alt kategorileri
    * ve onların aktif alanları. Seçilebilir alt kategorisi olmayan ana kategori de listede yer almaz.
    */

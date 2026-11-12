@@ -1,0 +1,412 @@
+import { Injectable } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import {
+  LISTING_STATUS_LABELS,
+  OWNER_EDITABLE_STATUSES,
+  canTransition,
+  checkAttributes,
+  checkListingForSubmit,
+  isStaff,
+  type AttributeValue,
+  type CategoryFieldOption,
+  type Currency,
+  type FieldErrors,
+  type ListingDraftData,
+  type ListingStatus,
+  type MyListing,
+  type ReorderPhotosInput,
+} from '@sepotto/shared';
+import { Prisma } from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { ApiException } from '../common/api-exception.js';
+import type { AuthUser } from '../auth/decorators.js';
+import { CATEGORY_WRITE_LOCK, CategoriesService } from '../categories/categories.service.js';
+import { SettingsService } from '../settings/settings.service.js';
+import { PhotoStorage, type PhotoSize } from './photo-storage.js';
+
+type Tx = Prisma.TransactionClient;
+
+/** Yüklenen dosya (multer, bellekte). Tarayıcının bildirdiği tür ve ad KULLANILMAZ; içerik sharp ile okunur. */
+export interface UploadedPhoto {
+  buffer: Buffer;
+  size: number;
+}
+
+const PHOTO_ORDER: Prisma.ListingPhotoOrderByWithRelationInput[] = [{ sortOrder: 'asc' }, { id: 'asc' }];
+
+const MY_LISTING_SELECT = {
+  id: true,
+  number: true,
+  status: true,
+  statusReason: true,
+  title: true,
+  description: true,
+  price: true,
+  currency: true,
+  attributes: true,
+  createdAt: true,
+  updatedAt: true,
+  category: { select: { id: true, name: true, parentId: true, parent: { select: { name: true } } } },
+  photos: { orderBy: PHOTO_ORDER, select: { id: true, width: true, height: true, isCover: true } },
+} satisfies Prisma.ListingSelect;
+type MyListingRow = Prisma.ListingGetPayload<{ select: typeof MY_LISTING_SELECT }>;
+
+/**
+ * İlan Ver. Sahibinin kendi ilanı üzerindeki işlemler: taslak oluştur/kaydet, fotoğraflar, onaya gönder.
+ *
+ * Kurallar (karar #37–#40):
+ * - Her işlem yalnız ilanın SAHİBİ için çalışır; başkasının ilanı "bulunamadı" (404) döner, varlığı ele verilmez.
+ * - Düzenleme yalnız Taslak ve Reddedildi durumunda (OWNER_EDITABLE_STATUSES). Onay bekleyen ilan değiştirilemez.
+ * - Kategori sunucuda denetlenir: aktif bir ana kategorinin aktif ALT kategorisi olmalı (karar #31, #32).
+ * - Özel alanlar o alt kategorinin AKTİF alanlarına göre denetlenir; başka anahtarlar atılır (karar #33).
+ * - Askıdaki kullanıcı buraya hiç ulaşamaz: oturumu silinir ve SessionGuard yalnız aktif hesabı kabul eder (karar #23).
+ */
+@Injectable()
+export class ListingsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly categories: CategoriesService,
+    private readonly settings: SettingsService,
+    private readonly storage: PhotoStorage,
+  ) {}
+
+  // ───────────────────────── Taslak ─────────────────────────
+
+  /**
+   * Yeni taslak. Aynı `createKey` ile gelen ikinci istek (çift tıklama, ağ hatasında yeniden deneme)
+   * yeni ilan açmaz; ilk oluşturulanı döndürür. Bunu veritabanındaki tekil indeks garanti eder.
+   */
+  async create(user: AuthUser, input: ListingDraftData & { createKey: string }): Promise<MyListing> {
+    const existing = await this.findByCreateKey(user.id, input.createKey);
+    if (existing) return this.mine(user, existing);
+
+    const data = await this.prepareDraft(input);
+    try {
+      const { id } = await this.prisma.listing.create({
+        data: {
+          ...data,
+          ownerId: user.id,
+          createKey: input.createKey,
+          statusHistory: { create: { toStatus: 'DRAFT', actorId: user.id } },
+        },
+        select: { id: true },
+      });
+      return this.mine(user, id);
+    } catch (e) {
+      // Aynı anahtarla iki istek aynı anda geldiyse ikincisi tekil indekse takılır → ilkini döndür
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+        const id = await this.findByCreateKey(user.id, input.createKey);
+        if (id) return this.mine(user, id);
+      }
+      throw e;
+    }
+  }
+
+  /** Taslak kaydet (eksik alan serbest). Yalnız düzenlenebilir durumdaki kendi ilanı. */
+  async update(user: AuthUser, id: string, input: ListingDraftData): Promise<MyListing> {
+    const data = await this.prepareDraft(input);
+    const { count } = await this.prisma.listing.updateMany({
+      where: { id, ownerId: user.id, status: { in: [...OWNER_EDITABLE_STATUSES] } },
+      data,
+    });
+    if (count === 0) await this.throwNotEditable(user, id);
+    return this.mine(user, id);
+  }
+
+  /** Sahibinin gördüğü ilan (taslak dahil, silinmiş hariç). */
+  async mine(user: AuthUser, id: string): Promise<MyListing> {
+    const row = await this.prisma.listing.findFirst({
+      where: { id, ownerId: user.id, status: { not: 'DELETED' } },
+      select: MY_LISTING_SELECT,
+    });
+    if (!row) throw listingNotFound();
+    return toMyListing(row);
+  }
+
+  // ───────────────────────── Onaya gönder ─────────────────────────
+
+  /**
+   * Onaya gönder: bütün zorunlu alanlar sunucuda yeniden denetlenir, durum "Onay bekliyor" olur.
+   * Çift tıklama / iki sekme: durum değişikliği `updateMany(where: status = okunan durum)` ile yapılır;
+   * ikinci istek satır kilidini bekler, sonra durumu değişmiş bulur ve 409 alır. Geçmişe tek kayıt yazılır.
+   */
+  async submit(user: AuthUser, id: string): Promise<MyListing> {
+    const limits = await this.settings.listingLimits();
+    await this.prisma.$transaction(async (tx) => {
+      // Gönderim sürerken yönetici kategoriyi pasife alamasın (kategori yazmaları bu kilidi özel alır)
+      await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock_shared(${CATEGORY_WRITE_LOCK})`;
+
+      const l = await tx.listing.findFirst({
+        where: { id, ownerId: user.id, status: { not: 'DELETED' } },
+        select: {
+          status: true,
+          categoryId: true,
+          title: true,
+          description: true,
+          price: true,
+          attributes: true,
+          _count: { select: { photos: true } },
+        },
+      });
+      if (!l) throw listingNotFound();
+      if (!canTransition('SUBMIT', l.status)) throw stateConflict(l.status);
+
+      const fields = l.categoryId ? await this.categories.selectableFields(l.categoryId, tx) : null;
+      const errors = checkListingForSubmit(
+        {
+          categoryId: l.categoryId,
+          title: l.title,
+          description: l.description,
+          price: l.price === null ? null : l.price.toNumber(),
+          attributes: asRecord(l.attributes),
+          photoCount: l._count.photos,
+        },
+        fields,
+        limits,
+      );
+      if (Object.keys(errors).length > 0) {
+        throw new ApiException(400, 'LISTING_INCOMPLETE', 'İlan onaya gönderilemedi: eksik veya hatalı alanlar var', errors);
+      }
+
+      const { count } = await tx.listing.updateMany({
+        where: { id, status: l.status },
+        data: { status: 'PENDING_REVIEW' },
+      });
+      if (count === 0) throw stateConflict();
+      await tx.listingStatusHistory.create({
+        data: { listingId: id, fromStatus: l.status, toStatus: 'PENDING_REVIEW', actorId: user.id },
+      });
+    });
+    return this.mine(user, id);
+  }
+
+  // ───────────────────────── Fotoğraflar ─────────────────────────
+
+  /**
+   * Fotoğraf ekle. Sıra: boyut → sahiplik/durum → içerik doğrulama ve yeniden kodlama → diske yaz →
+   * veritabanı (ilan satırı kilitli: aynı anda gelen yüklemeler adet sınırını aşamaz). Hata olursa yazılan dosya silinir.
+   */
+  async addPhoto(user: AuthUser, id: string, file: UploadedPhoto | undefined): Promise<MyListing> {
+    if (!file || file.size === 0) throw new ApiException(400, 'PHOTO_REQUIRED', 'Bir fotoğraf seçin');
+    const limits = await this.settings.listingLimits();
+    if (file.size > limits.maxPhotoSizeMb * 1024 * 1024) {
+      throw new ApiException(400, 'PHOTO_TOO_LARGE', `Fotoğraf en fazla ${limits.maxPhotoSizeMb} MB olabilir`);
+    }
+    // Ağır işlemden önce hızlı kontrol (asıl kontrol aşağıda kilit altında tekrarlanır)
+    await this.lockEditable(this.prisma, user, id, false);
+    const photo = await this.storage.process(file.buffer, limits.allowedPhotoTypes);
+
+    const photoId = randomUUID();
+    const keys = { lg: this.storage.key(id, photoId, 'lg'), sm: this.storage.key(id, photoId, 'sm') };
+    await Promise.all([this.storage.save(keys.lg, photo.lg), this.storage.save(keys.sm, photo.sm)]);
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        await this.lockEditable(tx, user, id, true);
+        const existing = await tx.listingPhoto.findMany({ where: { listingId: id }, select: { sortOrder: true } });
+        if (existing.length >= limits.maxPhotos) {
+          throw new ApiException(400, 'PHOTO_LIMIT', `En fazla ${limits.maxPhotos} fotoğraf eklenebilir`);
+        }
+        await tx.listingPhoto.create({
+          data: {
+            id: photoId,
+            listingId: id,
+            storageKey: keys.lg,
+            thumbKey: keys.sm,
+            width: photo.width,
+            height: photo.height,
+            sortOrder: Math.max(-1, ...existing.map((p) => p.sortOrder)) + 1,
+            isCover: existing.length === 0, // ilk fotoğraf kapak olur
+          },
+        });
+        await touch(tx, id);
+      });
+    } catch (e) {
+      await this.storage.remove([keys.lg, keys.sm]);
+      throw e;
+    }
+    return this.mine(user, id);
+  }
+
+  /** Fotoğrafı kaldır. Kapak kaldırılırsa sıradaki ilk fotoğraf kapak olur. */
+  async removePhoto(user: AuthUser, id: string, photoId: string): Promise<MyListing> {
+    const removed = await this.prisma.$transaction(async (tx) => {
+      await this.lockEditable(tx, user, id, true);
+      const photo = await tx.listingPhoto.findFirst({
+        where: { id: photoId, listingId: id },
+        select: { storageKey: true, thumbKey: true, isCover: true },
+      });
+      if (!photo) throw new ApiException(404, 'PHOTO_NOT_FOUND', 'Fotoğraf bulunamadı, sayfayı yenileyin');
+      await tx.listingPhoto.delete({ where: { id: photoId } });
+      if (photo.isCover) {
+        const next = await tx.listingPhoto.findFirst({ where: { listingId: id }, orderBy: PHOTO_ORDER, select: { id: true } });
+        if (next) await tx.listingPhoto.update({ where: { id: next.id }, data: { isCover: true } });
+      }
+      await touch(tx, id);
+      return photo;
+    });
+    // Dosyalar veritabanı kaydı silindikten SONRA silinir: işlem yarıda kalırsa kayıt dosyasız kalmaz
+    await this.storage.remove([removed.storageKey, removed.thumbKey]);
+    return this.mine(user, id);
+  }
+
+  /** Sıra ve kapak. Gönderilen liste ilanın fotoğraflarının tamamı olmalı (başka sekmede değiştiyse 409). */
+  async reorderPhotos(user: AuthUser, id: string, input: ReorderPhotosInput): Promise<MyListing> {
+    await this.prisma.$transaction(async (tx) => {
+      await this.lockEditable(tx, user, id, true);
+      const current = await tx.listingPhoto.findMany({ where: { listingId: id }, select: { id: true } });
+      const ids = new Set(current.map((p) => p.id));
+      const sameSet =
+        input.order.length === ids.size && new Set(input.order).size === ids.size && input.order.every((p) => ids.has(p));
+      if (!sameSet || !ids.has(input.coverId)) {
+        throw new ApiException(409, 'PHOTOS_CHANGED', 'Fotoğraflar başka bir yerde değişmiş, sayfayı yenileyin');
+      }
+      for (const [i, photoId] of input.order.entries()) {
+        await tx.listingPhoto.update({ where: { id: photoId }, data: { sortOrder: i, isCover: photoId === input.coverId } });
+      }
+      await touch(tx, id);
+    });
+    return this.mine(user, id);
+  }
+
+  /**
+   * Fotoğraf dosyasına erişim (karar #40). İzin: ilanın sahibi; moderatör/yönetici yalnız TASLAK OLMAYAN ilanda
+   * (taslak sahibinin özel çalışmasıdır; inceleme ayrı uçlarda); ilan YAYINDA ve sahibi aktifse herkes.
+   * Diğer her durumda "bulunamadı": fotoğrafın varlığı ele verilmez.
+   */
+  async photoPath(viewer: AuthUser, photoId: string, size: PhotoSize): Promise<string> {
+    const photo = await this.prisma.listingPhoto.findUnique({
+      where: { id: photoId },
+      select: {
+        storageKey: true,
+        thumbKey: true,
+        listing: { select: { ownerId: true, status: true, owner: { select: { status: true } } } },
+      },
+    });
+    const l = photo?.listing;
+    const allowed =
+      !!l &&
+      l.status !== 'DELETED' &&
+      (l.ownerId === viewer.id ||
+        (isStaff(viewer.role) && l.status !== 'DRAFT') ||
+        (l.status === 'PUBLISHED' && l.owner.status === 'ACTIVE'));
+    if (!photo || !allowed) throw new ApiException(404, 'PHOTO_NOT_FOUND', 'Fotoğraf bulunamadı');
+    return this.storage.absolute(size === 'lg' ? photo.storageKey : photo.thumbKey);
+  }
+
+  // ───────────────────────── Yardımcılar ─────────────────────────
+
+  /**
+   * Taslak verisini veritabanına hazırlar: kategori seçilebilir mi, özel alanlar türüne uygun mu,
+   * açıklama ayardaki sınırı aşıyor mu. Hata varsa alan adlarıyla 400 döner.
+   */
+  private async prepareDraft(input: ListingDraftData) {
+    const errors: FieldErrors = {};
+    let fields: CategoryFieldOption[] = [];
+    if (input.categoryId) {
+      const selectable = await this.categories.selectableFields(input.categoryId);
+      if (selectable) fields = selectable;
+      else errors.categoryId = ['Bu kategori seçilemez. Listeden bir alt kategori seçin.'];
+    }
+    const limits = await this.settings.listingLimits();
+    if (input.description.length > limits.maxDescriptionLength) {
+      errors.description = [`Açıklama en fazla ${limits.maxDescriptionLength} karakter olabilir`];
+    }
+    const attributes = checkAttributes(fields, input.attributes, { requireAll: false });
+    Object.assign(errors, attributes.errors);
+    if (Object.keys(errors).length > 0) {
+      throw new ApiException(400, 'VALIDATION_ERROR', 'Formda hatalı alanlar var', errors);
+    }
+    return {
+      categoryId: input.categoryId,
+      title: input.title,
+      description: input.description,
+      // Ondalık sayı veritabanına metinden çevrilir: 0.1 + 0.2 gibi kayan nokta hataları fiyata yansımaz
+      price: input.price === null ? null : new Prisma.Decimal(input.price.toFixed(2)),
+      currency: input.currency,
+      attributes: attributes.values,
+      searchText: `${input.title} ${input.description}`.toLocaleLowerCase('tr'),
+    };
+  }
+
+  /**
+   * İlan sahibin mi ve düzenlenebilir mi? `forUpdate`: satırı transaction sonuna kadar kilitler
+   * (aynı ilana aynı anda gelen fotoğraf işlemleri sıraya girer).
+   */
+  private async lockEditable(tx: Tx, user: AuthUser, id: string, forUpdate: boolean) {
+    const rows = forUpdate
+      ? await tx.$queryRaw<{ status: ListingStatus }[]>`
+          SELECT status FROM "Listing" WHERE id = ${id}::uuid AND "ownerId" = ${user.id}::uuid FOR UPDATE`
+      : await tx.listing.findMany({ where: { id, ownerId: user.id }, select: { status: true } });
+    const status = rows[0]?.status;
+    if (!status || status === 'DELETED') throw listingNotFound();
+    if (!OWNER_EDITABLE_STATUSES.includes(status)) throw stateConflict(status);
+  }
+
+  private async throwNotEditable(user: AuthUser, id: string): Promise<never> {
+    const row = await this.prisma.listing.findFirst({ where: { id, ownerId: user.id }, select: { status: true } });
+    if (!row || row.status === 'DELETED') throw listingNotFound();
+    throw stateConflict(row.status);
+  }
+
+  private async findByCreateKey(ownerId: string, createKey: string): Promise<string | null> {
+    const row = await this.prisma.listing.findUnique({
+      where: { ownerId_createKey: { ownerId, createKey } },
+      select: { id: true },
+    });
+    return row?.id ?? null;
+  }
+}
+
+/** Fotoğraf işlemleri ilanın "son güncellenme" zamanını da değiştirir (taslak listesinde sıralama için). */
+function touch(tx: Tx, id: string) {
+  return tx.listing.update({ where: { id }, data: { updatedAt: new Date() }, select: { id: true } });
+}
+
+function asRecord(value: Prisma.JsonValue): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+}
+
+function listingNotFound() {
+  return new ApiException(404, 'LISTING_NOT_FOUND', 'İlan bulunamadı');
+}
+
+function stateConflict(status?: ListingStatus) {
+  const message = status
+    ? `Bu ilan "${LISTING_STATUS_LABELS[status]}" durumunda; bu işlem yapılamaz`
+    : 'İlan başka bir işlemle değişti, sayfayı yenileyin';
+  return new ApiException(409, 'LISTING_STATE_CONFLICT', message);
+}
+
+export function photoUrl(photoId: string, size: PhotoSize) {
+  return `/api/v1/listing-photos/${photoId}/${size}`;
+}
+
+function toMyListing(row: MyListingRow): MyListing {
+  return {
+    id: row.id,
+    number: row.number,
+    status: row.status,
+    statusReason: row.statusReason,
+    category: row.category && {
+      id: row.category.id,
+      name: row.category.name,
+      parentId: row.category.parentId,
+      parentName: row.category.parent?.name ?? null,
+    },
+    title: row.title,
+    description: row.description,
+    price: row.price === null ? null : row.price.toNumber(),
+    currency: row.currency as Currency,
+    attributes: asRecord(row.attributes) as Record<string, AttributeValue>,
+    photos: row.photos.map((p) => ({
+      id: p.id,
+      url: photoUrl(p.id, 'lg'),
+      thumbUrl: photoUrl(p.id, 'sm'),
+      width: p.width,
+      height: p.height,
+      isCover: p.isCover,
+    })),
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}

@@ -76,6 +76,5 @@ function ComingSoon({ title }: { title: string }) {
   )
 }
 
-export const CreateListingSoonPage = () => <ComingSoon title="İlan Ver" />
 export const SearchSoonPage = () => <ComingSoon title="İlan Ara" />
 export const MyListingsSoonPage = () => <ComingSoon title="İlanlarım" />

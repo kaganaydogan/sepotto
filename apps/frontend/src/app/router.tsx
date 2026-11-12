@@ -73,12 +73,14 @@ export const router = createBrowserRouter([
       },
       {
         element: <RequireAuth />,
-        // Geçici sayfalar: menü bağlantıları boşa çıkmasın. Sonra gerçek sayfalarla değişir.
         children: [
           {
-            path: '/ilan-ver',
-            lazy: () => import('@/features/home/status-pages').then((m) => ({ Component: m.CreateListingSoonPage })),
+            // İlan Ver. :id = kayıtlı taslak (isteğe bağlı): ilk kayıtta adres değişir, sayfa yeniden kurulmaz
+            path: '/ilan-ver/:id?',
+            lazy: () =>
+              import('@/features/listing-form/create-listing-page').then((m) => ({ Component: m.CreateListingPage })),
           },
+          // Geçici sayfalar: menü bağlantıları boşa çıkmasın. Sonra gerçek sayfalarla değişir.
           {
             path: '/ilanlarim',
             lazy: () => import('@/features/home/status-pages').then((m) => ({ Component: m.MyListingsSoonPage })),

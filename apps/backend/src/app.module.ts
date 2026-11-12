@@ -9,6 +9,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { MailModule } from './mail/mail.module.js';
 import { AdminUsersModule } from './admin-users/admin-users.module.js';
 import { CategoriesModule } from './categories/categories.module.js';
+import { ListingsModule } from './listings/listings.module.js';
 
 @Module({
   imports: [
@@ -19,6 +20,7 @@ import { CategoriesModule } from './categories/categories.module.js';
     AuthModule,
     AdminUsersModule,
     CategoriesModule,
+    ListingsModule,
   ],
   controllers: [HealthController],
   providers: [
