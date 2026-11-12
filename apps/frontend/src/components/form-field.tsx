@@ -6,6 +6,7 @@ export interface FieldA11yProps {
   id: string
   'aria-invalid': boolean
   'aria-describedby'?: string
+  'aria-required'?: boolean
 }
 
 interface FormFieldProps {
@@ -14,6 +15,10 @@ interface FormFieldProps {
   error?: { message?: string }
   /** Hata yokken alanın altında görünen yardım metni */
   hint?: ReactNode
+  /** Zorunlu alan: etiketin yanında kırmızı yıldız, ekran okuyucuya "zorunlu" bilgisi */
+  required?: boolean
+  /** Etiket satırının sağında küçük bilgi (ör. karakter sayacı "24/100") */
+  aside?: ReactNode
   children: (field: FieldA11yProps) => ReactNode
 }
 
@@ -24,15 +29,38 @@ interface FormFieldProps {
  *     {(field) => <Input {...field} {...register('email')} />}
  *   </FormField>
  */
-export function FormField({ id, label, error, hint, children }: FormFieldProps) {
+export function FormField({ id, label, error, hint, required, aside, children }: FormFieldProps) {
   const errorId = `${id}-error`
   const hintId = `${id}-hint`
   const describedBy = error ? errorId : hint ? hintId : undefined
 
+  const labelEl = (
+    <FieldLabel htmlFor={id}>
+      {label}
+      {required && (
+        <span aria-hidden className="-ml-1.5 text-destructive">
+          *
+        </span>
+      )}
+    </FieldLabel>
+  )
+
   return (
     <Field data-invalid={error ? true : undefined}>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      {children({ id, 'aria-invalid': !!error, 'aria-describedby': describedBy })}
+      {aside ? (
+        <div className="flex items-baseline justify-between gap-3">
+          {labelEl}
+          <span className="text-xs text-muted-foreground tabular-nums">{aside}</span>
+        </div>
+      ) : (
+        labelEl
+      )}
+      {children({
+        id,
+        'aria-invalid': !!error,
+        'aria-describedby': describedBy,
+        ...(required && { 'aria-required': true }),
+      })}
       {hint && !error && <FieldDescription id={hintId}>{hint}</FieldDescription>}
       <FieldError id={errorId} errors={[error]} />
     </Field>

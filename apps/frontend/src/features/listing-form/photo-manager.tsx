@@ -1,7 +1,17 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { ArrowLeftIcon, ArrowRightIcon, ImagePlusIcon, Loader2Icon, StarIcon, Trash2Icon } from 'lucide-react'
-import type { ListingLimits, MyListing } from '@sepotto/shared'
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  GripIcon,
+  ImagePlusIcon,
+  LightbulbIcon,
+  Loader2Icon,
+  StarIcon,
+  Trash2Icon,
+  UploadCloudIcon,
+} from 'lucide-react'
+import type { ListingLimits, ListingPhotoView, MyListing } from '@sepotto/shared'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { listingApi } from './queries'
@@ -26,19 +36,24 @@ const TYPE_NAMES: Record<string, string> = { 'image/jpeg': 'JPEG', 'image/png': 
 
 /**
  * Fotoğraflar: ekle (seç veya sürükle-bırak), kaldır, sırala, kapak seç.
- * Tarayıcıdaki tür/boyut kontrolü yalnız kolaylık içindir; asıl kontrolü sunucu dosyanın içeriğine bakarak yapar.
- * Dosyalar sırayla yüklenir: seçilen sıra korunur ve sunucu aynı anda tek dosyayla uğraşır.
+ *
+ * Kural (karar #39): **kapak her zaman ilk fotoğraftır**. "Kapak yap" fotoğrafı başa alır; başa taşınan fotoğraf
+ * kapak olur. Böylece aramada görünen fotoğraf ile listedeki ilk fotoğraf hep aynıdır.
+ * Sıralama: masaüstünde sürükle-bırak, her yerde ok düğmeleri (klavye ve dokunmatik ekran için).
+ * Tarayıcıdaki tür/boyut kontrolü yalnız kolaylıktır; asıl kontrolü sunucu dosyanın içeriğine bakarak yapar.
  */
 export function PhotoManager({ listing, limits, ensureListingId, onChange, error, disabled }: Props) {
   const inputId = useId()
-  const inputRef = useRef<HTMLInputElement>(null)
   const [pending, setPending] = useState<Pending[]>([])
   const [busy, setBusy] = useState(false)
-  const [dragging, setDragging] = useState(false)
+  const [fileOver, setFileOver] = useState(false)
+  const [dragIndex, setDragIndex] = useState<number | null>(null)
+  const [overIndex, setOverIndex] = useState<number | null>(null)
   const photos = listing?.photos ?? []
   const used = photos.length + pending.length
   const full = used >= limits.maxPhotos
   const typeNames = limits.allowedPhotoTypes.map((t) => TYPE_NAMES[t] ?? t).join(', ')
+  const locked = disabled || busy
 
   // Önizleme adresleri bellekte yer tutar: bileşen kapanınca serbest bırak
   const previews = useRef<string[]>([])
@@ -46,6 +61,7 @@ export function PhotoManager({ listing, limits, ensureListingId, onChange, error
 
   async function addFiles(list: FileList | File[]) {
     const files = Array.from(list)
+    if (files.length === 0) return
     const room = limits.maxPhotos - used
     if (files.length > room) {
       toast.error(
@@ -77,15 +93,18 @@ export function PhotoManager({ listing, limits, ensureListingId, onChange, error
     try {
       const id = await ensureListingId()
       if (!id) return // taslak kaydedilemedi (formdaki hata gösterildi)
+      let added = 0
       for (const item of items) {
         try {
           onChange(await listingApi.addPhoto(id, item.file))
+          added++
         } catch (e) {
           toast.error(`${item.name}: ${e instanceof Error ? e.message : 'yüklenemedi'}`)
         } finally {
           setPending((p) => p.filter((x) => x.key !== item.key))
         }
       }
+      if (added > 0) toast.success(added === 1 ? 'Fotoğraf eklendi' : `${added} fotoğraf eklendi`)
     } finally {
       setPending((p) => p.filter((x) => !items.some((i) => i.key === x.key)))
       setBusy(false)
@@ -104,169 +123,322 @@ export function PhotoManager({ listing, limits, ensureListingId, onChange, error
     }
   }
 
-  function move(index: number, delta: -1 | 1) {
-    if (!listing) return
+  /** Fotoğrafı `from` sırasından `to` sırasına taşır. İlk sıradaki her zaman kapak olur. */
+  function moveTo(from: number, to: number, success?: string) {
+    if (!listing || from === to) return
     const order = photos.map((p) => p.id)
-    const [item] = order.splice(index, 1)
-    order.splice(index + delta, 0, item)
-    const coverId = photos.find((p) => p.isCover)?.id ?? order[0]
-    void run(() => listingApi.reorderPhotos(listing.id, { order, coverId }))
+    const [item] = order.splice(from, 1)
+    order.splice(to, 0, item)
+    void run(() => listingApi.reorderPhotos(listing.id, { order }), success)
   }
 
-  function makeCover(photoId: string) {
-    if (!listing) return
-    void run(
-      () => listingApi.reorderPhotos(listing.id, { order: photos.map((p) => p.id), coverId: photoId }),
-      'Kapak fotoğrafı değişti',
+  function onTileDrop(e: React.DragEvent, index: number) {
+    e.preventDefault()
+    setOverIndex(null)
+    if (dragIndex !== null) {
+      moveTo(dragIndex, index, index === 0 ? 'Kapak fotoğrafı değişti' : undefined)
+    } else if (e.dataTransfer.files.length > 0 && !locked) {
+      void addFiles(e.dataTransfer.files)
+    }
+    setDragIndex(null)
+  }
+
+  const fileInput = (
+    <input
+      id={inputId}
+      type="file"
+      accept={limits.allowedPhotoTypes.join(',')}
+      multiple
+      disabled={locked || full}
+      className="sr-only"
+      onChange={(e) => {
+        if (e.target.files) void addFiles(e.target.files)
+        e.target.value = '' // aynı dosya yeniden seçilebilsin
+      }}
+    />
+  )
+
+  const dropHandlers = {
+    onDragOver: (e: React.DragEvent) => {
+      e.preventDefault()
+      if (!locked && dragIndex === null) setFileOver(true)
+    },
+    onDragLeave: () => setFileOver(false),
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault()
+      setFileOver(false)
+      if (!locked && dragIndex === null) void addFiles(e.dataTransfer.files)
+    },
+  }
+
+  const footer = (
+    <div className="space-y-2">
+      <p className="text-xs text-muted-foreground">
+        <span className="font-medium text-foreground tabular-nums">
+          {used}/{limits.maxPhotos}
+        </span>{' '}
+        fotoğraf · {typeNames} · her biri en fazla {limits.maxPhotoSizeMb} MB · konum bilgisi otomatik silinir
+      </p>
+      {error && (
+        <p role="alert" className="text-sm font-medium text-destructive">
+          {error}
+        </p>
+      )}
+    </div>
+  )
+
+  // ── Hiç fotoğraf yok: geniş bırakma alanı ──
+  if (photos.length === 0 && pending.length === 0) {
+    return (
+      <div className="space-y-3">
+        <label
+          htmlFor={inputId}
+          {...dropHandlers}
+          className={cn(
+            'flex cursor-pointer flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed px-6 py-10 text-center transition-colors',
+            'focus-within:ring-3 focus-within:ring-ring/50 hover:border-primary/50 hover:bg-primary/[0.03]',
+            fileOver ? 'border-primary bg-primary/8' : 'border-primary/25 bg-muted/30',
+            error && 'border-destructive/60 bg-destructive/[0.03]',
+            locked && 'pointer-events-none opacity-60',
+          )}
+        >
+          <span className="grid size-14 place-items-center rounded-2xl bg-primary/10 text-primary">
+            <UploadCloudIcon className="size-7" aria-hidden />
+          </span>
+          <span>
+            <span className="block font-semibold">Fotoğrafları buraya sürükleyip bırakın</span>
+            <span className="mt-1 block text-sm text-muted-foreground">
+              ya da <span className="font-semibold text-primary underline-offset-4 hover:underline">bilgisayarınızdan seçin</span>{' '}
+              · birden fazla seçebilirsiniz
+            </span>
+          </span>
+          {fileInput}
+        </label>
+        <Tip />
+        {footer}
+      </div>
     )
   }
-
-  const locked = disabled || busy
 
   return (
     <div className="space-y-3">
       <ul
         className={cn(
-          'grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4',
-          error && 'rounded-xl p-1 ring-3 ring-destructive/20',
+          'grid grid-cols-2 gap-3 sm:grid-cols-4',
+          error && 'rounded-2xl p-1.5 ring-2 ring-destructive/40',
         )}
-        aria-label="Eklenen fotoğraflar"
+        aria-label="Eklenen fotoğraflar. İlk fotoğraf kapaktır."
       >
         {photos.map((p, i) => (
-          <li key={p.id} className="overflow-hidden rounded-xl border bg-card">
-            <div className="relative aspect-[4/3] bg-muted">
-              <img src={p.thumbUrl} alt={`${i + 1}. fotoğraf`} className="size-full object-cover" loading="lazy" />
-              <span className="absolute top-2 left-2 rounded-md bg-black/60 px-1.5 py-0.5 text-xs font-medium text-white tabular-nums">
-                {i + 1}
-              </span>
-              {p.isCover && (
-                <span className="absolute top-2 right-2 inline-flex items-center gap-1 rounded-md bg-cta px-1.5 py-0.5 text-xs font-semibold text-cta-foreground">
-                  <StarIcon className="size-3 fill-current" aria-hidden />
-                  Kapak
-                </span>
-              )}
-            </div>
-            <div className="flex items-center justify-between gap-1 p-1.5">
-              <div className="flex">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  disabled={locked || i === 0}
-                  onClick={() => move(i, -1)}
-                  aria-label={`${i + 1}. fotoğrafı öne al`}
-                  title="Öne al"
-                >
-                  <ArrowLeftIcon aria-hidden />
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  disabled={locked || i === photos.length - 1}
-                  onClick={() => move(i, 1)}
-                  aria-label={`${i + 1}. fotoğrafı geriye al`}
-                  title="Geriye al"
-                >
-                  <ArrowRightIcon aria-hidden />
-                </Button>
-              </div>
-              <div className="flex">
-                {!p.isCover && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    disabled={locked}
-                    onClick={() => makeCover(p.id)}
-                    aria-label={`${i + 1}. fotoğrafı kapak yap`}
-                    title="Kapak yap"
-                  >
-                    <StarIcon aria-hidden />
-                  </Button>
-                )}
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                  disabled={locked}
-                  onClick={() => listing && void run(() => listingApi.removePhoto(listing.id, p.id), 'Fotoğraf kaldırıldı')}
-                  aria-label={`${i + 1}. fotoğrafı kaldır`}
-                  title="Kaldır"
-                >
-                  <Trash2Icon aria-hidden />
-                </Button>
-              </div>
-            </div>
-          </li>
+          <PhotoTile
+            key={p.id}
+            photo={p}
+            index={i}
+            count={photos.length}
+            locked={locked}
+            dragging={dragIndex === i}
+            over={overIndex === i && dragIndex !== null && dragIndex !== i}
+            onDragStart={() => setDragIndex(i)}
+            onDragEnd={() => {
+              setDragIndex(null)
+              setOverIndex(null)
+            }}
+            onDragOver={(e) => {
+              e.preventDefault()
+              if (dragIndex !== null) setOverIndex(i)
+            }}
+            onDrop={(e) => onTileDrop(e, i)}
+            onMove={(delta) => moveTo(i, i + delta, i + delta === 0 ? 'Kapak fotoğrafı değişti' : undefined)}
+            onMakeCover={() => moveTo(i, 0, 'Kapak fotoğrafı değişti')}
+            onRemove={() => listing && void run(() => listingApi.removePhoto(listing.id, p.id), 'Fotoğraf kaldırıldı')}
+          />
         ))}
 
         {pending.map((p) => (
-          <li key={p.key} className="overflow-hidden rounded-xl border bg-card" aria-busy>
-            <div className="relative aspect-[4/3] bg-muted">
-              <img src={p.preview} alt="" className="size-full object-cover opacity-50" />
-              <span className="absolute inset-0 grid place-items-center">
-                <Loader2Icon className="size-6 animate-spin text-primary" aria-hidden />
-              </span>
-            </div>
-            <p className="truncate p-2.5 text-xs text-muted-foreground">Yükleniyor: {p.name}</p>
+          <li key={p.key} className="relative aspect-[4/3] overflow-hidden rounded-xl bg-muted ring-1 ring-border" aria-busy>
+            <img src={p.preview} alt="" className="size-full object-cover opacity-40" />
+            <span className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 text-xs font-medium text-primary">
+              <Loader2Icon className="size-6 animate-spin" aria-hidden />
+              Yükleniyor
+            </span>
+            <span className="sr-only">Yükleniyor: {p.name}</span>
           </li>
         ))}
 
         {!full && (
-          <li>
+          <li className="aspect-[4/3]">
             <label
               htmlFor={inputId}
-              onDragOver={(e) => {
-                e.preventDefault()
-                if (!locked) setDragging(true)
-              }}
-              onDragLeave={() => setDragging(false)}
-              onDrop={(e) => {
-                e.preventDefault()
-                setDragging(false)
-                if (!locked) void addFiles(e.dataTransfer.files)
-              }}
+              {...dropHandlers}
               className={cn(
-                'flex aspect-[4/3] h-full min-h-36 cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed p-4 text-center transition-colors',
-                'focus-within:ring-3 focus-within:ring-ring/50 hover:border-primary/50 hover:bg-primary/4',
-                dragging ? 'border-primary bg-primary/8' : 'border-primary/25 bg-card',
+                'flex size-full cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed p-3 text-center transition-colors',
+                'focus-within:ring-3 focus-within:ring-ring/50 hover:border-primary/50 hover:bg-primary/[0.03]',
+                fileOver ? 'border-primary bg-primary/8' : 'border-primary/25',
                 locked && 'pointer-events-none opacity-60',
               )}
             >
-              <span className="grid size-10 place-items-center rounded-full bg-primary/8 text-primary">
-                <ImagePlusIcon className="size-5" aria-hidden />
-              </span>
+              <ImagePlusIcon className="size-6 text-primary" aria-hidden />
               <span className="text-sm font-semibold text-primary">Fotoğraf ekle</span>
-              <span className="text-xs text-muted-foreground">veya buraya sürükleyin</span>
-              <input
-                ref={inputRef}
-                id={inputId}
-                type="file"
-                accept={limits.allowedPhotoTypes.join(',')}
-                multiple
-                disabled={locked}
-                className="sr-only"
-                onChange={(e) => {
-                  if (e.target.files) void addFiles(e.target.files)
-                  e.target.value = '' // aynı dosya yeniden seçilebilsin
-                }}
-              />
+              <span className="text-xs text-muted-foreground tabular-nums">
+                {limits.maxPhotos - used} yer kaldı
+              </span>
+              {fileInput}
             </label>
           </li>
         )}
       </ul>
-
-      <p className="text-xs text-muted-foreground">
-        {used}/{limits.maxPhotos} fotoğraf · {typeNames} · her biri en fazla {limits.maxPhotoSizeMb} MB. Kapak fotoğrafı
-        aramada ve ana sayfada ilk görünendir. Fotoğraflardaki konum bilgisi otomatik silinir.
-      </p>
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
+      {photos.length > 1 && (
+        <p className="hidden items-center gap-1.5 text-xs text-muted-foreground lg:flex">
+          <GripIcon className="size-3.5" aria-hidden />
+          Sırayı değiştirmek için fotoğrafları sürükleyin. İlk sıradaki fotoğraf kapak olur.
         </p>
       )}
+      {footer}
     </div>
+  )
+}
+
+function PhotoTile({
+  photo,
+  index,
+  count,
+  locked,
+  dragging,
+  over,
+  onDragStart,
+  onDragEnd,
+  onDragOver,
+  onDrop,
+  onMove,
+  onMakeCover,
+  onRemove,
+}: {
+  photo: ListingPhotoView
+  index: number
+  count: number
+  locked: boolean
+  dragging: boolean
+  over: boolean
+  onDragStart: () => void
+  onDragEnd: () => void
+  onDragOver: (e: React.DragEvent) => void
+  onDrop: (e: React.DragEvent) => void
+  onMove: (delta: -1 | 1) => void
+  onMakeCover: () => void
+  onRemove: () => void
+}) {
+  const n = index + 1
+  const isCover = index === 0
+  const iconBtn =
+    'size-8 rounded-lg bg-white/95 text-foreground shadow-sm hover:bg-white disabled:opacity-40 [&_svg]:size-4'
+
+  return (
+    <li
+      draggable={!locked}
+      onDragStart={(e) => {
+        e.dataTransfer.effectAllowed = 'move'
+        onDragStart()
+      }}
+      onDragEnd={onDragEnd}
+      onDragOver={onDragOver}
+      onDrop={onDrop}
+      className={cn(
+        'group relative overflow-hidden rounded-xl bg-muted ring-1 ring-border transition',
+        isCover ? 'col-span-2 row-span-2' : 'aspect-[4/3]',
+        !locked && 'lg:cursor-grab',
+        dragging && 'opacity-40',
+        over && 'ring-3 ring-primary',
+      )}
+    >
+      <img
+        src={isCover ? photo.url : photo.thumbUrl}
+        alt={`${n}. fotoğraf${isCover ? ' (kapak)' : ''}`}
+        className="size-full object-cover"
+        loading="lazy"
+        draggable={false}
+      />
+
+      {isCover ? (
+        <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-md bg-cta px-2 py-1 text-xs font-semibold text-cta-foreground shadow-sm">
+          <StarIcon className="size-3.5 fill-current" aria-hidden />
+          Kapak
+        </span>
+      ) : (
+        <span className="absolute top-2 left-2 grid size-6 place-items-center rounded-md bg-black/55 text-xs font-semibold text-white tabular-nums">
+          {n}
+        </span>
+      )}
+
+      {/* İşlemler: masaüstünde üzerine gelince, dokunmatik ekranda her zaman görünür */}
+      <div
+        className={cn(
+          'absolute inset-x-0 bottom-0 flex items-end justify-between gap-1 bg-gradient-to-t from-black/60 to-transparent p-2 pt-8 transition-opacity',
+          'lg:opacity-0 lg:group-focus-within:opacity-100 lg:group-hover:opacity-100',
+        )}
+      >
+        <div className="flex gap-1">
+          <Button
+            type="button"
+            variant="ghost"
+            className={iconBtn}
+            disabled={locked || index === 0}
+            onClick={() => onMove(-1)}
+            aria-label={`${n}. fotoğrafı öne al`}
+            title="Öne al"
+          >
+            <ArrowLeftIcon aria-hidden />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            className={iconBtn}
+            disabled={locked || index === count - 1}
+            onClick={() => onMove(1)}
+            aria-label={`${n}. fotoğrafı geriye al`}
+            title="Geriye al"
+          >
+            <ArrowRightIcon aria-hidden />
+          </Button>
+        </div>
+        <div className="flex gap-1">
+          {!isCover && (
+            <Button
+              type="button"
+              variant="ghost"
+              className={iconBtn}
+              disabled={locked}
+              onClick={onMakeCover}
+              aria-label={`${n}. fotoğrafı kapak yap`}
+              title="Kapak yap"
+            >
+              <StarIcon aria-hidden />
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant="ghost"
+            className={cn(iconBtn, 'text-destructive hover:text-destructive')}
+            disabled={locked}
+            onClick={onRemove}
+            aria-label={`${n}. fotoğrafı kaldır`}
+            title="Kaldır"
+          >
+            <Trash2Icon aria-hidden />
+          </Button>
+        </div>
+      </div>
+    </li>
+  )
+}
+
+function Tip() {
+  return (
+    <p className="flex gap-2 rounded-xl bg-amber-50 px-3.5 py-3 text-sm text-amber-900 ring-1 ring-amber-200/70">
+      <LightbulbIcon className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden />
+      <span>
+        <strong className="font-semibold">İpucu:</strong> Gün ışığında, farklı açılardan çekin; varsa kusurları da
+        gösterin. Net fotoğraflı ilanlar daha çok ilgi görür.
+      </span>
+    </p>
   )
 }

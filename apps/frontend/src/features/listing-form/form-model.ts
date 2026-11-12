@@ -138,3 +138,42 @@ export function formatAttribute(field: CategoryFieldOption, value: AttributeValu
   }
   return value
 }
+
+export interface ReadinessItem {
+  label: string
+  ok: boolean
+  /** Eksikse tıklanınca gidilecek bölüm/alan kimliği */
+  target: string
+}
+
+/**
+ * Sağdaki "hazırlık durumu" listesi ve bölüm başlıklarındaki tikler. Onaya gönderme kontrolüyle
+ * (checkBeforeSubmit) aynı kurallardan hesaplanır; ikisi asla birbirinden farklı sonuç vermez.
+ */
+export function readiness(
+  values: ListingFormValues,
+  fields: readonly CategoryFieldOption[] | null,
+  photoCount: number,
+  limits: ListingLimits,
+) {
+  const problems = checkBeforeSubmit(values, fields, photoCount, limits)
+  const ok = (key: string) => !(key in problems)
+  const attributesOk = !Object.keys(problems).some((k) => k.startsWith('attributes.'))
+  const items: ReadinessItem[] = [
+    { label: 'Kategori', ok: ok('categoryId'), target: 'kategori' },
+    { label: 'Başlık', ok: ok('title'), target: 'title' },
+    { label: 'Açıklama', ok: ok('description'), target: 'description' },
+    { label: 'Fiyat', ok: ok('price'), target: 'price' },
+  ]
+  if (fields?.some((f) => f.required)) items.push({ label: 'Zorunlu özellikler', ok: attributesOk, target: 'ozellikler' })
+  items.push({ label: 'En az bir fotoğraf', ok: ok('photos'), target: 'fotograflar' })
+  return {
+    items,
+    done: items.filter((i) => i.ok).length,
+    sections: {
+      kategori: ok('categoryId'),
+      bilgiler: ok('title') && ok('description') && ok('price') && attributesOk,
+      fotograflar: ok('photos'),
+    },
+  }
+}

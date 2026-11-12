@@ -126,10 +126,12 @@ export function CategoryPicker({ categories, value, onChange, saved, error }: Pr
                         active ? 'bg-primary text-primary-foreground' : 'hover:bg-muted',
                       )}
                     >
-                      <span className="flex-1">{child.name}</span>
+                      <span className="flex-1 font-medium">{child.name}</span>
                       {child.fields.length > 0 && (
-                        <span className={cn('text-xs', active ? 'text-primary-foreground/70' : 'text-muted-foreground')}>
-                          {child.fields.length} özel alan
+                        <span
+                          className={cn('hidden max-w-[55%] truncate text-xs md:block', active ? 'text-primary-foreground/75' : 'text-muted-foreground')}
+                        >
+                          {child.fields.map((f) => f.label).join(', ')}
                         </span>
                       )}
                       {active && <CheckIcon className="size-4" aria-hidden />}

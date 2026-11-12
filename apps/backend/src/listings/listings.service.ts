@@ -227,7 +227,7 @@ export class ListingsService {
     return this.mine(user, id);
   }
 
-  /** Fotoğrafı kaldır. Kapak kaldırılırsa sıradaki ilk fotoğraf kapak olur. */
+  /** Fotoğrafı kaldır. Kapak (ilk fotoğraf) kaldırılırsa sıradaki ilk fotoğraf kapak olur. */
   async removePhoto(user: AuthUser, id: string, photoId: string): Promise<MyListing> {
     const removed = await this.prisma.$transaction(async (tx) => {
       await this.lockEditable(tx, user, id, true);
@@ -249,7 +249,10 @@ export class ListingsService {
     return this.mine(user, id);
   }
 
-  /** Sıra ve kapak. Gönderilen liste ilanın fotoğraflarının tamamı olmalı (başka sekmede değiştiyse 409). */
+  /**
+   * Yeni sıra. İlk sıradaki fotoğraf kapak olur (karar #39). Gönderilen liste ilanın fotoğraflarının tamamı
+   * olmalı (başka sekmede değiştiyse 409).
+   */
   async reorderPhotos(user: AuthUser, id: string, input: ReorderPhotosInput): Promise<MyListing> {
     await this.prisma.$transaction(async (tx) => {
       await this.lockEditable(tx, user, id, true);
@@ -257,11 +260,11 @@ export class ListingsService {
       const ids = new Set(current.map((p) => p.id));
       const sameSet =
         input.order.length === ids.size && new Set(input.order).size === ids.size && input.order.every((p) => ids.has(p));
-      if (!sameSet || !ids.has(input.coverId)) {
+      if (!sameSet) {
         throw new ApiException(409, 'PHOTOS_CHANGED', 'Fotoğraflar başka bir yerde değişmiş, sayfayı yenileyin');
       }
       for (const [i, photoId] of input.order.entries()) {
-        await tx.listingPhoto.update({ where: { id: photoId }, data: { sortOrder: i, isCover: photoId === input.coverId } });
+        await tx.listingPhoto.update({ where: { id: photoId }, data: { sortOrder: i, isCover: i === 0 } });
       }
       await touch(tx, id);
     });

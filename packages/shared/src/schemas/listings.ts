@@ -78,10 +78,12 @@ export const createListingSchema = listingDraftSchema.extend({
 });
 export type CreateListingInput = z.input<typeof createListingSchema>;
 
-/** PUT /my/listings/:id/photos/order — fotoğraf sırası (ilk = 1.) ve kapak. */
+/**
+ * PUT /my/listings/:id/photos/order — fotoğrafların yeni sırası. İlk sıradaki fotoğraf KAPAKTIR (karar #39):
+ * kapak ayrıca seçilmez, "Kapak yap" fotoğrafı başa taşır.
+ */
 export const reorderPhotosSchema = z.object({
   order: z.array(photoIdSchema).min(1, 'Sıra boş olamaz').max(50),
-  coverId: photoIdSchema,
 });
 export type ReorderPhotosInput = z.infer<typeof reorderPhotosSchema>;
 
@@ -216,7 +218,7 @@ export interface MyListing {
   price: number | null;
   currency: Currency;
   attributes: Record<string, AttributeValue>;
-  /** Sıralı; ilk eleman 1. fotoğraf. Kapak `isCover` ile işaretli (en fazla bir tane). */
+  /** Sıralı; ilk eleman 1. fotoğraf ve aynı zamanda kapaktır (`isCover`). */
   photos: ListingPhotoView[];
   createdAt: string;
   updatedAt: string;

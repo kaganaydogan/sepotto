@@ -1,0 +1,397 @@
+import type { UseFormRegister } from 'react-hook-form'
+import {
+  CheckCircle2Icon,
+  CheckIcon,
+  CircleDotIcon,
+  CircleIcon,
+  CloudOffIcon,
+  EyeIcon,
+  ImageIcon,
+  Loader2Icon,
+  SaveIcon,
+  SendIcon,
+  ShieldCheckIcon,
+} from 'lucide-react'
+import { Link } from 'react-router'
+import { CURRENCIES, CURRENCY_SHORT, formatPrice, type Currency, type ListingPhotoView } from '@sepotto/shared'
+import { FormField } from '@/components/form-field'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { cn } from '@/lib/utils'
+import { parseLocaleNumber, type ListingFormValues, type ReadinessItem } from './form-model'
+
+/** İlan formunun görsel parçaları. Mantık listing-editor.tsx'te; buradakiler yalnız gösterir. */
+
+export type Busy = 'save' | 'submit' | null
+
+/** Bir form bölümü: numara (tamamlanınca yeşil tik), başlık, açıklama. */
+export function Section({
+  id,
+  step,
+  title,
+  description,
+  done,
+  children,
+}: {
+  id: string
+  step: number
+  title: string
+  description: string
+  done: boolean
+  children: React.ReactNode
+}) {
+  return (
+    <section
+      id={id}
+      aria-labelledby={`${id}-baslik`}
+      className="scroll-mt-36 rounded-2xl bg-card p-5 shadow-xs ring-1 ring-border sm:p-7"
+    >
+      <div className="mb-6 flex gap-3.5">
+        <span
+          className={cn(
+            'grid size-8 shrink-0 place-items-center rounded-full text-sm font-bold transition-colors',
+            done ? 'bg-emerald-600 text-white' : 'bg-primary text-primary-foreground',
+          )}
+        >
+          {done ? <CheckIcon className="size-4.5" aria-label="tamamlandı" /> : step}
+        </span>
+        <div>
+          <h2 id={`${id}-baslik`} className="text-lg leading-tight font-semibold">
+            {title}
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+        </div>
+      </div>
+      {children}
+    </section>
+  )
+}
+
+/** Kayıt durumu: kaydedilmemiş değişiklik / son kayıt saati / henüz kaydedilmedi. */
+export function SaveState({ dirty, savedAt, saving }: { dirty: boolean; savedAt: Date | null; saving: boolean }) {
+  const time = savedAt?.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })
+  return (
+    <p
+      aria-live="polite"
+      className={cn(
+        'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ring-1',
+        saving
+          ? 'bg-muted text-muted-foreground ring-border'
+          : dirty
+            ? 'bg-amber-50 text-amber-800 ring-amber-200'
+            : savedAt
+              ? 'bg-emerald-50 text-emerald-800 ring-emerald-200'
+              : 'bg-muted text-muted-foreground ring-border',
+      )}
+    >
+      {saving ? (
+        <>
+          <Loader2Icon className="size-3.5 animate-spin" aria-hidden />
+          Kaydediliyor…
+        </>
+      ) : dirty ? (
+        <>
+          <CircleDotIcon className="size-3.5" aria-hidden />
+          Kaydedilmemiş değişiklikler var
+        </>
+      ) : savedAt ? (
+        <>
+          <CheckCircle2Icon className="size-3.5" aria-hidden />
+          Taslak kaydedildi · {time}
+        </>
+      ) : (
+        <>
+          <CloudOffIcon className="size-3.5" aria-hidden />
+          Henüz kaydedilmedi
+        </>
+      )}
+    </p>
+  )
+}
+
+/** Fiyat + para birimi tek kutuda. Yazarken ilanda nasıl görüneceği altında gösterilir. */
+export function PriceField({
+  register,
+  price,
+  currency,
+  error,
+}: {
+  register: UseFormRegister<ListingFormValues>
+  price: string
+  currency: Currency
+  error?: { message?: string }
+}) {
+  const parsed = parseLocaleNumber(price)
+  const hint =
+    typeof parsed === 'number' ? (
+      <>
+        İlanda görünecek: <strong className="font-semibold text-foreground">{formatPrice(parsed, currency)}</strong>
+      </>
+    ) : (
+      'Ücretsiz veriyorsanız 0 yazın.'
+    )
+  return (
+    <FormField id="price" label="Fiyat" required error={error} hint={hint}>
+      {(a11y) => (
+        <div
+          className={cn(
+            'flex h-11 max-w-sm overflow-hidden rounded-lg border border-input transition-colors',
+            'focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50',
+            a11y['aria-invalid'] && 'border-destructive ring-3 ring-destructive/20',
+          )}
+        >
+          <input
+            {...a11y}
+            {...register('price')}
+            inputMode="decimal"
+            autoComplete="off"
+            placeholder="Örn. 12.500"
+            className="min-w-0 flex-1 bg-transparent px-3 text-base font-semibold outline-none placeholder:font-normal placeholder:text-muted-foreground"
+          />
+          <select
+            {...register('currency')}
+            aria-label="Para birimi"
+            className="cursor-pointer border-l bg-muted/60 px-3 text-sm font-semibold outline-none hover:bg-muted"
+          >
+            {CURRENCIES.map((c) => (
+              <option key={c} value={c}>
+                {c === 'TRY' ? 'TL' : c}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+    </FormField>
+  )
+}
+
+/** İlanın arama sonuçlarında görüneceği kart (canlı). */
+export function ListingCardPreview({
+  className,
+  values,
+  categoryPath,
+  cover,
+  onOpenPreview,
+}: {
+  className?: string
+  values: ListingFormValues
+  categoryPath: string | null
+  cover: ListingPhotoView | undefined
+  onOpenPreview: () => void
+}) {
+  const price = parseLocaleNumber(values.price)
+  return (
+    <div className={cn('rounded-2xl bg-card p-4 shadow-xs ring-1 ring-border', className)}>
+      <div className="mb-3 flex items-baseline justify-between gap-2">
+        <h2 className="text-sm font-semibold">İlan kartı</h2>
+        <span className="text-xs text-muted-foreground">Aramada böyle görünür</span>
+      </div>
+      <div className="overflow-hidden rounded-xl ring-1 ring-border">
+        <div className="grid aspect-[4/3] place-items-center bg-muted">
+          {cover ? (
+            <img src={cover.thumbUrl} alt="Kapak fotoğrafı" className="size-full object-cover" />
+          ) : (
+            <span className="flex flex-col items-center gap-1.5 text-xs text-muted-foreground">
+              <ImageIcon className="size-7" aria-hidden />
+              Kapak fotoğrafı
+            </span>
+          )}
+        </div>
+        <div className="space-y-1 p-3">
+          <p className="truncate text-xs text-muted-foreground">{categoryPath ?? 'Kategori seçilmedi'}</p>
+          <p className={cn('line-clamp-2 min-h-10 text-sm font-semibold break-words', !values.title.trim() && 'text-muted-foreground')}>
+            {values.title.trim() || 'İlan başlığı'}
+          </p>
+          <p className="text-lg font-bold text-primary">
+            {typeof price === 'number' ? formatPrice(price, values.currency) : `— ${CURRENCY_SHORT[values.currency]}`}
+          </p>
+        </div>
+      </div>
+      <Button type="button" variant="ghost" size="lg" className="mt-2 w-full text-primary" onClick={onOpenPreview}>
+        <EyeIcon aria-hidden />
+        Tam önizleme
+      </Button>
+    </div>
+  )
+}
+
+/** Hazırlık listesi + kaydet/gönder düğmeleri (masaüstü). Eksik maddeye tıklayınca ilgili alana gider. */
+export function ReadinessCard({
+  items,
+  done,
+  busy,
+  onSubmit,
+  onSave,
+  onPreview,
+  onJump,
+}: {
+  items: ReadinessItem[]
+  done: number
+  busy: Busy
+  onSubmit: () => void
+  onSave: () => void
+  onPreview: () => void
+  onJump: (target: string) => void
+}) {
+  const complete = done === items.length
+  return (
+    <div className="rounded-2xl bg-card p-5 shadow-xs ring-1 ring-border">
+      <div className="flex items-baseline justify-between">
+        <h2 className="font-semibold">Hazırlık durumu</h2>
+        <span className={cn('text-sm font-medium tabular-nums', complete ? 'text-emerald-700' : 'text-muted-foreground')}>
+          {done}/{items.length}
+        </span>
+      </div>
+      <div
+        className="mt-3 h-2 overflow-hidden rounded-full bg-muted"
+        role="progressbar"
+        aria-label="Hazırlık"
+        aria-valuemin={0}
+        aria-valuemax={items.length}
+        aria-valuenow={done}
+      >
+        <div
+          className="h-full rounded-full bg-emerald-500 transition-[width] duration-300"
+          style={{ width: `${(done / items.length) * 100}%` }}
+        />
+      </div>
+      <ul className="mt-4 space-y-0.5 text-sm">
+        {items.map((item) => (
+          <li key={item.label}>
+            {item.ok ? (
+              <span className="flex items-center gap-2.5 px-2 py-1.5">
+                <CheckCircle2Icon className="size-4.5 text-emerald-600" aria-hidden />
+                {item.label}
+                <span className="sr-only">(tamam)</span>
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onJump(item.target)}
+                className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+              >
+                <CircleIcon className="size-4.5 text-muted-foreground/50" aria-hidden />
+                {item.label}
+                <span className="sr-only">(eksik, alana git)</span>
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+
+      {/* Telefonda bu düğmeler yerine ekranın altındaki sabit çubuk görünür */}
+      <div className="mt-5 hidden space-y-2 lg:block">
+        <Button type="button" variant="cta" size="lg" className="h-11 w-full text-[0.95rem]" disabled={busy !== null} onClick={onSubmit}>
+          {busy === 'submit' ? <Loader2Icon className="animate-spin" aria-hidden /> : <SendIcon aria-hidden />}
+          {busy === 'submit' ? 'Gönderiliyor…' : 'Onaya gönder'}
+        </Button>
+        <div className="grid grid-cols-2 gap-2">
+          <Button type="button" variant="outline" size="lg" className="h-10" disabled={busy !== null} onClick={onSave}>
+            {busy === 'save' ? <Loader2Icon className="animate-spin" aria-hidden /> : <SaveIcon aria-hidden />}
+            {busy === 'save' ? 'Kaydediliyor' : 'Taslak kaydet'}
+          </Button>
+          <Button type="button" variant="outline" size="lg" className="h-10" onClick={onPreview}>
+            <EyeIcon aria-hidden />
+            Önizle
+          </Button>
+        </div>
+        {!complete && (
+          <p className="pt-1 text-center text-xs text-muted-foreground">
+            Eksikleri tamamladığınızda onaya gönderebilirsiniz.
+          </p>
+        )}
+      </div>
+    </div>
+  )
+}
+
+export function RulesNote() {
+  return (
+    <div className="flex gap-3 rounded-2xl bg-primary/[0.04] p-4 text-sm ring-1 ring-primary/10">
+      <ShieldCheckIcon className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden />
+      <p className="leading-relaxed text-muted-foreground">
+        İlanınız moderatör onayından sonra yayımlanır. İlaç, tıbbi malzeme, yasaklı ürün ve gizli bilgi içeren
+        ilanlar kabul edilmez.{' '}
+        <Link to="/kullanim-kosullari" target="_blank" className="font-medium text-primary hover:underline">
+          Kullanım koşulları
+        </Link>
+      </p>
+    </div>
+  )
+}
+
+/** Telefon/tablet: kaydet ve gönder her an elinizin altında (form uzun). */
+export function MobileActionBar({
+  busy,
+  onSubmit,
+  onSave,
+  onPreview,
+}: {
+  busy: Busy
+  onSubmit: () => void
+  onSave: () => void
+  onPreview: () => void
+}) {
+  return (
+    <div className="sticky bottom-0 z-30 -mx-4 mt-6 flex items-center gap-2 border-t bg-card/95 px-4 py-3 shadow-[0_-4px_16px_-12px_oklch(0.25_0.07_266/0.3)] backdrop-blur sm:-mx-6 sm:px-6 lg:hidden">
+      <Button type="button" variant="outline" size="icon-lg" className="size-11 shrink-0" aria-label="Önizle" onClick={onPreview}>
+        <EyeIcon aria-hidden />
+      </Button>
+      <Button type="button" variant="outline" size="lg" className="h-11 flex-1" disabled={busy !== null} onClick={onSave}>
+        {busy === 'save' ? <Loader2Icon className="animate-spin" aria-hidden /> : <SaveIcon aria-hidden />}
+        Kaydet
+      </Button>
+      <Button type="button" variant="cta" size="lg" className="h-11 flex-[1.4]" disabled={busy !== null} onClick={onSubmit}>
+        {busy === 'submit' ? <Loader2Icon className="animate-spin" aria-hidden /> : <SendIcon aria-hidden />}
+        Onaya gönder
+      </Button>
+    </div>
+  )
+}
+
+export function LeaveDialog({
+  open,
+  saving,
+  onStay,
+  onLeave,
+  onSaveAndLeave,
+}: {
+  open: boolean
+  saving: boolean
+  onStay: () => void
+  onLeave: () => void
+  onSaveAndLeave: () => void
+}) {
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onStay()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Kaydedilmemiş değişiklikler var</DialogTitle>
+          <DialogDescription>
+            Sayfadan ayrılırsanız son kayıttan sonra yaptığınız değişiklikler kaybolur.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter className="gap-2 sm:justify-between">
+          <Button variant="ghost" size="lg" onClick={onLeave} disabled={saving}>
+            Kaydetmeden çık
+          </Button>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row">
+            <Button variant="outline" size="lg" onClick={onStay} disabled={saving}>
+              Formda kal
+            </Button>
+            <Button size="lg" onClick={onSaveAndLeave} disabled={saving}>
+              {saving ? 'Kaydediliyor…' : 'Taslağı kaydet ve çık'}
+            </Button>
+          </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}

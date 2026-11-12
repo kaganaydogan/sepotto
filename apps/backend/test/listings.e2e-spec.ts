@@ -223,7 +223,7 @@ describe('Yeni İlan Oluştur (e2e)', () => {
   });
 
   // ── Kontrol 3 ──────────────────────────────────────────────────────────────
-  it('3. iki geçerli fotoğraf: ilki kapak; sıra ve kapak değiştirilebilir', async () => {
+  it('3. iki geçerli fotoğraf: ilki kapak; sıra değişince başa geçen kapak olur', async () => {
     const l = await newDraft({ title: 'Fotoğraflı ilan' });
     const first = (await me.upload(`${API}/${l.id}/photos`, await image('jpeg', '#aa0000')).expect(201)).body as MyListing;
     expect(first.photos).toHaveLength(1);
@@ -233,8 +233,8 @@ describe('Yeni İlan Oluştur (e2e)', () => {
     const [a, b] = second.photos;
     expect([a.isCover, b.isCover]).toEqual([true, false]);
 
-    // Sırayı değiştir ve ikinciyi kapak yap
-    const reordered = (await me.put(`${API}/${l.id}/photos/order`, { order: [b.id, a.id], coverId: b.id }).expect(200)).body as MyListing;
+    // İkinciyi başa al: kapak o olur (kapak = ilk fotoğraf)
+    const reordered = (await me.put(`${API}/${l.id}/photos/order`, { order: [b.id, a.id] }).expect(200)).body as MyListing;
     expect(reordered.photos.map((p) => [p.id, p.isCover])).toEqual([
       [b.id, true],
       [a.id, false],
@@ -244,8 +244,8 @@ describe('Yeni İlan Oluştur (e2e)', () => {
     expect(reopened.photos.map((p) => p.id)).toEqual([b.id, a.id]);
 
     // Eksik/yabancı liste reddedilir
-    await me.put(`${API}/${l.id}/photos/order`, { order: [a.id], coverId: a.id }).expect(409);
-    await me.put(`${API}/${l.id}/photos/order`, { order: [a.id, randomUUID()], coverId: a.id }).expect(409);
+    await me.put(`${API}/${l.id}/photos/order`, { order: [a.id] }).expect(409);
+    await me.put(`${API}/${l.id}/photos/order`, { order: [a.id, randomUUID()] }).expect(409);
 
     // Kapak kaldırılınca sıradaki kapak olur, dosyalar diskten silinir
     const coverRow = await prisma.listingPhoto.findUniqueOrThrow({ where: { id: b.id } });
@@ -366,7 +366,7 @@ describe('Yeni İlan Oluştur (e2e)', () => {
     await other.post(`${API}/${l.id}/submit`).expect(404);
     await other.upload(`${API}/${l.id}/photos`, await image('jpeg', '#ffffff')).expect(404);
     await other.del(`${API}/${l.id}/photos/${randomUUID()}`).expect(404);
-    await other.put(`${API}/${l.id}/photos/order`, { order: [randomUUID()], coverId: randomUUID() }).expect(404);
+    await other.put(`${API}/${l.id}/photos/order`, { order: [randomUUID()] }).expect(404);
     // Moderatör de başkasının ilanını bu uçlardan düzenleyemez (inceleme ayrı uçlarda)
     await as('moderator').patch(`${API}/${l.id}`, { title: 'Moderatör' }).expect(404);
     expect((await prisma.listing.findUniqueOrThrow({ where: { id: l.id } })).title).toBe('Temiz aile aracı');
