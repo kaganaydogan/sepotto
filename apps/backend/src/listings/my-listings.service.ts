@@ -32,6 +32,8 @@ const LIST_SELECT = {
   category: { select: { name: true, parent: { select: { name: true } } } },
   photos: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }], take: 1, select: { id: true } },
   _count: { select: { photos: true } },
+  // İlanın şu anki durumuna geçtiği an (karttaki "Pasife alındı 2 gün önce"): içerik düzenlemesi bunu değiştirmez
+  statusHistory: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 1, select: { createdAt: true } },
 } satisfies Prisma.ListingSelect;
 
 /** İlanlarım'dan yapılan durum değişiklikleri. Onaya gönderme (SUBMIT) içerik denetimi gerektirdiği için ListingsService'te. */
@@ -132,5 +134,6 @@ function toListItem(row: Prisma.ListingGetPayload<{ select: typeof LIST_SELECT }
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     publishedAt: row.publishedAt?.toISOString() ?? null,
+    statusChangedAt: (row.statusHistory[0]?.createdAt ?? row.updatedAt).toISOString(),
   };
 }

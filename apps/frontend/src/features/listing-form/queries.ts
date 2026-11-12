@@ -1,5 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
-import type { CreateListingInput, ListingDraftInput, ListingLimits, MyListing, ReorderPhotosInput } from '@sepotto/shared'
+import type {
+  CreateListingInput,
+  ListingDraftInput,
+  ListingLimits,
+  ListingPhotoView,
+  MyListing,
+  PublishedEditInput,
+  ReorderPhotosInput,
+} from '@sepotto/shared'
 import { api, ApiRequestError } from '@/lib/api'
 
 export const myListingKey = (id: string) => ['my-listings', id] as const
@@ -39,4 +47,18 @@ export const listingApi = {
     api<MyListing>(`/my/listings/${id}/photos/${photoId}`, { method: 'DELETE' }),
   reorderPhotos: (id: string, body: ReorderPhotosInput) =>
     api<MyListing>(`/my/listings/${id}/photos/order`, { method: 'PUT', body }),
+
+  // ── Yayındaki ilanı düzenleme: kaydedilene kadar ilan değişmez ──
+  /** Yeni hâli kaydeder, ilan yeniden onaya gider */
+  editPublished: (id: string, body: PublishedEditInput) =>
+    api<MyListing>(`/my/listings/${id}/edit`, { method: 'POST', body }),
+  /** Bekleyen fotoğraf: yalnız sahibi görür, kaydedilince ilana eklenir */
+  addStagedPhoto: (id: string, file: File) => {
+    const form = new FormData()
+    form.append('photo', file)
+    return api<ListingPhotoView>(`/my/listings/${id}/edit-photos`, { method: 'POST', body: form })
+  },
+  discardStagedPhotos: (id: string) => api<void>(`/my/listings/${id}/edit-photos`, { method: 'DELETE' }),
+  discardStagedPhoto: (id: string, photoId: string) =>
+    api<void>(`/my/listings/${id}/edit-photos/${photoId}`, { method: 'DELETE' }),
 }

@@ -10,6 +10,7 @@ import {
   HistoryIcon,
   InfoIcon,
   ListIcon,
+  PencilIcon,
   ShieldAlertIcon,
   TriangleAlertIcon,
   UserIcon,
@@ -513,6 +514,16 @@ function Notices({ listing }: { listing: AdminListingDetail }) {
       text: 'Kategori ilan gönderildikten sonra pasife alındı. Onaylanırsa ilan kategorisini korur (karar #32).',
     })
   }
+  // Yayındaki ilan düzenlenip yeniden onaya düştüyse moderatör neye bakacağını bilsin (karar #49)
+  const last = listing.history[0]
+  if (listing.status === 'PENDING_REVIEW' && last && isPublishedEdit(last)) {
+    items.push({
+      key: 'edited',
+      icon: PencilIcon,
+      tone: 'bg-primary/[0.05] text-foreground',
+      text: `Yayındaki ilan sahibi tarafından düzenlendi${last.reason ? `. Değişenler: ${last.reason}` : ''}. Onaylanana kadar listelerde görünmüyor.`,
+    })
+  }
   if (items.length === 0) return null
   return (
     <div className="divide-y border-t">
@@ -581,7 +592,9 @@ function HistoryTimeline({ entries }: { entries: ListingHistoryEntry[] }) {
               </p>
               {e.reason && (
                 <blockquote className="rounded-lg border bg-muted/40 px-3 py-2 text-sm break-words whitespace-pre-line">
-                  <span className="mb-0.5 block text-xs font-medium text-muted-foreground">Gerekçe</span>
+                  <span className="mb-0.5 block text-xs font-medium text-muted-foreground">
+                    {isPublishedEdit(e) ? 'Değişenler' : 'Gerekçe'}
+                  </span>
                   {e.reason}
                 </blockquote>
               )}
@@ -600,6 +613,11 @@ function decisionOf(e: ListingHistoryEntry) {
   if (e.toStatus === 'REJECTED') return DECISION_META.REJECT
   if (e.toStatus === 'REMOVED') return DECISION_META.REMOVE
   return undefined
+}
+
+/** Sahibin yayındaki ilanı düzenlemesi: bu satırda gerekçe yerine "neler değişti" yazılır. */
+function isPublishedEdit(e: ListingHistoryEntry): boolean {
+  return e.actor.role === 'OWNER' && e.fromStatus === 'PUBLISHED' && e.toStatus === 'PENDING_REVIEW'
 }
 
 function historyVerb(e: ListingHistoryEntry): string {

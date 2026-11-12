@@ -3,15 +3,19 @@ import { Link, useBlocker, useNavigate } from 'react-router'
 import { useForm, useWatch, type Path } from 'react-hook-form'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { AlertTriangleIcon } from 'lucide-react'
+import { AlertTriangleIcon, InfoIcon, PauseCircleIcon } from 'lucide-react'
 import {
   LISTING_DESCRIPTION_MIN,
   LISTING_TITLE_MAX,
   LISTING_TITLE_MIN,
+  describeListingChanges,
+  type CategoryFieldOption,
   type CategoryOption,
   type FieldErrors,
+  type ListingContent,
   type ListingLimits,
   type MyListing,
+  type OwnerTabStatus,
 } from '@sepotto/shared'
 import { FormField } from '@/components/form-field'
 import { FormNotice } from '@/components/form-notice'
@@ -19,6 +23,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { ApiRequestError } from '@/lib/api'
 import { cn } from '@/lib/utils'
+import { tabOf } from '@/features/my-listings/tabs'
 import { AttributeFields } from './attribute-fields'
 import { CategoryPicker } from './category-picker'
 import {
@@ -26,15 +31,17 @@ import {
   ListingCardPreview,
   MobileActionBar,
   PriceField,
+  PublishEditDialog,
   ReadinessCard,
   RulesNote,
   SaveState,
   Section,
   type Busy,
 } from './editor-parts'
+import { MODE_TEXT, editorModeOf, resultNoticeFor } from './editor-mode'
 import { checkBeforeSubmit, findSubcategory, readiness, toFormValues, toPayload, type ListingFormValues } from './form-model'
 import { ListingPreview } from './listing-preview'
-import { PhotoManager } from './photo-manager'
+import { PhotoManager, type PhotoActions, type PhotoItem } from './photo-manager'
 import { listingApi, myListingKey } from './queries'
 
 interface Props {
@@ -42,16 +49,25 @@ interface Props {
   initial: MyListing | null
   categories: CategoryOption[]
   limits: ListingLimits
+  /** İlanlarım'dan "Düzenle" ile açıldı (/ilanlarim/:id/duzenle): başarıda İlanlarım'a dönülür. */
+  editRoute?: boolean
 }
 
 /**
- * İlan formu. Kayıt akışı:
- * - "Taslak kaydet" ilk seferde sunucuda taslak açar (tek seferlik `createKey` ile) ve adres /ilan-ver/<id> olur.
- * - Fotoğraf eklemek için taslak gerekir; yoksa önce otomatik kaydedilir.
+ * İlan formu (İlan Ver, İlan Düzenle). Mod ilanın durumundan gelir (editor-mode.ts).
+ *
+ * Taslak / reddedilen / pasif ilan:
+ * - "Taslak kaydet / Kaydet" ilk seferde sunucuda taslak açar (tek seferlik `createKey` ile) ve adres /ilan-ver/<id> olur.
+ * - Fotoğraf eklemek için taslak gerekir; yoksa önce otomatik kaydedilir. Fotoğraf işlemleri hemen sunucuya yazılır.
  * - "Onaya gönder" önce formda denetler (eksikler alanların altına yazılır), sonra kaydeder ve gönderir.
- * - Kaydedilmemiş değişiklik varken sayfadan ayrılmak istenirse uyarı penceresi çıkar.
+ *
+ * Yayındaki ilan (karar #6, #49): yazılar da fotoğraf kaldırma/sıralama da yalnız ekranda tutulur; yeni fotoğraf
+ * "bekleyen fotoğraf" olarak yüklenir (kimse görmez). "Kaydet ve onaya gönder" hepsini tek istekte kaydeder,
+ * ilan yeniden onaya gider. Vazgeçilirse ilan olduğu gibi yayında kalır.
+ *
+ * Her modda: kaydedilmemiş değişiklik varken sayfadan ayrılmak istenirse uyarı penceresi çıkar.
  */
-export function ListingEditor({ formKey, initial, categories, limits }: Props) {
+export function ListingEditor({ formKey, initial, categories, limits, editRoute = false }: Props) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [listing, setListing] = useState<MyListing | null>(initial)
@@ -63,7 +79,19 @@ export function ListingEditor({ formKey, initial, categories, limits }: Props) {
   const [photoError, setPhotoError] = useState<string | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
   const [previewOpen, setPreviewOpen] = useState(false)
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  /** Süren fotoğraf yüklemesi sayısı: yükleme bitmeden gönderilirse fotoğraf ilana girmez */
+  const uploadingRef = useRef(0)
   const allowLeave = useRef(false)
+
+  const mode = editorModeOf(listing)
+  const text = MODE_TEXT[mode]
+  // Yayındaki ilanın düzenlemesi mi? Form açıldığı andaki duruma göre: kayıt bitene kadar değişmez.
+  const [published] = useState(() => initial?.status === 'PUBLISHED')
+  /** Yayındaki ilanın ekrandaki fotoğrafları (kaydedilene kadar ilana yazılmaz) */
+  const [editPhotos, setEditPhotos] = useState<PhotoItem[]>(() => initial?.photos ?? [])
+  /** Önceki yarım kalmış düzenlemenin bekleyen fotoğrafları temizlenene kadar yükleme beklesin */
+  const [stagingReady, setStagingReady] = useState(!published)
 
   const form = useForm<ListingFormValues>({ defaultValues: toFormValues(initial, categories) })
   const { register, control, setValue, setError, clearErrors, getValues, reset, setFocus, formState } = form
@@ -74,14 +102,25 @@ export function ListingEditor({ formKey, initial, categories, limits }: Props) {
   const fields = selected?.child.fields ?? []
   /** Kayıtlı kategori pasife alınmışsa null (onaya gönderilemez) */
   const submitFields = values.categoryId && !selected ? null : fields
-  const photos = listing?.photos ?? []
+  const photos: PhotoItem[] = published ? editPhotos : (listing?.photos ?? [])
   const ready = readiness(values, submitFields, photos.length, limits)
 
+  // Yayındaki ilanda "değişiklik var mı" yazıp silmeye göre değil, gerçek farka göre: moderatörün göreceği liste
+  const changeLabels =
+    published && initial
+      ? describeListingChanges(
+          contentOf(initial),
+          formContent(values, fields, photos),
+          fields.map((f) => f.key),
+        )
+      : []
+  const dirty = published ? changeLabels.length > 0 : isDirty
+
   // ── Kaydedilmemiş değişiklik uyarısı ──
-  const dirtyRef = useRef(isDirty)
+  const dirtyRef = useRef(dirty)
   useEffect(() => {
-    dirtyRef.current = isDirty
-  }, [isDirty])
+    dirtyRef.current = dirty
+  }, [dirty])
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
       !allowLeave.current && dirtyRef.current && currentLocation.pathname !== nextLocation.pathname,
@@ -104,9 +143,36 @@ export function ListingEditor({ formKey, initial, categories, limits }: Props) {
     return () => window.removeEventListener('beforeunload', onUnload)
   }, [])
 
+  // Yayındaki ilan: daha önce yarım bırakılmış düzenlemenin (sekme kapatıldı vb.) bekleyen fotoğraflarını temizle
+  // Tek istek: geliştirme modunda efekt iki kez çalışsa da aynı istek beklenir (geç kalan ikinci bir temizlik,
+  // kullanıcının yeni yüklediği fotoğrafı silmesin)
+  const initialId = initial?.id
+  const discardRef = useRef<Promise<unknown> | null>(null)
+  useEffect(() => {
+    if (!published || !initialId) return
+    let alive = true
+    // temizlenemese de düzenleme sürer; sunucu kayıtta zaten temizler
+    discardRef.current ??= listingApi.discardStagedPhotos(initialId).catch(() => undefined)
+    void discardRef.current.finally(() => alive && setStagingReady(true))
+    return () => {
+      alive = false
+    }
+  }, [published, initialId])
+
   function applyServer(saved: MyListing) {
     setListing(saved)
     queryClient.setQueryData(myListingKey(saved.id), saved)
+  }
+
+  /**
+   * Başarıyla bitti: İlanlarım'da ilanın yeni durumunun sekmesine dön. Sonuç orada, kullanıcı kapatana
+   * kadar duran bir şeritte yazar (köşedeki kısa bildirim kaçırılabiliyordu).
+   */
+  function finish(saved: MyListing, sent: boolean) {
+    allowLeave.current = true
+    void queryClient.invalidateQueries({ queryKey: ['my-listings', 'list'] })
+    const slug = tabOf(saved.status as OwnerTabStatus).slug
+    navigate(slug ? `/ilanlarim?durum=${slug}` : '/ilanlarim', { state: { notice: resultNoticeFor(mode, saved, sent) } })
   }
 
   /** Eksik maddeye git: bölüme kaydır, alanı varsa odakla. */
@@ -134,8 +200,14 @@ export function ListingEditor({ formKey, initial, categories, limits }: Props) {
     if (e instanceof ApiRequestError && e.fieldErrors && Object.keys(e.fieldErrors).length > 0) {
       showErrors(e.fieldErrors)
       toast.error(e.message)
+    } else if (e instanceof ApiRequestError && e.code === 'NO_CHANGES') {
+      toast.info(e.message)
+    } else if (e instanceof ApiRequestError && (e.code === 'LISTING_CHANGED' || e.code === 'PHOTOS_CHANGED')) {
+      // Başka sekmede / yönetimde değişti: eski hâlin üstüne yazılmadı. Yazılanlar kaybolmasın diye sayfa açık kalır.
+      setFormError(`${e.message} Yazdıklarınızı kaybetmemek için önce bir yere not alın.`)
+      window.scrollTo({ top: 0, behavior: 'smooth' })
     } else if (e instanceof ApiRequestError && e.code === 'LISTING_STATE_CONFLICT' && listing) {
-      // Başka sekmede gönderilmiş vb.: güncel durumu göster
+      // Başka sekmede gönderilmiş, yönetimce kaldırılmış vb.: güncel durumu göster
       toast.error(e.message)
       allowLeave.current = true
       void queryClient.invalidateQueries({ queryKey: myListingKey(listing.id) })
@@ -165,7 +237,7 @@ export function ListingEditor({ formKey, initial, categories, limits }: Props) {
         ? await listingApi.save(listing.id, payload)
         : await listingApi.create({ ...payload, createKey })
       applyServer(saved)
-      setSavedAt(new Date())
+      setSavedAt(new Date(saved.updatedAt))
       // Kayıt sürerken yazmaya devam edildiyse yazılanlar korunur (yalnız "kaydedilmiş hâl" güncellenir)
       const typedDuringSave = JSON.stringify(getValues()) !== JSON.stringify(sent)
       reset(toFormValues(saved, categories), typedDuringSave ? { keepValues: true } : undefined)
@@ -198,28 +270,74 @@ export function ListingEditor({ formKey, initial, categories, limits }: Props) {
 
   const onSave = () =>
     void locked('save', async () => {
-      if (await persist()) toast.success('Taslak kaydedildi')
+      const saved = await persist()
+      if (!saved) return
+      if (editRoute && saved.status !== 'DRAFT') finish(saved, false)
+      else toast.success(mode === 'new' || mode === 'draft' ? 'Taslak kaydedildi' : 'Değişiklikler kaydedildi')
     })
 
-  const onSubmit = () =>
-    void locked('submit', async () => {
-      clearErrors()
-      setPhotoError(null)
-      const problems = checkBeforeSubmit(getValues(), submitFields, photos.length, limits)
-      if (Object.keys(problems).length > 0) {
-        showErrors(problems)
-        toast.error('Onaya göndermeden önce eksik alanları tamamlayın')
+  /** Onaya göndermeden önce formdaki kontrol (sunucu aynısını yeniden yapar). Eksik yoksa true. */
+  function checkComplete(): boolean {
+    clearErrors()
+    setPhotoError(null)
+    const problems = checkBeforeSubmit(getValues(), submitFields, photos.length, limits)
+    if (Object.keys(problems).length === 0) return true
+    showErrors(problems)
+    toast.error('Göndermeden önce eksik alanları tamamlayın')
+    return false
+  }
+
+  const onSubmit = () => {
+    if (uploadingRef.current > 0) {
+      toast.info('Fotoğraflar yükleniyor. Yükleme bitince yeniden deneyin.')
+      return
+    }
+    if (published) {
+      // Yayındaki ilan: önce sonucu açıklayan pencere (ilan onaylanana kadar listelerden çıkar)
+      if (busyRef.current) return
+      setFormError(null)
+      if (changeLabels.length === 0) {
+        toast.info('Henüz bir değişiklik yapmadınız. İlan olduğu gibi yayında.')
         return
       }
+      if (checkComplete()) setConfirmOpen(true)
+      return
+    }
+    void locked('submit', async () => {
+      if (!checkComplete()) return
       const saved = await persist()
       if (!saved) return
       try {
         const result = await listingApi.submit(saved.id)
-        allowLeave.current = true
-        applyServer(result) // durum "Onay bekliyor" → sayfa durum ekranını gösterir
+        applyServer(result)
+        if (editRoute) {
+          finish(result, true)
+          return
+        }
+        allowLeave.current = true // durum "Onay bekliyor" → sayfa durum ekranını gösterir
         window.scrollTo({ top: 0 })
-        toast.success('İlanınız onaya gönderildi')
+        toast.success(text.success)
       } catch (e) {
+        handleError(e)
+      }
+    })
+  }
+
+  const onConfirmPublishedEdit = () =>
+    void locked('submit', async () => {
+      if (!initial) return
+      const { payload } = toPayload(getValues(), fields)
+      try {
+        const saved = await listingApi.editPublished(initial.id, {
+          ...payload,
+          version: initial.updatedAt,
+          photoOrder: photos.map((p) => p.id),
+        })
+        queryClient.setQueryData(myListingKey(saved.id), saved)
+        setConfirmOpen(false)
+        finish(saved, true)
+      } catch (e) {
+        setConfirmOpen(false)
         handleError(e)
       }
     })
@@ -243,7 +361,36 @@ export function ListingEditor({ formKey, initial, categories, limits }: Props) {
     }
   }
 
-  const isRejected = listing?.status === 'REJECTED'
+  // Fotoğraf işlemleri: taslak/reddedilen/pasif ilanda hemen sunucuya; yayındaki ilanda ekranda (kayıtta uygulanır)
+  const photoActions: PhotoActions =
+    published && initial
+      ? {
+          ensureListingId: async () => initial.id,
+          upload: async (id, file) => {
+            const photo = await listingApi.addStagedPhoto(id, file)
+            setEditPhotos((ps) => [...ps, { ...photo, isNew: true }])
+          },
+          remove: async (photoId) => {
+            const photo = editPhotos.find((p) => p.id === photoId)
+            // Yeni eklenen fotoğraf sunucuda da hemen silinir; ilanın kendi fotoğrafı kayıtta kaldırılır
+            if (photo?.isNew) await listingApi.discardStagedPhoto(initial.id, photoId)
+            setEditPhotos((ps) => ps.filter((p) => p.id !== photoId))
+          },
+          reorder: async (order) => {
+            setEditPhotos((ps) => order.flatMap((id) => ps.filter((p) => p.id === id)))
+          },
+        }
+      : {
+          ensureListingId,
+          upload: async (id, file) => applyServer(await listingApi.addPhoto(id, file)),
+          remove: async (photoId) => {
+            if (listing) applyServer(await listingApi.removePhoto(listing.id, photoId))
+          },
+          reorder: async (order) => {
+            if (listing) applyServer(await listingApi.reorderPhotos(listing.id, { order }))
+          },
+        }
+
   const categoryPath = selected ? `${selected.root.name} › ${selected.child.name}` : null
   const titleLength = values.title.trim().length
   const descriptionLength = values.description.trim().length
@@ -257,27 +404,34 @@ export function ListingEditor({ formKey, initial, categories, limits }: Props) {
               Ana sayfa
             </Link>
             <span aria-hidden> › </span>
-            <span>İlan Ver</span>
+            {editRoute ? (
+              <>
+                <Link to="/ilanlarim" className="hover:text-foreground hover:underline">
+                  İlanlarım
+                </Link>
+                <span aria-hidden> › </span>
+                <span>{text.title}</span>
+              </>
+            ) : (
+              <span>İlan Ver</span>
+            )}
           </nav>
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{listing ? 'Taslağı tamamla' : 'İlan Ver'}</h1>
+          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{text.title}</h1>
           <p className="text-muted-foreground">
             {listing && <span className="font-medium text-foreground">İlan no {listing.number} · </span>}
-            Üç adımda ilanınızı hazırlayın; istediğiniz an taslak olarak kaydedebilirsiniz.
+            {text.intro}
           </p>
         </div>
-        <SaveState dirty={isDirty} savedAt={listing ? savedAt : null} saving={busy === 'save'} />
+        <SaveState
+          dirty={dirty}
+          savedAt={listing && !published ? savedAt : null}
+          saving={busy === 'save'}
+          savedLabel={text.saved}
+          published={published}
+        />
       </header>
 
-      {isRejected && (
-        <div className="mb-6 flex gap-3 rounded-2xl bg-destructive/[0.06] p-4 text-sm ring-1 ring-destructive/20" role="status">
-          <AlertTriangleIcon className="mt-0.5 size-5 shrink-0 text-destructive" aria-hidden />
-          <div>
-            <p className="font-semibold text-destructive">Bu ilan moderatör tarafından reddedildi</p>
-            {listing.statusReason && <p className="mt-1">Gerekçe: {listing.statusReason}</p>}
-            <p className="mt-1 text-muted-foreground">Gerekli düzeltmeleri yapıp yeniden onaya gönderebilirsiniz.</p>
-          </div>
-        </div>
-      )}
+      <ModeNotice mode={mode} listing={listing} />
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
         <form noValidate onSubmit={(e) => e.preventDefault()} className="space-y-6">
@@ -372,15 +526,32 @@ export function ListingEditor({ formKey, initial, categories, limits }: Props) {
             done={ready.sections.fotograflar}
           >
             <PhotoManager
-              listing={listing}
+              photos={photos}
               limits={limits}
-              ensureListingId={ensureListingId}
-              onChange={(l) => {
-                applyServer(l)
-                setPhotoError(null)
+              actions={{
+                ...photoActions,
+                // Fotoğraf değişince "en az bir fotoğraf" hatası kalksın
+                upload: async (id, file) => {
+                  uploadingRef.current++
+                  try {
+                    await photoActions.upload(id, file)
+                    setPhotoError(null)
+                  } finally {
+                    uploadingRef.current--
+                  }
+                },
               }}
               error={photoError}
-              disabled={busy !== null}
+              disabled={busy !== null || !stagingReady}
+              note={
+                published && (
+                  <p className="flex gap-1.5 text-xs text-muted-foreground">
+                    <InfoIcon className="mt-px size-3.5 shrink-0" aria-hidden />
+                    Fotoğraf değişiklikleri "{text.submit}" ile birlikte uygulanır; o zamana kadar ilan eski fotoğraflarıyla
+                    yayında kalır.
+                  </p>
+                )
+              }
             />
           </Section>
         </form>
@@ -398,6 +569,9 @@ export function ListingEditor({ formKey, initial, categories, limits }: Props) {
             items={ready.items}
             done={ready.done}
             busy={busy}
+            submitLabel={text.submit}
+            saveLabel={text.save}
+            note={published ? (changeLabels.length > 0 ? `Değişenler: ${changeLabels.join(', ')}` : 'Henüz değişiklik yapmadınız.') : undefined}
             onSubmit={onSubmit}
             onSave={onSave}
             onPreview={() => setPreviewOpen(true)}
@@ -407,7 +581,14 @@ export function ListingEditor({ formKey, initial, categories, limits }: Props) {
         </aside>
       </div>
 
-      <MobileActionBar busy={busy} onSubmit={onSubmit} onSave={onSave} onPreview={() => setPreviewOpen(true)} />
+      <MobileActionBar
+        busy={busy}
+        submitLabel={text.submitShort}
+        saveLabel={text.save}
+        onSubmit={onSubmit}
+        onSave={onSave}
+        onPreview={() => setPreviewOpen(true)}
+      />
 
       <ListingPreview
         open={previewOpen}
@@ -419,11 +600,25 @@ export function ListingEditor({ formKey, initial, categories, limits }: Props) {
         listingNumber={listing?.number ?? null}
       />
 
+      <PublishEditDialog
+        open={confirmOpen}
+        changes={changeLabels}
+        busy={busy === 'submit'}
+        onCancel={() => setConfirmOpen(false)}
+        onConfirm={onConfirmPublishedEdit}
+      />
+
       <LeaveDialog
         open={blocker.state === 'blocked'}
         saving={busy === 'save'}
+        published={published}
+        saveAndLeaveLabel={text.saveAndLeave}
         onStay={() => blocker.reset?.()}
-        onLeave={() => blocker.proceed?.()}
+        onLeave={() => {
+          // Yayındaki ilan: yüklenen bekleyen fotoğraflar da atılsın (ilan zaten değişmedi)
+          if (published && initial) void listingApi.discardStagedPhotos(initial.id).catch(() => undefined)
+          blocker.proceed?.()
+        }}
         onSaveAndLeave={() =>
           void locked('save', async () => {
             if (await persist()) blocker.proceed?.()
@@ -433,4 +628,68 @@ export function ListingEditor({ formKey, initial, categories, limits }: Props) {
       />
     </div>
   )
+}
+
+/** Formun üstündeki durum notu: neden buradasınız, kaydedince ne olacak. */
+function ModeNotice({ mode, listing }: { mode: ReturnType<typeof editorModeOf>; listing: MyListing | null }) {
+  if (mode === 'rejected' && listing) {
+    return (
+      <div className="mb-6 flex gap-3 rounded-2xl bg-destructive/[0.06] p-4 text-sm ring-1 ring-destructive/20" role="status">
+        <AlertTriangleIcon className="mt-0.5 size-5 shrink-0 text-destructive" aria-hidden />
+        <div>
+          <p className="font-semibold text-destructive">Bu ilan moderatör tarafından reddedildi</p>
+          {listing.statusReason && <p className="mt-1">Gerekçe: {listing.statusReason}</p>}
+          <p className="mt-1 text-muted-foreground">Gerekli düzeltmeleri yapıp yeniden onaya gönderebilirsiniz.</p>
+        </div>
+      </div>
+    )
+  }
+  if (mode === 'published') {
+    return (
+      <div className="mb-6 flex gap-3 rounded-2xl bg-primary/[0.05] p-4 text-sm ring-1 ring-primary/15" role="status">
+        <InfoIcon className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden />
+        <div>
+          <p className="font-semibold">Bu ilan şu an yayında</p>
+          <p className="mt-1 text-muted-foreground">
+            Kaydedene kadar ilan olduğu gibi yayında kalır. Kaydettiğinizde ilan yeniden moderatör onayına gider ve
+            onaylanana kadar listelerde görünmez. Vazgeçerseniz hiçbir şey değişmez.
+          </p>
+        </div>
+      </div>
+    )
+  }
+  if (mode === 'inactive') {
+    return (
+      <div className="mb-6 flex gap-3 rounded-2xl bg-muted/60 p-4 text-sm ring-1 ring-border" role="status">
+        <PauseCircleIcon className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden />
+        <div>
+          <p className="font-semibold">Bu ilan pasif</p>
+          <p className="mt-1 text-muted-foreground">
+            Pasif ilanı kimse görmez. Değişiklikleri kaydedebilir, hazır olunca yeniden yayına gönderebilirsiniz; ilan
+            yeniden moderatör onayından geçer.
+          </p>
+        </div>
+      </div>
+    )
+  }
+  return null
+}
+
+/** Sunucudaki (yayındaki) hâl → karşılaştırma */
+function contentOf(l: MyListing): ListingContent {
+  return {
+    categoryId: l.category?.id ?? null,
+    title: l.title,
+    description: l.description,
+    price: l.price,
+    currency: l.currency,
+    attributes: l.attributes,
+    photoIds: l.photos.map((p) => p.id),
+  }
+}
+
+/** Formdaki hâl → karşılaştırma (sunucuya gidecek değerlerle aynı dönüşüm) */
+function formContent(values: ListingFormValues, fields: readonly CategoryFieldOption[], photos: PhotoItem[]): ListingContent {
+  const { payload } = toPayload(values, fields)
+  return { ...payload, photoIds: photos.map((p) => p.id) }
 }

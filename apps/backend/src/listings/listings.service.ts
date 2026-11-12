@@ -12,6 +12,7 @@ import {
   type Currency,
   type FieldErrors,
   type ListingDraftData,
+  type ListingPhotoView,
   type ListingStatus,
   type MyListing,
   type ReorderPhotosInput,
@@ -24,7 +25,7 @@ import { CATEGORY_WRITE_LOCK, CategoriesService } from '../categories/categories
 import { SettingsService } from '../settings/settings.service.js';
 import { PhotoStorage, type PhotoSize } from './photo-storage.js';
 
-type Tx = Prisma.TransactionClient;
+export type Tx = Prisma.TransactionClient;
 
 /** Yüklenen dosya (multer, bellekte). Tarayıcının bildirdiği tür ve ad KULLANILMAZ; içerik sharp ile okunur. */
 export interface UploadedPhoto {
@@ -32,7 +33,7 @@ export interface UploadedPhoto {
   size: number;
 }
 
-const PHOTO_ORDER: Prisma.ListingPhotoOrderByWithRelationInput[] = [{ sortOrder: 'asc' }, { id: 'asc' }];
+export const PHOTO_ORDER: Prisma.ListingPhotoOrderByWithRelationInput[] = [{ sortOrder: 'asc' }, { id: 'asc' }];
 
 const MY_LISTING_SELECT = {
   id: true,
@@ -56,7 +57,8 @@ type MyListingRow = Prisma.ListingGetPayload<{ select: typeof MY_LISTING_SELECT 
  *
  * Kurallar (karar #37–#40):
  * - Her işlem yalnız ilanın SAHİBİ için çalışır; başkasının ilanı "bulunamadı" (404) döner, varlığı ele verilmez.
- * - Düzenleme yalnız Taslak ve Reddedildi durumunda (OWNER_EDITABLE_STATUSES). Onay bekleyen ilan değiştirilemez.
+ * - Serbest düzenleme yalnız Taslak, Reddedildi ve Pasif durumunda (OWNER_EDITABLE_STATUSES). Onay bekleyen ilan
+ *   değiştirilemez. Yayındaki ilanın düzenlemesi ayrı akıştır: `PublishedEditService` (karar #49).
  * - Kategori sunucuda denetlenir: aktif bir ana kategorinin aktif ALT kategorisi olmalı (karar #31, #32).
  * - Özel alanlar o alt kategorinin AKTİF alanlarına göre denetlenir; başka anahtarlar atılır (karar #33).
  * - Askıdaki kullanıcı buraya hiç ulaşamaz: oturumu silinir ve SessionGuard yalnız aktif hesabı kabul eder (karar #23).
@@ -80,7 +82,7 @@ export class ListingsService {
     const existing = await this.findByCreateKey(user.id, input.createKey);
     if (existing) return this.mine(user, existing);
 
-    const data = await this.prepareDraft(input);
+    const data = await this.prepareContent(input);
     try {
       const { id } = await this.prisma.listing.create({
         data: {
@@ -104,7 +106,7 @@ export class ListingsService {
 
   /** Taslak kaydet (eksik alan serbest). Yalnız düzenlenebilir durumdaki kendi ilanı. */
   async update(user: AuthUser, id: string, input: ListingDraftData): Promise<MyListing> {
-    const data = await this.prepareDraft(input);
+    const data = await this.prepareContent(input);
     const { count } = await this.prisma.listing.updateMany({
       where: { id, ownerId: user.id, status: { in: [...OWNER_EDITABLE_STATUSES] } },
       data,
@@ -193,15 +195,15 @@ export class ListingsService {
       throw new ApiException(400, 'PHOTO_TOO_LARGE', `Fotoğraf en fazla ${limits.maxPhotoSizeMb} MB olabilir`);
     }
     // Ağır işlemden önce hızlı kontrol (asıl kontrol aşağıda kilit altında tekrarlanır)
-    await this.lockEditable(this.prisma, user, id, false);
+    await lockOwnListing(this.prisma, user, id, false, OWNER_EDITABLE_STATUSES);
     const photo = await this.storage.process(file.buffer, limits.allowedPhotoTypes);
 
     const photoId = randomUUID();
     const keys = { lg: this.storage.key(id, photoId, 'lg'), sm: this.storage.key(id, photoId, 'sm') };
-    await Promise.all([this.storage.save(keys.lg, photo.lg), this.storage.save(keys.sm, photo.sm)]);
+    await this.storage.savePhoto(keys, photo);
     try {
       await this.prisma.$transaction(async (tx) => {
-        await this.lockEditable(tx, user, id, true);
+        await lockOwnListing(tx, user, id, true, OWNER_EDITABLE_STATUSES);
         const existing = await tx.listingPhoto.findMany({ where: { listingId: id }, select: { sortOrder: true } });
         if (existing.length >= limits.maxPhotos) {
           throw new ApiException(400, 'PHOTO_LIMIT', `En fazla ${limits.maxPhotos} fotoğraf eklenebilir`);
@@ -230,7 +232,7 @@ export class ListingsService {
   /** Fotoğrafı kaldır. Kapak (ilk fotoğraf) kaldırılırsa sıradaki ilk fotoğraf kapak olur. */
   async removePhoto(user: AuthUser, id: string, photoId: string): Promise<MyListing> {
     const removed = await this.prisma.$transaction(async (tx) => {
-      await this.lockEditable(tx, user, id, true);
+      await lockOwnListing(tx, user, id, true, OWNER_EDITABLE_STATUSES);
       const photo = await tx.listingPhoto.findFirst({
         where: { id: photoId, listingId: id },
         select: { storageKey: true, thumbKey: true, isCover: true },
@@ -255,7 +257,7 @@ export class ListingsService {
    */
   async reorderPhotos(user: AuthUser, id: string, input: ReorderPhotosInput): Promise<MyListing> {
     await this.prisma.$transaction(async (tx) => {
-      await this.lockEditable(tx, user, id, true);
+      await lockOwnListing(tx, user, id, true, OWNER_EDITABLE_STATUSES);
       const current = await tx.listingPhoto.findMany({ where: { listingId: id }, select: { id: true } });
       const ids = new Set(current.map((p) => p.id));
       const sameSet =
@@ -275,8 +277,19 @@ export class ListingsService {
    * Fotoğraf dosyasına erişim (karar #40). İzin: ilanın sahibi; moderatör/yönetici yalnız TASLAK OLMAYAN ilanda
    * (taslak sahibinin özel çalışmasıdır; inceleme ayrı uçlarda); ilan YAYINDA ve sahibi aktifse herkes.
    * Diğer her durumda "bulunamadı": fotoğrafın varlığı ele verilmez.
+   * Yayındaki ilanın düzenlemesinde yüklenen, henüz kaydedilmemiş fotoğrafı YALNIZ ilan sahibi açabilir.
    */
   async photoPath(viewer: AuthUser, photoId: string, size: PhotoSize): Promise<string> {
+    const staged = await this.prisma.stagedListingPhoto.findUnique({
+      where: { id: photoId },
+      select: { storageKey: true, thumbKey: true, listing: { select: { ownerId: true, status: true } } },
+    });
+    if (staged) {
+      if (staged.listing.ownerId !== viewer.id || staged.listing.status === 'DELETED') {
+        throw new ApiException(404, 'PHOTO_NOT_FOUND', 'Fotoğraf bulunamadı');
+      }
+      return this.storage.absolute(size === 'lg' ? staged.storageKey : staged.thumbKey);
+    }
     const photo = await this.prisma.listingPhoto.findUnique({
       where: { id: photoId },
       select: {
@@ -299,10 +312,11 @@ export class ListingsService {
   // ───────────────────────── Yardımcılar ─────────────────────────
 
   /**
-   * Taslak verisini veritabanına hazırlar: kategori seçilebilir mi, özel alanlar türüne uygun mu,
-   * açıklama ayardaki sınırı aşıyor mu. Hata varsa alan adlarıyla 400 döner.
+   * Formdaki içeriği veritabanına hazırlar: kategori seçilebilir mi, özel alanlar türüne uygun mu,
+   * açıklama ayardaki sınırı aşıyor mu. Hata varsa alan adlarıyla 400 döner. Kategoride olmayan özel alanlar
+   * (ör. kategori değiştiyse eskisinin alanları) atılır.
    */
-  private async prepareDraft(input: ListingDraftData) {
+  async prepareContent(input: ListingDraftData) {
     const errors: FieldErrors = {};
     let fields: CategoryFieldOption[] = [];
     if (input.categoryId) {
@@ -331,20 +345,6 @@ export class ListingsService {
     };
   }
 
-  /**
-   * İlan sahibin mi ve düzenlenebilir mi? `forUpdate`: satırı transaction sonuna kadar kilitler
-   * (aynı ilana aynı anda gelen fotoğraf işlemleri sıraya girer).
-   */
-  private async lockEditable(tx: Tx, user: AuthUser, id: string, forUpdate: boolean) {
-    const rows = forUpdate
-      ? await tx.$queryRaw<{ status: ListingStatus }[]>`
-          SELECT status FROM "Listing" WHERE id = ${id}::uuid AND "ownerId" = ${user.id}::uuid FOR UPDATE`
-      : await tx.listing.findMany({ where: { id, ownerId: user.id }, select: { status: true } });
-    const status = rows[0]?.status;
-    if (!status || status === 'DELETED') throw listingNotFound();
-    if (!OWNER_EDITABLE_STATUSES.includes(status)) throw stateConflict(status);
-  }
-
   private async throwNotEditable(user: AuthUser, id: string): Promise<never> {
     const row = await this.prisma.listing.findFirst({ where: { id, ownerId: user.id }, select: { status: true } });
     if (!row || row.status === 'DELETED') throw listingNotFound();
@@ -360,12 +360,33 @@ export class ListingsService {
   }
 }
 
+/**
+ * İlan sahibin mi ve `allowed` durumlardan birinde mi? Değilse 404 (başkasının / silinmiş) veya 409 (durum uygun değil).
+ * `forUpdate`: satırı transaction sonuna kadar kilitler (aynı ilana aynı anda gelen fotoğraf işlemleri sıraya girer).
+ */
+export async function lockOwnListing(
+  tx: Tx,
+  user: AuthUser,
+  id: string,
+  forUpdate: boolean,
+  allowed: readonly ListingStatus[],
+): Promise<ListingStatus> {
+  const rows = forUpdate
+    ? await tx.$queryRaw<{ status: ListingStatus }[]>`
+        SELECT status FROM "Listing" WHERE id = ${id}::uuid AND "ownerId" = ${user.id}::uuid FOR UPDATE`
+    : await tx.listing.findMany({ where: { id, ownerId: user.id }, select: { status: true } });
+  const status = rows[0]?.status;
+  if (!status || status === 'DELETED') throw listingNotFound();
+  if (!allowed.includes(status)) throw stateConflict(status);
+  return status;
+}
+
 /** Fotoğraf işlemleri ilanın "son güncellenme" zamanını da değiştirir (taslak listesinde sıralama için). */
-function touch(tx: Tx, id: string) {
+export function touch(tx: Tx, id: string) {
   return tx.listing.update({ where: { id }, data: { updatedAt: new Date() }, select: { id: true } });
 }
 
-function asRecord(value: Prisma.JsonValue): Record<string, unknown> {
+export function asRecord(value: Prisma.JsonValue): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 }
 
@@ -382,6 +403,10 @@ export function stateConflict(status?: ListingStatus) {
 
 export function photoUrl(photoId: string, size: PhotoSize) {
   return `/api/v1/listing-photos/${photoId}/${size}`;
+}
+
+export function toPhotoView(p: { id: string; width: number; height: number; isCover: boolean }): ListingPhotoView {
+  return { id: p.id, url: photoUrl(p.id, 'lg'), thumbUrl: photoUrl(p.id, 'sm'), width: p.width, height: p.height, isCover: p.isCover };
 }
 
 function toMyListing(row: MyListingRow): MyListing {
@@ -401,14 +426,7 @@ function toMyListing(row: MyListingRow): MyListing {
     price: row.price === null ? null : row.price.toNumber(),
     currency: row.currency as Currency,
     attributes: asRecord(row.attributes) as Record<string, AttributeValue>,
-    photos: row.photos.map((p) => ({
-      id: p.id,
-      url: photoUrl(p.id, 'lg'),
-      thumbUrl: photoUrl(p.id, 'sm'),
-      width: p.width,
-      height: p.height,
-      isCover: p.isCover,
-    })),
+    photos: row.photos.map(toPhotoView),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };

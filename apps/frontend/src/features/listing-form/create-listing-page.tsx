@@ -1,6 +1,6 @@
-import { Link, useLocation, useParams } from 'react-router'
+import { Link, Navigate, useLocation, useParams } from 'react-router'
 import { AlertTriangleIcon, SearchXIcon } from 'lucide-react'
-import { OWNER_EDITABLE_STATUSES } from '@sepotto/shared'
+import { canOwnerEdit } from '@sepotto/shared'
 import { useCategoryOptions } from '@/features/catalog/queries'
 import { Button } from '@/components/ui/button'
 import { ApiRequestError } from '@/lib/api'
@@ -9,15 +9,25 @@ import { useListingLimits, useMyListing } from './queries'
 import { StatusView } from './status-view'
 
 /**
- * İlan Ver. Adresler:
- *   /ilan-ver        yeni ilan (ilk kayıtta sunucuda taslak oluşur, adres /ilan-ver/<id> olur)
- *   /ilan-ver/<id>   kayıtlı taslağa devam (sayfa yenilenince veriler sunucudan gelir)
- * İlan onaya gönderildiyse form yerine durum ekranı gösterilir.
+ * İlan Ver ve İlan Düzenle. Adresler:
+ *   /ilan-ver                  yeni ilan (ilk kayıtta sunucuda taslak oluşur, adres /ilan-ver/<id> olur)
+ *   /ilan-ver/<id>             kayıtlı taslağa devam (sayfa yenilenince veriler sunucudan gelir)
+ *   /ilanlarim/<id>/duzenle    reddedilen, pasif veya yayındaki ilanı düzenle; başarıda İlanlarım'a dönülür
+ * Düzenlenemeyen ilanda (onay bekleyen, tamamlanan, kaldırılan) form yerine durum ekranı gösterilir.
  *
- * Dosyalar: listing-editor.tsx (form ve akış), editor-parts.tsx (görsel parçalar), category-picker.tsx,
- * attribute-fields.tsx, photo-manager.tsx, listing-preview.tsx, status-view.tsx, form-model.ts (kurallar), queries.ts.
+ * Dosyalar: listing-editor.tsx (form ve akış), editor-mode.ts (moda göre metinler), editor-parts.tsx (görsel parçalar),
+ * category-picker.tsx, attribute-fields.tsx, photo-manager.tsx, listing-preview.tsx, status-view.tsx,
+ * form-model.ts (kurallar), queries.ts.
  */
 export function CreateListingPage() {
+  return <ListingFormPage editRoute={false} />
+}
+
+export function EditListingPage() {
+  return <ListingFormPage editRoute />
+}
+
+function ListingFormPage({ editRoute }: { editRoute: boolean }) {
   const { id } = useParams()
   const location = useLocation()
   const categories = useCategoryOptions(true)
@@ -48,8 +58,12 @@ export function CreateListingPage() {
   }
   if (categories.isPending || limits.isPending || (id && listing.isPending)) return <FormSkeleton />
 
-  if (listing.data && !OWNER_EDITABLE_STATUSES.includes(listing.data.status)) {
+  if (listing.data && !canOwnerEdit(listing.data.status)) {
     return <StatusView listing={listing.data} />
+  }
+  // Taslak dışındaki ilanın düzenleme adresi tektir (eski /ilan-ver/<id> bağlantıları oraya gider)
+  if (!editRoute && listing.data && listing.data.status !== 'DRAFT') {
+    return <Navigate to={`/ilanlarim/${listing.data.id}/duzenle`} replace />
   }
   return (
     <ListingEditor
@@ -58,6 +72,7 @@ export function CreateListingPage() {
       initial={listing.data ?? null}
       categories={categories.data}
       limits={limits.data}
+      editRoute={editRoute}
     />
   )
 }

@@ -11,6 +11,7 @@ import {
   SaveIcon,
   SendIcon,
   ShieldCheckIcon,
+  XIcon,
 } from 'lucide-react'
 import { Link } from 'react-router'
 import { CURRENCIES, CURRENCY_SHORT, formatPrice, type Currency, type ListingPhotoView } from '@sepotto/shared'
@@ -74,9 +75,24 @@ export function Section({
   )
 }
 
-/** Kayıt durumu: kaydedilmemiş değişiklik / son kayıt saati / henüz kaydedilmedi. */
-export function SaveState({ dirty, savedAt, saving }: { dirty: boolean; savedAt: Date | null; saving: boolean }) {
-  const time = savedAt?.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })
+/**
+ * Kayıt durumu: kaydedilmemiş değişiklik / son kayıt saati / henüz kaydedilmedi.
+ * `published`: yayındaki ilanın düzenlemesi; değişiklik yoksa "ilan yayında, değişiklik yok" yazar.
+ */
+export function SaveState({
+  dirty,
+  savedAt,
+  saving,
+  savedLabel = 'Taslak kaydedildi',
+  published = false,
+}: {
+  dirty: boolean
+  savedAt: Date | null
+  saving: boolean
+  savedLabel?: string
+  published?: boolean
+}) {
+  const time = savedAt && formatSavedAt(savedAt)
   return (
     <p
       aria-live="polite"
@@ -86,7 +102,7 @@ export function SaveState({ dirty, savedAt, saving }: { dirty: boolean; savedAt:
           ? 'bg-muted text-muted-foreground ring-border'
           : dirty
             ? 'bg-amber-50 text-amber-800 ring-amber-200'
-            : savedAt
+            : savedAt || published
               ? 'bg-emerald-50 text-emerald-800 ring-emerald-200'
               : 'bg-muted text-muted-foreground ring-border',
       )}
@@ -101,10 +117,15 @@ export function SaveState({ dirty, savedAt, saving }: { dirty: boolean; savedAt:
           <CircleDotIcon className="size-3.5" aria-hidden />
           Kaydedilmemiş değişiklikler var
         </>
+      ) : published ? (
+        <>
+          <CheckCircle2Icon className="size-3.5" aria-hidden />
+          İlan yayında · değişiklik yok
+        </>
       ) : savedAt ? (
         <>
           <CheckCircle2Icon className="size-3.5" aria-hidden />
-          Taslak kaydedildi · {time}
+          {savedLabel} · {time}
         </>
       ) : (
         <>
@@ -114,6 +135,13 @@ export function SaveState({ dirty, savedAt, saving }: { dirty: boolean; savedAt:
       )}
     </p>
   )
+}
+
+/** Bugün kaydedildiyse yalnız saat ("14:30"), daha önce kaydedildiyse tarih de ("11 Kas 23:26"). */
+function formatSavedAt(d: Date): string {
+  const time = d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })
+  const today = new Date().toDateString() === d.toDateString()
+  return today ? time : `${d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' })} ${time}`
 }
 
 /** Fiyat + para birimi tek kutuda. Yazarken ilanda nasıl görüneceği altında gösterilir. */
@@ -227,6 +255,9 @@ export function ReadinessCard({
   items,
   done,
   busy,
+  submitLabel,
+  saveLabel,
+  note,
   onSubmit,
   onSave,
   onPreview,
@@ -235,6 +266,11 @@ export function ReadinessCard({
   items: ReadinessItem[]
   done: number
   busy: Busy
+  submitLabel: string
+  /** null: ara kayıt yok (yayındaki ilan); yerine "Vazgeç" çıkar */
+  saveLabel: string | null
+  /** Düğmelerin altındaki kısa bilgi */
+  note?: string
   onSubmit: () => void
   onSave: () => void
   onPreview: () => void
@@ -290,21 +326,30 @@ export function ReadinessCard({
       <div className="mt-5 hidden space-y-2 lg:block">
         <Button type="button" variant="cta" size="lg" className="h-11 w-full text-[0.95rem]" disabled={busy !== null} onClick={onSubmit}>
           {busy === 'submit' ? <Loader2Icon className="animate-spin" aria-hidden /> : <SendIcon aria-hidden />}
-          {busy === 'submit' ? 'Gönderiliyor…' : 'Onaya gönder'}
+          {busy === 'submit' ? 'Gönderiliyor…' : submitLabel}
         </Button>
         <div className="grid grid-cols-2 gap-2">
-          <Button type="button" variant="outline" size="lg" className="h-10" disabled={busy !== null} onClick={onSave}>
-            {busy === 'save' ? <Loader2Icon className="animate-spin" aria-hidden /> : <SaveIcon aria-hidden />}
-            {busy === 'save' ? 'Kaydediliyor' : 'Taslak kaydet'}
-          </Button>
+          {saveLabel ? (
+            <Button type="button" variant="outline" size="lg" className="h-10" disabled={busy !== null} onClick={onSave}>
+              {busy === 'save' ? <Loader2Icon className="animate-spin" aria-hidden /> : <SaveIcon aria-hidden />}
+              {busy === 'save' ? 'Kaydediliyor' : saveLabel}
+            </Button>
+          ) : (
+            <Button asChild variant="outline" size="lg" className="h-10">
+              <Link to="/ilanlarim">
+                <XIcon aria-hidden />
+                Vazgeç
+              </Link>
+            </Button>
+          )}
           <Button type="button" variant="outline" size="lg" className="h-10" onClick={onPreview}>
             <EyeIcon aria-hidden />
             Önizle
           </Button>
         </div>
-        {!complete && (
+        {(note || !complete) && (
           <p className="pt-1 text-center text-xs text-muted-foreground">
-            Eksikleri tamamladığınızda onaya gönderebilirsiniz.
+            {note ?? 'Eksikleri tamamladığınızda onaya gönderebilirsiniz.'}
           </p>
         )}
       </div>
@@ -330,11 +375,16 @@ export function RulesNote() {
 /** Telefon/tablet: kaydet ve gönder her an elinizin altında (form uzun). */
 export function MobileActionBar({
   busy,
+  submitLabel,
+  saveLabel,
   onSubmit,
   onSave,
   onPreview,
 }: {
   busy: Busy
+  submitLabel: string
+  /** null: ara kayıt yok (yayındaki ilan); yerine "Vazgeç" çıkar */
+  saveLabel: string | null
   onSubmit: () => void
   onSave: () => void
   onPreview: () => void
@@ -344,13 +394,19 @@ export function MobileActionBar({
       <Button type="button" variant="outline" size="icon-lg" className="size-11 shrink-0" aria-label="Önizle" onClick={onPreview}>
         <EyeIcon aria-hidden />
       </Button>
-      <Button type="button" variant="outline" size="lg" className="h-11 flex-1" disabled={busy !== null} onClick={onSave}>
-        {busy === 'save' ? <Loader2Icon className="animate-spin" aria-hidden /> : <SaveIcon aria-hidden />}
-        Kaydet
-      </Button>
+      {saveLabel ? (
+        <Button type="button" variant="outline" size="lg" className="h-11 flex-1" disabled={busy !== null} onClick={onSave}>
+          {busy === 'save' ? <Loader2Icon className="animate-spin" aria-hidden /> : <SaveIcon aria-hidden />}
+          Kaydet
+        </Button>
+      ) : (
+        <Button asChild variant="outline" size="lg" className="h-11 flex-1">
+          <Link to="/ilanlarim">Vazgeç</Link>
+        </Button>
+      )}
       <Button type="button" variant="cta" size="lg" className="h-11 flex-[1.4]" disabled={busy !== null} onClick={onSubmit}>
         {busy === 'submit' ? <Loader2Icon className="animate-spin" aria-hidden /> : <SendIcon aria-hidden />}
-        Onaya gönder
+        {submitLabel}
       </Button>
     </div>
   )
@@ -359,12 +415,18 @@ export function MobileActionBar({
 export function LeaveDialog({
   open,
   saving,
+  published,
+  saveAndLeaveLabel,
   onStay,
   onLeave,
   onSaveAndLeave,
 }: {
   open: boolean
   saving: boolean
+  /** Yayındaki ilanın düzenlemesi: çıkınca değişiklikler atılır, ilan olduğu gibi yayında kalır */
+  published: boolean
+  /** null: pencerede "kaydet ve çık" yok (yayındaki ilanda kaydetmek onaya göndermek demektir) */
+  saveAndLeaveLabel: string | null
   onStay: () => void
   onLeave: () => void
   onSaveAndLeave: () => void
@@ -375,21 +437,80 @@ export function LeaveDialog({
         <DialogHeader>
           <DialogTitle>Kaydedilmemiş değişiklikler var</DialogTitle>
           <DialogDescription>
-            Sayfadan ayrılırsanız son kayıttan sonra yaptığınız değişiklikler kaybolur.
+            {published
+              ? 'Kaydetmeden çıkarsanız yaptığınız değişiklikler (eklediğiniz fotoğraflar dahil) atılır. İlan olduğu gibi yayında kalır.'
+              : 'Sayfadan ayrılırsanız son kayıttan sonra yaptığınız değişiklikler kaybolur.'}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter className="gap-2 sm:justify-between">
           <Button variant="ghost" size="lg" onClick={onLeave} disabled={saving}>
-            Kaydetmeden çık
+            {published ? 'Değişiklikleri at ve çık' : 'Kaydetmeden çık'}
           </Button>
           <div className="flex flex-col-reverse gap-2 sm:flex-row">
-            <Button variant="outline" size="lg" onClick={onStay} disabled={saving}>
+            <Button variant={saveAndLeaveLabel ? 'outline' : 'default'} size="lg" onClick={onStay} disabled={saving}>
               Formda kal
             </Button>
-            <Button size="lg" onClick={onSaveAndLeave} disabled={saving}>
-              {saving ? 'Kaydediliyor…' : 'Taslağı kaydet ve çık'}
-            </Button>
+            {saveAndLeaveLabel && (
+              <Button size="lg" onClick={onSaveAndLeave} disabled={saving}>
+                {saving ? 'Kaydediliyor…' : saveAndLeaveLabel}
+              </Button>
+            )}
           </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/**
+ * Yayındaki ilanın düzenlemesini kaydetmeden önce sonucu açıklar (karar #6, #49): ilan onaylanana kadar listelerden
+ * çıkar. Değişenler, moderatörün inceleme ekranında göreceği listenin aynısıdır (`listingChanges`).
+ */
+export function PublishEditDialog({
+  open,
+  changes,
+  busy,
+  onCancel,
+  onConfirm,
+}: {
+  open: boolean
+  changes: string[]
+  busy: boolean
+  onCancel: () => void
+  onConfirm: () => void
+}) {
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && !busy && onCancel()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Değişiklikler onaya gönderilsin mi?</DialogTitle>
+          <DialogDescription>Yayındaki ilan değişince yeniden moderatör onayından geçer.</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3 text-sm">
+          <div>
+            <p className="mb-1.5 font-medium">Değişenler</p>
+            <ul className="flex flex-wrap gap-1.5" aria-label="Değişenler">
+              {changes.map((c) => (
+                <li key={c} className="rounded-md bg-primary/[0.07] px-2 py-1 text-[13px] font-medium text-primary">
+                  {c}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <ul className="list-disc space-y-1.5 pl-5 text-muted-foreground">
+            <li>İlan onaylanana kadar ana sayfada, aramada ve ilan sayfasında görünmez.</li>
+            <li>İnceleme sürerken ilan değiştirilemez; sonucu İlanlarım sayfasından takip edebilirsiniz.</li>
+            <li>İlan numarası ve ilk yayın tarihi değişmez.</li>
+          </ul>
+        </div>
+        <DialogFooter className="gap-2">
+          <Button variant="outline" size="lg" onClick={onCancel} disabled={busy}>
+            Formda kal
+          </Button>
+          <Button variant="cta" size="lg" onClick={onConfirm} disabled={busy}>
+            {busy ? <Loader2Icon className="animate-spin" aria-hidden /> : <SendIcon aria-hidden />}
+            {busy ? 'Gönderiliyor…' : 'Kaydet ve onaya gönder'}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

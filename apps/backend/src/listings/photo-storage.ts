@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -73,15 +73,38 @@ export class PhotoStorage {
     return `listings/${listingId}/${photoId}-${size}.webp`;
   }
 
+  private readonly logger = new Logger(PhotoStorage.name);
+
   async save(key: string, data: Buffer): Promise<void> {
     const file = this.absolute(key);
     await mkdir(path.dirname(file), { recursive: true });
     await writeFile(file, data);
   }
 
-  /** Dosyaları siler; zaten yoksa hata vermez. */
+  /**
+   * Bir fotoğrafın iki boyunu yazar. Biri yazılıp diğeri hata verirse yazılanı da siler: diskte sahipsiz dosya kalmaz.
+   */
+  async savePhoto(keys: { lg: string; sm: string }, photo: ProcessedPhoto): Promise<void> {
+    // allSettled: biri hata verse bile diğerinin bitmesi beklenir; yoksa temizlik yazmadan önce çalışıp
+    // geç biten dosya diskte kalırdı
+    const results = await Promise.allSettled([this.save(keys.lg, photo.lg), this.save(keys.sm, photo.sm)]);
+    const failed = results.find((r) => r.status === 'rejected');
+    if (failed) {
+      await this.remove([keys.lg, keys.sm]);
+      throw failed.reason;
+    }
+  }
+
+  /**
+   * Dosyaları siler; zaten yoksa hata vermez. HİÇ hata fırlatmaz: veritabanı işlemi bittikten SONRA çağrılır ve
+   * asıl kayıt odur. Silme başarısız olursa (ör. Windows'ta dosya o an okunuyor) kullanıcıya "hata" gösterilip
+   * başarılı işlem başarısız sanılmasın; dosya sahipsiz kalır (kimse erişemez), günlüğe yazılır.
+   */
   async remove(keys: string[]): Promise<void> {
-    await Promise.all(keys.map((k) => rm(this.absolute(k), { force: true })));
+    const results = await Promise.allSettled(keys.map(async (k) => rm(this.absolute(k), { force: true })));
+    for (const [i, r] of results.entries()) {
+      if (r.status === 'rejected') this.logger.warn(`Fotoğraf dosyası silinemedi (${keys[i]}): ${String(r.reason)}`);
+    }
   }
 
   /** Göreli yolu diskteki tam yola çevirir. Yol storage klasörünün dışına çıkamaz. */

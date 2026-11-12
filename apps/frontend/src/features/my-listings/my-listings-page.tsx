@@ -10,6 +10,8 @@ import { EmptyState, LoadError, Pager } from '@/features/admin/page-parts'
 import { ActionDialog, type ActionTarget } from './action-dialog'
 import { actionMeta } from './action-meta'
 import { ListingCard } from './listing-card'
+import { ResultBanner } from './result-notice'
+import { useResultNotice } from './use-result-notice'
 import { useMyListings } from './queries'
 import { TABS, tabOf, type Tab } from './tabs'
 
@@ -25,6 +27,7 @@ export function MyListingsPage() {
   const q = params.get('ara')?.trim() ?? ''
   const page = toPage(params.get('sayfa'))
   const listings = useMyListings({ q, status: tab.status, page })
+  const result = useResultNotice()
   const [target, setTarget] = useState<ActionTarget | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
   const openDialog = (listing: MyListingListItem, action: OwnerAction) => {
@@ -73,6 +76,8 @@ export function MyListingsPage() {
         </Button>
       </header>
 
+      {result.notice && <ResultBanner notice={result.notice} onDismiss={result.dismiss} />}
+
       {/* Dikkat isteyen durum: reddedilen ilan düzeltilmeyi bekliyor */}
       {rejected > 0 && tab.status !== 'REJECTED' && !q && (
         <div className="flex gap-3 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-950 ring-1 ring-red-600/20 ring-inset">
@@ -98,7 +103,11 @@ export function MyListingsPage() {
         <Tabs current={tab} counts={counts} hrefFor={(slug) => hrefFor(slug)} />
 
         <div className="border-b bg-muted/30 px-3 py-2.5 sm:px-5">
-          <SearchBox key={q} initial={q} onSearch={(value) => void navigate(hrefFor(tab.slug, 1, value))} />
+          <SearchBox
+            key={q}
+            initial={q}
+            onSearch={(value) => void navigate(hrefFor(tab.slug, 1, value), { preventScrollReset: true })}
+          />
         </div>
 
         {listings.isPending ? (
@@ -111,7 +120,11 @@ export function MyListingsPage() {
           <div className={cn('transition-opacity', listings.isPlaceholderData && 'opacity-60')}>
             <ul className="divide-y">
               {listings.data.items.map((l) => (
-                <li key={l.id}>
+                <li
+                  key={l.id}
+                  // Formdan dönüldüyse düzenlenen ilan hafifçe vurgulanır (şerit kapanınca kalkar)
+                  className={cn(result.notice?.listingId === l.id && 'bg-emerald-50/60 shadow-[inset_3px_0_0] shadow-emerald-500')}
+                >
                   <ListingCard listing={l} onAction={(action) => openDialog(l, action)} />
                 </li>
               ))}
@@ -157,6 +170,7 @@ function Tabs({
             <li key={t.label}>
               <Link
                 to={hrefFor(t.slug)}
+                preventScrollReset // sekme değişince sayfa en üste zıplamasın
                 aria-current={active ? 'page' : undefined}
                 className={cn(
                   'relative flex h-12 items-center gap-2 px-3 text-sm font-medium whitespace-nowrap transition-colors',

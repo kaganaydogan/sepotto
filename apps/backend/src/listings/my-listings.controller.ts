@@ -19,21 +19,25 @@ import {
   listingIdSchema,
   myListingListQuerySchema,
   photoIdSchema,
+  publishedEditSchema,
   reorderPhotosSchema,
   type ListingDraftData,
   type ListingLimits,
+  type ListingPhotoView,
   type MyListing,
   type MyListingListQuery,
   type MyListingListResponse,
+  type PublishedEditData,
   type ReorderPhotosInput,
 } from '@sepotto/shared';
 import { CurrentUser, type AuthUser } from '../auth/decorators.js';
 import { PHOTO_SIZE_HARD_LIMIT_MB, SettingsService } from '../settings/settings.service.js';
 import { ListingsService, type UploadedPhoto } from './listings.service.js';
 import { MyListingsService } from './my-listings.service.js';
+import { PublishedEditService } from './published-edit.service.js';
 
 /**
- * Oturumdaki kullanıcının KENDİ ilanları: İlan Ver ve İlanlarım. Her uç ilan sahipliğini
+ * Oturumdaki kullanıcının KENDİ ilanları: İlan Ver, İlanlarım, İlan Düzenle. Her uç ilan sahipliğini
  * serviste denetler; başkasının ilanı 404 döner.
  */
 @Controller('my/listings')
@@ -42,6 +46,7 @@ export class MyListingsController {
     private readonly listings: ListingsService,
     private readonly settings: SettingsService,
     private readonly myListings: MyListingsService,
+    private readonly publishedEdit: PublishedEditService,
   ) {}
 
   /** İlanlarım: GET /my/listings?status=PUBLISHED&page=1 (status yoksa silinmiş dışındaki hepsi) */
@@ -73,7 +78,7 @@ export class MyListingsController {
     return this.listings.mine(user, id);
   }
 
-  /** Taslak kaydet */
+  /** Taslak kaydet (taslak, reddedilen ve pasif ilan; eksik alan serbest) */
   @Patch(':id')
   update(
     @CurrentUser() user: AuthUser,
@@ -88,6 +93,52 @@ export class MyListingsController {
   @HttpCode(200)
   submit(@CurrentUser() user: AuthUser, @Param('id', { schema: listingIdSchema }) id: string): Promise<MyListing> {
     return this.listings.submit(user, id);
+  }
+
+  /**
+   * Yayındaki ilanı düzenle: yeni hâl tek istekte kaydedilir ve ilan yeniden onaya gider (karar #6, #49).
+   * Gövde: form alanları + `version` (formun açıldığı andaki updatedAt) + `photoOrder` (son fotoğraflar, sırayla).
+   */
+  @Post(':id/edit')
+  @HttpCode(200)
+  editPublished(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: listingIdSchema }) id: string,
+    @Body({ schema: publishedEditSchema }) body: PublishedEditData,
+  ): Promise<MyListing> {
+    return this.publishedEdit.save(user, id, body);
+  }
+
+  /** Yayındaki ilanın düzenlemesinde fotoğraf yükle: kaydedilene kadar ilana eklenmez, yalnız sahibi görür. */
+  @Post(':id/edit-photos')
+  @UseInterceptors(FileInterceptor('photo', { limits: { fileSize: PHOTO_SIZE_HARD_LIMIT_MB * 1024 * 1024, files: 1 } }))
+  addStagedPhoto(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: listingIdSchema }) id: string,
+    @UploadedFile() file: UploadedPhoto | undefined,
+  ): Promise<ListingPhotoView> {
+    return this.publishedEdit.addStagedPhoto(user, id, file);
+  }
+
+  /** Kaydedilmemiş (bekleyen) fotoğrafları at: düzenleme açılırken ve "Kaydetmeden çık"ta. */
+  @Delete(':id/edit-photos')
+  @HttpCode(204)
+  async discardStagedPhotos(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: listingIdSchema }) id: string,
+  ): Promise<void> {
+    await this.publishedEdit.discardStagedPhotos(user, id);
+  }
+
+  /** Formda yeni eklenen (henüz kaydedilmemiş) bir fotoğrafı kaldır */
+  @Delete(':id/edit-photos/:photoId')
+  @HttpCode(204)
+  async discardStagedPhoto(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: listingIdSchema }) id: string,
+    @Param('photoId', { schema: photoIdSchema }) photoId: string,
+  ): Promise<void> {
+    await this.publishedEdit.discardStagedPhotos(user, id, photoId);
   }
 
   /** Pasife Al: yayındaki ilan listelerden çıkar; yeniden yayına almak onaydan geçer (karar #46). */

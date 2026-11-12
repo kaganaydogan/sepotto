@@ -13,7 +13,8 @@ export const MY_LISTINGS_PAGE_SIZE = 12;
 export type OwnerTabStatus = Exclude<ListingStatus, 'DELETED'>;
 
 /**
- * İlanlarım'da sahibinin yapabildiği işlemler. Yayındaki ilanı düzenleme (EDIT_PUBLISHED) sonra eklenir.
+ * İlanlarım'da sahibinin onay penceresiyle yaptığı işlemler. "Düzenle" bunlardan değildir: formu açar (`canOwnerEdit`)
+ * ; yayındaki ilanın düzenlemesi kaydedilince ilan EDIT_PUBLISHED ile yeniden onaya gider.
  * - SUBMIT: Yeniden Onaya Gönder (pasif ilan için "Yeniden yayına al": yeniden onaydan geçer, karar #46)
  * - DEACTIVATE: Pasife Al · COMPLETE: Tamamlandı · DELETE: Sil (görünümden kaldırır, karar #47)
  */
@@ -55,6 +56,8 @@ export interface MyListingListItem {
   createdAt: string;
   /** Son değişiklik (kaydetme, gönderme, karar, pasife alma...) */
   updatedAt: string;
+  /** İlan şu anki durumuna ne zaman geçti (pasife alındı, reddedildi...). Düzenleme bunu değiştirmez. */
+  statusChangedAt: string;
   /** İlk yayın tarihi (hiç yayınlanmadıysa null) */
   publishedAt: string | null;
 }

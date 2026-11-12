@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { CircleAlertIcon, ImageIcon, LightbulbIcon, Loader2Icon } from 'lucide-react'
-import { formatPrice, type MyListingListItem, type OwnerAction } from '@sepotto/shared'
+import { Link } from 'react-router'
+import { CircleAlertIcon, ImageIcon, LightbulbIcon, Loader2Icon, PencilIcon } from 'lucide-react'
+import { canOwnerEdit, formatPrice, type MyListingListItem, type OwnerAction } from '@sepotto/shared'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { ApiRequestError } from '@/lib/api'
@@ -67,7 +68,7 @@ function DialogBody({
   onDone: (listing: MyListingListItem, action: OwnerAction) => void
 }) {
   const meta = actionMeta(action, listing.status)
-  const [error, setError] = useState<{ message: string; details: string[] } | null>(null)
+  const [error, setError] = useState<{ message: string; details: string[]; fixable: boolean } | null>(null)
   const busy = mutation.isPending
 
   const confirm = () => {
@@ -82,7 +83,9 @@ function DialogBody({
         onError: (e) => {
           // Eksik alan (yeniden onaya gönderirken kategori pasife alınmış olabilir): ayrıntıları madde madde göster
           const details = e instanceof ApiRequestError && e.fieldErrors ? Object.values(e.fieldErrors).flat() : []
-          setError({ message: e.message, details })
+          // Eksik ilan düzenleme sayfasında düzeltilebilir (ör. pasif ilanın kategorisi kapatıldıysa)
+          const fixable = e instanceof ApiRequestError && e.code === 'LISTING_INCOMPLETE' && canOwnerEdit(listing.status)
+          setError({ message: e.message, details, fixable })
           if (e instanceof ApiRequestError && (e.status === 404 || e.status === 409)) mutation.refresh()
         },
       },
@@ -143,6 +146,15 @@ function DialogBody({
                   <li key={d}>{d}</li>
                 ))}
               </ul>
+            )}
+            {error.fixable && (
+              <Link
+                to={`/ilanlarim/${listing.id}/duzenle`}
+                className="inline-flex items-center gap-1 pt-1 font-semibold underline-offset-4 hover:underline"
+              >
+                <PencilIcon className="size-3.5" aria-hidden />
+                İlanı düzenleyip düzeltin
+              </Link>
             )}
           </div>
         </div>

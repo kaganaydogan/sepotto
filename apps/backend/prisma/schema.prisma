@@ -189,6 +189,7 @@ model Listing {
   owner         User                   @relation(fields: [ownerId], references: [id])
   category      Category?              @relation(fields: [categoryId], references: [id])
   photos        ListingPhoto[]
+  stagedPhotos  StagedListingPhoto[]
   statusHistory ListingStatusHistory[]
   favorites     Favorite[]
   conversations Conversation[]
@@ -216,6 +217,23 @@ model ListingPhoto {
   listing Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
 
   @@index([listingId, sortOrder])
+}
+
+/// Yayındaki ilan düzenlenirken yüklenen, henüz KAYDEDİLMEMİŞ fotoğraf (karar #49).
+/// İlanın fotoğraflarından ayrı tablodadır: ilanı gösteren hiçbir sorgu (arama, detay, yönetim) bunu göremez;
+/// yalnız ilan sahibi açabilir. "Kaydet ve onaya gönder"de aynı kimlikle ListingPhoto'ya taşınır, vazgeçilirse silinir.
+model StagedListingPhoto {
+  id         String   @id @db.Uuid
+  listingId  String   @db.Uuid
+  storageKey String
+  thumbKey   String
+  width      Int
+  height     Int
+  createdAt  DateTime @default(now())
+
+  listing Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+
+  @@index([listingId])
 }
 
 model ListingStatusHistory {

@@ -1,4 +1,4 @@
-import { createBrowserRouter } from 'react-router'
+import { Outlet, ScrollRestoration, createBrowserRouter } from 'react-router'
 import { AppLayout } from './layouts/app-layout'
 import { AuthLayout } from './layouts/auth-layout'
 import { AdminLayout } from './layouts/admin-layout'
@@ -9,7 +9,7 @@ import { RequireAuth } from './guards/require-auth'
  * Bütün sayfalar burada tanımlanır. Adresler:
  *   /kayit, /giris
  *   /sifremi-unuttum, /yeni-sifre#<token>
- *   /ilan-ver, /ilanlarim, /ilan/:no
+ *   /ilan-ver, /ilanlarim, /ilanlarim/:id/duzenle, /ilan/:no
  *   /yonetim/...  (AdminLayout: yalnız MODERATOR, ADMIN)
  *   /yonetim/kullanicilar/...  (RequireAuth roles=[ADMIN])
  *   /yonetim/kategoriler/...   (RequireAuth roles=[ADMIN])
@@ -18,140 +18,161 @@ import { RequireAuth } from './guards/require-auth'
  * ve AdminLayout (yan menülü yönetim alanı; yeni yönetim ekranı eklenince yan menüye de eklenir).
  * Sayfalar `lazy` ile yüklenir: her sayfanın kodu yalnız o sayfa açılınca indirilir,
  * uygulamanın ilk açılışı küçük kalır. İskelet ve guard'lar doğrudan import edilir.
+ *
+ * En dıştaki rota yalnız kaydırma konumunu yönetir (`ScrollRestoration`): yeni sayfa en üstten açılır (formun altındaki
+ * düğmeye basıp İlanlarım'a dönünce sayfa ortadan açılmasın), geri tuşunda eski konuma dönülür. Aynı sayfadaki
+ * sekme/arama gibi geçişlerde konumun korunması için bağlantıya `preventScrollReset` verilir.
  */
 export const router = createBrowserRouter([
   {
-    element: <AuthLayout />,
-    // İlk açılışta lazy sayfa inerken (birkaç milisaniye) gösterilecek içerik
+    element: (
+      <>
+        <Outlet />
+        <ScrollRestoration />
+      </>
+    ),
     HydrateFallback: () => null,
     children: [
       {
-        // Oturumu açık kullanıcı bu sayfalara gelirse rolüne göre yönlendirilir
-        element: <GuestOnly />,
+        element: <AuthLayout />,
+        // İlk açılışta lazy sayfa inerken (birkaç milisaniye) gösterilecek içerik
+        HydrateFallback: () => null,
         children: [
           {
-            path: '/kayit',
-            lazy: () => import('@/features/auth/register-page').then((m) => ({ Component: m.RegisterPage })),
+            // Oturumu açık kullanıcı bu sayfalara gelirse rolüne göre yönlendirilir
+            element: <GuestOnly />,
+            children: [
+              {
+                path: '/kayit',
+                lazy: () => import('@/features/auth/register-page').then((m) => ({ Component: m.RegisterPage })),
+              },
+              {
+                path: '/giris',
+                lazy: () => import('@/features/auth/login-page').then((m) => ({ Component: m.LoginPage })),
+              },
+            ],
+          },
+          // Şifremi Unuttum ve Yeni Şifre: GuestOnly DIŞINDA. Bu tarayıcıda oturum açık olsa bile
+          // (ör. başka biri açık bırakmış) e-postadaki bağlantı ve "Yeni bağlantı iste" çalışmalı; şifre
+          // kaydedilince sunucu bu tarayıcının oturumunu da kapatır. Giriş yapmamış biri de aynı isteği
+          // gönderebildiği için oturumluya açmak yeni bir yetki vermez.
+          {
+            path: '/sifremi-unuttum',
+            lazy: () => import('@/features/auth/forgot-password-page').then((m) => ({ Component: m.ForgotPasswordPage })),
           },
           {
-            path: '/giris',
-            lazy: () => import('@/features/auth/login-page').then((m) => ({ Component: m.LoginPage })),
-          },
-        ],
-      },
-      // Şifremi Unuttum ve Yeni Şifre: GuestOnly DIŞINDA. Bu tarayıcıda oturum açık olsa bile
-      // (ör. başka biri açık bırakmış) e-postadaki bağlantı ve "Yeni bağlantı iste" çalışmalı; şifre
-      // kaydedilince sunucu bu tarayıcının oturumunu da kapatır. Giriş yapmamış biri de aynı isteği
-      // gönderebildiği için oturumluya açmak yeni bir yetki vermez.
-      {
-        path: '/sifremi-unuttum',
-        lazy: () => import('@/features/auth/forgot-password-page').then((m) => ({ Component: m.ForgotPasswordPage })),
-      },
-      {
-        path: '/yeni-sifre',
-        lazy: () => import('@/features/auth/reset-password-page').then((m) => ({ Component: m.ResetPasswordPage })),
-      },
-    ],
-  },
-  {
-    element: <AppLayout />,
-    HydrateFallback: () => null,
-    children: [
-      {
-        // Ana Sayfa: vitrin tam genişlikte (AppLayout kenar boşluğu eklemez)
-        path: '/',
-        handle: { fullBleed: true },
-        lazy: () => import('@/features/home/home-page').then((m) => ({ Component: m.HomePage })),
-      },
-      {
-        path: '/kullanim-kosullari',
-        lazy: () => import('@/features/legal/legal-pages').then((m) => ({ Component: m.TermsPage })),
-      },
-      {
-        path: '/aydinlatma-metni',
-        lazy: () => import('@/features/legal/legal-pages').then((m) => ({ Component: m.PrivacyNoticePage })),
-      },
-      {
-        element: <RequireAuth />,
-        children: [
-          {
-            // İlan Ver. :id = kayıtlı taslak (isteğe bağlı): ilk kayıtta adres değişir, sayfa yeniden kurulmaz
-            path: '/ilan-ver/:id?',
-            lazy: () =>
-              import('@/features/listing-form/create-listing-page').then((m) => ({ Component: m.CreateListingPage })),
-          },
-          {
-            // İlanlarım (?durum=yayinda&sayfa=2)
-            path: '/ilanlarim',
-            lazy: () => import('@/features/my-listings/my-listings-page').then((m) => ({ Component: m.MyListingsPage })),
-          },
-          // Geçici sayfa: menü bağlantısı boşa çıkmasın. Sonra gerçek sayfayla değişir.
-          {
-            path: '/ilanlar',
-            lazy: () => import('@/features/home/status-pages').then((m) => ({ Component: m.SearchSoonPage })),
+            path: '/yeni-sifre',
+            lazy: () => import('@/features/auth/reset-password-page').then((m) => ({ Component: m.ResetPasswordPage })),
           },
         ],
       },
       {
-        path: '*',
-        lazy: () => import('@/features/home/status-pages').then((m) => ({ Component: m.NotFoundPage })),
-      },
-    ],
-  },
-  {
-    // Yönetim alanı: kendi iskeleti (lacivert yan menü). Yalnız yetkililer girer (AdminLayout kontrol eder).
-    path: '/yonetim',
-    element: <AdminLayout />,
-    HydrateFallback: () => null,
-    children: [
-      {
-        index: true,
-        lazy: () => import('@/features/admin/admin-home-page').then((m) => ({ Component: m.AdminHomePage })),
-      },
-      // İlanlar ve İlan İnceleme: moderatör ve yönetici (AdminLayout yalnız bu rolleri içeri alır)
-      {
-        path: 'ilanlar',
-        lazy: () => import('@/features/admin-listings/listings-page').then((m) => ({ Component: m.AdminListingsPage })),
-      },
-      {
-        path: 'ilanlar/:id',
-        lazy: () =>
-          import('@/features/admin-listings/listing-review-page').then((m) => ({ Component: m.AdminListingReviewPage })),
-      },
-      {
-        // Kullanıcı yönetimi yalnız Sistem Yöneticisine açık (karar #19)
-        element: <RequireAuth roles={['ADMIN']} />,
+        element: <AppLayout />,
+        HydrateFallback: () => null,
         children: [
           {
-            path: 'kullanicilar',
-            lazy: () => import('@/features/admin-users/users-page').then((m) => ({ Component: m.AdminUsersPage })),
+            // Ana Sayfa: vitrin tam genişlikte (AppLayout kenar boşluğu eklemez)
+            path: '/',
+            handle: { fullBleed: true },
+            lazy: () => import('@/features/home/home-page').then((m) => ({ Component: m.HomePage })),
           },
           {
-            path: 'kullanicilar/islem-gecmisi',
-            lazy: () =>
-              import('@/features/admin-users/history-page').then((m) => ({ Component: m.AdminUserHistoryPage })),
+            path: '/kullanim-kosullari',
+            lazy: () => import('@/features/legal/legal-pages').then((m) => ({ Component: m.TermsPage })),
           },
           {
-            path: 'kullanicilar/:id',
-            lazy: () =>
-              import('@/features/admin-users/user-detail-page').then((m) => ({ Component: m.AdminUserDetailPage })),
-          },
-          // Kategori yönetimi de yalnız Sistem Yöneticisine açık (karar #30)
-          {
-            path: 'kategoriler',
-            lazy: () =>
-              import('@/features/admin-categories/categories-page').then((m) => ({ Component: m.AdminCategoriesPage })),
+            path: '/aydinlatma-metni',
+            lazy: () => import('@/features/legal/legal-pages').then((m) => ({ Component: m.PrivacyNoticePage })),
           },
           {
-            path: 'kategoriler/:id',
-            lazy: () =>
-              import('@/features/admin-categories/category-detail-page').then((m) => ({
-                Component: m.AdminCategoryDetailPage,
-              })),
+            element: <RequireAuth />,
+            children: [
+              {
+                // İlan Ver. :id = kayıtlı taslak (isteğe bağlı): ilk kayıtta adres değişir, sayfa yeniden kurulmaz
+                path: '/ilan-ver/:id?',
+                lazy: () =>
+                  import('@/features/listing-form/create-listing-page').then((m) => ({ Component: m.CreateListingPage })),
+              },
+              {
+                // İlan Düzenle: reddedilen, pasif, yayındaki (ve taslak) ilan. Başarıda İlanlarım'a dönülür.
+                path: '/ilanlarim/:id/duzenle',
+                lazy: () =>
+                  import('@/features/listing-form/create-listing-page').then((m) => ({ Component: m.EditListingPage })),
+              },
+              {
+                // İlanlarım (?durum=yayinda&sayfa=2)
+                path: '/ilanlarim',
+                lazy: () => import('@/features/my-listings/my-listings-page').then((m) => ({ Component: m.MyListingsPage })),
+              },
+              // Geçici sayfa: menü bağlantısı boşa çıkmasın. Sonra gerçek sayfayla değişir.
+              {
+                path: '/ilanlar',
+                lazy: () => import('@/features/home/status-pages').then((m) => ({ Component: m.SearchSoonPage })),
+              },
+            ],
+          },
+          {
+            path: '*',
+            lazy: () => import('@/features/home/status-pages').then((m) => ({ Component: m.NotFoundPage })),
           },
         ],
       },
-      { path: '*', element: <p className="text-muted-foreground">Sayfa bulunamadı.</p> },
+      {
+        // Yönetim alanı: kendi iskeleti (lacivert yan menü). Yalnız yetkililer girer (AdminLayout kontrol eder).
+        path: '/yonetim',
+        element: <AdminLayout />,
+        HydrateFallback: () => null,
+        children: [
+          {
+            index: true,
+            lazy: () => import('@/features/admin/admin-home-page').then((m) => ({ Component: m.AdminHomePage })),
+          },
+          // İlanlar ve İlan İnceleme: moderatör ve yönetici (AdminLayout yalnız bu rolleri içeri alır)
+          {
+            path: 'ilanlar',
+            lazy: () => import('@/features/admin-listings/listings-page').then((m) => ({ Component: m.AdminListingsPage })),
+          },
+          {
+            path: 'ilanlar/:id',
+            lazy: () =>
+              import('@/features/admin-listings/listing-review-page').then((m) => ({ Component: m.AdminListingReviewPage })),
+          },
+          {
+            // Kullanıcı yönetimi yalnız Sistem Yöneticisine açık (karar #19)
+            element: <RequireAuth roles={['ADMIN']} />,
+            children: [
+              {
+                path: 'kullanicilar',
+                lazy: () => import('@/features/admin-users/users-page').then((m) => ({ Component: m.AdminUsersPage })),
+              },
+              {
+                path: 'kullanicilar/islem-gecmisi',
+                lazy: () =>
+                  import('@/features/admin-users/history-page').then((m) => ({ Component: m.AdminUserHistoryPage })),
+              },
+              {
+                path: 'kullanicilar/:id',
+                lazy: () =>
+                  import('@/features/admin-users/user-detail-page').then((m) => ({ Component: m.AdminUserDetailPage })),
+              },
+              // Kategori yönetimi de yalnız Sistem Yöneticisine açık (karar #30)
+              {
+                path: 'kategoriler',
+                lazy: () =>
+                  import('@/features/admin-categories/categories-page').then((m) => ({ Component: m.AdminCategoriesPage })),
+              },
+              {
+                path: 'kategoriler/:id',
+                lazy: () =>
+                  import('@/features/admin-categories/category-detail-page').then((m) => ({
+                    Component: m.AdminCategoryDetailPage,
+                  })),
+              },
+            ],
+          },
+          { path: '*', element: <p className="text-muted-foreground">Sayfa bulunamadı.</p> },
+        ],
+      },
     ],
   },
 ])

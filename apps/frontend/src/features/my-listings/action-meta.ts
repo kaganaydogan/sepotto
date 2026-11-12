@@ -53,6 +53,7 @@ export function actionMeta(action: OwnerAction, status: ListingStatus): ActionMe
               'İnceleme sürerken ilan değiştirilemez.',
               'İlanın ilk yayın tarihi korunur.',
             ],
+            tip: 'Fiyatı, fotoğrafları veya başka bir bilgiyi değiştirmek istiyorsanız önce "Düzenle"yi kullanın.',
             confirm: 'Onaya gönder',
             success: 'İlan onaya gönderildi. Onaylanınca yeniden yayına girecek.',
           }

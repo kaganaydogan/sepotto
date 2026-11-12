@@ -11,19 +11,35 @@ import {
   Trash2Icon,
   UploadCloudIcon,
 } from 'lucide-react'
-import type { ListingLimits, ListingPhotoView, MyListing } from '@sepotto/shared'
+import type { ListingLimits, ListingPhotoView } from '@sepotto/shared'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { listingApi } from './queries'
 
-interface Props {
-  listing: MyListing | null
-  limits: ListingLimits
+/** Ekrandaki fotoğraf. `isNew`: yayındaki ilanın düzenlemesinde eklendi, kaydedilince ilana geçer. */
+export type PhotoItem = ListingPhotoView & { isNew?: boolean }
+
+/**
+ * Fotoğraf işlemlerini kim yapar? Taslak/reddedilen/pasif ilanda her işlem hemen sunucuya yazılır; yayındaki ilanın
+ * düzenlemesinde ise yalnız ekranda tutulur ve "Kaydet ve onaya gönder" ile birlikte uygulanır (listing-editor.tsx).
+ * Hata olursa fırlatırlar; mesajı burada gösterilir.
+ */
+export interface PhotoActions {
   /** Fotoğraf eklemek için ilanın sunucuda var olması gerekir: yoksa taslağı kaydedip kimliğini döndürür. */
   ensureListingId: () => Promise<string | null>
-  onChange: (listing: MyListing) => void
+  upload: (listingId: string, file: File) => Promise<void>
+  remove: (photoId: string) => Promise<void>
+  /** Yeni sıra; ilk sıradaki kapak olur */
+  reorder: (order: string[]) => Promise<void>
+}
+
+interface Props {
+  photos: PhotoItem[]
+  limits: ListingLimits
+  actions: PhotoActions
   error?: string | null
   disabled?: boolean
+  /** Fotoğrafların altındaki bilgi (ör. "değişiklikler kaydedince uygulanır") */
+  note?: React.ReactNode
 }
 
 interface Pending {
@@ -42,22 +58,29 @@ const TYPE_NAMES: Record<string, string> = { 'image/jpeg': 'JPEG', 'image/png': 
  * Sıralama: masaüstünde sürükle-bırak, her yerde ok düğmeleri (klavye ve dokunmatik ekran için).
  * Tarayıcıdaki tür/boyut kontrolü yalnız kolaylıktır; asıl kontrolü sunucu dosyanın içeriğine bakarak yapar.
  */
-export function PhotoManager({ listing, limits, ensureListingId, onChange, error, disabled }: Props) {
+export function PhotoManager({ photos, limits, actions, error, disabled, note }: Props) {
   const inputId = useId()
   const [pending, setPending] = useState<Pending[]>([])
   const [busy, setBusy] = useState(false)
   const [fileOver, setFileOver] = useState(false)
   const [dragIndex, setDragIndex] = useState<number | null>(null)
   const [overIndex, setOverIndex] = useState<number | null>(null)
-  const photos = listing?.photos ?? []
   const used = photos.length + pending.length
   const full = used >= limits.maxPhotos
   const typeNames = limits.allowedPhotoTypes.map((t) => TYPE_NAMES[t] ?? t).join(', ')
   const locked = disabled || busy
 
-  // Önizleme adresleri bellekte yer tutar: bileşen kapanınca serbest bırak
-  const previews = useRef<string[]>([])
-  useEffect(() => () => previews.current.forEach((u) => URL.revokeObjectURL(u)), [])
+  // Önizleme adresleri (yüklenirken gösterilen yerel kopya) bellekte yer tutar: yükleme bitince hemen,
+  // bileşen kapanırsa kalanların hepsi serbest bırakılır
+  const previews = useRef(new Set<string>())
+  useEffect(() => {
+    const open = previews.current
+    return () => open.forEach((u) => URL.revokeObjectURL(u))
+  }, [])
+  const releasePreview = (url: string) => {
+    URL.revokeObjectURL(url)
+    previews.current.delete(url)
+  }
 
   async function addFiles(list: FileList | File[]) {
     const files = Array.from(list)
@@ -85,36 +108,39 @@ export function PhotoManager({ listing, limits, ensureListingId, onChange, error
 
     const items = accepted.map((f) => {
       const preview = URL.createObjectURL(f)
-      previews.current.push(preview)
+      previews.current.add(preview)
       return { key: crypto.randomUUID(), name: f.name, preview, file: f }
     })
     setPending((p) => [...p, ...items])
     setBusy(true)
     try {
-      const id = await ensureListingId()
+      const id = await actions.ensureListingId()
       if (!id) return // taslak kaydedilemedi (formdaki hata gösterildi)
       let added = 0
       for (const item of items) {
         try {
-          onChange(await listingApi.addPhoto(id, item.file))
+          await actions.upload(id, item.file)
           added++
         } catch (e) {
           toast.error(`${item.name}: ${e instanceof Error ? e.message : 'yüklenemedi'}`)
         } finally {
           setPending((p) => p.filter((x) => x.key !== item.key))
+          releasePreview(item.preview)
         }
       }
       if (added > 0) toast.success(added === 1 ? 'Fotoğraf eklendi' : `${added} fotoğraf eklendi`)
     } finally {
+      // Taslak kaydedilemediyse hiç yüklenmeyenler de temizlenir
       setPending((p) => p.filter((x) => !items.some((i) => i.key === x.key)))
+      items.forEach((i) => releasePreview(i.preview))
       setBusy(false)
     }
   }
 
-  async function run(action: () => Promise<MyListing>, success?: string) {
+  async function run(action: () => Promise<void>, success?: string) {
     setBusy(true)
     try {
-      onChange(await action())
+      await action()
       if (success) toast.success(success)
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'İşlem yapılamadı')
@@ -125,11 +151,11 @@ export function PhotoManager({ listing, limits, ensureListingId, onChange, error
 
   /** Fotoğrafı `from` sırasından `to` sırasına taşır. İlk sıradaki her zaman kapak olur. */
   function moveTo(from: number, to: number, success?: string) {
-    if (!listing || from === to) return
+    if (from === to) return
     const order = photos.map((p) => p.id)
     const [item] = order.splice(from, 1)
     order.splice(to, 0, item)
-    void run(() => listingApi.reorderPhotos(listing.id, { order }), success)
+    void run(() => actions.reorder(order), success)
   }
 
   function onTileDrop(e: React.DragEvent, index: number) {
@@ -179,6 +205,7 @@ export function PhotoManager({ listing, limits, ensureListingId, onChange, error
         </span>{' '}
         fotoğraf · {typeNames} · her biri en fazla {limits.maxPhotoSizeMb} MB · konum bilgisi otomatik silinir
       </p>
+      {note}
       {error && (
         <p role="alert" className="text-sm font-medium text-destructive">
           {error}
@@ -250,7 +277,7 @@ export function PhotoManager({ listing, limits, ensureListingId, onChange, error
             onDrop={(e) => onTileDrop(e, i)}
             onMove={(delta) => moveTo(i, i + delta, i + delta === 0 ? 'Kapak fotoğrafı değişti' : undefined)}
             onMakeCover={() => moveTo(i, 0, 'Kapak fotoğrafı değişti')}
-            onRemove={() => listing && void run(() => listingApi.removePhoto(listing.id, p.id), 'Fotoğraf kaldırıldı')}
+            onRemove={() => void run(() => actions.remove(p.id), 'Fotoğraf kaldırıldı')}
           />
         ))}
 
@@ -313,7 +340,7 @@ function PhotoTile({
   onMakeCover,
   onRemove,
 }: {
-  photo: ListingPhotoView
+  photo: PhotoItem
   index: number
   count: number
   locked: boolean
@@ -352,12 +379,17 @@ function PhotoTile({
     >
       <img
         src={isCover ? photo.url : photo.thumbUrl}
-        alt={`${n}. fotoğraf${isCover ? ' (kapak)' : ''}`}
+        alt={`${n}. fotoğraf${isCover ? ' (kapak)' : ''}${photo.isNew ? ' (yeni eklendi, henüz kaydedilmedi)' : ''}`}
         className="size-full object-cover"
         loading="lazy"
         draggable={false}
       />
 
+      {photo.isNew && (
+        <span className="absolute top-2 right-2 rounded-md bg-emerald-600 px-1.5 py-0.5 text-[11px] font-semibold text-white shadow-sm">
+          Yeni
+        </span>
+      )}
       {isCover ? (
         <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-md bg-cta px-2 py-1 text-xs font-semibold text-cta-foreground shadow-sm">
           <StarIcon className="size-3.5 fill-current" aria-hidden />

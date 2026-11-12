@@ -14,6 +14,7 @@ erDiagram
     Category ||--o{ CategoryField : "özel alanlar"
     Category ||--o{ Listing : "içerir"
     Listing ||--o{ ListingPhoto : "fotoğraflar"
+    Listing ||--o{ StagedListingPhoto : "düzenlemede bekleyen fotoğraflar"
     Listing ||--o{ ListingStatusHistory : "durum geçmişi"
     Listing ||--o{ Favorite : "favorilenir"
     Listing ||--o{ Conversation : "hakkında konuşulur"
@@ -43,6 +44,10 @@ erDiagram
         bool isCover
         int sortOrder
     }
+    StagedListingPhoto {
+        uuid listingId
+        string storageKey "kaydedilince aynı kimlikle ListingPhoto olur"
+    }
 ```
 
 ## Önemli kurallar (veritabanı düzeyinde)
@@ -57,6 +62,7 @@ erDiagram
 | Pasif kategori silinmez, eski ilanlar korunur | `Category.isActive` |
 | Silinen ilan fiziksel olarak silinmez | `Listing.status = DELETED` |
 | Türkçe arama hızlı | `Listing.searchText` üzerinde `pg_trgm` GIN indeksi |
+| Yayındaki ilanın kaydedilmemiş düzenlemesi ilana sızmaz (#49) | Yeni fotoğraflar ayrı tabloda (`StagedListingPhoto`); ilanı gösteren sorgular yalnız `ListingPhoto`'yu okur |
 
 ## İlan durumları
 

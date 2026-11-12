@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { ListingStatus } from '../listing-status.js';
+import { canTransition, type ListingStatus } from '../listing-status.js';
 import type { CategoryFieldOption } from './categories.js';
 
 /*
@@ -29,8 +29,18 @@ export const CURRENCY_LABELS: Record<Currency, string> = {
   EUR: 'Euro (€)',
 };
 
-/** Sahibinin düzenleyebildiği durumlar. Onay bekleyen ilan moderatör incelerken değiştirilemez. */
-export const OWNER_EDITABLE_STATUSES: readonly ListingStatus[] = ['DRAFT', 'REJECTED'];
+/**
+ * Sahibinin formda serbestçe kaydedebildiği durumlar (taslak gibi: eksik alan olabilir, fotoğraflar hemen değişir).
+ * Bu durumlardaki ilan herkese kapalıdır. Pasif ilan da düzenlenebilir: kategorisi kapatıldıysa
+ * düzeltip yeniden yayına gönderebilsin. Onay bekleyen ilan moderatör incelerken değiştirilemez (karar #38).
+ * Yayındaki ilan ayrı akışla düzenlenir (`publishedEditSchema`, karar #6 ve #49).
+ */
+export const OWNER_EDITABLE_STATUSES: readonly ListingStatus[] = ['DRAFT', 'REJECTED', 'INACTIVE'];
+
+/** İlan sahibinin "Düzenle" diyebileceği durumlar: serbest düzenleme + yayındaki ilan (yeniden onaya gider). */
+export function canOwnerEdit(status: ListingStatus): boolean {
+  return OWNER_EDITABLE_STATUSES.includes(status) || canTransition('EDIT_PUBLISHED', status);
+}
 
 export const listingIdSchema = z.uuid({ error: 'Geçersiz ilan' });
 export const photoIdSchema = z.uuid({ error: 'Geçersiz fotoğraf' });
@@ -86,6 +96,101 @@ export const reorderPhotosSchema = z.object({
   order: z.array(photoIdSchema).min(1, 'Sıra boş olamaz').max(50),
 });
 export type ReorderPhotosInput = z.infer<typeof reorderPhotosSchema>;
+
+// ───────────────────────── Yayındaki ilanı düzenleme ─────────────────────────
+
+/**
+ * POST /my/listings/:id/edit — yayındaki ilanın yeni hâli TEK İSTEKTE kaydedilir ve ilan yeniden onaya gider
+ * (karar #6, #49). Kaydedilene kadar yayındaki ilan hiç değişmez; vazgeçen kullanıcı ilanı olduğu gibi bırakır.
+ * - `version`: formun açıldığı andaki "son değişiklik" zamanı. İlan bu arada değiştiyse 409 (eski hâlin üstüne yazılmaz).
+ * - `photoOrder`: ilanın son fotoğrafları, sırayla (ilk = kapak). Mevcut fotoğraflardan listede olmayan kaldırılır;
+ *   düzenlemede yüklenen bekleyen fotoğraflar (`/edit-photos`) listedeyse ilana eklenir.
+ */
+export const publishedEditSchema = listingDraftSchema.extend({
+  version: z.iso.datetime({ error: 'Geçersiz sürüm' }),
+  photoOrder: z.array(photoIdSchema).min(1, 'En az bir fotoğraf ekleyin').max(50),
+});
+export type PublishedEditInput = z.input<typeof publishedEditSchema>;
+export type PublishedEditData = z.output<typeof publishedEditSchema>;
+
+/** Yayındaki ilanın düzenlemesinde neyin değiştiği: moderatör inceleme ekranında ve durum geçmişinde görür. */
+export const LISTING_CHANGES = ['category', 'title', 'description', 'price', 'attributes', 'cover', 'photos'] as const;
+export type ListingChange = (typeof LISTING_CHANGES)[number];
+export const LISTING_CHANGE_LABELS: Record<ListingChange, string> = {
+  category: 'Kategori',
+  title: 'Başlık',
+  description: 'Açıklama',
+  price: 'Fiyat',
+  attributes: 'Özellikler',
+  cover: 'Kapak fotoğrafı',
+  photos: 'Fotoğraflar',
+};
+
+/** Karşılaştırılan içerik: yayındaki hâl veya formdaki yeni hâl. `photoIds` sıralıdır (ilk = kapak). */
+export interface ListingContent {
+  categoryId: string | null;
+  title: string;
+  description: string;
+  price: number | null;
+  currency: string;
+  attributes: Record<string, unknown>;
+  photoIds: readonly string[];
+}
+
+/**
+ * Yayındaki ilanın düzenlemesinde neler değişti? Sunucu bunu durum geçmişine yazar (moderatör görür); form aynı
+ * fonksiyonla onay penceresinde gösterir. Boş dizi = değişiklik yok (ilan yayından çekilmez).
+ * `fieldKeys`: seçili kategorinin AKTİF özel alanları. Yönetici bir alanı pasife aldıysa kayıtlı ilandaki eski
+ * değeri karşılaştırmaya girmez; yoksa kullanıcı hiçbir şeye dokunmadan "Özellikler değişti" görürdü.
+ */
+export function listingChanges(
+  before: ListingContent,
+  after: ListingContent,
+  fieldKeys: readonly string[],
+): ListingChange[] {
+  const changes: ListingChange[] = [];
+  const money = (n: number | null) => (n === null ? null : n.toFixed(2));
+  if (before.categoryId !== after.categoryId) changes.push('category');
+  if (before.title.trim() !== after.title.trim()) changes.push('title');
+  if (before.description.trim() !== after.description.trim()) changes.push('description');
+  if (money(before.price) !== money(after.price) || before.currency !== after.currency) changes.push('price');
+  const active = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).filter(([k]) => fieldKeys.includes(k)));
+  if (stableAttributes(active(before.attributes)) !== stableAttributes(active(after.attributes))) changes.push('attributes');
+
+  const [was, now] = [before.photoIds, after.photoIds];
+  if (was[0] !== now[0]) changes.push('cover');
+  // Kapak dışındaki fotoğraflar: eklenen/kaldırılan var mı ya da sıraları değişti mi?
+  const sameSet = was.length === now.length && was.every((p) => now.includes(p));
+  const rest = (ids: readonly string[]) => ids.filter((p) => p !== now[0]).join(',');
+  if (!sameSet || rest(was) !== rest(now)) changes.push('photos');
+  return changes;
+}
+
+/**
+ * Değişikliklerin okunur özeti: fiyat değiştiyse eski ve yeni değeriyle ("Fiyat (18.000 TL → 17.500 TL)"),
+ * diğerleri adıyla. Durum geçmişine bu yazılır (moderatör görür); form onay penceresinde aynısını gösterir.
+ */
+export function describeListingChanges(
+  before: ListingContent,
+  after: ListingContent,
+  fieldKeys: readonly string[],
+): string[] {
+  return listingChanges(before, after, fieldKeys).map((c) =>
+    c === 'price'
+      ? `Fiyat (${formatPrice(before.price, before.currency as Currency)} → ${formatPrice(after.price, after.currency as Currency)})`
+      : LISTING_CHANGE_LABELS[c],
+  );
+}
+
+/** Boş değerler atılır, anahtar sırası önemsizdir: {b:1,a:2,c:null} ile {a:2,b:1} aynı. */
+function stableAttributes(o: Record<string, unknown>): string {
+  return JSON.stringify(
+    Object.keys(o)
+      .filter((k) => !isEmpty(o[k]))
+      .sort()
+      .map((k) => [k, o[k]]),
+  );
+}
 
 // ───────────────────────── Özel alanlar ve onaya gönderme ─────────────────────────
 

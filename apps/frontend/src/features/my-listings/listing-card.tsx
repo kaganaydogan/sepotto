@@ -17,7 +17,7 @@ import {
   TriangleAlertIcon,
 } from 'lucide-react'
 import {
-  OWNER_EDITABLE_STATUSES,
+  canOwnerEdit,
   formatPrice,
   ownerActionsFor,
   type MyListingListItem,
@@ -55,6 +55,9 @@ const ACTION_ICONS: Record<OwnerAction, React.ComponentType<{ className?: string
   DELETE: Trash2Icon,
 }
 
+/** Formu açan düğmenin adı (diğer düzenlenebilir durumlarda "Düzenle") */
+const EDIT_LABEL: Partial<Record<OwnerTabStatus, string>> = { DRAFT: 'Devam et', REJECTED: 'Düzenle ve gönder' }
+
 /** Düğme sırası: pasif ilanda ana işlem "Yeniden yayına al", yayındakinde en sık işlem "Tamamlandı" (satıldı). */
 const BUTTON_ORDER: OwnerAction[] = ['SUBMIT', 'COMPLETE', 'DEACTIVATE']
 
@@ -70,13 +73,17 @@ export function ListingCard({
   listing: MyListingListItem
   onAction: (action: OwnerAction) => void
 }) {
-  const editable = OWNER_EDITABLE_STATUSES.includes(l.status)
   const allowed = ownerActionsFor(l.status)
-  // Taslak/reddedilen ilan formda düzeltilip oradan gönderilir: olduğu gibi göndermek aynı ret sebebini tekrarlar
-  const buttons = BUTTON_ORDER.filter((a) => allowed.includes(a) && !(a === 'SUBMIT' && editable))
-  // Taslak, reddedilen ve onay bekleyen ilan formda / durum ekranında açılır. Herkese açık ilan sayfası sonra.
-  const href = editable || l.status === 'PENDING_REVIEW' ? `/ilan-ver/${l.id}` : null
-  const date = l.status === 'PUBLISHED' && l.publishedAt ? l.publishedAt : l.updatedAt
+  // Taslak/reddedilen ilan formda düzeltilip oradan gönderilir: olduğu gibi göndermek aynı ret sebebini tekrarlar.
+  // Pasif ilanda "Yeniden yayına al" kartta kalır (düzenlemeden göndermek mümkün).
+  const fixInForm = l.status === 'DRAFT' || l.status === 'REJECTED'
+  const buttons = BUTTON_ORDER.filter((a) => allowed.includes(a) && !(a === 'SUBMIT' && fixInForm))
+  // Taslak "İlan Ver" formunda sürer; reddedilen, pasif ve yayındaki ilan düzenleme sayfasında açılır
+  const editHref = l.status === 'DRAFT' ? `/ilan-ver/${l.id}` : canOwnerEdit(l.status) ? `/ilanlarim/${l.id}/duzenle` : null
+  // Başlık/kapak: formda veya durum ekranında açılır. Yayındaki ilanın herkese açık sayfası sonra bağlanacak.
+  const href = l.status === 'PUBLISHED' ? null : l.status === 'PENDING_REVIEW' ? `/ilan-ver/${l.id}` : editHref
+  // Taslakta son kayıt; diğerlerinde bu duruma geçiş anı (düzenleme "Pasife alındı az önce" yazdırmasın)
+  const date = l.status === 'PUBLISHED' && l.publishedAt ? l.publishedAt : l.status === 'DRAFT' ? l.updatedAt : l.statusChangedAt
   const title = l.title || 'Başlıksız ilan'
 
   return (
@@ -131,12 +138,17 @@ export function ListingCard({
 
         {/* Telefonda "⋯" zamanın sağında, düğmeler alttaki satırda tam genişlik (dar ekranda taşmasın);
             masaüstünde hepsi tek satırda: zaman | düğmeler | ⋯ */}
-        <div className="flex items-center gap-2 max-sm:order-last max-sm:w-full max-sm:empty:hidden">
-          {editable && (
-            <Button asChild size="lg" className="h-9 px-3.5 max-sm:min-w-0 max-sm:flex-1">
-              <Link to={`/ilan-ver/${l.id}`}>
+        <div className="flex items-center gap-2 max-sm:order-last max-sm:w-full max-sm:gap-1.5 max-sm:empty:hidden">
+          {editHref && (
+            <Button
+              asChild
+              variant={fixInForm ? 'default' : 'outline'}
+              size="lg"
+              className="h-9 px-3.5 max-sm:min-w-0 max-sm:flex-1 max-sm:px-2 max-[400px]:[&_svg]:hidden"
+            >
+              <Link to={editHref}>
                 <PencilIcon aria-hidden />
-                {l.status === 'DRAFT' ? 'Devam et' : 'Düzenle ve gönder'}
+                {EDIT_LABEL[l.status] ?? 'Düzenle'}
               </Link>
             </Button>
           )}
@@ -156,7 +168,7 @@ export function ListingCard({
                 variant={a === 'SUBMIT' ? 'default' : 'outline'}
                 size="lg"
                 onClick={() => onAction(a)}
-                className="h-9 px-3.5 max-sm:min-w-0 max-sm:flex-1"
+                className="h-9 px-3.5 max-sm:min-w-0 max-sm:flex-1 max-sm:px-2 max-[400px]:[&_svg]:hidden"
               >
                 <Icon aria-hidden />
                 {actionMeta(a, l.status).label}
