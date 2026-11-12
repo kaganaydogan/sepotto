@@ -100,6 +100,9 @@ describe('Yeni İlan Oluştur (e2e)', () => {
     await prisma.auditLog.deleteMany({ where: { targetId: { in: created.map((x) => x.id) } } });
     await prisma.category.deleteMany({ where: { ...mine, parentId: { not: null } } });
     await prisma.category.deleteMany({ where: mine });
+    // Askı denemesinin işlem kaydı (user.suspend) da silinir: yönetim panelindeki "Son işlemler"de kalmasın
+    const users = await prisma.user.findMany({ where: { email: { startsWith: `e2e-${runId}-` } }, select: { id: true } });
+    await prisma.auditLog.deleteMany({ where: { targetId: { in: users.map((u) => u.id) } } });
     await prisma.user.deleteMany({ where: { email: { startsWith: `e2e-${runId}-` } } });
     await app.close();
   });

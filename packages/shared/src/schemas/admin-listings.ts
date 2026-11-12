@@ -1,0 +1,154 @@
+import { z } from 'zod';
+import type { Paginated } from '../api.js';
+import type { ListingAction, ListingStatus } from '../listing-status.js';
+import type { UserStatus } from '../roles.js';
+import { reasonRequiredSchema } from './admin-users.js';
+import type { AttributeValue, Currency, ListingPhotoView } from './listings.js';
+
+/**
+ * Yönetim › İlanlar ve İlan İnceleme — istek şemaları ve yanıt tipleri (karar #41–#44).
+ * Moderatör ve Sistem Yöneticisi kullanır. Taslak ve silinmiş ilanlar yönetimde HİÇ görünmez.
+ */
+
+export const ADMIN_LISTINGS_PAGE_SIZE = 20;
+
+/** Yönetimde görünen durumlar. Taslak sahibinin özel çalışmasıdır (karar #40), silinen ilan görünümden kalkmıştır. */
+export const MODERATION_STATUSES = [
+  'PENDING_REVIEW',
+  'PUBLISHED',
+  'REJECTED',
+  'REMOVED',
+  'INACTIVE',
+  'COMPLETED',
+] as const satisfies readonly ListingStatus[];
+export type ModerationStatus = (typeof MODERATION_STATUSES)[number];
+
+/** Moderatörün yapabildiği işlemler. */
+export const MODERATION_ACTIONS = ['APPROVE', 'REJECT', 'REMOVE'] as const satisfies readonly ListingAction[];
+export type ModerationAction = (typeof MODERATION_ACTIONS)[number];
+
+export const MODERATION_ACTION_LABELS: Record<ModerationAction, string> = {
+  APPROVE: 'Onayla',
+  REJECT: 'Reddet',
+  REMOVE: 'Yayından Kaldır',
+};
+
+/** İşlem geçmişine yazılan işlem adları (AuditLog.action). */
+export const LISTING_AUDIT_ACTIONS: Record<ModerationAction, string> = {
+  APPROVE: 'listing.approve',
+  REJECT: 'listing.reject',
+  REMOVE: 'listing.remove',
+};
+
+/** Sorgu metnindeki sayfa numarası: "2" → 2. Bozuk değer 400 döner. */
+const pageParam = z.coerce.number({ error: 'Geçersiz sayfa' }).int('Geçersiz sayfa').min(1).max(10_000).default(1);
+
+/**
+ * GET /admin/listings?q=&status=&categoryId=&page=
+ * q: başlık/açıklama, ilan no veya ilan sahibinin adı/e-postası · categoryId: ana kategori (altındakiler dahil) veya alt kategori
+ */
+export const adminListingListQuerySchema = z.object({
+  q: z.string().trim().max(100, 'Arama en fazla 100 karakter olabilir').optional(),
+  status: z.enum(MODERATION_STATUSES).optional(),
+  categoryId: z.uuid({ error: 'Geçersiz kategori' }).optional(),
+  page: pageParam,
+});
+export type AdminListingListQuery = z.infer<typeof adminListingListQuerySchema>;
+
+/**
+ * Karar isteğinin gövdesi. `version`: moderatörün incelediği ilanın son güncellenme zamanı (detay yanıtındaki
+ * `updatedAt`). İlan bu arada değiştiyse (başka moderatör karar verdi, sahibi sildi/düzenledi) sunucu 409 döner:
+ * moderatör görmediği bir içeriği onaylayamaz (karar #42).
+ */
+const version = z.iso.datetime({ offset: true, error: 'Geçersiz sürüm bilgisi, sayfayı yenileyin' });
+
+/** Ret ve kaldırma gerekçesi: kullanıcı kararlarıyla aynı kural (karar #22: 5–500 karakter, zorunlu). */
+const requiredReason = reasonRequiredSchema.shape.reason;
+
+export const approveListingSchema = z.object({ version });
+export const rejectListingSchema = z.object({ version, reason: requiredReason });
+export type ApproveListingInput = z.infer<typeof approveListingSchema>;
+export type RejectListingInput = z.infer<typeof rejectListingSchema>;
+
+/** Karar penceresindeki form (sürüm bilgisini pencere kendisi ekler). */
+export const moderationReasonFormSchema = z.object({ reason: requiredReason });
+
+// ───────────────────────── Yanıt tipleri ─────────────────────────
+
+export interface ModerationPerson {
+  id: string;
+  name: string;
+  email: string;
+}
+
+export interface AdminListingListItem {
+  id: string;
+  number: number;
+  title: string;
+  status: ListingStatus;
+  price: number | null;
+  currency: Currency;
+  /** "Vasıta › Otomobil" */
+  categoryPath: string | null;
+  coverThumbUrl: string | null;
+  photoCount: number;
+  owner: ModerationPerson & { status: UserStatus };
+  /** Son durum değişikliği / güncelleme. Onay bekleyende: gönderilme zamanı. */
+  updatedAt: string;
+}
+
+export interface AdminListingListResponse extends Paginated<AdminListingListItem> {
+  /** Aramaya uyan ilanların duruma göre sayısı (sekmelerdeki rakamlar) */
+  counts: Record<ModerationStatus, number>;
+}
+
+/** Durum geçmişi satırı: eski/yeni durum, karar veren, gerekçe, zaman. */
+export interface ListingHistoryEntry {
+  id: string;
+  fromStatus: ListingStatus | null;
+  toStatus: ListingStatus;
+  actor: { id: string; name: string; role: 'OWNER' | 'STAFF' };
+  reason: string | null;
+  createdAt: string;
+}
+
+export interface AdminListingDetail {
+  id: string;
+  number: number;
+  status: ListingStatus;
+  /** Son ret/kaldırma gerekçesi */
+  statusReason: string | null;
+  title: string;
+  description: string;
+  price: number | null;
+  currency: Currency;
+  category: { id: string; name: string; parentName: string | null; isActive: boolean } | null;
+  /** Özel alanlar etiketleriyle, kategorideki sırayla. Pasife alınmış alanın değeri de gösterilir. */
+  attributes: { key: string; label: string; value: AttributeValue }[];
+  photos: ListingPhotoView[];
+  owner: ModerationPerson & {
+    status: UserStatus;
+    memberSince: string;
+    /** Sahibin yönetimde görünen ilanlarının duruma göre sayısı (bu ilan dahil): tekrar eden ihlali görmek için */
+    listingCounts: Record<ModerationStatus, number>;
+  };
+  /** Onay bekleyen ilanda kuyruktaki yeri (ilk gönderilen 1.); diğer durumlarda null */
+  queue: { position: number; total: number; prevId: string | null; nextId: string | null } | null;
+  publishedAt: string | null;
+  createdAt: string;
+  /** Karar isteğinde `version` olarak geri gönderilir */
+  updatedAt: string;
+  history: ListingHistoryEntry[];
+  /** Oturumdaki yetkilinin şu an yapabileceği işlemler (kendi ilanında boş) */
+  allowedActions: ModerationAction[];
+  /** Oturumdaki yetkilinin kendi ilanı mı? (karar #41: kendi ilanına karar veremez) */
+  isOwnListing: boolean;
+}
+
+/** GET /admin/listings/summary — panel sayacı, yan menü rozeti ve bildirim zili. */
+export interface AdminListingSummary {
+  pending: number;
+  /** En eski bekleyen ilanın gönderilme zamanı */
+  oldestPendingAt: string | null;
+  published: number;
+}

@@ -38,6 +38,7 @@
    ```
    pnpm db:deploy
    pnpm db:seed
+   pnpm db:demo      # isteğe bağlı: her durumda deneme ilanları (fotoğraflı)
    ```
 
 5. **Çalıştır**
@@ -77,6 +78,7 @@
 | `pnpm db:migrate` | Şema değişikliğinden migration üretir ve uygular |
 | `pnpm db:deploy` | Bekleyen migration'ları uygular (yeni kurulum, sunucu) |
 | `pnpm db:seed` | Deneme verisini yükler (tekrar çalıştırmak güvenli) |
+| `pnpm db:demo` | Deneme ilanlarını kurar: `uye` hesabında İlanlarım'ın her sekmesi, `uye2`'de onay kuyruğu. `--sifirla` ile baştan kurar |
 | `pnpm db:reset` | Veritabanını siler, yeniden kurar ve seed çalıştırır |
 | `pnpm db:studio` | Tabloları tarayıcıda gösterir |
 

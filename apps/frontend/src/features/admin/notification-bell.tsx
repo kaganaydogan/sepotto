@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
-import { BellIcon, CheckCircle2Icon, ClockIcon, InboxIcon, type LucideIcon } from 'lucide-react'
-import type { SessionUser } from '@sepotto/shared'
+import { BellIcon, CheckCircle2Icon, ClipboardCheckIcon, ClockIcon, InboxIcon, type LucideIcon } from 'lucide-react'
+import { isStaff, type SessionUser } from '@sepotto/shared'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -11,6 +11,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { useAdminSummary } from '@/features/admin-users/queries'
+import { useListingSummary } from '@/features/admin-listings/queries'
 import { formatRelative } from '@/features/admin-users/format'
 import { cn } from '@/lib/utils'
 
@@ -24,17 +25,32 @@ interface Task {
 }
 
 /**
- * Bildirim zili: yöneticinin bekleyen işleri (onay bekleyen başvuru, açık hesap talebi).
- * Şimdilik yalnız Sistem Yöneticisinde görünür; veri yönetim paneliyle aynı özetten gelir.
- * Moderatörün bekleyen ilan ve şikâyetleri · kişisel bildirimler bu zile eklenecek.
+ * Bildirim zili: yetkilinin bekleyen işleri. Moderatör ve yönetici: onay bekleyen ilanlar.
+ * Yalnız yönetici: onay bekleyen kayıt başvurusu, açık hesap talebi. Veri yönetim paneliyle aynı özetlerden gelir.
+ * Şikâyetler · kişisel bildirimler bu zile eklenecek.
  */
 export function NotificationBell({ me }: { me: SessionUser }) {
   const isAdmin = me.role === 'ADMIN'
+  // Zil yalnız yetkililerde. Üyede istek hiç atılmaz (yönetim uçları zaten 403 döner); kişisel bildirimler sonra eklenecek.
+  const staff = isStaff(me.role)
   const summary = useAdminSummary(isAdmin)
-  if (!isAdmin) return null
+  const listings = useListingSummary(staff)
+  if (!staff) return null
 
-  const data = summary.data
+  const data = isAdmin ? summary.data : undefined
+  const listingData = listings.data
+  const ready = !!listingData && (!isAdmin || !!data)
   const tasks: Task[] = []
+  if (listingData && listingData.pending > 0) {
+    tasks.push({
+      key: 'listings',
+      icon: ClipboardCheckIcon,
+      tone: 'bg-amber-100 text-amber-700',
+      title: `${listingData.pending} ilan onay bekliyor`,
+      detail: listingData.oldestPendingAt ? `En eskisi ${formatRelative(listingData.oldestPendingAt)} gönderildi` : undefined,
+      to: '/yonetim/ilanlar',
+    })
+  }
   if (data && data.counts.PENDING > 0) {
     const oldest = data.pending[0]
     tasks.push({
@@ -55,7 +71,7 @@ export function NotificationBell({ me }: { me: SessionUser }) {
       to: '/yonetim/kullanicilar?durum=tumu&talep=1',
     })
   }
-  const count = data ? data.counts.PENDING + data.openRequests : 0
+  const count = (listingData?.pending ?? 0) + (data ? data.counts.PENDING + data.openRequests : 0)
   const badge = count > 99 ? '99+' : String(count)
 
   return (
@@ -66,7 +82,7 @@ export function NotificationBell({ me }: { me: SessionUser }) {
           size="icon-lg"
           className="relative rounded-full text-muted-foreground hover:text-foreground data-[state=open]:bg-muted"
           // Veri gelmeden "bekleyen iş yok" denmez
-          aria-label={!data ? 'Bildirimler' : count > 0 ? `Bildirimler: ${count} bekleyen iş` : 'Bildirimler: bekleyen iş yok'}
+          aria-label={!ready ? 'Bildirimler' : count > 0 ? `Bildirimler: ${count} bekleyen iş` : 'Bildirimler: bekleyen iş yok'}
         >
           <BellIcon className="size-5" aria-hidden />
           {count > 0 && (
@@ -88,13 +104,13 @@ export function NotificationBell({ me }: { me: SessionUser }) {
         <DropdownMenuSeparator className="m-0" />
 
         <div className="p-1.5">
-          {summary.isError ? (
+          {summary.isError || listings.isError ? (
             <p className="px-3 py-4 text-sm text-muted-foreground">Bildirimler yüklenemedi.</p>
           ) : tasks.length === 0 ? (
             <div className="flex flex-col items-center gap-2 px-3 py-6 text-center">
               <CheckCircle2Icon className="size-7 text-emerald-600" aria-hidden />
               <p className="text-sm font-medium">Bekleyen iş yok</p>
-              <p className="text-xs text-muted-foreground">Yeni başvuru veya talep gelince burada görünür.</p>
+              <p className="text-xs text-muted-foreground">Yeni ilan, başvuru veya talep gelince burada görünür.</p>
             </div>
           ) : (
             tasks.map(({ key, icon: Icon, tone, title, detail, to }) => (

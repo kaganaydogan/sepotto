@@ -107,6 +107,16 @@ export const router = createBrowserRouter([
         index: true,
         lazy: () => import('@/features/admin/admin-home-page').then((m) => ({ Component: m.AdminHomePage })),
       },
+      // İlanlar ve İlan İnceleme: moderatör ve yönetici (AdminLayout yalnız bu rolleri içeri alır)
+      {
+        path: 'ilanlar',
+        lazy: () => import('@/features/admin-listings/listings-page').then((m) => ({ Component: m.AdminListingsPage })),
+      },
+      {
+        path: 'ilanlar/:id',
+        lazy: () =>
+          import('@/features/admin-listings/listing-review-page').then((m) => ({ Component: m.AdminListingReviewPage })),
+      },
       {
         // Kullanıcı yönetimi yalnız Sistem Yöneticisine açık (karar #19)
         element: <RequireAuth roles={['ADMIN']} />,

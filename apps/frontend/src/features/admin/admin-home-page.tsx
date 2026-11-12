@@ -5,18 +5,21 @@ import {
   BanIcon,
   CheckCircle2Icon,
   ChevronRightIcon,
+  ClipboardCheckIcon,
   ClockIcon,
+  EyeIcon,
   HistoryIcon,
   InboxIcon,
-  LayoutDashboardIcon,
   UserCheckIcon,
   type LucideIcon,
 } from 'lucide-react'
-import type { AdminUserSummary, SessionUser } from '@sepotto/shared'
+import type { AdminUserSummary } from '@sepotto/shared'
 import { useMe } from '@/features/auth/use-me'
 import { useAdminSummary } from '@/features/admin-users/queries'
 import { AuditTimeline } from '@/features/admin-users/audit-list'
 import { formatRelative } from '@/features/admin-users/format'
+import { useListingSummary } from '@/features/admin-listings/queries'
+import { ListingQueuePanel } from '@/features/admin-listings/queue-panel'
 import { EmptyState, LoadError } from './page-parts'
 import { UserAvatar } from '@/components/user-avatar'
 import { cn } from '@/lib/utils'
@@ -36,7 +39,7 @@ function greeting(now: Date): string {
 /**
  * Yönetim › Genel bakış.
  * Sayaçlar ilgili filtreli listeye götürür; sayılar listeyle aynı veriden gelir (e2e testi bunu doğrular).
- * İlan, şikâyet sayaçları ilgili görevlerde eklenecek.
+ * Moderatör: ilan sayaçları ve onay kuyruğu. Yönetici: hesaplar + onay kuyruğu. Şikâyetler sonra eklenecek.
  */
 export function AdminHomePage() {
   const { data: me } = useMe()
@@ -52,11 +55,11 @@ export function AdminHomePage() {
           {greeting(now)}, {me.firstName}
         </h1>
         <p className="text-sm text-muted-foreground">
-          {me.role === 'ADMIN' ? 'Platformdaki hesapların güncel durumu ve bekleyen işler.' : 'Yönetim paneline hoş geldiniz.'}
+          {me.role === 'ADMIN' ? 'Platformdaki hesapların ve ilanların güncel durumu, bekleyen işler.' : 'İlan onay kuyruğu ve yayındaki ilanlar.'}
         </p>
       </header>
 
-      {me.role === 'ADMIN' ? <AdminOverview /> : <StaffPlaceholder me={me} />}
+      {me.role === 'ADMIN' ? <AdminOverview /> : <ModeratorOverview />}
     </div>
   )
 }
@@ -131,6 +134,46 @@ function AdminOverview() {
           )}
         </Panel>
       </div>
+
+      <ListingQueuePanel />
+    </>
+  )
+}
+
+/** Moderatör: ilan sayaçları + onay kuyruğunun başı. Sayaçlar İlanlar ekranının ilgili sekmesine götürür. */
+function ModeratorOverview() {
+  const summary = useListingSummary()
+  if (summary.isPending) return <OverviewSkeleton />
+  if (summary.isError) {
+    return (
+      <div className="rounded-xl border bg-card">
+        <LoadError message={summary.error.message} onRetry={() => void summary.refetch()} />
+      </div>
+    )
+  }
+  const s = summary.data
+  return (
+    <>
+      <section aria-label="Sayaçlar" className="grid grid-cols-2 gap-3 sm:gap-4">
+        <StatTile
+          to="/yonetim/ilanlar"
+          label="Onay bekleyen ilan"
+          value={s.pending}
+          icon={ClipboardCheckIcon}
+          tone="bg-amber-100 text-amber-700"
+          note={s.oldestPendingAt ? `En eskisi ${formatRelative(s.oldestPendingAt)} gönderildi` : 'Kuyruk boş'}
+          highlight={s.pending > 0}
+        />
+        <StatTile
+          to="/yonetim/ilanlar?durum=yayinda"
+          label="Yayındaki ilan"
+          value={s.published}
+          icon={EyeIcon}
+          tone="bg-emerald-100 text-emerald-700"
+          note="Üyelerin gördüğü ilanlar"
+        />
+      </section>
+      <ListingQueuePanel />
     </>
   )
 }
@@ -266,19 +309,6 @@ function PanelLink({ to, children }: { to: string; children: React.ReactNode }) 
     <Link to={to} className="flex shrink-0 items-center gap-1 text-sm font-medium whitespace-nowrap text-primary hover:underline">
       {children} <ArrowRightIcon className="size-3.5" aria-hidden />
     </Link>
-  )
-}
-
-/** Moderatör: kendi ekranları (ilan onayı, şikâyetler) henüz yazılmadı. */
-function StaffPlaceholder({ me }: { me: SessionUser }) {
-  return (
-    <div className="rounded-xl border bg-card">
-      <EmptyState
-        icon={LayoutDashboardIcon}
-        title="Bölümleriniz hazırlanıyor"
-        description={`${me.firstName}, ilan onayı, kategoriler ve şikâyet ekranları sonraki görevlerde bu panele sayaçlarıyla eklenecek.`}
-      />
-    </div>
   )
 }
 

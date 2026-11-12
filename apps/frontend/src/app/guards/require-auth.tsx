@@ -4,6 +4,7 @@ import { homePathFor, type Role } from '@sepotto/shared'
 import { useMe } from '@/features/auth/use-me'
 import type { LoginRedirectState } from '@/features/auth/redirect'
 import { Button } from '@/components/ui/button'
+import { ServerUnavailable } from './server-unavailable'
 
 /**
  * Korumalı rotalar için. Bu yalnız arayüz kolaylığıdır;
@@ -13,10 +14,12 @@ import { Button } from '@/components/ui/button'
  * - Rol yetmiyorsa → "erişim yetkiniz yok" ekranı (üye yönetim bağlantısını açamaz)
  */
 export function RequireAuth({ roles }: { roles?: Role[] }) {
-  const { data: me, isPending } = useMe()
+  const { data: me, isPending, isError, isFetching, refetch } = useMe()
   const location = useLocation()
 
   if (isPending) return <p className="p-6 text-muted-foreground">Yükleniyor…</p>
+  // Oturum bilinemiyor (sunucuya ulaşılamadı): giriş ekranına atma
+  if (isError && me === undefined) return <ServerUnavailable onRetry={() => void refetch()} retrying={isFetching} />
   if (!me) {
     const state: LoginRedirectState = { from: location.pathname + location.search }
     return <Navigate to="/giris" replace state={state} />

@@ -19,6 +19,12 @@ export class ApiRequestError extends Error {
  *   api<User>('/auth/me')
  *   api('/auth/login', { method: 'POST', body: { email, password } })
  */
+const UNAVAILABLE_STATUSES = [502, 503, 504]
+
+/** Sunucuya hiç ulaşılamadı mı? (ağ yok veya API kapalı/başlıyor) — "oturum yok" ile karıştırılmamalı. */
+export const isServerUnavailable = (e: unknown) =>
+  e instanceof ApiRequestError && (e.code === 'NETWORK_ERROR' || e.code === 'SERVER_UNAVAILABLE')
+
 export async function api<T = unknown>(
   path: string,
   options: { method?: string; body?: unknown } = {},
@@ -40,6 +46,13 @@ export async function api<T = unknown>(
   if (res.status === 204) return undefined as T
   const data = await res.json().catch(() => null)
   if (!res.ok) {
+    // 502/503/504: istek API'ye hiç ulaşmadı (backend başlıyor, yeniden derleniyor veya kapalı)
+    if (!data && UNAVAILABLE_STATUSES.includes(res.status)) {
+      throw new ApiRequestError(res.status, {
+        code: 'SERVER_UNAVAILABLE',
+        message: 'Sunucuya şu an ulaşılamıyor. Birkaç saniye sonra tekrar deneyin.',
+      })
+    }
     throw new ApiRequestError(res.status, data ?? { code: 'HTTP_ERROR', message: 'Sunucu beklenmeyen bir yanıt verdi' })
   }
   return data as T

@@ -19,6 +19,7 @@ import {
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ApiException } from '../common/api-exception.js';
+import { escapeLike, searchTerms } from '../common/like.js';
 import type { AuthUser } from '../auth/decorators.js';
 
 /** İşlem geçmişinde kullanıcı işlemlerinin hedef türü (AuditLog.targetType). */
@@ -245,7 +246,7 @@ export class AdminUsersService {
  * Veritabanı tr-TR kurallarıyla karşılaştırır: "İSTANBUL" ↔ "istanbul", "ılgaz" ↔ "Ilgaz".
  */
 function searchWhere(q: string | undefined): Prisma.UserWhereInput {
-  const terms = (q ?? '').split(/\s+/).filter(Boolean).slice(0, 5);
+  const terms = searchTerms(q);
   return {
     AND: terms.map((term) => ({
       OR: (['firstName', 'lastName', 'email'] as const).map((field) => ({
@@ -253,14 +254,6 @@ function searchWhere(q: string | undefined): Prisma.UserWhereInput {
       })),
     })),
   };
-}
-
-/**
- * Prisma `contains` aranan metni SQL LIKE kalıbına olduğu gibi koyar: "%" her şeyle, "_" herhangi bir
- * karakterle eşleşir. Kullanıcının yazdığı karakterler harfiyen aransın diye önlerine "\" konur.
- */
-function escapeLike(term: string): string {
-  return term.replace(/[\\%_]/g, (c) => `\\${c}`);
 }
 
 /** Veritabanı satırı → liste satırı (tarih metne, açık talep türü tek alana). */

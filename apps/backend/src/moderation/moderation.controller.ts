@@ -1,0 +1,78 @@
+import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
+import {
+  adminListingListQuerySchema,
+  approveListingSchema,
+  listingIdSchema,
+  rejectListingSchema,
+  type AdminListingDetail,
+  type AdminListingListQuery,
+  type AdminListingListResponse,
+  type AdminListingSummary,
+  type ApproveListingInput,
+  type RejectListingInput,
+} from '@sepotto/shared';
+import { CurrentUser, Roles, type AuthUser } from '../auth/decorators.js';
+import { ModerationService } from './moderation.service.js';
+
+/**
+ * Yönetim › İlanlar. Moderatör ve Sistem Yöneticisine açık (karar #5, #41); üye 403 alır.
+ * İlanı silen veya durum geçmişini değiştiren bir uç bilerek YOK.
+ */
+@Roles('MODERATOR', 'ADMIN')
+@Controller('admin/listings')
+export class ModerationController {
+  constructor(private readonly moderation: ModerationService) {}
+
+  /** GET /admin/listings?q=&status=PENDING_REVIEW&page=1 */
+  @Get()
+  list(@Query({ schema: adminListingListQuerySchema }) query: AdminListingListQuery): Promise<AdminListingListResponse> {
+    return this.moderation.list(query);
+  }
+
+  /** GET /admin/listings/summary — sayaçlar (":id"den önce tanımlı olmalı) */
+  @Get('summary')
+  summary(): Promise<AdminListingSummary> {
+    return this.moderation.summary();
+  }
+
+  @Get(':id')
+  detail(
+    @CurrentUser() viewer: AuthUser,
+    @Param('id', { schema: listingIdSchema }) id: string,
+  ): Promise<AdminListingDetail> {
+    return this.moderation.detail(viewer, id);
+  }
+
+  /** Onay bekleyen ilanı yayına al. */
+  @Post(':id/approve')
+  @HttpCode(200)
+  approve(
+    @CurrentUser() viewer: AuthUser,
+    @Param('id', { schema: listingIdSchema }) id: string,
+    @Body({ schema: approveListingSchema }) body: ApproveListingInput,
+  ): Promise<AdminListingDetail> {
+    return this.moderation.decide(viewer, id, 'APPROVE', body);
+  }
+
+  /** Onay bekleyen ilanı gerekçeyle reddet → sahibi düzeltip yeniden gönderebilir. */
+  @Post(':id/reject')
+  @HttpCode(200)
+  reject(
+    @CurrentUser() viewer: AuthUser,
+    @Param('id', { schema: listingIdSchema }) id: string,
+    @Body({ schema: rejectListingSchema }) body: RejectListingInput,
+  ): Promise<AdminListingDetail> {
+    return this.moderation.decide(viewer, id, 'REJECT', body);
+  }
+
+  /** İlanı gerekçeyle yayından kaldır (kesin: sahibi yeniden gönderemez). */
+  @Post(':id/remove')
+  @HttpCode(200)
+  remove(
+    @CurrentUser() viewer: AuthUser,
+    @Param('id', { schema: listingIdSchema }) id: string,
+    @Body({ schema: rejectListingSchema }) body: RejectListingInput,
+  ): Promise<AdminListingDetail> {
+    return this.moderation.decide(viewer, id, 'REMOVE', body);
+  }
+}

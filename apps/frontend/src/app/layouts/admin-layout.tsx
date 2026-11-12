@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, Navigate, Outlet, useLocation } from 'react-router'
 import {
   ArrowLeftIcon,
+  ClipboardCheckIcon,
   FolderTreeIcon,
   HistoryIcon,
   LayoutDashboardIcon,
@@ -14,10 +15,12 @@ import { useMe } from '@/features/auth/use-me'
 import type { LoginRedirectState } from '@/features/auth/redirect'
 import { NotificationBell } from '@/features/admin/notification-bell'
 import { useAdminSummary } from '@/features/admin-users/queries'
+import { useListingSummary } from '@/features/admin-listings/queries'
 import { BrandLogo } from '@/components/brand-logo'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { Forbidden } from '@/app/guards/require-auth'
+import { ServerUnavailable } from '@/app/guards/server-unavailable'
 import { cn } from '@/lib/utils'
 import { AccountMenu } from './account-menu'
 import { AppFrame } from './app-layout'
@@ -31,12 +34,12 @@ interface NavItem {
   /** Bulunulan sayfa bu bağlantıya mı ait? */
   isActive: (path: string) => boolean
   /** Yanında bekleyen iş sayısı gösterilsin mi? */
-  badge?: 'pendingUsers'
+  badge?: 'pendingUsers' | 'pendingListings'
 }
 
 /**
  * Yönetim yan menüsü — role göre (Sol menü).
- * Yeni ekranlar buraya eklenir: İlanlar, Kategoriler, Şikâyetler, Raporlar/Ayarlar.
+ * Yeni ekranlar buraya eklenir: Şikâyetler (17), Raporlar/Ayarlar (21).
  */
 const SECTIONS: { label: string; items: NavItem[] }[] = [
   {
@@ -75,6 +78,15 @@ const SECTIONS: { label: string; items: NavItem[] }[] = [
     label: 'İçerik',
     items: [
       {
+        // Moderatör ve yönetici
+        to: '/yonetim/ilanlar',
+        label: 'İlanlar',
+        icon: ClipboardCheckIcon,
+        roles: STAFF_ROLES,
+        badge: 'pendingListings',
+        isActive: (p) => p.startsWith('/yonetim/ilanlar'),
+      },
+      {
         // Yalnız Sistem Yöneticisi (karar #30)
         to: '/yonetim/kategoriler',
         label: 'Kategoriler',
@@ -92,12 +104,13 @@ const SECTIONS: { label: string; items: NavItem[] }[] = [
  * Asıl yetki kontrolü backend'de; bu yalnız arayüzdür.
  */
 export function AdminLayout() {
-  const { data: me, isPending } = useMe()
+  const { data: me, isPending, isError, isFetching, refetch } = useMe()
   const location = useLocation()
 
   if (isPending) {
     return <p className="grid min-h-svh place-items-center text-sm text-muted-foreground">Yükleniyor…</p>
   }
+  if (isError && me === undefined) return <ServerUnavailable onRetry={() => void refetch()} retrying={isFetching} />
   if (!me) {
     const state: LoginRedirectState = { from: location.pathname + location.search }
     return <Navigate to="/giris" replace state={state} />
@@ -178,6 +191,7 @@ function Sidebar({ me, onNavigate }: { me: SessionUser; onNavigate?: () => void 
   const { pathname } = useLocation()
   const isAdmin = me.role === 'ADMIN'
   const pendingUsers = useAdminSummary(isAdmin).data?.counts.PENDING ?? 0
+  const pendingListings = useListingSummary().data?.pending ?? 0
 
   const sections = SECTIONS.map((s) => ({ ...s, items: s.items.filter((i) => i.roles.includes(me.role)) })).filter(
     (s) => s.items.length > 0,
@@ -200,7 +214,7 @@ function Sidebar({ me, onNavigate }: { me: SessionUser; onNavigate?: () => void 
             <ul className="space-y-0.5">
               {section.items.map(({ to, label, icon: Icon, isActive, badge }) => {
                 const active = isActive(pathname)
-                const count = badge === 'pendingUsers' ? pendingUsers : 0
+                const count = badge === 'pendingUsers' ? pendingUsers : badge === 'pendingListings' ? pendingListings : 0
                 return (
                   <li key={to}>
                     <Link
@@ -234,11 +248,6 @@ function Sidebar({ me, onNavigate }: { me: SessionUser; onNavigate?: () => void 
           </div>
         ))}
 
-        {!isAdmin && (
-          <p className="rounded-lg bg-white/8 px-3 py-2.5 text-xs leading-relaxed text-white/70">
-            İlan onayı, kategoriler ve şikâyet ekranları sonraki görevlerde bu menüye eklenecek.
-          </p>
-        )}
       </nav>
 
       <div className="border-t border-white/10 p-3">
