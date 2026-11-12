@@ -11,6 +11,7 @@ import {
   XIcon,
 } from 'lucide-react'
 import { formatPrice, type AdminListingListItem, type ModerationStatus } from '@sepotto/shared'
+import { ListingStatusBadge } from '@/components/listing-status-badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { UserAvatar } from '@/components/user-avatar'
@@ -20,7 +21,7 @@ import { useCategoryOptions } from '@/features/catalog/queries'
 import { Breadcrumb, EmptyState, LoadError, PageHeader, Pager } from '@/features/admin/page-parts'
 import { formatDateTime, formatRelative } from '@/features/admin-users/format'
 import { splitName } from './decision-meta'
-import { ListingStatusBadge, WaitBadge } from './parts'
+import { WaitBadge } from './parts'
 import { useAdminListings, useListingSummary } from './queries'
 import { waitInfo } from './wait'
 

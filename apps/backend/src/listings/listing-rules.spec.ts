@@ -1,7 +1,9 @@
 /**
- * İlan kuralları (packages/shared/src/schemas/listings.ts). Web formu ve sunucu aynı fonksiyonları kullanır.
+ * İlan kuralları (packages/shared/src/schemas/listings.ts) ve İlanlarım işlemleri
+ * (schemas/my-listings.ts). Web arayüzü ve sunucu aynı fonksiyonları kullanır.
  */
 import {
+  ownerActionsFor,
   checkAttributes,
   checkListingForSubmit,
   formatPrice,
@@ -118,5 +120,20 @@ describe('formatPrice', () => {
     expect(formatPrice(12500, 'TRY')).toBe('12.500 TL');
     expect(formatPrice(1250.5, 'EUR')).toBe('1.250,50 €');
     expect(formatPrice(1_000_000, 'USD')).toBe('1.000.000 $');
+  });
+});
+
+describe('ownerActionsFor (İlanlarım düğmeleri, karar #46–#47)', () => {
+  it.each([
+    ['DRAFT', ['SUBMIT', 'DELETE']],
+    ['PENDING_REVIEW', ['DELETE']],
+    ['PUBLISHED', ['DEACTIVATE', 'COMPLETE', 'DELETE']],
+    ['REJECTED', ['SUBMIT', 'DELETE']],
+    ['INACTIVE', ['SUBMIT', 'COMPLETE', 'DELETE']],
+    ['COMPLETED', ['DELETE']], // tamamlanan ilan kesin: yeniden yayına alınamaz
+    ['REMOVED', []], // yönetimin kaldırdığı ilan silinemez, yeniden gönderilemez
+    ['DELETED', []],
+  ] as const)('%s → %j', (status, actions) => {
+    expect(ownerActionsFor(status)).toEqual(actions);
   });
 });

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
+import { Link, NavLink, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { ChevronDownIcon, ListIcon, MenuIcon, PlusIcon, SearchIcon, ShieldCheckIcon } from 'lucide-react'
 import type { CategoryOption } from '@sepotto/shared'
 import { useMe } from '@/features/auth/use-me'
@@ -57,11 +57,17 @@ export function SiteHeader() {
           {/* Oturum bilgisi gelene kadar boş: "Giriş Yap" bir an görünüp kaybolmasın */}
           {isPending ? null : me ? (
             <>
-              <Button asChild variant="ghost" size="lg" className="hidden px-3 text-muted-foreground xl:inline-flex">
-                <Link to="/ilanlarim">
+              {/* Bu sayfadayken etkin görünür (NavLink aria-current="page" ekler) */}
+              <Button
+                asChild
+                variant="ghost"
+                size="lg"
+                className="hidden px-3 text-muted-foreground aria-[current=page]:bg-muted aria-[current=page]:text-foreground xl:inline-flex"
+              >
+                <NavLink to="/ilanlarim">
                   <ListIcon aria-hidden />
                   İlanlarım
-                </Link>
+                </NavLink>
               </Button>
               <NotificationBell me={me} />
               <AccountMenu me={me} />

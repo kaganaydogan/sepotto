@@ -80,11 +80,12 @@ export const router = createBrowserRouter([
             lazy: () =>
               import('@/features/listing-form/create-listing-page').then((m) => ({ Component: m.CreateListingPage })),
           },
-          // Geçici sayfalar: menü bağlantıları boşa çıkmasın. Sonra gerçek sayfalarla değişir.
           {
+            // İlanlarım (?durum=yayinda&sayfa=2)
             path: '/ilanlarim',
-            lazy: () => import('@/features/home/status-pages').then((m) => ({ Component: m.MyListingsSoonPage })),
+            lazy: () => import('@/features/my-listings/my-listings-page').then((m) => ({ Component: m.MyListingsPage })),
           },
+          // Geçici sayfa: menü bağlantısı boşa çıkmasın. Sonra gerçek sayfayla değişir.
           {
             path: '/ilanlar',
             lazy: () => import('@/features/home/status-pages').then((m) => ({ Component: m.SearchSoonPage })),

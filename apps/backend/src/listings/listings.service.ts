@@ -369,11 +369,11 @@ function asRecord(value: Prisma.JsonValue): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 }
 
-function listingNotFound() {
+export function listingNotFound() {
   return new ApiException(404, 'LISTING_NOT_FOUND', 'İlan bulunamadı');
 }
 
-function stateConflict(status?: ListingStatus) {
+export function stateConflict(status?: ListingStatus) {
   const message = status
     ? `Bu ilan "${LISTING_STATUS_LABELS[status]}" durumunda; bu işlem yapılamaz`
     : 'İlan başka bir işlemle değişti, sayfayı yenileyin';

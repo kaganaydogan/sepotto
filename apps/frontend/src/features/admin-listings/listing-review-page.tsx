@@ -27,6 +27,7 @@ import {
 } from '@sepotto/shared'
 import { ApiRequestError } from '@/lib/api'
 import { useMe } from '@/features/auth/use-me'
+import { ListingStatusBadge } from '@/components/listing-status-badge'
 import { Button } from '@/components/ui/button'
 import { UserAvatar } from '@/components/user-avatar'
 import { cn } from '@/lib/utils'
@@ -35,7 +36,7 @@ import { formatDate, formatDateTime, formatRelative } from '@/features/admin-use
 import { DecisionDialog } from './decision-dialog'
 import { DECISION_META, splitName } from './decision-meta'
 import { ListingGallery } from './gallery'
-import { ListingStatusBadge, WaitBadge } from './parts'
+import { WaitBadge } from './parts'
 import { fetchNextPending, useAdminListing } from './queries'
 import type { ListingListState } from './listings-page'
 
