@@ -21,6 +21,9 @@
     --color-chart-3: var(--chart-3);
     --color-chart-2: var(--chart-2);
     --color-chart-1: var(--chart-1);
+    --color-cta: var(--cta);
+    --color-cta-foreground: var(--cta-foreground);
+    --color-brand-deep: var(--brand-deep);
     --color-ring: var(--ring);
     --color-input: var(--input);
     --color-border: var(--border);
@@ -58,6 +61,11 @@
     /* Marka rengi: lacivert. Bütün düğme ve vurgular buradan gelir; değiştirmek için yalnız bu satırlar. */
     --primary: oklch(0.37 0.095 266);
     --primary-foreground: oklch(0.985 0 0);
+    /* İkinci marka rengi: altın sarısı. Yalnız ana eylem (İlan Ver) ve küçük vurgular; her yerde kullanma. */
+    --cta: oklch(0.82 0.15 78);
+    --cta-foreground: oklch(0.27 0.06 60);
+    /* Koyu lacivert: alt bilgi, ana sayfa vitrini, giriş ekranı zemini */
+    --brand-deep: oklch(0.25 0.07 266);
     --secondary: oklch(0.965 0.012 262);
     --secondary-foreground: oklch(0.37 0.095 266);
     --muted: oklch(0.97 0.004 262);

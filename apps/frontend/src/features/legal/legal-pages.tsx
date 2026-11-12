@@ -9,8 +9,11 @@ const LEGAL_UPDATED = '11 Kasım 2026'
 
 function LegalPage({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <article className="mx-auto max-w-2xl space-y-6 text-sm leading-relaxed">
-      <h1 className="text-2xl font-semibold">{title}</h1>
+    <article className="mx-auto max-w-3xl space-y-6 rounded-2xl bg-card p-6 text-sm leading-relaxed ring-1 ring-border sm:p-10">
+      <header className="space-y-1 border-b pb-5">
+        <p className="text-xs font-semibold tracking-wide text-primary/70 uppercase">{BRAND.product}</p>
+        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{title}</h1>
+      </header>
       {children}
       <LegalUpdatedNote />
     </article>

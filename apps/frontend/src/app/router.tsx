@@ -4,7 +4,6 @@ import { AuthLayout } from './layouts/auth-layout'
 import { AdminLayout } from './layouts/admin-layout'
 import { GuestOnly } from './guards/guest-only'
 import { RequireAuth } from './guards/require-auth'
-import { SetupCheckPage } from '@/features/home/setup-check-page'
 
 /**
  * Bütün sayfalar burada tanımlanır. Adresler:
@@ -58,7 +57,12 @@ export const router = createBrowserRouter([
     element: <AppLayout />,
     HydrateFallback: () => null,
     children: [
-      { path: '/', element: <SetupCheckPage /> },
+      {
+        // Ana Sayfa: vitrin tam genişlikte (AppLayout kenar boşluğu eklemez)
+        path: '/',
+        handle: { fullBleed: true },
+        lazy: () => import('@/features/home/home-page').then((m) => ({ Component: m.HomePage })),
+      },
       {
         path: '/kullanim-kosullari',
         lazy: () => import('@/features/legal/legal-pages').then((m) => ({ Component: m.TermsPage })),
@@ -69,9 +73,26 @@ export const router = createBrowserRouter([
       },
       {
         element: <RequireAuth />,
-        children: [{ path: '/ilanlarim', element: <p>İlanlarım</p> }],
+        // Geçici sayfalar: menü bağlantıları boşa çıkmasın. Sonra gerçek sayfalarla değişir.
+        children: [
+          {
+            path: '/ilan-ver',
+            lazy: () => import('@/features/home/status-pages').then((m) => ({ Component: m.CreateListingSoonPage })),
+          },
+          {
+            path: '/ilanlarim',
+            lazy: () => import('@/features/home/status-pages').then((m) => ({ Component: m.MyListingsSoonPage })),
+          },
+          {
+            path: '/ilanlar',
+            lazy: () => import('@/features/home/status-pages').then((m) => ({ Component: m.SearchSoonPage })),
+          },
+        ],
       },
-      { path: '*', element: <p>Sayfa bulunamadı.</p> },
+      {
+        path: '*',
+        lazy: () => import('@/features/home/status-pages').then((m) => ({ Component: m.NotFoundPage })),
+      },
     ],
   },
   {

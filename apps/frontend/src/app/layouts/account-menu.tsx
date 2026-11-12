@@ -1,5 +1,5 @@
 import { Link } from 'react-router'
-import { ChevronDownIcon, HomeIcon, LayoutDashboardIcon, LogOutIcon } from 'lucide-react'
+import { ChevronDownIcon, HomeIcon, LayoutDashboardIcon, ListIcon, LogOutIcon } from 'lucide-react'
 import { ROLE_LABELS, isStaff, type SessionUser } from '@sepotto/shared'
 import { useLogout } from '@/features/auth/use-logout'
 import { UserAvatar } from '@/components/user-avatar'
@@ -52,6 +52,18 @@ export function AccountMenu({ me, inAdmin = false }: { me: SessionUser; inAdmin?
             </span>
           </span>
         </DropdownMenuLabel>
+
+        {!inAdmin && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem asChild className="px-2 py-2">
+              <Link to="/ilanlarim">
+                <ListIcon className="text-muted-foreground" aria-hidden />
+                İlanlarım
+              </Link>
+            </DropdownMenuItem>
+          </>
+        )}
 
         {/* Yetkili: yönetimdeyken siteye, sitedeyken yönetime kısayol */}
         {isStaff(me.role) && (
