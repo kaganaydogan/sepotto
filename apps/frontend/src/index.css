@@ -28,6 +28,17 @@
     --color-input: var(--input);
     --color-border: var(--border);
     --color-destructive: var(--destructive);
+    --color-destructive-soft: var(--destructive-soft);
+    --color-destructive-strong: var(--destructive-strong);
+    --color-success: var(--success);
+    --color-success-soft: var(--success-soft);
+    --color-success-strong: var(--success-strong);
+    --color-warning: var(--warning);
+    --color-warning-soft: var(--warning-soft);
+    --color-warning-strong: var(--warning-strong);
+    --color-info: var(--info);
+    --color-info-soft: var(--info-soft);
+    --color-info-strong: var(--info-strong);
     --color-accent-foreground: var(--accent-foreground);
     --color-accent: var(--accent);
     --color-muted-foreground: var(--muted-foreground);
@@ -73,6 +84,24 @@
     --accent: oklch(0.955 0.018 262);
     --accent-foreground: oklch(0.37 0.095 266);
     --destructive: oklch(0.577 0.245 27.325);
+    /* Durum renkleri (karar #36). Her durumun üç tonu var:
+       <durum>        → simge, nokta, çerçeve (ring-<durum>/20), dolu zemin
+       <durum>-soft   → şerit / rozet zemini
+       <durum>-strong → açık zemin üstündeki yazı (yazıda düz <durum> tonunu kullanma, okunmaz)
+       destructive = hata/ret (kırmızı), success = başarılı/yayında (yeşil),
+       warning = bekleyen/dikkat (amber), info = bilgi/tamamlandı (mavi).
+       Değerler Tailwind'in red/emerald/amber/sky 600 · 50 · 800 tonlarıyla aynıdır. */
+    --destructive-soft: oklch(0.971 0.013 17.38);
+    --destructive-strong: oklch(0.444 0.177 26.899);
+    --success: oklch(0.596 0.145 163.225);
+    --success-soft: oklch(0.979 0.021 166.113);
+    --success-strong: oklch(0.432 0.095 166.913);
+    --warning: oklch(0.666 0.179 58.318);
+    --warning-soft: oklch(0.987 0.022 95.277);
+    --warning-strong: oklch(0.473 0.137 46.201);
+    --info: oklch(0.588 0.158 241.966);
+    --info-soft: oklch(0.977 0.013 236.62);
+    --info-strong: oklch(0.443 0.11 240.79);
     --border: oklch(0.915 0.008 262);
     --input: oklch(0.89 0.01 262);
     --ring: oklch(0.6 0.13 262);
@@ -108,6 +137,18 @@
     --accent: oklch(0.269 0 0);
     --accent-foreground: oklch(0.985 0 0);
     --destructive: oklch(0.704 0.191 22.216);
+    /* Koyu tema henüz kullanılmıyor; değerler hazır dursun diye 400 · 950 · 200 tonları. */
+    --destructive-soft: oklch(0.258 0.092 26.042);
+    --destructive-strong: oklch(0.885 0.062 18.334);
+    --success: oklch(0.765 0.177 163.223);
+    --success-soft: oklch(0.262 0.051 172.552);
+    --success-strong: oklch(0.905 0.093 164.15);
+    --warning: oklch(0.828 0.189 84.429);
+    --warning-soft: oklch(0.279 0.077 45.635);
+    --warning-strong: oklch(0.924 0.12 95.746);
+    --info: oklch(0.746 0.16 232.661);
+    --info-soft: oklch(0.293 0.066 243.157);
+    --info-strong: oklch(0.901 0.058 230.902);
     --border: oklch(1 0 0 / 10%);
     --input: oklch(1 0 0 / 15%);
     --ring: oklch(0.556 0 0);
