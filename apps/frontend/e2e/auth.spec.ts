@@ -1,0 +1,165 @@
+import type { Page } from '@playwright/test'
+import { expect, test } from './support/fixtures.ts'
+import { fullName, runData, sessionFile, type Account } from './support/run-data.ts'
+
+/**
+ * Kayıt Ol ve Giriş Yap: temel akış tarayıcıda.
+ * Sunucu kuralları (rol alanı atılır, eş zamanlı kayıt, hesap kilidi, IP sınırı) backend e2e testlerinde;
+ * burada kullanıcının gördüğü sonuç: yönlendirme, uyarının yeri ve metni, oturumun gerçekten kapanması.
+ */
+
+async function login(page: Page, email: string, password: string) {
+  await page.goto('/giris')
+  await page.getByLabel('E-posta').fill(email)
+  await page.getByLabel('Şifre', { exact: true }).fill(password)
+  await page.getByRole('button', { name: 'Giriş Yap', exact: true }).click()
+}
+
+const accountMenu = (page: Page, a: Account) => page.getByRole('button', { name: `Hesap menüsü: ${fullName(a)}` })
+
+test.describe('Giriş Yap', () => {
+  test('aktif üye giriş yapar: ana sayfaya yönlenir, yenilemede oturum sürer', async ({ page }) => {
+    const { accounts, password } = runData()
+    await login(page, accounts.owner.email, password)
+
+    await expect(page).toHaveURL('/')
+    await expect(accountMenu(page, accounts.owner)).toBeVisible()
+    await page.reload()
+    await expect(accountMenu(page, accounts.owner)).toBeVisible()
+  })
+
+  test('moderatör giriş yapınca yönetim alanına yönlenir', async ({ page }) => {
+    const { accounts, password } = runData()
+    await login(page, accounts.moderator.email, password)
+
+    await expect(page).toHaveURL('/yonetim')
+    await expect(page.getByRole('navigation', { name: 'Yönetim menüsü' })).toBeVisible()
+  })
+
+  test('yanlış şifre genel uyarıyla reddedilir, şifre alanı temizlenir', async ({ page }) => {
+    const { accounts } = runData()
+    await login(page, accounts.owner.email, 'YanlisSifre123')
+
+    await expect(page.getByRole('alert')).toHaveText('E-posta veya şifre hatalı')
+    await expect(page).toHaveURL('/giris')
+    await expect(page.getByLabel('Şifre', { exact: true })).toHaveValue('')
+    await expect(page.getByLabel('Şifre', { exact: true })).toBeFocused()
+  })
+
+  test('onay bekleyen hesap doğru şifreyle de giremez, nedeni söylenir', async ({ page }) => {
+    const { accounts, password } = runData()
+    await login(page, accounts.pending.email, password)
+
+    await expect(page.getByRole('status').filter({ hasText: 'Hesabınız yönetici onayı bekliyor' })).toBeVisible()
+    await expect(page).toHaveURL('/giris')
+  })
+
+  test('şifre göster/gizle düğmesi çalışır', async ({ page }) => {
+    await page.goto('/giris')
+    const password = page.getByLabel('Şifre', { exact: true })
+    await password.fill('Gizli1234')
+    await expect(password).toHaveAttribute('type', 'password')
+
+    await page.getByRole('button', { name: 'Şifreyi göster' }).click()
+    await expect(password).toHaveAttribute('type', 'text')
+    await page.getByRole('button', { name: 'Şifreyi gizle' }).click()
+    await expect(password).toHaveAttribute('type', 'password')
+  })
+
+  test.describe('oturumu açık üye', () => {
+    test.use({ storageState: sessionFile('owner') })
+
+    test('yönetim bağlantısını açamaz; sunucu da yönetim isteğini reddeder', async ({ page }) => {
+      await page.goto('/yonetim/ilanlar')
+      await expect(page.getByRole('heading', { name: 'Bu sayfaya erişim yetkiniz yok' })).toBeVisible()
+
+      // Arayüzde gizlemek yetki değildir: asıl engel sunucuda
+      const res = await page.request.get('/api/v1/admin/listings')
+      expect(res.status()).toBe(403)
+    })
+
+    test('giriş sayfasına gelirse kendi ana sayfasına yönlenir', async ({ page }) => {
+      await page.goto('/giris')
+      await expect(page).toHaveURL('/')
+    })
+  })
+
+  test('çıkış yapınca oturum sunucuda kapanır; korumalı bağlantı girişe, girişten sonra geri döner', async ({ page }) => {
+    const { accounts, password } = runData()
+    // Ayrı oturum: diğer testlerin kullandığı kayıtlı oturum kapanmasın
+    await login(page, accounts.other.email, password)
+    await expect(page).toHaveURL('/')
+    const sid = (await page.context().cookies()).find((c) => c.name === 'sid')
+    expect(sid).toBeDefined()
+
+    await accountMenu(page, accounts.other).click()
+    await page.getByRole('menuitem', { name: 'Çıkış Yap' }).click()
+    await expect(page).toHaveURL('/giris')
+
+    // Eski çerez artık geçersiz (yalnız tarayıcıdan silinmesi yetmez)
+    const reuse = await page.request.get('/api/v1/auth/me', { headers: { Cookie: `sid=${sid!.value}` } })
+    expect(reuse.status()).toBe(401)
+
+    await page.goto('/ilanlarim?durum=yayinda')
+    await expect(page).toHaveURL('/giris')
+    await expect(page.getByRole('status').filter({ hasText: 'Bu sayfayı görmek için giriş yapın.' })).toBeVisible()
+
+    await page.getByLabel('E-posta').fill(accounts.other.email)
+    await page.getByLabel('Şifre', { exact: true }).fill(password)
+    await page.getByRole('button', { name: 'Giriş Yap', exact: true }).click()
+    await expect(page).toHaveURL('/ilanlarim?durum=yayinda')
+    await expect(page.getByRole('heading', { name: 'İlanlarım', level: 1 })).toBeVisible()
+  })
+})
+
+test.describe('Kayıt Ol', () => {
+  async function fillForm(page: Page, values: { email: string; password: string; confirm?: string }) {
+    await page.goto('/kayit')
+    await page.getByLabel('Ad', { exact: true }).fill('Selin')
+    await page.getByLabel('Soyad').fill('Karaağaç')
+    await page.getByLabel('E-posta').fill(values.email)
+    await page.getByLabel('Şifre', { exact: true }).fill(values.password)
+    await page.getByLabel('Şifre tekrarı').fill(values.confirm ?? values.password)
+    await page.getByRole('checkbox').check()
+  }
+  const submit = (page: Page) => page.getByRole('button', { name: 'Kayıt Ol', exact: true }).click()
+
+  test('geçerli form: "Yönetici onayı bekleniyor"; hesap onaylanana kadar giriş yapılamaz', async ({ page }) => {
+    const { registerEmail } = runData()
+    await fillForm(page, { email: registerEmail, password: 'Kayit1234' })
+    await submit(page)
+
+    await expect(page.getByRole('heading', { name: 'Yönetici onayı bekleniyor' })).toBeVisible()
+    await expect(page.getByText(registerEmail)).toBeVisible()
+
+    await page.getByRole('link', { name: 'Giriş sayfasına git' }).click()
+    await login(page, registerEmail, 'Kayit1234')
+    await expect(page.getByRole('status').filter({ hasText: 'Hesabınız yönetici onayı bekliyor' })).toBeVisible()
+  })
+
+  test('kayıtlı e-postayla ikinci kayıt olmaz, hata e-posta alanının altında', async ({ page }) => {
+    const { accounts } = runData()
+    await fillForm(page, { email: accounts.owner.email, password: 'Kayit1234' })
+    await submit(page)
+
+    const email = page.getByLabel('E-posta')
+    await expect(email).toHaveAttribute('aria-invalid', 'true')
+    await expect(email).toHaveAccessibleDescription(/daha önce kayıt olunmuş/)
+    await expect(page.getByRole('heading', { name: 'Yönetici onayı bekleniyor' })).toHaveCount(0)
+  })
+
+  test('şifre tekrarı uyuşmazsa hata o alanda; sunucuya istek gitmez', async ({ page }) => {
+    const sent: string[] = []
+    page.on('request', (req) => req.url().includes('/auth/register') && sent.push(req.method()))
+    // Yine de istek giderse temizlikte silinsin diye bu turun e-posta önekiyle
+    const email = runData().registerEmail.replace('-kayit@', '-uyusmaz@')
+    await fillForm(page, { email, password: 'Kayit1234', confirm: 'Kayit9999' })
+    await submit(page)
+
+    const confirm = page.getByLabel('Şifre tekrarı')
+    await expect(confirm).toHaveAttribute('aria-invalid', 'true')
+    await expect(confirm).toHaveAccessibleDescription('Şifreler eşleşmiyor')
+    await expect(page.getByLabel('Şifre', { exact: true })).not.toHaveAttribute('aria-invalid', 'true')
+    expect(sent).toEqual([])
+  })
+})

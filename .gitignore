@@ -11,3 +11,6 @@ apps/backend/src/generated/
 playwright-report/
 test-results/
 *.tsbuildinfo
+# Arayüz testleri (Playwright): ayrı derlemeler ve bu tura özel şifre/oturum dosyaları
+dist-ui-test/
+apps/frontend/e2e/.cache/

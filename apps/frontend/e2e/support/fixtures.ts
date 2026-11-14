@@ -1,0 +1,109 @@
+import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { test as base, expect, request, type APIRequestContext, type APIResponse } from '@playwright/test'
+import { photoFile, runData, sessionFile, type Who } from './run-data.ts'
+
+/**
+ * Testlerin ortak parçaları:
+ *  - `api(who)`: o rolün oturumuyla API istemcisi (deneme verisini arayüze girmeden, gerçek uçlardan kurmak için)
+ *  - `createListing(...)`: ilanı istenen duruma getirir (taslak → foto → onaya gönder → moderatör kararı)
+ *  - Her testte otomatik: API'den 5xx veya 429 dönerse test başarısız olur (arayüz hatayı yutsa bile görülsün)
+ */
+
+export type ListingTarget = 'DRAFT' | 'PENDING_REVIEW' | 'PUBLISHED' | 'REJECTED' | 'REMOVED'
+
+export interface CreatedListing {
+  id: string
+  number: number
+  title: string
+}
+
+export const REJECT_REASON = 'Fotoğraf ürünün kendisini göstermiyor; lütfen gerçek fotoğraf ekleyin.'
+export const REMOVE_REASON = 'Yasaklı ürün olduğu için satışa çıkarılamaz.'
+
+/** Başlıkları testler arasında ayırmak için kısa ek (ör. "Ahşap kitaplık 3f9a") */
+export const uniq = () => randomUUID().slice(0, 4)
+
+interface Fixtures {
+  api: (who: Who) => Promise<APIRequestContext>
+  createListing: (opts: { title: string; to?: ListingTarget; owner?: Who; price?: number }) => Promise<CreatedListing>
+  apiErrorGuard: void
+}
+
+// Fixture'ın ikinci parametresi Playwright belgelerinde `use` diye geçer; burada `provide` denir, çünkü lint'in
+// React kuralı (rules-of-hooks) `use(...)` çağrısını hook sanıp hata verir. Adın Playwright için önemi yoktur.
+export const test = base.extend<Fixtures>({
+  api: async ({ baseURL }, provide) => {
+    const contexts = new Map<Who, APIRequestContext>()
+    await provide(async (who) => {
+      let ctx = contexts.get(who)
+      if (!ctx) {
+        ctx = await request.newContext({ baseURL, storageState: sessionFile(who) })
+        contexts.set(who, ctx)
+      }
+      return ctx
+    })
+    for (const ctx of contexts.values()) await ctx.dispose()
+  },
+
+  createListing: async ({ api }, provide) => {
+    await provide(async ({ title, to = 'PUBLISHED', owner = 'owner', price = 450 }) => {
+      const me = await api(owner)
+      const created = await ok(
+        await me.post('/api/v1/my/listings', {
+          data: {
+            createKey: randomUUID(),
+            categoryId: runData().category.id,
+            title,
+            description: 'Az kullanıldı, temiz durumda. Elden teslim edilebilir.',
+            price,
+          },
+        }),
+        'ilan oluştur',
+      )
+      const listing = { id: created.id as string, number: created.number as number, title }
+      if (to === 'DRAFT') return listing
+
+      await ok(
+        await me.post(`/api/v1/my/listings/${listing.id}/photos`, {
+          multipart: { photo: { name: 'foto.jpg', mimeType: 'image/jpeg', buffer: readFileSync(photoFile()) } },
+        }),
+        'fotoğraf yükle',
+      )
+      await ok(await me.post(`/api/v1/my/listings/${listing.id}/submit`), 'onaya gönder')
+      if (to === 'PENDING_REVIEW') return listing
+
+      const mod = await api('moderator')
+      const detail = await ok(await mod.get(`/api/v1/admin/listings/${listing.id}`), 'moderatör: ilanı aç')
+      const version = detail.updatedAt as string
+      const decide = async (action: 'approve' | 'reject' | 'remove', reason?: string) =>
+        ok(await mod.post(`/api/v1/admin/listings/${listing.id}/${action}`, { data: { version, reason } }), action)
+      if (to === 'PUBLISHED') await decide('approve')
+      else if (to === 'REJECTED') await decide('reject', REJECT_REASON)
+      else await decide('remove', REMOVE_REASON)
+      return listing
+    })
+  },
+
+  apiErrorGuard: [
+    async ({ page }, provide) => {
+      const problems: string[] = []
+      page.on('response', (res) => {
+        if (res.url().includes('/api/') && (res.status() >= 500 || res.status() === 429)) {
+          problems.push(`${res.status()} ${res.request().method()} ${new URL(res.url()).pathname}`)
+        }
+      })
+      await provide()
+      expect(problems, 'Test sırasında sunucu hatası veya istek sınırı yanıtı geldi').toEqual([])
+    },
+    { auto: true },
+  ],
+})
+
+export { expect }
+
+/** Yanıt başarılı değilse ne yapılırken neyin döndüğünü yazarak durur (test kurulumundaki hata kolay bulunsun). */
+async function ok(res: APIResponse, what: string): Promise<Record<string, unknown>> {
+  if (!res.ok()) throw new Error(`Test verisi kurulamadı (${what}): ${res.status()} ${await res.text()}`)
+  return res.status() === 204 ? {} : ((await res.json()) as Record<string, unknown>)
+}

@@ -1,0 +1,41 @@
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+/**
+ * Bu turun test verisi. `global-setup.ts` backend betiğiyle (`apps/backend/test/ui/ui-test-data.ts`) kurar ve
+ * `e2e/.cache/run.json`'a yazar. Klasör git'e girmez: içinde bu tura özel şifre ve oturum dosyaları var.
+ */
+export const CACHE_DIR = fileURLToPath(new URL('../.cache', import.meta.url))
+
+export type Who = 'owner' | 'other' | 'moderator'
+
+export interface Account {
+  email: string
+  firstName: string
+  lastName: string
+}
+
+export interface RunData {
+  runId: string
+  password: string
+  accounts: Record<Who | 'pending', Account>
+  category: { id: string; path: string }
+  /** Kayıt testinin kullanacağı, henüz var olmayan e-posta */
+  registerEmail: string
+}
+
+let cached: RunData | undefined
+
+/** Dosya kurulumdan sonra okunur (test dosyaları yüklenirken henüz olmayabilir). */
+export function runData(): RunData {
+  cached ??= JSON.parse(readFileSync(path.join(CACHE_DIR, 'run.json'), 'utf8')) as RunData
+  return cached
+}
+
+/** Rolün kayıtlı oturumu (`auth.setup.ts` yazar). Sayfa testleri `test.use({ storageState: sessionFile('owner') })`. */
+export const sessionFile = (who: Who) => path.join(CACHE_DIR, `oturum-${who}.json`)
+
+export const photoFile = () => path.join(CACHE_DIR, 'foto.jpg')
+
+export const fullName = (a: Account) => `${a.firstName} ${a.lastName}`

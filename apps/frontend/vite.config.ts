@@ -25,6 +25,12 @@ logger.error = (msg, options) => {
   logError(msg, options)
 }
 
+/**
+ * /api isteklerinin gideceği backend. Geliştirmede 3000; arayüz testleri (Playwright) kendi backend'ini ayrı portta
+ * açar ve bunu `API_PROXY_TARGET` ile verir (açık duran `pnpm dev`'e dokunmadan, temiz istek sınırıyla çalışsın).
+ */
+const apiProxy = { '/api': process.env.API_PROXY_TARGET ?? 'http://localhost:3000' }
+
 export default defineConfig({
   customLogger: logger,
   plugins: [react(), tailwindcss()],
@@ -38,8 +44,11 @@ export default defineConfig({
     strictPort: true,
     // /api isteklerini backend'e aktar: tarayıcı için frontend ve backend aynı adreste görünür
     // (CORS ayarı gerekmez, oturum cookie'si sorunsuz çalışır).
-    proxy: {
-      '/api': 'http://localhost:3000',
-    },
+    proxy: apiProxy,
+  },
+  // `vite preview` (derlenmiş uygulama): arayüz testleri bunun üzerinde çalışır, aynı proxy gerekir
+  preview: {
+    strictPort: true,
+    proxy: apiProxy,
   },
 })

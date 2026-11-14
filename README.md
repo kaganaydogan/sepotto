@@ -73,6 +73,7 @@
 | `pnpm dev` | Backend (3000) + frontend (5173) izleme modunda |
 | `pnpm test` | Birim testleri |
 | `pnpm test:e2e` | Backend uçtan uca testleri (veritabanı çalışıyor olmalı) |
+| `pnpm test:ui` | Arayüz testleri (Playwright, kurulu Google Chrome ile). Kendi sunucularını 3100/5180'de açar, açık `pnpm dev`'e dokunmaz; kendi hesap ve ilanlarını kurup sonunda siler. Hata raporu: `pnpm --filter @sepotto/frontend exec playwright show-report` |
 | `pnpm typecheck` | Tip kontrolü |
 | `pnpm lint` | Kod kontrolü (oxlint) |
 | `pnpm db:migrate` | Şema değişikliğinden migration üretir ve uygular |
