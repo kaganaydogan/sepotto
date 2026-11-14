@@ -19,6 +19,8 @@ import { PrismaService } from '../src/prisma/prisma.service.js';
 import { hashPassword } from '../src/auth/password.js';
 import { SESSION_COOKIE } from '../src/auth/session.js';
 import { PhotoStorage } from '../src/listings/photo-storage.js';
+import { DEFAULT_THROTTLE } from '../src/app.module.js';
+import { PHOTO_THROTTLE } from '../src/listings/listing-photos.controller.js';
 
 loadEnv();
 
@@ -309,6 +311,19 @@ describe('Yeni İlan Oluştur (e2e)', () => {
     await as('moderator').get(url).expect(404);
     await as('yonetici').get(url).expect(404);
     await http().get(url).expect(401);
+  });
+
+  it('3. fotoğraf isteklerinin sınırı genel sınırdan geniştir (hızlı gezinmede resimler kırılmaz, karar #51)', async () => {
+    expect(PHOTO_THROTTLE.limit).toBeGreaterThan(DEFAULT_THROTTLE.limit);
+    const l = await newDraft({ title: 'Çok görüntülenen fotoğraf' });
+    const up = (await me.upload(`${API}/${l.id}/photos`, await image('jpeg', '#336699')).expect(201)).body as MyListing;
+    // Genel sınırın bir fazlası kadar istek: hepsi geçer (genel sınırda son istek 429 olurdu)
+    for (let i = 0; i <= DEFAULT_THROTTLE.limit; i++) {
+      await me.get(up.photos[0].thumbUrl).expect(200);
+    }
+    // Sınır yine vardır: yanıt başlığında fotoğrafa özel değer
+    const res = await me.get(up.photos[0].thumbUrl).expect(200);
+    expect(res.headers['x-ratelimit-limit']).toBe(String(PHOTO_THROTTLE.limit));
   });
 
   // ── Kontrol 4 ──────────────────────────────────────────────────────────────

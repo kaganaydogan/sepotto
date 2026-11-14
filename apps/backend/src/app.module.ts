@@ -12,10 +12,15 @@ import { CategoriesModule } from './categories/categories.module.js';
 import { ListingsModule } from './listings/listings.module.js';
 import { ModerationModule } from './moderation/moderation.module.js';
 
+/**
+ * Varsayılan istek sınırı: IP başına, uç başına dakikada 120 istek. Giriş gibi uçlarda @Throttle ile daraltılır,
+ * ilan fotoğraflarında genişletilir (PHOTO_THROTTLE, karar #51).
+ */
+export const DEFAULT_THROTTLE = { ttl: 60_000, limit: 120 };
+
 @Module({
   imports: [
-    // Varsayılan: IP başına dakikada 120 istek. Giriş gibi uçlarda @Throttle ile daraltılır.
-    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
+    ThrottlerModule.forRoot([DEFAULT_THROTTLE]),
     PrismaModule,
     MailModule,
     AuthModule,

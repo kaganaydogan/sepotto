@@ -433,7 +433,7 @@ export function ListingEditor({ formKey, initial, categories, limits, editRoute 
 
       <ModeNotice mode={mode} listing={listing} />
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
         <form noValidate onSubmit={(e) => e.preventDefault()} className="space-y-6">
           {formError && <FormNotice notice={{ tone: 'error', message: formError }} />}
 

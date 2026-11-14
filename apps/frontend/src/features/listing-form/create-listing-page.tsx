@@ -108,7 +108,7 @@ function FormSkeleton() {
         <div className="h-8 w-48 rounded bg-muted" />
         <div className="h-4 w-80 max-w-full rounded bg-muted" />
       </div>
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_21rem]" aria-hidden>
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_21rem]" aria-hidden>
         <div className="space-y-6">
           <div className={`${block} h-56`} />
           <div className={`${block} h-96`} />

@@ -99,7 +99,7 @@ export function ListingCard({
               <span aria-hidden> · </span>
               {l.categoryPath ?? 'Kategori seçilmedi'}
             </p>
-            <h3 className="line-clamp-2 text-[15px] leading-snug font-semibold sm:text-base">
+            <h3 className="line-clamp-2 text-[15px] leading-snug font-semibold break-words sm:text-base">
               {href ? (
                 <Link to={href} className="hover:text-primary focus-visible:underline focus-visible:outline-none">
                   {title}

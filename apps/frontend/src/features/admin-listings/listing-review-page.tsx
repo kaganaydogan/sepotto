@@ -139,7 +139,7 @@ function Review({ listing, listHref, listSearch }: { listing: AdminListingDetail
 
       {/* Masaüstü (ürün sayfası düzeni): solda galeri ve ayrıntılar; sağda başlık, fiyat, karar ve ilan sahibi.
           Sağ sütun yapışkan; kısa ekranda kendi içinde kayar. Telefon: galeri → başlık + karar → ayrıntılar → geçmiş */}
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_auto_1fr] xl:grid-cols-[minmax(0,1fr)_24rem]">
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_auto_1fr] xl:grid-cols-[minmax(0,1fr)_24rem]">
         <section aria-label="Fotoğraflar" className="rounded-xl border bg-card p-3 shadow-xs sm:p-4 lg:col-start-1 lg:row-start-1">
           <ListingGallery photos={listing.photos} title={listing.title} />
         </section>
@@ -688,7 +688,7 @@ function DetailSkeleton() {
         <span className="block h-7 w-96 max-w-full animate-pulse rounded bg-muted" />
         <span className="block h-7 w-32 animate-pulse rounded bg-muted/70" />
       </div>
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="aspect-[4/3] animate-pulse rounded-xl border bg-card" />
         <div className="h-96 animate-pulse rounded-xl border bg-card" />
       </div>

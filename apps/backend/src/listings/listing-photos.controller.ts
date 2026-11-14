@@ -1,4 +1,5 @@
 import { Controller, Get, Param, Res, StreamableFile } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { createReadStream } from 'node:fs';
 import { access } from 'node:fs/promises';
 import type { Response } from 'express';
@@ -12,6 +13,14 @@ import type { PhotoSize } from './photo-storage.js';
 const sizeSchema = z.enum(['lg', 'sm'], { error: 'Boyut "lg" veya "sm" olmalı' });
 
 /**
+ * Fotoğraf isteği sınırı (karar #51): IP başına dakikada 600 (saniyede 10). Her ilan kartı, galeri ve küçük resim
+ * ayrı istektir; genel sınırla (120) hızlı gezinen kullanıcının veya kuyruğu inceleyen moderatörün resimleri
+ * kırılıyordu. Sınır kaldırılmaz: kötüye kullanım (toplu indirme) yine durdurulur. Güvenlik sınırıdır: kodda sabit,
+ * değişikliği test ve karar tablosuyla yapılır.
+ */
+export const PHOTO_THROTTLE = { ttl: 60_000, limit: 600 };
+
+/**
  * İlan fotoğrafları. Dosyalar doğrudan (statik klasör olarak) sunulmaz: her istekte erişim izni denetlenir
  * (karar #40). Fotoğraf kimliği değişmediği için tarayıcı kendi önbelleğinde tutabilir; "private" olduğundan
  * ara sunucular (proxy) saklamaz.
@@ -20,6 +29,7 @@ const sizeSchema = z.enum(['lg', 'sm'], { error: 'Boyut "lg" veya "sm" olmalı' 
 export class ListingPhotosController {
   constructor(private readonly listings: ListingsService) {}
 
+  @Throttle({ default: PHOTO_THROTTLE })
   @Get(':photoId/:size')
   async file(
     @CurrentUser() viewer: AuthUser,
