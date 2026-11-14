@@ -20,7 +20,12 @@ export interface RunData {
   runId: string
   password: string
   accounts: Record<Who | 'pending', Account>
-  category: { id: string; path: string }
+  /**
+   * Bu turun kategorisi. Alt kategoriler ve özel alanları (anahtar: etiket):
+   *   kitap: özel alan yok · telefon: durum "Ürün durumu" (seçim, zorunlu), garanti "Garantisi var" (evet/hayır)
+   *   daire: oda "Oda sayısı" (sayı, zorunlu), esyali "Eşyalı" (evet/hayır)
+   */
+  category: { parentName: string; children: Record<CategoryKey, { id: string; name: string }> }
   /** Kayıt testinin kullanacağı, henüz var olmayan e-posta */
   registerEmail: string
 }
@@ -36,6 +41,9 @@ export function runData(): RunData {
 /** Rolün kayıtlı oturumu (`auth.setup.ts` yazar). Sayfa testleri `test.use({ storageState: sessionFile('owner') })`. */
 export const sessionFile = (who: Who) => path.join(CACHE_DIR, `oturum-${who}.json`)
 
-export const photoFile = () => path.join(CACHE_DIR, 'foto.jpg')
+export type CategoryKey = 'kitap' | 'telefon' | 'daire'
+
+/** Deneme dosyaları: iki farklı gerçek JPEG ve içi fotoğraf olmayan bir ".jpg" */
+export const photoFile = (name: 'foto.jpg' | 'foto-2.jpg' | 'sahte.jpg' = 'foto.jpg') => path.join(CACHE_DIR, name)
 
 export const fullName = (a: Account) => `${a.firstName} ${a.lastName}`

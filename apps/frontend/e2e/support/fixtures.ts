@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { test as base, expect, request, type APIRequestContext, type APIResponse } from '@playwright/test'
-import { photoFile, runData, sessionFile, type Who } from './run-data.ts'
+import type { MyListing } from '@sepotto/shared'
+import { photoFile, runData, sessionFile, type CategoryKey, type Who } from './run-data.ts'
 
 /**
  * Testlerin ortak parçaları:
@@ -10,7 +11,7 @@ import { photoFile, runData, sessionFile, type Who } from './run-data.ts'
  *  - Her testte otomatik: API'den 5xx veya 429 dönerse test başarısız olur (arayüz hatayı yutsa bile görülsün)
  */
 
-export type ListingTarget = 'DRAFT' | 'PENDING_REVIEW' | 'PUBLISHED' | 'REJECTED' | 'REMOVED'
+export type ListingTarget = 'DRAFT' | 'PENDING_REVIEW' | 'PUBLISHED' | 'REJECTED' | 'REMOVED' | 'INACTIVE'
 
 export interface CreatedListing {
   id: string
@@ -26,7 +27,19 @@ export const uniq = () => randomUUID().slice(0, 4)
 
 interface Fixtures {
   api: (who: Who) => Promise<APIRequestContext>
-  createListing: (opts: { title: string; to?: ListingTarget; owner?: Who; price?: number }) => Promise<CreatedListing>
+  createListing: (opts: {
+    title: string
+    to?: ListingTarget
+    owner?: Who
+    price?: number
+    /** Varsayılan: özel alanı olmayan "Kitap" */
+    category?: CategoryKey
+    attributes?: Record<string, string | number | boolean>
+    /** Fotoğraf sayısı (taslak dışında en az 1); ikincisi farklı renkte */
+    photos?: 1 | 2
+  }) => Promise<CreatedListing>
+  /** İlanın sunucudaki hâli (sahibinin gözünden): ekranda görünenin gerçekten kaydedildiğini doğrulamak için */
+  myListing: (id: string, who?: Who) => Promise<MyListing>
   apiErrorGuard: void
 }
 
@@ -47,16 +60,18 @@ export const test = base.extend<Fixtures>({
   },
 
   createListing: async ({ api }, provide) => {
-    await provide(async ({ title, to = 'PUBLISHED', owner = 'owner', price = 450 }) => {
+    await provide(async (opts) => {
+      const { title, to = 'PUBLISHED', owner = 'owner', price = 450, category = 'kitap', attributes = {}, photos = 1 } = opts
       const me = await api(owner)
       const created = await ok(
         await me.post('/api/v1/my/listings', {
           data: {
             createKey: randomUUID(),
-            categoryId: runData().category.id,
+            categoryId: runData().category.children[category].id,
             title,
             description: 'Az kullanıldı, temiz durumda. Elden teslim edilebilir.',
             price,
+            attributes,
           },
         }),
         'ilan oluştur',
@@ -64,12 +79,14 @@ export const test = base.extend<Fixtures>({
       const listing = { id: created.id as string, number: created.number as number, title }
       if (to === 'DRAFT') return listing
 
-      await ok(
-        await me.post(`/api/v1/my/listings/${listing.id}/photos`, {
-          multipart: { photo: { name: 'foto.jpg', mimeType: 'image/jpeg', buffer: readFileSync(photoFile()) } },
-        }),
-        'fotoğraf yükle',
-      )
+      for (const name of ['foto.jpg', 'foto-2.jpg'].slice(0, photos) as ('foto.jpg' | 'foto-2.jpg')[]) {
+        await ok(
+          await me.post(`/api/v1/my/listings/${listing.id}/photos`, {
+            multipart: { photo: { name, mimeType: 'image/jpeg', buffer: readFileSync(photoFile(name)) } },
+          }),
+          'fotoğraf yükle',
+        )
+      }
       await ok(await me.post(`/api/v1/my/listings/${listing.id}/submit`), 'onaya gönder')
       if (to === 'PENDING_REVIEW') return listing
 
@@ -78,10 +95,19 @@ export const test = base.extend<Fixtures>({
       const version = detail.updatedAt as string
       const decide = async (action: 'approve' | 'reject' | 'remove', reason?: string) =>
         ok(await mod.post(`/api/v1/admin/listings/${listing.id}/${action}`, { data: { version, reason } }), action)
-      if (to === 'PUBLISHED') await decide('approve')
-      else if (to === 'REJECTED') await decide('reject', REJECT_REASON)
-      else await decide('remove', REMOVE_REASON)
+      if (to === 'REJECTED') await decide('reject', REJECT_REASON)
+      else if (to === 'REMOVED') await decide('remove', REMOVE_REASON)
+      else await decide('approve')
+      // Pasif: yayına girdikten sonra sahibi pasife alır (gerçek akıştaki gibi)
+      if (to === 'INACTIVE') await ok(await me.post(`/api/v1/my/listings/${listing.id}/deactivate`), 'pasife al')
       return listing
+    })
+  },
+
+  myListing: async ({ api }, provide) => {
+    await provide(async (id, who = 'owner') => {
+      const res = await (await api(who)).get(`/api/v1/my/listings/${id}`)
+      return (await ok(res, 'ilanı oku')) as unknown as MyListing
     })
   },
 
