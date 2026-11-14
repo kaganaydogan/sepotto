@@ -1,0 +1,44 @@
+import { expect, type Page } from '@playwright/test'
+
+/**
+ * Yatay taşma denetimi (telefon). İki şeye bakılır:
+ *  1. Sayfanın kendisi yana kaymıyor (belgenin genişliği ekran genişliğini aşmıyor).
+ *  2. Ekranın dışına çıkan görünür öğe yok. Yalnız 1. madde yetmez: taşan içerik bir kapsayıcı tarafından sessizce
+ *     kırpılırsa sayfa kaymaz ama kullanıcı içeriği göremez.
+ * Kasıtlı olarak kayan alanlar (sekme şeridi gibi `overflow-x: auto`) ve süs öğeleri (`aria-hidden`) sayılmaz.
+ * Başarısızlıkta taşan öğeler etiket, sınıf ve metniyle yazılır: neyin taştığı doğrudan görülsün. Denetim "yumuşak"tır
+ * (expect.soft): test ilk taşan sayfada durmaz, bütün sayfaları gezer ve sonunda hepsini birlikte raporlar.
+ */
+export async function expectNoHorizontalOverflow(page: Page, where: string) {
+  const result = await page.evaluate(() => {
+    const vw = document.documentElement.clientWidth
+    const offenders: string[] = []
+    const scrollsSideways = (el: Element) => {
+      const x = getComputedStyle(el).overflowX
+      return x === 'auto' || x === 'scroll'
+    }
+    for (const el of Array.from(document.body.querySelectorAll('*'))) {
+      const r = el.getBoundingClientRect()
+      if (r.width === 0 || r.height === 0) continue
+      if (r.right <= vw + 1 && r.left >= -1) continue
+      const style = getComputedStyle(el)
+      if (style.visibility === 'hidden' || style.display === 'contents') continue
+      if (el.closest('[aria-hidden="true"]')) continue
+      let parent = el.parentElement
+      let insideScroller = false
+      while (parent && parent !== document.body) {
+        if (scrollsSideways(parent)) insideScroller = true
+        parent = parent.parentElement
+      }
+      if (insideScroller) continue
+      const cls = typeof el.className === 'string' ? el.className.split(' ').slice(0, 4).join('.') : ''
+      const text = (el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 50)
+      offenders.push(`<${el.tagName.toLowerCase()} .${cls}> sol ${Math.round(r.left)} sağ ${Math.round(r.right)} "${text}"`)
+    }
+    return { vw, docWidth: document.documentElement.scrollWidth, offenders: offenders.slice(0, 8) }
+  })
+  expect.soft(result.docWidth, `${where}: sayfa yana kayıyor (genişlik ${result.docWidth} > ekran ${result.vw})`).toBeLessThanOrEqual(
+    result.vw,
+  )
+  expect.soft(result.offenders, `${where}: ekran dışına taşan öğeler`).toEqual([])
+}

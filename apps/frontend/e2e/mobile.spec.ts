@@ -1,0 +1,174 @@
+import type { Page } from '@playwright/test'
+import { expect, test, uniq } from './support/fixtures.ts'
+import { expectNoHorizontalOverflow } from './support/layout.ts'
+import { photoInput, pickCategory } from './support/listing-form.ts'
+import { photoFile, runData, sessionFile } from './support/run-data.ts'
+
+/**
+ * Telefon (yalnız "telefon" projesinde: 360 px genişlik, dokunmatik ekran). Kritik ekranlarda yatay taşma olmaz ve
+ * telefona özel düzenler (mobil menü, formun alt çubuğu, moderatörün alt karar çubuğu) çalışır.
+ * Uzun başlık ve boşluksuz uzun kelime bilerek kullanılır: dar ekranda en çok bunlar taşar.
+ */
+
+/** Kırılmayan uzun kelime: kullanıcı boşluksuz yazsa da ekran taşmamalı */
+const LONG_WORD = 'Süperelastikpolimerkaplamalıtermosbardaksetiyeni'
+const longTitle = (tag: string) => `Çok amaçlı katlanabilir bebek arabası ve oto koltuğu seti, az kullanılmış ${tag}`
+
+/** Sayfayı aç, veriler gelene kadar bekle, taşmayı denetle */
+async function visit(page: Page, path: string) {
+  await page.goto(path)
+  await page.locator('main').first().waitFor()
+  await page.waitForLoadState('networkidle')
+  await expectNoHorizontalOverflow(page, path)
+}
+
+test.describe('yatay taşma yok', () => {
+  test('ziyaretçi ekranları', async ({ page }) => {
+    for (const path of ['/giris', '/kayit', '/sifremi-unuttum', '/kullanim-kosullari']) await visit(page, path)
+  })
+
+  test.describe('üye', () => {
+    test.use({ storageState: sessionFile('owner') })
+
+    test('ana sayfa, İlanlarım, ilan formu ve işlem penceresi', async ({ page, createListing }) => {
+      const tag = uniq()
+      const published = await createListing({ title: longTitle(tag), photos: 2, price: 12500 })
+      await createListing({ title: `${LONG_WORD} ${tag}`, price: 1234567 })
+      await createListing({ title: `${LONG_WORD} reddedilen ${tag}`, to: 'REJECTED' })
+      await createListing({ title: `${LONG_WORD} kaldırılan ${tag}`, to: 'REMOVED' })
+      const draft = await createListing({ title: `${LONG_WORD} taslak ${tag}`, to: 'DRAFT' })
+
+      for (const path of ['/', '/ilanlarim', '/ilanlarim?durum=kaldirilan', '/ilan-ver', `/ilan-ver/${draft.id}`]) {
+        await visit(page, path)
+      }
+      await visit(page, '/olmayan-bir-sayfa')
+
+      // Açılmış ret gerekçesi
+      await visit(page, '/ilanlarim?durum=reddedilen')
+      await page.getByRole('button', { name: 'Ret gerekçesini gör' }).first().tap()
+      await expectNoHorizontalOverflow(page, 'İlanlarım › açık ret gerekçesi')
+
+      // Yayındaki ilanın düzenleme formu ve önizleme penceresi (formun alt çubuğundaki göz simgesi)
+      await visit(page, `/ilanlarim/${published.id}/duzenle`)
+      await page.getByRole('button', { name: 'Önizle' }).tap()
+      await expect(page.getByRole('dialog', { name: 'Önizleme' })).toBeVisible()
+      await expectNoHorizontalOverflow(page, 'İlan formu › Önizleme penceresi')
+      await page.keyboard.press('Escape')
+
+      // İşlem penceresi
+      await page.goto('/ilanlarim?durum=yayinda')
+      await page.getByRole('article').filter({ hasText: published.title }).getByRole('button', { name: 'Pasife al', exact: true }).tap()
+      await expect(page.getByRole('dialog', { name: 'İlan pasife alınsın mı?' })).toBeVisible()
+      await expectNoHorizontalOverflow(page, 'İlanlarım › Pasife al penceresi')
+    })
+  })
+
+  test.describe('moderatör', () => {
+    test.use({ storageState: sessionFile('moderator') })
+
+    test('yönetim paneli, ilan listesi, inceleme ve karar penceresi', async ({ page, createListing }) => {
+      const tag = uniq()
+      const pending = await createListing({
+        title: `${LONG_WORD} onay bekleyen ilan ${tag}`,
+        to: 'PENDING_REVIEW',
+        category: 'telefon',
+        attributes: { durum: 'Sıfır', garanti: true },
+        photos: 2,
+      })
+      for (const path of ['/yonetim', '/yonetim/ilanlar', '/yonetim/ilanlar?durum=tumu', `/yonetim/ilanlar/${pending.id}`]) {
+        await visit(page, path)
+      }
+      await page.getByRole('button', { name: 'Reddet', exact: true }).tap()
+      await expect(page.getByRole('dialog', { name: 'İlanı reddet' })).toBeVisible()
+      await expectNoHorizontalOverflow(page, 'İlan inceleme › Reddet penceresi')
+    })
+  })
+
+  test.describe('yönetici', () => {
+    test.use({ storageState: sessionFile('admin') })
+
+    test('kullanıcılar, kullanıcı ayrıntısı, işlem geçmişi ve kategoriler', async ({ page, api }) => {
+      const { accounts, category } = runData()
+      const res = await (await api('admin')).get(`/api/v1/admin/users?q=${encodeURIComponent(accounts.owner.email)}`)
+      const ownerId = ((await res.json()) as { items: { id: string }[] }).items[0].id
+      for (const path of [
+        '/yonetim/kullanicilar',
+        `/yonetim/kullanicilar/${ownerId}`,
+        '/yonetim/kullanicilar/islem-gecmisi',
+        '/yonetim/kategoriler',
+        `/yonetim/kategoriler/${category.children.telefon.id}`,
+      ]) {
+        await visit(page, path)
+      }
+    })
+  })
+})
+
+test.describe('üye, telefonda', () => {
+  test.use({ storageState: sessionFile('owner') })
+
+  test('mobil menüden İlanlarım açılır', async ({ page }) => {
+    await page.goto('/')
+    await page.getByRole('button', { name: 'Menüyü aç' }).tap()
+    const menu = page.getByRole('dialog', { name: 'Menü' })
+    await menu.getByRole('navigation', { name: 'Sayfalar' }).getByRole('link', { name: 'İlanlarım' }).tap()
+    await expect(page).toHaveURL('/ilanlarim')
+    await expect(menu).toBeHidden()
+    await expect(page.getByRole('heading', { name: 'İlanlarım', level: 1 })).toBeVisible()
+  })
+
+  test('İlanlarım kartındaki işlem telefonda da çalışır', async ({ page, createListing, myListing }) => {
+    const l = await createListing({ title: `Telefonda pasife alınan ${uniq()}` })
+    await page.goto('/ilanlarim?durum=yayinda')
+    await page.getByRole('article').filter({ hasText: l.title }).getByRole('button', { name: 'Pasife al', exact: true }).tap()
+    await page.getByRole('dialog', { name: 'İlan pasife alınsın mı?' }).getByRole('button', { name: 'Pasife al', exact: true }).tap()
+    await expect(page.getByText('İlan pasife alındı. Artık listelerde görünmüyor.')).toBeVisible()
+    expect((await myListing(l.id)).status).toBe('INACTIVE')
+  })
+
+  test('ilan formu alttaki sabit çubukla kaydedilir ve onaya gönderilir', async ({ page, api }) => {
+    const title = `Telefondan verilen ilan ${uniq()}`
+    await page.goto('/ilan-ver')
+    // Masaüstündeki yan panel düğmeleri telefonda gizli; düğmeler ekranın altındaki sabit çubukta
+    const save = page.getByRole('button', { name: 'Kaydet', exact: true })
+    const submit = page.getByRole('button', { name: 'Onaya gönder' })
+    await expect(submit).toBeInViewport() // kaydırmadan ulaşılır
+
+    await pickCategory(page, 'kitap')
+    await page.getByLabel('İlan başlığı').fill(title)
+    await page.getByLabel('Açıklama').fill('Telefondan dolduruldu; yazılar ve fotoğraf eksiksiz.')
+    await page.getByLabel('Fiyat').fill('90')
+    await expect(submit).toBeInViewport() // form uzayınca da çubuk yerinde
+    await save.tap()
+    await expect(page.getByText('Taslak kaydedildi', { exact: true })).toBeVisible()
+
+    await photoInput(page).setInputFiles(photoFile('foto.jpg'))
+    await expect(page.getByText('Fotoğraf eklendi')).toBeVisible()
+    await submit.tap()
+    await expect(page.getByRole('heading', { name: 'İlanınız onaya gönderildi' })).toBeVisible()
+    await expectNoHorizontalOverflow(page, 'İlan Ver › gönderildi ekranı')
+
+    const list = await (await (await api('owner')).get(`/api/v1/my/listings?q=${encodeURIComponent(title)}`)).json()
+    expect(list.items).toMatchObject([{ title, status: 'PENDING_REVIEW' }])
+  })
+})
+
+test.describe('moderatör, telefonda', () => {
+  test.use({ storageState: sessionFile('moderator') })
+
+  test('alttaki sabit karar çubuğuyla ilan onaylanır', async ({ page, createListing, myListing }) => {
+    const l = await createListing({ title: `Telefonda onaylanan ${uniq()}`, to: 'PENDING_REVIEW' })
+    await page.goto(`/yonetim/ilanlar/${l.id}`)
+    // Alt çubuktaki kısa düğme "Onayla"; karar kartındaki uzun düğmenin adında açıklaması da var
+    const approve = page.getByRole('button', { name: 'Onayla', exact: true })
+    await expect(approve).toBeInViewport()
+    await approve.tap()
+    const dialog = page.getByRole('dialog', { name: 'İlanı onayla' })
+    await expect(dialog).toBeVisible()
+    await expectNoHorizontalOverflow(page, 'İlan inceleme › Onayla penceresi')
+    await dialog.getByRole('button', { name: 'Onayla', exact: true }).tap()
+    await expect(page.getByText('İlan onaylandı ve yayına alındı.')).toBeVisible()
+    expect((await myListing(l.id)).status).toBe('PUBLISHED')
+    await expect(page.getByRole('button', { name: 'Onayla', exact: true })).toHaveCount(0) // çubuk kalktı
+  })
+})

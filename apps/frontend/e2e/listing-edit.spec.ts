@@ -27,7 +27,7 @@ test('kendi ilanı düzenlemede mevcut alan ve fotoğraflarıyla dolu açılır'
   const saved = await myListing(l.id)
 
   await page.goto('/ilanlarim?durum=yayinda')
-  await page.getByRole('article').filter({ hasText: l.title }).getByRole('link', { name: 'Düzenle' }).click()
+  await page.getByRole('article').filter({ hasText: l.title }).getByRole('link', { name: 'Düzenle', exact: true }).click()
   await expect(page).toHaveURL(editUrl(l.id))
 
   await expect(page.getByRole('heading', { name: 'İlanı düzenle', level: 1 })).toBeVisible()
@@ -90,7 +90,7 @@ test('reddedilen ilan düzeltilip yeniden onaya gönderilir', async ({ page, cre
   const fixedTitle = `${l.title} (gerçek fotoğraflı)`
 
   await page.goto('/ilanlarim?durum=reddedilen')
-  await page.getByRole('article').filter({ hasText: l.title }).getByRole('link', { name: 'Düzenle ve gönder' }).click()
+  await page.getByRole('article').filter({ hasText: l.title }).getByRole('link', { name: 'Düzenle ve gönder', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'İlanı düzelt', level: 1 })).toBeVisible()
   await expect(page.getByText('Bu ilan moderatör tarafından reddedildi')).toBeVisible()
   await expect(page.getByText(`Gerekçe: ${REJECT_REASON}`)).toBeVisible()
@@ -107,7 +107,7 @@ test('pasif ilan düzenlenip yeniden yayına gönderilir', async ({ page, create
   const l = await createListing({ title: `Katlanır sandalye ${uniq()}`, to: 'INACTIVE', price: 300 })
 
   await page.goto('/ilanlarim?durum=pasif')
-  await page.getByRole('article').filter({ hasText: l.title }).getByRole('link', { name: 'Düzenle' }).click()
+  await page.getByRole('article').filter({ hasText: l.title }).getByRole('link', { name: 'Düzenle', exact: true }).click()
   await expect(page.getByText('Bu ilan pasif', { exact: true })).toBeVisible()
   await page.getByLabel('Fiyat').fill('250')
   await sidePanel(page).getByRole('button', { name: 'Kaydet ve yayına gönder' }).click()

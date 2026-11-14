@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
  */
 export const CACHE_DIR = fileURLToPath(new URL('../.cache', import.meta.url))
 
-export type Who = 'owner' | 'other' | 'moderator'
+export type Who = 'owner' | 'other' | 'moderator' | 'admin'
 
 export interface Account {
   email: string

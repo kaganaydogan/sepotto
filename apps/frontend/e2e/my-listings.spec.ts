@@ -37,7 +37,7 @@ test('her ilan kendi sekmesinde; ret gerekçesi açılıp kapanır, kaldırma ge
   await expect(page).toHaveURL('/ilanlarim?durum=taslak')
   await expect(card(page, draft.title)).toBeVisible()
   await expect(badge(card(page, draft.title), 'Taslak')).toBeVisible()
-  await expect(card(page, draft.title).getByRole('link', { name: 'Devam et' })).toHaveAttribute('href', `/ilan-ver/${draft.id}`)
+  await expect(card(page, draft.title).getByRole('link', { name: 'Devam et', exact: true })).toHaveAttribute('href', `/ilan-ver/${draft.id}`)
   await expect(card(page, rejected.title)).toHaveCount(0)
 
   // Onay bekleyen: değiştirilemez, yalnız görüntülenir
@@ -45,7 +45,7 @@ test('her ilan kendi sekmesinde; ret gerekçesi açılıp kapanır, kaldırma ge
   const p = card(page, pending.title)
   await expect(badge(p, 'Onay bekliyor')).toBeVisible()
   await expect(p.getByText('Moderatör inceliyor')).toBeVisible()
-  await expect(p.getByRole('link', { name: 'Görüntüle' })).toBeVisible()
+  await expect(p.getByRole('link', { name: 'Görüntüle', exact: true })).toBeVisible()
   await expect(p.getByRole('link', { name: 'Düzenle' })).toHaveCount(0)
   await expect(card(page, draft.title)).toHaveCount(0)
 
@@ -63,7 +63,7 @@ test('her ilan kendi sekmesinde; ret gerekçesi açılıp kapanır, kaldırma ge
   await expect(r.getByText(REJECT_REASON)).toBeHidden()
 
   // Düzeltme yolu: kartta "Düzenle ve gönder" düzenleme sayfasına gider
-  await expect(r.getByRole('link', { name: 'Düzenle ve gönder' })).toHaveAttribute('href', `/ilanlarim/${rejected.id}/duzenle`)
+  await expect(r.getByRole('link', { name: 'Düzenle ve gönder', exact: true })).toHaveAttribute('href', `/ilanlarim/${rejected.id}/duzenle`)
 
   // Kaldırılan: sekme yalnız böyle ilan varken görünür; gerekçe kartta, ilan yeniden yayına alınamaz ve silinemez
   await tab(page, 'Kaldırılan').click()
@@ -82,12 +82,12 @@ test('yayındaki ilan pasife alınır, yenilemede korunur; pasif ilan yeniden on
   const listing = await createListing({ title: `Çalışma masası ${uniq()}` })
 
   await page.goto('/ilanlarim?durum=yayinda')
-  await card(page, listing.title).getByRole('button', { name: 'Pasife al' }).click()
+  await card(page, listing.title).getByRole('button', { name: 'Pasife al', exact: true }).click()
 
   const dialog = page.getByRole('dialog', { name: 'İlan pasife alınsın mı?' })
   await expect(dialog).toBeVisible()
   await expect(dialog.getByText(listing.title)).toBeVisible() // hangi ilan olduğu pencerede yazıyor
-  await dialog.getByRole('button', { name: 'Pasife al' }).click()
+  await dialog.getByRole('button', { name: 'Pasife al', exact: true }).click()
 
   await expect(dialog).toBeHidden()
   await expect(page.getByText('İlan pasife alındı. Artık listelerde görünmüyor.')).toBeVisible()
@@ -97,7 +97,7 @@ test('yayındaki ilan pasife alınır, yenilemede korunur; pasif ilan yeniden on
   await expect(card(page, listing.title)).toHaveCount(0)
   await tab(page, 'Pasif').click()
   await expect(badge(card(page, listing.title), 'Pasif')).toBeVisible()
-  await expect(card(page, listing.title).getByRole('button', { name: 'Yeniden yayına al' })).toBeVisible()
+  await expect(card(page, listing.title).getByRole('button', { name: 'Yeniden yayına al', exact: true })).toBeVisible()
 
   // Sunucuda da pasif (yalnız ekranda değil)
   const owner = await api('owner')
@@ -105,7 +105,7 @@ test('yayındaki ilan pasife alınır, yenilemede korunur; pasif ilan yeniden on
   expect(await statusOf()).toBe('INACTIVE')
 
   // Yeniden yayına al: ilan moderatör onayına gider (doğrudan yayına girmez)
-  await card(page, listing.title).getByRole('button', { name: 'Yeniden yayına al' }).click()
+  await card(page, listing.title).getByRole('button', { name: 'Yeniden yayına al', exact: true }).click()
   const again = page.getByRole('dialog', { name: 'İlan yeniden yayına alınsın mı?' })
   await expect(again.getByText('İlan moderatör onayına gönderilir; onaylanınca yeniden görünür.')).toBeVisible()
   await again.getByRole('button', { name: 'Onaya gönder' }).click()
@@ -123,7 +123,7 @@ test('ilan tamamlandı olarak işaretlenir; silmede önce vazgeçilir, sonra ona
   await page.goto('/ilanlarim?durum=yayinda')
 
   // Tamamlandı: geri alınamayacağı pencerede söylenir
-  await card(page, sold.title).getByRole('button', { name: 'Tamamlandı' }).click()
+  await card(page, sold.title).getByRole('button', { name: 'Tamamlandı', exact: true }).click()
   const complete = page.getByRole('dialog', { name: 'İlan tamamlandı olarak işaretlensin mi?' })
   await expect(complete.getByText('Bu işlem geri alınamaz')).toBeVisible()
   await complete.getByRole('button', { name: 'Tamamlandı olarak işaretle' }).click()

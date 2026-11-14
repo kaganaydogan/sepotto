@@ -38,7 +38,7 @@ interface UiTestRun {
   runId: string;
   password: string;
   accounts: Record<
-    'owner' | 'other' | 'moderator' | 'pending',
+    'owner' | 'other' | 'moderator' | 'admin' | 'pending',
     { email: string; firstName: string; lastName: string }
   >;
   /** Ana kategori ve alt kategorileri; her alt kategorinin kendi özel alanları var (dinamik alanlar) */
@@ -85,12 +85,18 @@ async function setup(dir: string) {
       firstName: 'Deniz',
       lastName: 'Çelik',
     },
+    admin: {
+      email: email('yonetici'),
+      firstName: 'Selim',
+      lastName: 'Yıldırım',
+    },
     pending: { email: email('bekleyen'), firstName: 'Ece', lastName: 'Güneş' },
   };
   const roles = {
     owner: 'MEMBER',
     other: 'MEMBER',
     moderator: 'MODERATOR',
+    admin: 'ADMIN',
     pending: 'MEMBER',
   } as const;
   for (const [key, a] of Object.entries(accounts) as [

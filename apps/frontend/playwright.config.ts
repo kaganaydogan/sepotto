@@ -45,9 +45,17 @@ export default defineConfig({
     { name: 'hazirlik', testMatch: /\.setup\.ts$/ },
     {
       name: 'masaustu',
-      testIgnore: /\.setup\.ts$/,
+      testIgnore: [/\.setup\.ts$/, /mobile\.spec\.ts$/],
       dependencies: ['hazirlik'],
       use: { ...devices['Desktop Chrome'], channel: 'chrome', viewport: { width: 1366, height: 768 } },
+    },
+    {
+      // Telefon: yaygın en dar Android genişliği (360 px), dokunmatik ekran ve mobil tarayıcı kimliği.
+      // Yalnız telefona özel testler (mobile.spec.ts): taşma ve telefona özel düzenler.
+      name: 'telefon',
+      testMatch: /mobile\.spec\.ts$/,
+      dependencies: ['hazirlik'],
+      use: { ...devices['Pixel 7'], channel: 'chrome', viewport: { width: 360, height: 740 } },
     },
   ],
   webServer: [
