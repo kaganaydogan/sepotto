@@ -14,6 +14,8 @@ export const formatTime = (iso: string) => timeOnly.format(new Date(iso))
 export const dayKey = (iso: string | Date) => dayKeyFormat.format(new Date(iso))
 
 const relative = new Intl.RelativeTimeFormat('tr', { numeric: 'auto' })
+/** 2 gün ve fazlası için sayıyla: "auto" biçimi 2 gün önceye eski bir söyleyişle "evvelsi gün" diyor */
+const relativeNumeric = new Intl.RelativeTimeFormat('tr', { numeric: 'always' })
 
 /** "3 dakika önce", "dün", "5 gün önce" — bekleyen başvurunun ne kadar süredir beklediğini göstermek için. */
 export function formatRelative(iso: string, now = Date.now()): string {
@@ -22,7 +24,10 @@ export function formatRelative(iso: string, now = Date.now()): string {
   if (abs < 60) return 'az önce'
   if (abs < 3600) return relative.format(Math.round(seconds / 60), 'minute')
   if (abs < 86_400) return relative.format(Math.round(seconds / 3600), 'hour')
-  if (abs < 30 * 86_400) return relative.format(Math.round(seconds / 86_400), 'day')
+  if (abs < 30 * 86_400) {
+    const days = Math.round(seconds / 86_400)
+    return (Math.abs(days) >= 2 ? relativeNumeric : relative).format(days, 'day')
+  }
   return formatDate(iso)
 }
 

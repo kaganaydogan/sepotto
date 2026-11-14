@@ -9,7 +9,8 @@ import { RequireAuth } from './guards/require-auth'
  * Bütün sayfalar burada tanımlanır. Adresler:
  *   /kayit, /giris
  *   /sifremi-unuttum, /yeni-sifre#<token>
- *   /ilan-ver, /ilanlarim, /ilanlarim/:id/duzenle, /ilan/:no
+ *   /ilan-ver, /ilanlarim, /ilanlarim/:id/duzenle
+ *   /ilanlar (İlan Ara), /ilan/:no (İlan Detay)
  *   /yonetim/...  (AdminLayout: yalnız MODERATOR, ADMIN)
  *   /yonetim/kullanicilar/...  (RequireAuth roles=[ADMIN])
  *   /yonetim/kategoriler/...   (RequireAuth roles=[ADMIN])
@@ -104,10 +105,15 @@ export const router = createBrowserRouter([
                 path: '/ilanlarim',
                 lazy: () => import('@/features/my-listings/my-listings-page').then((m) => ({ Component: m.MyListingsPage })),
               },
-              // Geçici sayfa: menü bağlantısı boşa çıkmasın. Sonra gerçek sayfayla değişir.
               {
+                // İlan Ara (?q=&kategori=&min=&max=&para=&tarih=&sirala=&sayfa=, karar #36, #52)
                 path: '/ilanlar',
-                lazy: () => import('@/features/home/status-pages').then((m) => ({ Component: m.SearchSoonPage })),
+                lazy: () => import('@/features/search/search-page').then((m) => ({ Component: m.SearchPage })),
+              },
+              // Geçici sayfa: arama kartları boşa çıkmasın. Sonra gerçek İlan Detay sayfasıyla değişir.
+              {
+                path: '/ilan/:no',
+                lazy: () => import('@/features/home/status-pages').then((m) => ({ Component: m.ListingDetailSoonPage })),
               },
             ],
           },

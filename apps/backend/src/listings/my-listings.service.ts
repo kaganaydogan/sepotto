@@ -15,7 +15,7 @@ import {
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { AuthUser } from '../auth/decorators.js';
-import { escapeLike, searchTerms } from '../common/like.js';
+import { listingTextWhere } from './listing-visibility.js';
 import { listingNotFound, photoUrl, stateConflict } from './listings.service.js';
 
 const LIST_SELECT = {
@@ -57,7 +57,7 @@ export class MyListingsService {
   /** Liste: arama + durum sekmesi + sayfalama, en son değişen en üstte. Sekme sayıları aramaya uyanlardan hesaplanır. */
   async list(user: AuthUser, query: MyListingListQuery): Promise<MyListingListResponse> {
     const base: Prisma.ListingWhereInput = {
-      AND: [{ ownerId: user.id, status: { in: [...OWNER_TABS] } }, searchWhere(query.q)],
+      AND: [{ ownerId: user.id, status: { in: [...OWNER_TABS] } }, listingTextWhere(query.q)],
     };
     const where: Prisma.ListingWhereInput = query.status ? { AND: [base, { status: query.status }] } : base;
     const pageSize = MY_LISTINGS_PAGE_SIZE;
@@ -101,21 +101,6 @@ export class MyListingsService {
       });
     });
   }
-}
-
-/**
- * Arama: her kelime başlıkta veya açıklamada geçmeli (Türkçe küçük harfe çevrilmiş `searchText`); yalnız rakamdan
- * oluşan kelime ilan numarasıyla da eşleşir. "%" ve "_" harfiyen aranır (escapeLike).
- */
-function searchWhere(q: string | undefined): Prisma.ListingWhereInput {
-  return {
-    AND: searchTerms(q).map((term) => ({
-      OR: [
-        { searchText: { contains: escapeLike(term.toLocaleLowerCase('tr')) } },
-        ...(/^\d{1,9}$/.test(term) ? [{ number: Number(term) }] : []),
-      ],
-    })),
-  };
 }
 
 function toListItem(row: Prisma.ListingGetPayload<{ select: typeof LIST_SELECT }>): MyListingListItem {

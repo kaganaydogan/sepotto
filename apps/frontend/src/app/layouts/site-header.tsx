@@ -104,11 +104,25 @@ export function SiteHeader() {
   )
 }
 
-/** Kelime ile arama → İlan Ara. İlan Ara sayfasındayken kutu aranan kelimeyle dolu gelir. */
+/**
+ * Kelime ile arama → İlan Ara. İlan Ara sayfasındayken kutu aranan kelimeyle dolu gelir ve yeni arama
+ * seçili filtreleri/sıralamayı korur (yalnız kelime değişir, 1. sayfaya dönülür). Başka sayfadan yeni arama başlar.
+ */
 function HeaderSearch({ className }: { className?: string }) {
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   const [params] = useSearchParams()
-  const [q, setQ] = useState(() => params.get('q') ?? '')
+  const onSearchPage = pathname === '/ilanlar'
+  const [q, setQ] = useState(() => (onSearchPage ? (params.get('q') ?? '') : ''))
+  const submit = () => {
+    if (!onSearchPage) return navigate(searchHref({ q }))
+    const next = new URLSearchParams(params)
+    next.delete('sayfa')
+    if (q.trim()) next.set('q', q.trim())
+    else next.delete('q')
+    const qs = next.toString()
+    navigate(qs ? `/ilanlar?${qs}` : '/ilanlar')
+  }
 
   return (
     <form
@@ -116,7 +130,7 @@ function HeaderSearch({ className }: { className?: string }) {
       className={cn('relative flex w-full items-center', className)}
       onSubmit={(e) => {
         e.preventDefault()
-        navigate(searchHref({ q, kategori: params.get('kategori') ?? undefined }))
+        void submit()
       }}
     >
       <SearchIcon className="pointer-events-none absolute left-3.5 size-4.5 text-muted-foreground" aria-hidden />
@@ -126,6 +140,7 @@ function HeaderSearch({ className }: { className?: string }) {
         onChange={(e) => setQ(e.target.value)}
         placeholder="İlanlarda ara: bisiklet, buzdolabı, kiralık daire…"
         aria-label="İlanlarda ara"
+        maxLength={100}
         className="h-11 w-full rounded-xl border border-input bg-muted/60 pr-24 pl-10 text-sm transition-colors outline-none placeholder:text-muted-foreground focus:border-ring focus:bg-card focus:ring-3 focus:ring-ring/25"
       />
       <Button type="submit" size="lg" className="absolute right-1.5 h-8 rounded-lg px-3.5">

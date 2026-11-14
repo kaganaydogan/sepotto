@@ -8,3 +8,4 @@ export * from './schemas/categories.js';
 export * from './schemas/listings.js';
 export * from './schemas/admin-listings.js';
 export * from './schemas/my-listings.js';
+export * from './schemas/search.js';

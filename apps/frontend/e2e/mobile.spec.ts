@@ -43,6 +43,20 @@ test.describe('yatay taşma yok', () => {
       }
       await visit(page, '/olmayan-bir-sayfa')
 
+      // İlan Ara: uzun başlıklı kartlar, uzun kelimeli filtre etiketi ve filtre çekmecesi
+      await visit(page, `/ilanlar?q=${tag}`)
+      await expect(page.getByRole('region', { name: 'Arama sonuçları' }).getByRole('article')).toHaveCount(2)
+      await visit(page, `/ilanlar?q=${LONG_WORD}&min=100&max=99999999&tarih=30&sirala=fiyat-azalan`)
+      await page.getByRole('button', { name: /Filtreler/ }).tap()
+      const sheet = page.getByRole('dialog', { name: 'Filtreler' })
+      await expect(sheet).toBeVisible()
+      // Kayarak açılma animasyonu bitsin (ölçüm yarı yoldayken yapılırsa ekran dışında sayılır)
+      await sheet.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+      // Çekmece açılınca fiyat kutusuna odaklanmaz (telefonda klavye kendiliğinden açılmasın)
+      await expect(sheet.getByLabel('En düşük fiyat')).not.toBeFocused()
+      await expectNoHorizontalOverflow(page, 'İlan Ara › filtre çekmecesi')
+      await page.keyboard.press('Escape')
+
       // Açılmış ret gerekçesi
       await visit(page, '/ilanlarim?durum=reddedilen')
       await page.getByRole('button', { name: 'Ret gerekçesini gör' }).first().tap()
