@@ -12,10 +12,11 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { AuthUser } from '../auth/decorators.js';
 import { PUBLIC_LISTING_WHERE, listingTextWhere } from './listing-visibility.js';
-import { photoUrl } from './listings.service.js';
+import { PHOTO_ORDER, photoUrl } from './listings.service.js';
 import { pageSlices } from './page-slices.js';
 
-const SELECT = {
+/** Arama kartının okuduğu alanlar (Benzer ilanlar da aynı kartı kullanır) */
+export const SEARCH_ITEM_SELECT = {
   id: true,
   number: true,
   ownerId: true, // yalnız "Sizin ilanınız" için okunur, yanıta konmaz
@@ -24,11 +25,11 @@ const SELECT = {
   currency: true,
   publishedAt: true,
   category: { select: { name: true, parent: { select: { name: true } } } },
-  photos: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }], take: 1, select: { id: true } },
+  photos: { orderBy: PHOTO_ORDER, take: 1, select: { id: true } },
   _count: { select: { photos: true } },
 } satisfies Prisma.ListingSelect;
 
-type Row = Prisma.ListingGetPayload<{ select: typeof SELECT }>;
+type Row = Prisma.ListingGetPayload<{ select: typeof SEARCH_ITEM_SELECT }>;
 
 /** Her sıralamanın son anahtarı `id`: aynı tarih/fiyattaki ilanlar sayfalar arasında yer değiştirmesin (tekrar/eksik olmaz). */
 const ORDER: Record<SearchSort, Prisma.ListingOrderByWithRelationInput[]> = {
@@ -65,7 +66,7 @@ export class SearchService {
         pageSlices(counts, skip, pageSize).map((s) =>
           this.prisma.listing.findMany({
             where: { AND: [where, { currency: s.key }] },
-            select: SELECT,
+            select: SEARCH_ITEM_SELECT,
             orderBy,
             skip: s.skip,
             take: s.take,
@@ -76,11 +77,11 @@ export class SearchService {
     } else {
       [total, rows] = await Promise.all([
         this.prisma.listing.count({ where }),
-        this.prisma.listing.findMany({ where, select: SELECT, orderBy, skip, take: pageSize }),
+        this.prisma.listing.findMany({ where, select: SEARCH_ITEM_SELECT, orderBy, skip, take: pageSize }),
       ]);
     }
 
-    return { items: rows.map((r) => toItem(r, viewer)), total, page: query.page, pageSize };
+    return { items: rows.map((r) => toSearchItem(r, viewer)), total, page: query.page, pageSize };
   }
 }
 
@@ -95,7 +96,7 @@ function buildWhere(q: ListingSearchQuery): Prisma.ListingWhereInput {
   return { AND: and };
 }
 
-function toItem(row: Row, viewer: AuthUser): SearchListingItem {
+export function toSearchItem(row: Row, viewer: AuthUser): SearchListingItem {
   const cover = row.photos[0];
   return {
     id: row.id,

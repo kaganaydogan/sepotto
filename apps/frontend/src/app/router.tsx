@@ -110,10 +110,11 @@ export const router = createBrowserRouter([
                 path: '/ilanlar',
                 lazy: () => import('@/features/search/search-page').then((m) => ({ Component: m.SearchPage })),
               },
-              // Geçici sayfa: arama kartları boşa çıkmasın. Sonra gerçek İlan Detay sayfasıyla değişir.
               {
+                // İlan Detay (ilan numarasıyla, karar #53). Yalnız yayındaki ilan açılır.
                 path: '/ilan/:no',
-                lazy: () => import('@/features/home/status-pages').then((m) => ({ Component: m.ListingDetailSoonPage })),
+                lazy: () =>
+                  import('@/features/listing-detail/listing-detail-page').then((m) => ({ Component: m.ListingDetailPage })),
               },
             ],
           },

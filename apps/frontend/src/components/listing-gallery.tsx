@@ -1,21 +1,44 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ChevronLeftIcon, ChevronRightIcon, ImageIcon, Maximize2Icon, XIcon } from 'lucide-react'
 import type { ListingPhotoView } from '@sepotto/shared'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
 
 /**
- * İnceleme galerisi: büyük fotoğraf (kesilmeden, tamamı görünür) + küçük resimler + tam ekran görüntüleyici.
- * Moderatör fotoğrafın her köşesini görebilmeli (yasaklı içerik, ürünün üstündeki etiket, gizli bilgi...).
- * Klavye: ← → fotoğraf değiştirir, Esc tam ekranı kapatır. İlk fotoğraf kapaktır (karar #39).
+ * İlan galerisi: büyük fotoğraf (kesilmeden, tamamı görünür) + küçük resimler + tam ekran görüntüleyici.
+ * Moderatör incelemesi ve İlan Detay aynı galeriyi kullanır: moderatör fotoğrafın her köşesini
+ * görebilmeli (yasaklı içerik, ürünün üstündeki etiket), üye de ürünü ilanda göründüğü gibi görür.
+ * Klavye: ← → fotoğraf değiştirir, Esc tam ekranı kapatır. Telefonda parmakla sağa/sola kaydırılır.
+ * İlk fotoğraf kapaktır (karar #39). Başka ilana geçilince sıfırdan başlaması için `key={ilan.id}` verilmeli.
  */
-export function ListingGallery({ photos, title }: { photos: ListingPhotoView[]; title: string }) {
+export function ListingGallery({
+  photos,
+  title,
+  frameClassName = 'aspect-[4/3]',
+}: {
+  photos: ListingPhotoView[]
+  title: string
+  /** Büyük fotoğraf çerçevesinin oranı (fotoğraf kesilmez, boşluk koyu zeminle dolar) */
+  frameClassName?: string
+}) {
   const [index, setIndex] = useState(0)
   const [zoom, setZoom] = useState(false)
+  // Kaydırma: dokunmanın başladığı yatay konum (yalnız parmakla; fare tıklaması tam ekranı açar)
+  const swipeStart = useRef<number | null>(null)
+  // Kaydırma bitince tarayıcı bir de "tıklama" gönderir: o tıklama tam ekranı açmasın
+  const swiped = useRef(false)
+
+  // Sonraki ve önceki fotoğraf arka planda iner: geçişte boş çerçeve görünmez (fotoğraflar tarayıcıda saklanır)
+  const count = photos.length
+  const at = Math.min(index, Math.max(count - 1, 0))
+  useEffect(() => {
+    if (count < 2) return
+    for (const n of [at + 1, at - 1 + count]) new Image().src = photos[n % count].url
+  }, [at, count, photos])
 
   if (photos.length === 0) {
     return (
-      <div className="grid aspect-[4/3] place-items-center rounded-xl border bg-muted text-sm text-muted-foreground">
+      <div className={cn('grid place-items-center rounded-xl border bg-muted text-sm text-muted-foreground', frameClassName)}>
         <span className="flex flex-col items-center gap-2">
           <ImageIcon className="size-8" aria-hidden />
           Bu ilanda fotoğraf yok
@@ -35,23 +58,56 @@ export function ListingGallery({ photos, title }: { photos: ListingPhotoView[]; 
     else return
     e.preventDefault()
   }
+  const swipe = {
+    onPointerDown: (e: React.PointerEvent) => {
+      swipeStart.current = e.pointerType === 'touch' ? e.clientX : null
+      swiped.current = false
+    },
+    onPointerUp: (e: React.PointerEvent) => {
+      const start = swipeStart.current
+      swipeStart.current = null
+      if (!many || start === null) return
+      const dx = e.clientX - start
+      if (Math.abs(dx) < 40) return
+      swiped.current = true
+      go(dx < 0 ? 1 : -1)
+    },
+    onPointerCancel: () => {
+      swipeStart.current = null
+    },
+  }
 
   return (
     <div className="space-y-3">
       {/* Büyük fotoğraf: tıklayınca tam ekran */}
       <div
-        className="group relative aspect-[4/3] overflow-hidden rounded-xl bg-zinc-950 ring-1 ring-border"
+        className={cn('group relative touch-pan-y overflow-hidden rounded-xl bg-muted ring-1 ring-border', frameClassName)}
         onKeyDown={onKeyDown}
+        {...swipe}
       >
+        {/* Fotoğrafın oranı çerçeveye uymazsa boşluk, fotoğrafın bulanık hâliyle dolar (aynı adres: ek indirme yok).
+            Fotoğrafın kendisi kesilmeden, tamamı görünür. */}
+        <img
+          src={current.url}
+          alt=""
+          aria-hidden
+          draggable={false}
+          className="pointer-events-none absolute inset-0 size-full scale-110 object-cover opacity-70 blur-2xl"
+        />
         <button
           type="button"
-          onClick={() => setZoom(true)}
+          onClick={() => {
+            if (swiped.current) swiped.current = false
+            else setZoom(true)
+          }}
           className="absolute inset-0 cursor-zoom-in focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
           aria-label={`${i + 1}. fotoğrafı tam ekran aç`}
         >
           <img
             src={current.url}
             alt={`${title} — ${i + 1}. fotoğraf`}
+            decoding="async"
+            draggable={false}
             className="absolute inset-0 size-full object-contain"
           />
         </button>
@@ -84,7 +140,7 @@ export function ListingGallery({ photos, title }: { photos: ListingPhotoView[]; 
                   n === i ? 'ring-primary' : 'opacity-65 ring-transparent hover:opacity-100 focus-visible:ring-ring',
                 )}
               >
-                <img src={p.thumbUrl} alt="" className="size-full object-cover" />
+                <img src={p.thumbUrl} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
               </button>
             </li>
           ))}
@@ -100,10 +156,11 @@ export function ListingGallery({ photos, title }: { photos: ListingPhotoView[]; 
         >
           <DialogTitle className="sr-only">{title} — fotoğraflar</DialogTitle>
           <DialogDescription className="sr-only">Ok tuşlarıyla fotoğraflar arasında geçin, Esc ile kapatın.</DialogDescription>
-          <div className="relative min-h-0 flex-1">
+          <div className="relative min-h-0 flex-1 touch-pan-y" {...swipe}>
             <img
               src={current.url}
               alt={`${title} — ${i + 1}. fotoğraf`}
+              draggable={false}
               className="absolute inset-0 size-full object-contain"
             />
             <span className="absolute top-3 left-3 rounded-md bg-white/15 px-2.5 py-1 text-sm font-medium text-white tabular-nums">

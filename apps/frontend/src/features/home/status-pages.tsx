@@ -58,7 +58,7 @@ export function NotFoundPage() {
  * Henüz yapılmamış ekranların geçici sayfası. Menüdeki bağlantılar boşa çıkmasın diye var;
  * ilgili görev yapılınca rotası gerçek sayfaya bağlanır ve bu kullanım silinir.
  */
-function ComingSoon({ title }: { title: string }) {
+export function ComingSoon({ title }: { title: string }) {
   return (
     <StatusPage
       icon={HammerIcon}
@@ -76,4 +76,3 @@ function ComingSoon({ title }: { title: string }) {
   )
 }
 
-export const ListingDetailSoonPage = () => <ComingSoon title="İlan Detay" />

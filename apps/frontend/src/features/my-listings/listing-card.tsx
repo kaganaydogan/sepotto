@@ -7,6 +7,7 @@ import {
   CircleCheckIcon,
   ClockIcon,
   CopyIcon,
+  ExternalLinkIcon,
   EllipsisIcon,
   EyeIcon,
   ImageIcon,
@@ -35,6 +36,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { formatDateTime, formatRelative } from '@/features/admin-users/format'
+import { listingHref } from '@/features/search/search-params'
 import { actionMeta } from './action-meta'
 
 /** Karttaki zaman: ilanın bu duruma ne zaman geldiği ("Yayınlandı 2 gün önce"); tam tarih üzerine gelince görünür. */
@@ -80,8 +82,9 @@ export function ListingCard({
   const buttons = BUTTON_ORDER.filter((a) => allowed.includes(a) && !(a === 'SUBMIT' && fixInForm))
   // Taslak "İlan Ver" formunda sürer; reddedilen, pasif ve yayındaki ilan düzenleme sayfasında açılır
   const editHref = l.status === 'DRAFT' ? `/ilan-ver/${l.id}` : canOwnerEdit(l.status) ? `/ilanlarim/${l.id}/duzenle` : null
-  // Başlık/kapak: formda veya durum ekranında açılır. Yayındaki ilanın herkese açık sayfası sonra bağlanacak.
-  const href = l.status === 'PUBLISHED' ? null : l.status === 'PENDING_REVIEW' ? `/ilan-ver/${l.id}` : editHref
+  // Başlık/kapak: yayındaki ilan herkese açık sayfasında, diğerleri formda veya durum ekranında açılır
+  const href =
+    l.status === 'PUBLISHED' ? listingHref(l.number) : l.status === 'PENDING_REVIEW' ? `/ilan-ver/${l.id}` : editHref
   // Taslakta son kayıt; diğerlerinde bu duruma geçiş anı (düzenleme "Pasife alındı az önce" yazdırmasın)
   const date = l.status === 'PUBLISHED' && l.publishedAt ? l.publishedAt : l.status === 'DRAFT' ? l.updatedAt : l.statusChangedAt
   const title = l.title || 'Başlıksız ilan'
@@ -182,7 +185,7 @@ export function ListingCard({
   )
 }
 
-/** "⋯" menüsü: ilan numarasını kopyala (destek isterken işe yarar), Sil (yalnız silinebilen ilanda). */
+/** "⋯" menüsü: İlanı gör (yayındaysa), ilan numarasını kopyala (destek isterken işe yarar), Sil (yalnız silinebilen ilanda). */
 function MoreMenu({
   listing: l,
   canDelete,
@@ -207,6 +210,15 @@ function MoreMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-52">
+        {/* Yayındaki ilan: üyelerin gördüğü sayfa */}
+        {l.status === 'PUBLISHED' && (
+          <DropdownMenuItem asChild className="py-2">
+            <Link to={listingHref(l.number)}>
+              <ExternalLinkIcon aria-hidden />
+              İlanı gör
+            </Link>
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onSelect={copy} className="py-2">
           <CopyIcon aria-hidden />
           İlan numarasını kopyala

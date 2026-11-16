@@ -1,8 +1,8 @@
-import { Controller, Get, Param, Res, StreamableFile } from '@nestjs/common';
+import { Controller, Get, HttpStatus, Param, Req, Res, StreamableFile } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { createReadStream } from 'node:fs';
 import { access } from 'node:fs/promises';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { photoIdSchema } from '@sepotto/shared';
 import { CurrentUser, type AuthUser } from '../auth/decorators.js';
@@ -22,8 +22,15 @@ export const PHOTO_THROTTLE = { ttl: 60_000, limit: 600 };
 
 /**
  * İlan fotoğrafları. Dosyalar doğrudan (statik klasör olarak) sunulmaz: her istekte erişim izni denetlenir
- * (karar #40). Fotoğraf kimliği değişmediği için tarayıcı kendi önbelleğinde tutabilir; "private" olduğundan
- * ara sunucular (proxy) saklamaz.
+ * (karar #40).
+ *
+ * Önbellek (karar #53): `private, no-cache` + ETag. Tarayıcı fotoğrafı saklar ama her gösterimden önce sunucuya
+ * sorar; izin hâlâ varsa sunucu dosyayı yeniden göndermeden 304 döner (birkaç yüz bayt). İzin kalktıysa (ilan
+ * kaldırıldı/pasife alındı, sahibi askıya alındı, oturum kapandı) 404/401 döner ve tarayıcı saklı kopyayı
+ * GÖSTERMEZ. Eskiden `max-age=86400` vardı: ilanı bir kez açan kişi, ilan kaldırıldıktan sonra da fotoğrafı bir
+ * gün görebiliyordu; ortak kullanılan bilgisayarda çıkış yapılınca da sonraki kişi görebiliyordu.
+ * Fotoğrafın içeriği kimliğiyle sabittir (değişen fotoğraf yeni kimlik alır), bu yüzden ETag kimlik + boyuttur.
+ * "private": ara sunucular (proxy) saklamaz.
  */
 @Controller('listing-photos')
 export class ListingPhotosController {
@@ -35,19 +42,30 @@ export class ListingPhotosController {
     @CurrentUser() viewer: AuthUser,
     @Param('photoId', { schema: photoIdSchema }) photoId: string,
     @Param('size', { schema: sizeSchema }) size: PhotoSize,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
-  ): Promise<StreamableFile> {
+  ): Promise<StreamableFile | undefined> {
+    // Önce izin, sonra dosya: 304 de yalnız izni olana ve dosyası duran fotoğrafa döner. Önbellek başlıkları yalnız
+    // başarılı yanıta konur (404 yanıtı fotoğrafın ETag'ini taşımasın).
     const file = await this.listings.photoPath(viewer, photoId, size);
     try {
       await access(file);
     } catch {
       throw new ApiException(404, 'PHOTO_NOT_FOUND', 'Fotoğraf bulunamadı');
     }
-    res.set({
-      'Content-Type': 'image/webp',
-      'Cache-Control': 'private, max-age=86400',
-      'X-Content-Type-Options': 'nosniff',
-    });
+    const etag = `"${photoId}-${size}"`;
+    res.set({ 'Cache-Control': 'private, no-cache', ETag: etag, 'X-Content-Type-Options': 'nosniff' });
+    if (matchesEtag(req.headers['if-none-match'], etag)) {
+      res.status(HttpStatus.NOT_MODIFIED);
+      return undefined;
+    }
+    res.set('Content-Type', 'image/webp');
     return new StreamableFile(createReadStream(file));
   }
+}
+
+/** `If-None-Match` birden fazla ETag ("a", "b") veya zayıf biçim (W/"a") taşıyabilir */
+function matchesEtag(header: string | undefined, etag: string): boolean {
+  if (!header) return false;
+  return header.split(',').some((t) => t.trim().replace(/^W\//, '') === etag);
 }

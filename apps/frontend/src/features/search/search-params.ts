@@ -133,3 +133,6 @@ export function priceLabel(f: SearchFilters): string {
 
 /** İlan Detay adresi: ilan numarasıyla, kısa ve paylaşılabilir. */
 export const listingHref = (number: number) => `/ilan/${number}`
+
+/** Bir kategorinin bütün ilanları (İlan Detay'daki kategori ve "Benzer ilanlar" bağlantıları, karar #36) */
+export const categorySearchHref = (categoryId: string) => `/ilanlar?kategori=${categoryId}`

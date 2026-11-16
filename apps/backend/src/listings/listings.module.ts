@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { CategoriesModule } from '../categories/categories.module.js';
 import { SettingsModule } from '../settings/settings.module.js';
+import { ListingDetailService } from './listing-detail.service.js';
 import { ListingPhotosController } from './listing-photos.controller.js';
 import { ListingsService } from './listings.service.js';
 import { MyListingsController } from './my-listings.controller.js';
@@ -11,11 +12,11 @@ import { SearchController } from './search.controller.js';
 import { SearchService } from './search.service.js';
 
 // İlan Ver (taslak, fotoğraflar, onaya gönderme) ve İlanlarım (liste, pasife al, tamamlandı, sil).
-// İlan Düzenle (yayındaki ilan: PublishedEditService). İlan Ara (SearchService). Detay buraya eklenir.
+// İlan Düzenle (yayındaki ilan: PublishedEditService). İlan Ara (SearchService). İlan Detay (ListingDetailService).
 @Module({
   imports: [CategoriesModule, SettingsModule],
   controllers: [MyListingsController, ListingPhotosController, SearchController],
-  providers: [ListingsService, MyListingsService, PublishedEditService, SearchService, PhotoStorage],
+  providers: [ListingsService, MyListingsService, PublishedEditService, SearchService, ListingDetailService, PhotoStorage],
   exports: [ListingsService],
 })
 export class ListingsModule {}

@@ -33,7 +33,7 @@ test.describe('yatay taşma yok', () => {
     test('ana sayfa, İlanlarım, ilan formu ve işlem penceresi', async ({ page, createListing }) => {
       const tag = uniq()
       const published = await createListing({ title: longTitle(tag), photos: 2, price: 12500 })
-      await createListing({ title: `${LONG_WORD} ${tag}`, price: 1234567 })
+      const longWord = await createListing({ title: `${LONG_WORD} ${tag}`, price: 1234567 })
       await createListing({ title: `${LONG_WORD} reddedilen ${tag}`, to: 'REJECTED' })
       await createListing({ title: `${LONG_WORD} kaldırılan ${tag}`, to: 'REMOVED' })
       const draft = await createListing({ title: `${LONG_WORD} taslak ${tag}`, to: 'DRAFT' })
@@ -56,6 +56,29 @@ test.describe('yatay taşma yok', () => {
       await expect(sheet.getByLabel('En düşük fiyat')).not.toBeFocused()
       await expectNoHorizontalOverflow(page, 'İlan Ara › filtre çekmecesi')
       await page.keyboard.press('Escape')
+
+      // İlan Detay: uzun başlık, boşluksuz uzun kelime, benzer ilanlar ve büyütme penceresi
+      await visit(page, `/ilan/${longWord.number}`)
+      await visit(page, `/ilan/${published.number}`)
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(published.title)
+      // Parmakla sola kaydırınca sonraki fotoğraf gelir; kaydırma büyütme penceresini açmaz
+      const photo = page.getByRole('button', { name: '1. fotoğrafı tam ekran aç' })
+      await photo.evaluate((el) => {
+        const at = (type: string, clientX: number) =>
+          el.dispatchEvent(new PointerEvent(type, { pointerType: 'touch', clientX, clientY: 100, bubbles: true }))
+        at('pointerdown', 300)
+        at('pointerup', 120)
+        el.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      })
+      await expect(page.getByText('2 / 2', { exact: true })).toBeVisible()
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+      await page.getByRole('button', { name: '2. fotoğrafı tam ekran aç' }).tap()
+      const viewer = page.getByRole('dialog', { name: `${published.title} — fotoğraflar` })
+      await expect(viewer).toBeVisible()
+      await viewer.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+      await expectNoHorizontalOverflow(page, 'İlan Detay › büyütme penceresi')
+      await page.keyboard.press('Escape')
+      await visit(page, '/ilan/abc')
 
       // Açılmış ret gerekçesi
       await visit(page, '/ilanlarim?durum=reddedilen')
