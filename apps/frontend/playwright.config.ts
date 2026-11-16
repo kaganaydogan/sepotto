@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test'
+import { OUTBOX_DIR } from './e2e/support/run-data.ts'
 
 /**
  * Arayüz testleri (Playwright): gerçek tarayıcıda, gerçek backend ve veritabanıyla kritik akışlar.
@@ -9,6 +10,7 @@ import { defineConfig, devices } from '@playwright/test'
  *     sınırları (IP başına 15 dk'da 30 giriş) sıfırdan başlar, testler birbirinin sınırını tüketmez.
  *   - frontend 5180'de, derlenmiş (production) hâliyle `vite preview`: kullanıcının göreceği paket test edilir.
  * Veri: `e2e/global-setup.ts` bu tur için hesap ve kategori kurar; ilanları testler gerçek API'den açar;
+ * e-postalar `e2e/.cache/posta/` klasörüne yazılır (`support/mailbox.ts` okur);
  * `e2e/global-teardown.ts` hepsini siler. Seed hesapları ve deneme ilanlarına dokunulmaz.
  *
  * Tarayıcı: bilgisayarda kurulu Google Chrome (`channel: 'chrome'`); ayrıca tarayıcı indirilmez.
@@ -63,8 +65,9 @@ export default defineConfig({
       command: 'pnpm --filter @sepotto/backend test:ui-server',
       url: `${API_URL}/api/v1/health`,
       // .env'deki değerleri ezer (backend .env'i yalnız tanımsız değişkenler için okur). WEB_URL: CSRF denetimi
-      // bu adresten gelen istekleri kabul eder.
-      env: { PORT: String(API_PORT), WEB_URL },
+      // bu adresten gelen istekleri kabul eder. MAIL_OUTBOX_DIR: e-postalar terminal yerine bu klasöre yazılır,
+      // şifre yenileme testi bağlantıyı oradan okur (karar #54; yalnız yerel adreste geçerli).
+      env: { PORT: String(API_PORT), WEB_URL, MAIL_OUTBOX_DIR: OUTBOX_DIR },
       reuseExistingServer: false,
       timeout: 120_000,
       stdout: 'ignore',

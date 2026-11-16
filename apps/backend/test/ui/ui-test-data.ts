@@ -5,6 +5,9 @@
  *                                                  <klasör>/run.json (hesaplar, şifre, kategoriler) ve deneme
  *                                                  fotoğraflarını (foto.jpg, foto-2.jpg, sahte.jpg) yazar
  *   tsx test/ui/ui-test-data.ts cleanup          → arayüz testlerinin kurduğu her şeyi siler
+ *   tsx test/ui/ui-test-data.ts expire-reset <e-posta>
+ *                                                → o test hesabının şifre yenileme bağlantılarının süresini
+ *                                                  geçirir (30 dakika beklemeden "süresi doldu" denemesi)
  *
  * Neden ayrı betik: Hesap açmak gerçek akışta yönetici onayı ister ve parola özeti backend'in işidir; testler bu
  * yüzden hesaplarını doğrudan veritabanına yazar. İlanlar ise testlerin içinde gerçek API'den kurulur.
@@ -33,12 +36,30 @@ try {
 const EMAIL_PREFIX = 'ui-test-';
 const CATEGORY_PREFIX = 'UI Test ';
 
+/**
+ * Hesaplar. İlk dördü oturumla testlerde kullanılır; geri kalanların her biri TEK bir testin hesabıdır
+ * (durumu o testte değişir, başka test etkilenmesin):
+ *   pending: giriş testinde "onay bekliyor" · applicant: onaylanır · applicantReject: reddedilir ·
+ *   member: askıya alınır ve etkinleştirilir · reset: şifresi yenilenir · resetExpired: süresi geçmiş bağlantı
+ */
+type AccountKey =
+  | 'owner'
+  | 'other'
+  | 'moderator'
+  | 'admin'
+  | 'pending'
+  | 'applicant'
+  | 'applicantReject'
+  | 'member'
+  | 'reset'
+  | 'resetExpired';
+
 /** run.json biçimi: frontend tarafı (`e2e/support/run-data.ts`) aynı alanları okur. */
 interface UiTestRun {
   runId: string;
   password: string;
   accounts: Record<
-    'owner' | 'other' | 'moderator' | 'admin' | 'pending',
+    AccountKey,
     { email: string; firstName: string; lastName: string }
   >;
   /** Ana kategori ve alt kategorileri; her alt kategorinin kendi özel alanları var (dinamik alanlar) */
@@ -58,11 +79,15 @@ const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
 });
 
-const [command, outDir] = process.argv.slice(2);
+const [command, arg] = process.argv.slice(2);
 try {
-  if (command === 'setup' && outDir) await setup(path.resolve(outDir));
+  if (command === 'setup' && arg) await setup(path.resolve(arg));
   else if (command === 'cleanup') await cleanup();
-  else throw new Error('Kullanım: ui-test-data.ts setup <klasör> | cleanup');
+  else if (command === 'expire-reset' && arg) await expireResetLinks(arg);
+  else
+    throw new Error(
+      'Kullanım: ui-test-data.ts setup <klasör> | cleanup | expire-reset <e-posta>',
+    );
 } finally {
   await prisma.$disconnect();
 }
@@ -91,16 +116,39 @@ async function setup(dir: string) {
       lastName: 'Yıldırım',
     },
     pending: { email: email('bekleyen'), firstName: 'Ece', lastName: 'Güneş' },
+    applicant: {
+      email: email('basvuru'),
+      firstName: 'Mert',
+      lastName: 'Aksoy',
+    },
+    applicantReject: {
+      email: email('basvuru-ret'),
+      firstName: 'Zeynep',
+      lastName: 'Karaca',
+    },
+    member: { email: email('uye'), firstName: 'Burak', lastName: 'Tunç' },
+    reset: { email: email('sifre'), firstName: 'Elif', lastName: 'Demir' },
+    resetExpired: {
+      email: email('sifre-sure'),
+      firstName: 'Okan',
+      lastName: 'Erdem',
+    },
   };
-  const roles = {
+  const roles: Record<AccountKey, 'MEMBER' | 'MODERATOR' | 'ADMIN'> = {
     owner: 'MEMBER',
     other: 'MEMBER',
     moderator: 'MODERATOR',
     admin: 'ADMIN',
     pending: 'MEMBER',
-  } as const;
+    applicant: 'MEMBER',
+    applicantReject: 'MEMBER',
+    member: 'MEMBER',
+    reset: 'MEMBER',
+    resetExpired: 'MEMBER',
+  };
+  const pending: AccountKey[] = ['pending', 'applicant', 'applicantReject'];
   for (const [key, a] of Object.entries(accounts) as [
-    keyof typeof accounts,
+    AccountKey,
     (typeof accounts)['owner'],
   ][]) {
     await prisma.user.create({
@@ -108,7 +156,7 @@ async function setup(dir: string) {
         ...a,
         passwordHash,
         role: roles[key],
-        status: key === 'pending' ? 'PENDING' : 'ACTIVE',
+        status: pending.includes(key) ? 'PENDING' : 'ACTIVE',
       },
     });
   }
@@ -257,6 +305,21 @@ async function cleanup() {
       `Arayüz testi verisi silindi: ${userIds.length} hesap, ${listingIds.length} ilan, ${parentIds.length} kategori (alt kategorileri ve özel alanlarıyla).`,
     );
   }
+}
+
+/**
+ * Bağlantının süresi doldu denemesi: test hesabının kullanılmamış bağlantılarının bitiş zamanı bir dakika öncesine
+ * çekilir. Yalnız arayüz testi hesaplarına (`ui-test-` öneki) dokunur.
+ */
+async function expireResetLinks(email: string) {
+  if (!email.startsWith(EMAIL_PREFIX)) {
+    throw new Error(`Yalnız arayüz testi hesapları (${EMAIL_PREFIX}…) kullanılabilir.`);
+  }
+  const { count } = await prisma.passwordResetToken.updateMany({
+    where: { user: { email }, usedAt: null },
+    data: { expiresAt: new Date(Date.now() - 60_000) },
+  });
+  if (count === 0) throw new Error(`${email} için kullanılmamış bağlantı yok.`);
 }
 
 function assertLocalDatabase(url: string | undefined) {

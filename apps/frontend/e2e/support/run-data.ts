@@ -16,10 +16,17 @@ export interface Account {
   lastName: string
 }
 
+/**
+ * Tek bir testin hesabı (durumu o testte değişir, başka test kullanmaz):
+ * pending: giriş testinde "onay bekliyor" · applicant: onaylanır · applicantReject: reddedilir ·
+ * member: askıya alınır ve etkinleştirilir · reset: şifresi yenilenir · resetExpired: süresi geçmiş bağlantı
+ */
+export type SingleUseAccount = 'pending' | 'applicant' | 'applicantReject' | 'member' | 'reset' | 'resetExpired'
+
 export interface RunData {
   runId: string
   password: string
-  accounts: Record<Who | 'pending', Account>
+  accounts: Record<Who | SingleUseAccount, Account>
   /**
    * Bu turun kategorisi. Alt kategoriler ve özel alanları (anahtar: etiket):
    *   kitap: özel alan yok · telefon: durum "Ürün durumu" (seçim, zorunlu), garanti "Garantisi var" (evet/hayır)
@@ -47,3 +54,16 @@ export type CategoryKey = 'kitap' | 'telefon' | 'daire'
 export const photoFile = (name: 'foto.jpg' | 'foto-2.jpg' | 'sahte.jpg' = 'foto.jpg') => path.join(CACHE_DIR, name)
 
 export const fullName = (a: Account) => `${a.firstName} ${a.lastName}`
+
+/**
+ * Oturumsuz tarayıcı/istemci için: `browser.newContext({ storageState: NO_SESSION })`. Test içinde açılan yeni
+ * bağlam ve istemci, `test.use({ storageState })` ile verilen oturumu da DEVRALIR. O çerezle başka hesaba giriş
+ * yapılırsa sunucu "tarayıcı başına tek oturum" kuralıyla testin kendi oturumunu kapatır.
+ */
+export const NO_SESSION = { cookies: [], origins: [] }
+
+/**
+ * Test sunucusunun posta kutusu (karar #54): backend e-postaları buraya JSON dosyası olarak yazar
+ * (`playwright.config.ts` → `MAIL_OUTBOX_DIR`). Okuyucu: `support/mailbox.ts`.
+ */
+export const OUTBOX_DIR = path.join(CACHE_DIR, 'posta')

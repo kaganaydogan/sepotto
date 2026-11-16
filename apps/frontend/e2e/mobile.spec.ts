@@ -22,9 +22,25 @@ async function visit(page: Page, path: string) {
   await expectNoHorizontalOverflow(page, path)
 }
 
+/** Düğmeyle pencereyi aç, açılma animasyonu bitsin (ölçüm yarı yoldayken yapılırsa ekran dışında sayılır) */
+async function openDialog(page: Page, button: string, title: string) {
+  await page.getByRole('button', { name: button, exact: true }).first().tap()
+  const dialog = page.getByRole('dialog', { name: title })
+  await expect(dialog).toBeVisible()
+  await dialog.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)))
+}
+
 test.describe('yatay taşma yok', () => {
   test('ziyaretçi ekranları', async ({ page }) => {
     for (const path of ['/giris', '/kayit', '/sifremi-unuttum', '/kullanim-kosullari']) await visit(page, path)
+    // Şifremi Unuttum'un sonuç ekranı (uzun e-posta adresiyle) ve Yeni Şifre'nin "bağlantı geçersiz" ekranı
+    await visit(page, '/sifremi-unuttum')
+    await page.getByLabel('E-posta').fill(`ui-test-${runData().runId}-cok-uzun-bir-ad-soyad-adresi@sepotto.test`)
+    await page.getByRole('button', { name: 'Bağlantı Gönder' }).tap()
+    await expect(page.getByRole('status').filter({ hasText: 'E-postanızı kontrol edin' })).toBeVisible()
+    await expectNoHorizontalOverflow(page, 'Şifremi Unuttum › sonuç')
+    await visit(page, '/yeni-sifre#uydurma-token-degeri-1234567890abcdefghijklmnop')
+    await expect(page.getByRole('heading', { name: 'Bağlantı geçersiz' })).toBeVisible()
   })
 
   test.describe('üye', () => {
@@ -137,6 +153,20 @@ test.describe('yatay taşma yok', () => {
       ]) {
         await visit(page, path)
       }
+
+      // İşlem pencereleri (yalnız açılır, gönderilmez): alan ekleme ve hesap askıya alma
+      await openDialog(page, 'Alan ekle', 'Özel alan ekle')
+      // Önce ad (gerçek kullanımdaki gibi): boş ad alanından çıkınca uyarı belirip seçenekleri aşağı kaydırır
+      await page.getByRole('dialog').getByLabel('Alan adı').fill('Yakıt türü')
+      await page.getByRole('dialog').getByRole('radio', { name: /^Seçenek listesi/ }).check()
+      await expect(page.getByRole('dialog').getByLabel('Seçenekler')).toBeVisible()
+      await expectNoHorizontalOverflow(page, 'Kategori › Özel alan ekle penceresi')
+      await page.keyboard.press('Escape')
+
+      await visit(page, `/yonetim/kullanicilar/${ownerId}`)
+      await openDialog(page, 'Askıya Al', 'Hesabı askıya al')
+      await expectNoHorizontalOverflow(page, 'Kullanıcı › Askıya al penceresi')
+      await page.keyboard.press('Escape')
     })
   })
 })

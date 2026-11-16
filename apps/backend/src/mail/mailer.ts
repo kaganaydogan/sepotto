@@ -1,4 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import { mkdir, rename, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 
 export interface Mail {
   to: string;
@@ -50,4 +53,41 @@ export class ConsoleMailer extends Mailer {
     this.logger.log(`\n${line}\nKime : ${mail.to}\nKonu : ${mail.subject}\n\n${mail.text}\n${line}`);
     return Promise.resolve();
   }
+}
+
+/**
+ * Arayüz testlerinin posta kutusu (karar #54): e-postayı göndermez, klasöre JSON dosyası olarak yazar
+ * (`{ to, subject, text, sentAt }`). Playwright testi şifre yenileme bağlantısını buradan okur: kullanıcı
+ * e-postasını açıp bağlantıya tıklamış gibi. Backend e2e testlerindeki `TestMailbox`'ın gerçek sunucudaki karşılığı.
+ *
+ * Yalnız `createMailer` seçer: `MAIL_OUTBOX_DIR` verilmiş VE site yerel adreste çalışıyorsa. Dosyaya yazılan
+ * içerik, ConsoleMailer'ın yerelde terminale yazdığından fazlası değildir.
+ */
+export class OutboxMailer extends Mailer {
+  constructor(private readonly dir: string) {
+    super();
+  }
+
+  async send(mail: Mail): Promise<void> {
+    await mkdir(this.dir, { recursive: true });
+    const file = path.join(this.dir, `${Date.now()}-${randomUUID()}.json`);
+    const body = JSON.stringify({ ...mail, sentAt: new Date().toISOString() });
+    // Önce geçici adla yazılıp sonra yeniden adlandırılır: okuyan taraf yarım yazılmış dosya görmez
+    await writeFile(`${file}.tmp`, body, { mode: 0o600 });
+    await rename(`${file}.tmp`, file);
+  }
+}
+
+/**
+ * Uygulamanın postacısını seçer. Varsayılan ConsoleMailer. `MAIL_OUTBOX_DIR` (mutlak klasör yolu) yalnız yerel
+ * adreste geçerlidir; sunucuda (WEB_URL yerel değil) verilmişse YOK SAYILIR ve uyarı yazılır: yanlışlıkla
+ * bırakılan bir ayar, gerçek kullanıcıların şifre yenileme bağlantılarını diske yazamaz.
+ */
+export function createMailer(env: NodeJS.ProcessEnv = process.env): Mailer {
+  const dir = env.MAIL_OUTBOX_DIR;
+  if (dir) {
+    if (isLocalWebUrl(env.WEB_URL) && path.isAbsolute(dir)) return new OutboxMailer(dir);
+    new Logger('Mail').warn('MAIL_OUTBOX_DIR yalnız yerel adreste ve mutlak klasör yoluyla kullanılır; yok sayıldı.');
+  }
+  return new ConsoleMailer();
 }
