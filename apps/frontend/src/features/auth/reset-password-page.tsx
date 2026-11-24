@@ -139,7 +139,7 @@ function NewPasswordForm({
         </>
       }
       footer={
-        <Link to="/giris" className="font-medium text-primary underline-offset-4 hover:underline">
+        <Link to="/giris" viewTransition className="font-medium text-primary underline-offset-4 hover:underline">
           Giriş Yap'a dön
         </Link>
       }
@@ -194,13 +194,13 @@ function LinkProblemView({ problem }: { problem: LinkProblem }) {
         title={title}
         description={problem.message}
         footer={
-          <Link to="/giris" className="font-medium text-primary underline-offset-4 hover:underline">
+          <Link to="/giris" viewTransition className="font-medium text-primary underline-offset-4 hover:underline">
             Giriş Yap'a dön
           </Link>
         }
       >
         <Button asChild size="lg" className="h-10 w-full">
-          <Link to="/sifremi-unuttum">Yeni bağlantı iste</Link>
+          <Link to="/sifremi-unuttum" viewTransition>Yeni bağlantı iste</Link>
         </Button>
       </AuthShell>
     </div>

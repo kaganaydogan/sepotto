@@ -21,7 +21,7 @@ const FIELDS = Object.keys(registerSchema.shape) as (keyof typeof registerSchema
 const loginLink = (
   <>
     Zaten hesabınız var mı?{' '}
-    <Link to="/giris" className="font-medium text-primary underline-offset-4 hover:underline">
+    <Link to="/giris" viewTransition className="font-medium text-primary underline-offset-4 hover:underline">
       Giriş Yap
     </Link>
   </>
@@ -161,7 +161,7 @@ function RegisterSuccess({ email }: { email: string }) {
         }
       >
         <Button asChild size="lg" className="h-10 w-full">
-          <Link to="/giris">Giriş sayfasına git</Link>
+          <Link to="/giris" viewTransition>Giriş sayfasına git</Link>
         </Button>
       </AuthShell>
     </div>

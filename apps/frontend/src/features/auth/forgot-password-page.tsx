@@ -21,7 +21,7 @@ export interface ForgotPasswordState {
 }
 
 const backToLogin = (
-  <Link to="/giris" className="font-medium text-primary underline-offset-4 hover:underline">
+  <Link to="/giris" viewTransition className="font-medium text-primary underline-offset-4 hover:underline">
     Giriş Yap'a dön
   </Link>
 )

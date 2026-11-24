@@ -72,7 +72,7 @@ export function LoginPage() {
       footer={
         <>
           Hesabınız yok mu?{' '}
-          <Link to="/kayit" className="font-medium text-primary underline-offset-4 hover:underline">
+          <Link to="/kayit" viewTransition className="font-medium text-primary underline-offset-4 hover:underline">
             Kayıt Ol
           </Link>
         </>
@@ -107,6 +107,7 @@ export function LoginPage() {
             <div className="text-right text-sm">
               <Link
                 to="/sifremi-unuttum"
+                viewTransition
                 state={typedEmail ? ({ email: typedEmail } satisfies ForgotPasswordState) : undefined}
                 className="font-medium text-primary underline-offset-4 hover:underline"
               >

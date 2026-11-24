@@ -1,0 +1,68 @@
+/*
+ * Giriş Yap ↔ Kayıt Ol (ve Şifremi Unuttum) sayfa geçişi. Tarayıcının View Transitions özelliği; bağlantıya
+ * `viewTransition` verilince çalışır. Logo alanı yerinde kalır, kartın boyu yumuşakça değişir, form yana geçer:
+ * Giriş hep solda, öteki sayfalar hep sağda. Yönü adlar belirler (JS yok), geri tuşunda kendiliğinden ters döner.
+ * Windows'un "animasyon efektleri" ayarına bakmaz, hep oynar (ürün kararı, 2026-11-24).
+ * Desteklemeyen tarayıcıda sayfa eski yumuşak belirme ile açılır (auth-layout.tsx).
+ */
+.auth-card { view-transition-name: auth-card; }
+.auth-panel { view-transition-name: auth-panel; }
+.auth-brand { view-transition-name: auth-brand; }
+.auth-mobile-brand { view-transition-name: auth-mobile-brand; }
+.auth-legal { view-transition-name: auth-legal; }
+.auth-form-giris { view-transition-name: auth-form-giris; }
+.auth-form-diger { view-transition-name: auth-form-diger; }
+
+:root:has(.auth-card) {
+  --auth-ease: cubic-bezier(0.2, 0, 0, 1);
+  --auth-shift: 20px; /* telefonda form kartın dışına taşmasın */
+}
+@media (min-width: 64rem) {
+  :root:has(.auth-card) { --auth-shift: 48px; }
+}
+
+/* Zemin hareket etmez (eski ile yeni üst üste parlamasın diye eskisi hiç çizilmez) */
+:root:has(.auth-card)::view-transition-old(root) { display: none; }
+:root:has(.auth-card)::view-transition-new(root) { animation: none; }
+/* Geçiş sürerken tıklama engellenmesin */
+:root:has(.auth-card)::view-transition { pointer-events: none; }
+
+::view-transition-group(auth-card),
+::view-transition-group(auth-panel),
+::view-transition-group(auth-brand),
+::view-transition-group(auth-mobile-brand),
+::view-transition-group(auth-legal) {
+  animation-duration: 420ms;
+  animation-timing-function: var(--auth-ease);
+}
+
+/* Boyu değişen zeminler: eskisi çizilmez, yenisi grubun boyuna uyar. Yazılar ayrı adda olduğu için esnemez. */
+::view-transition-old(auth-card),
+::view-transition-old(auth-panel),
+::view-transition-old(auth-brand),
+::view-transition-old(auth-mobile-brand),
+::view-transition-old(auth-legal) {
+  display: none;
+}
+::view-transition-new(auth-card),
+::view-transition-new(auth-panel),
+::view-transition-new(auth-brand),
+::view-transition-new(auth-mobile-brand),
+::view-transition-new(auth-legal) {
+  animation: none;
+}
+::view-transition-new(auth-card),
+::view-transition-new(auth-panel) {
+  height: 100%;
+}
+
+/* Form: önce eskisi çekilir, o bitince yenisi yerine oturur (iki formun yazıları üst üste binmez) */
+::view-transition-old(auth-form-giris) { animation: auth-out-left 120ms ease-in both; }
+::view-transition-new(auth-form-giris) { animation: auth-in-left 300ms 120ms var(--auth-ease) both; }
+::view-transition-old(auth-form-diger) { animation: auth-out-right 120ms ease-in both; }
+::view-transition-new(auth-form-diger) { animation: auth-in-right 300ms 120ms var(--auth-ease) both; }
+
+@keyframes auth-out-left { to { opacity: 0; transform: translateX(calc(var(--auth-shift) * -1)); } }
+@keyframes auth-in-left { from { opacity: 0; transform: translateX(calc(var(--auth-shift) * -1)); } }
+@keyframes auth-out-right { to { opacity: 0; transform: translateX(var(--auth-shift)); } }
+@keyframes auth-in-right { from { opacity: 0; transform: translateX(var(--auth-shift)); } }

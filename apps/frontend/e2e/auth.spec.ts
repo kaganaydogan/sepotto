@@ -181,3 +181,70 @@ test.describe('Kayıt Ol', () => {
     expect(sent).toEqual([])
   })
 })
+
+/** Giriş ↔ Kayıt sayfa geçişi (app/layouts/auth-transition.css) */
+test.describe('giriş ve kayıt arasında geçiş', () => {
+  const heading = (page: Page, name: string) => page.getByRole('heading', { name, level: 1 })
+  const link = (page: Page, name: string) => page.getByRole('main').getByRole('link', { name, exact: true })
+
+  /** Her geçişte oynayan form animasyonlarını (CSS adlarıyla) `window.gecisler` içine yazar */
+  async function recordTransitions(page: Page) {
+    await page.addInitScript(() => {
+      const w = window as unknown as { gecisler: string[][] }
+      w.gecisler = []
+      const start = document.startViewTransition.bind(document)
+      document.startViewTransition = ((update: () => void) => {
+        const t = start(update)
+        void t.ready.then(() =>
+          w.gecisler.push(
+            document
+              .getAnimations()
+              .flatMap((a) => (a instanceof CSSAnimation && a.animationName.startsWith('auth-') ? [a.animationName] : []))
+              .sort(),
+          ),
+        )
+        return t
+      }) as typeof document.startViewTransition
+    })
+  }
+  const transitions = (page: Page) => page.evaluate(() => (window as unknown as { gecisler: string[][] }).gecisler)
+
+  test('Kayıt Ol sağdan gelir; geri dönüşte yön ters, form yine kullanılır', async ({ page }) => {
+    await recordTransitions(page)
+    await page.goto('/giris')
+    await link(page, 'Kayıt Ol').click()
+    await expect(page).toHaveURL('/kayit')
+    await expect(heading(page, 'Kayıt Ol')).toBeVisible()
+    await expect.poll(() => transitions(page)).toEqual([['auth-in-right', 'auth-out-left']])
+
+    // Tarayıcının geri tuşu da aynı geçişi ters yönde oynatır
+    await page.goBack()
+    await expect(heading(page, 'Giriş Yap')).toBeVisible()
+    await expect.poll(() => transitions(page)).toEqual([
+      ['auth-in-right', 'auth-out-left'],
+      ['auth-in-left', 'auth-out-right'],
+    ])
+    await page.getByLabel('E-posta').fill('deneme@sepotto.test')
+    await expect(page.getByLabel('E-posta')).toHaveValue('deneme@sepotto.test')
+  })
+
+  test('"animasyonları azalt" ayarı açıkken de geçiş oynar (ürün kararı)', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await recordTransitions(page)
+    await page.goto('/giris')
+    await link(page, 'Kayıt Ol').click()
+    await expect(heading(page, 'Kayıt Ol')).toBeVisible()
+    await expect.poll(() => transitions(page)).toEqual([['auth-in-right', 'auth-out-left']])
+  })
+
+  test('geçişi desteklemeyen tarayıcıda da sayfalar açılır', async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(Document.prototype, 'startViewTransition', { value: undefined })
+    })
+    await page.goto('/giris')
+    await link(page, 'Kayıt Ol').click()
+    await expect(heading(page, 'Kayıt Ol')).toBeVisible()
+    await link(page, 'Giriş Yap').click()
+    await expect(heading(page, 'Giriş Yap')).toBeVisible()
+  })
+})
