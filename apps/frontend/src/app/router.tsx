@@ -79,10 +79,12 @@ export const router = createBrowserRouter([
           },
           {
             path: '/kullanim-kosullari',
+            handle: { fullBleed: true, compactFooter: true },
             lazy: () => import('@/features/legal/legal-pages').then((m) => ({ Component: m.TermsPage })),
           },
           {
             path: '/aydinlatma-metni',
+            handle: { fullBleed: true, compactFooter: true },
             lazy: () => import('@/features/legal/legal-pages').then((m) => ({ Component: m.PrivacyNoticePage })),
           },
           {

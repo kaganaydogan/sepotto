@@ -1,4 +1,5 @@
 import { Link, Outlet, useLocation } from 'react-router'
+import { BrandBackdrop } from '@/components/brand-backdrop'
 import { BRAND } from '@/lib/brand'
 import { cn } from '@/lib/utils'
 import './auth-transition.css'
@@ -12,8 +13,8 @@ export function AuthLayout() {
   // Giriş ↔ Kayıt geçişi: auth-transition.css (form, bulunduğu sayfanın adıyla işaretlenir; yön oradan gelir)
   const { pathname } = useLocation()
   return (
-    <div className="relative isolate flex min-h-svh flex-col items-center justify-center overflow-clip bg-[oklch(0.25_0.07_266)] px-4 py-4">
-      <Backdrop />
+    <div className="relative isolate flex min-h-svh flex-col items-center justify-center overflow-clip bg-brand-deep px-4 py-4">
+      <BrandBackdrop />
 
       <div className="auth-card grid w-full max-w-5xl overflow-hidden rounded-2xl border border-white/40 bg-card shadow-2xl shadow-primary/20 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
         <BrandPanel />
@@ -36,17 +37,6 @@ export function AuthLayout() {
       </div>
 
       <LegalLinks />
-    </div>
-  )
-}
-
-/** Arka plandaki büyük, bulanık logo. Yalnız süs; ekran okuyucu görmez. */
-function Backdrop() {
-  return (
-    <div className="pointer-events-none absolute inset-0 -z-10 flex items-center justify-center" aria-hidden>
-      <img src={BRAND.logo} alt="" className="size-[135vmin] max-w-none object-contain opacity-35 blur-[6px] saturate-150" />
-      {/* Kenarlara doğru koyulaşan geçiş: kart öne çıksın */}
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_20%,oklch(0.2_0.06_266/0.85)_75%)]" />
     </div>
   )
 }

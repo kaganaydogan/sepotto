@@ -2,7 +2,7 @@
  * Giriş Yap ↔ Kayıt Ol (ve Şifremi Unuttum) sayfa geçişi. Tarayıcının View Transitions özelliği; bağlantıya
  * `viewTransition` verilince çalışır. Logo alanı yerinde kalır, kartın boyu yumuşakça değişir, form yana geçer:
  * Giriş hep solda, öteki sayfalar hep sağda. Yönü adlar belirler (JS yok), geri tuşunda kendiliğinden ters döner.
- * Windows'un "animasyon efektleri" ayarına bakmaz, hep oynar (ürün kararı, 2026-11-24).
+ * Windows'un "animasyon efektleri" ayarına bakmaz, hep oynar (karar #60).
  * Desteklemeyen tarayıcıda sayfa eski yumuşak belirme ile açılır (auth-layout.tsx).
  */
 .auth-card { view-transition-name: auth-card; }

@@ -32,7 +32,7 @@ async function openDialog(page: Page, button: string, title: string) {
 
 test.describe('yatay taşma yok', () => {
   test('ziyaretçi ekranları', async ({ page }) => {
-    for (const path of ['/giris', '/kayit', '/sifremi-unuttum', '/kullanim-kosullari']) await visit(page, path)
+    for (const path of ['/giris', '/kayit', '/sifremi-unuttum', '/kullanim-kosullari', '/aydinlatma-metni']) await visit(page, path)
     // Şifremi Unuttum'un sonuç ekranı (uzun e-posta adresiyle) ve Yeni Şifre'nin "bağlantı geçersiz" ekranı
     await visit(page, '/sifremi-unuttum')
     await page.getByLabel('E-posta').fill(`ui-test-${runData().runId}-cok-uzun-bir-ad-soyad-adresi@sepotto.test`)
