@@ -42,3 +42,29 @@ export async function expectNoHorizontalOverflow(page: Page, where: string) {
   )
   expect.soft(result.offenders, `${where}: ekran dışına taşan öğeler`).toEqual([])
 }
+
+/**
+ * Ortadan bölünmüş kelime denetimi: dar bir kutuda "Elektronik" → "Elektroni / k" gibi. Taşma denetimi bunu yakalamaz
+ * (yazı kutuya sığmıştır). E-posta, adres gibi boşluksuz uzun metinler (25+ harf) ve bilerek kısaltılanlar sayılmaz.
+ */
+export async function expectNoBrokenWords(page: Page, where: string) {
+  const broken = await page.evaluate(() => {
+    const found: string[] = []
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const parent = node.parentElement
+      if (!parent || parent.closest('script,style,svg,[aria-hidden="true"],.sr-only')) continue
+      const style = getComputedStyle(parent)
+      if (style.visibility === 'hidden' || style.display === 'none') continue
+      for (const match of (node.textContent ?? '').matchAll(/[\p{L}\p{N}]{2,24}/gu)) {
+        const range = document.createRange()
+        range.setStart(node, match.index)
+        range.setEnd(node, match.index + match[0].length)
+        const tops = new Set([...range.getClientRects()].filter((r) => r.width > 0.5).map((r) => Math.round(r.top)))
+        if (tops.size > 1) found.push(match[0])
+      }
+    }
+    return [...new Set(found)].slice(0, 8)
+  })
+  expect.soft(broken, `${where}: ortadan bölünen kelimeler`).toEqual([])
+}

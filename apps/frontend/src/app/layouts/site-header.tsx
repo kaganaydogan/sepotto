@@ -170,9 +170,10 @@ function CategoryBar() {
         ) : (
           categories.map((c) => <CategoryMenu key={c.id} category={c} />)
         )}
-        <span className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground">
-          <ShieldCheckIcon className="size-3.5 text-emerald-600" aria-hidden />
-          Bütün ilanlar moderatör onayından geçer
+        {/* Yer kategorilerin: kategori çoğalırsa veya ekran darsa önce bu not kısalır, sonra uzun kategori adları */}
+        <span className="ml-auto hidden min-w-0 shrink-99 items-center gap-1.5 text-xs text-muted-foreground xl:flex">
+          <ShieldCheckIcon className="size-3.5 shrink-0 text-success" aria-hidden />
+          <span className="truncate">Bütün ilanlar moderatör onayından geçer</span>
         </span>
       </div>
     </nav>
@@ -185,12 +186,12 @@ function CategoryMenu({ category }: { category: CategoryOption }) {
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          className="group flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium text-foreground/80 transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none data-[state=open]:bg-muted data-[state=open]:text-foreground"
+          className="group flex h-8 min-w-0 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium text-foreground/80 transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none data-[state=open]:bg-muted data-[state=open]:text-foreground"
         >
-          <CategoryIcon name={category.name} className="size-4 text-primary/70" />
-          {category.name}
+          <CategoryIcon name={category.name} className="size-4 shrink-0 text-primary/70" />
+          <span className="truncate">{category.name}</span>
           <ChevronDownIcon
-            className="size-3.5 text-muted-foreground transition-transform group-data-[state=open]:rotate-180"
+            className="size-3.5 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180"
             aria-hidden
           />
         </button>

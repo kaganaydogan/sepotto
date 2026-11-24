@@ -176,7 +176,7 @@ function AdminShell({ me }: { me: SessionUser }) {
           </div>
         </header>
 
-        <main id="icerik" tabIndex={-1} className="flex-1 px-4 py-6 outline-none sm:px-6 lg:px-8 lg:py-8">
+        <main id="icerik" tabIndex={-1} className="flex-1 px-4 py-6 outline-none sm:px-6 lg:px-8 lg:py-8 xl:px-12">
           <div className="mx-auto w-full max-w-6xl">
             <Outlet />
           </div>

@@ -67,6 +67,9 @@
 | Üye | bekleyen@sepotto.test | Onay bekliyor |
 | Üye | bekleyen2@sepotto.test | Onay bekliyor |
 
+Geliştirmede giriş ekranındaki **Deneme hesapları** menüsünden de seçilip girilebilir (yalnız `pnpm dev`; derlenen
+sitede yoktur). Bu hesaplar ve şifre yalnız yerel denemeler içindir, canlıda kullanılmaz.
+
 ## Komutlar
 
 | Komut | Ne yapar |

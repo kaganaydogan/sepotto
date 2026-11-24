@@ -171,6 +171,17 @@
     --sidebar-ring: oklch(0.556 0 0);
 }
 
+/*
+ * Yan boşluklar (karar #58): sayfanın ana genişliği (`max-w-7xl`: üst menü, içerik, alt bilgi) dizüstü ve masaüstünde
+ * ekranın %84'ünü geçmez; yazı ve düğme boyları değişmez. 1280 px altında (telefon, tablet, küçük dizüstü) ekran tam
+ * kullanılır: orada daraltınca kartlardaki kelimeler bölünüyor, sekmeler sığmıyordu.
+ */
+@media (min-width: 80rem) {
+  :root {
+    --container-7xl: min(80rem, 84vw);
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
