@@ -5,6 +5,7 @@ Tek kaynak: `apps/backend/prisma/schema.prisma`. Tabloları görmek için: `pnpm
 ```mermaid
 erDiagram
     User ||--o{ Session : "oturumları"
+    User ||--o{ PasswordResetToken : "şifre yenileme bağlantıları"
     User ||--o{ Listing : "ilan verir"
     User ||--o{ Favorite : "favoriler"
     User ||--o{ Report : "şikâyet eder"
@@ -28,6 +29,8 @@ erDiagram
         string email "benzersiz"
         enum role "MEMBER | MODERATOR | ADMIN"
         enum status "PENDING | ACTIVE | REJECTED | SUSPENDED"
+        string phone "isteğe bağlı"
+        bool showPhone "satıcı özetinde göster"
     }
     Listing {
         uuid id
@@ -49,6 +52,9 @@ erDiagram
         string storageKey "kaydedilince aynı kimlikle ListingPhoto olur"
     }
 ```
+
+Diyagramda olmayan iki tablo: `AuditLog` (yönetim işlemleri geçmişi) ve `SystemSetting` (sistem ayarları). Başka tabloya
+ilişkileri yoktur; kim ve hangi kayıt bilgisi kimlik olarak saklanır.
 
 ## Önemli kurallar (veritabanı düzeyinde)
 
