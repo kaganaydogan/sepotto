@@ -47,7 +47,8 @@
    pnpm dev
    ```
 
-   Tarayıcıda http://localhost:5173 adresini aç. "Kurulum kontrolü" sayfasında bütün satırlar **Çalışıyor** olmalı.
+   Tarayıcıda http://localhost:5173 adresini aç; ana sayfa gelmeli ve deneme hesabıyla giriş yapılabilmeli.
+   API ve veritabanı kontrolü: http://localhost:3000/api/v1/health
 
    **E-postalar (geliştirme):** gerçek e-posta gönderilmez. Şifremi Unuttum bağlantısı gibi e-postalar `pnpm dev`
    çalışan terminale `[Mail]` başlığıyla yazdırılır; bağlantıyı oradan kopyalayıp tarayıcıda aç. Bu yalnız
