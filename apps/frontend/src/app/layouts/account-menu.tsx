@@ -1,5 +1,5 @@
 import { Link } from 'react-router'
-import { ChevronDownIcon, HomeIcon, LayoutDashboardIcon, ListIcon, LogOutIcon } from 'lucide-react'
+import { ChevronDownIcon, HomeIcon, LayoutDashboardIcon, ListIcon, LogOutIcon, UserIcon } from 'lucide-react'
 import { ROLE_LABELS, isStaff, type SessionUser } from '@sepotto/shared'
 import { useLogout } from '@/features/auth/use-logout'
 import { UserAvatar } from '@/components/user-avatar'
@@ -56,6 +56,12 @@ export function AccountMenu({ me, inAdmin = false }: { me: SessionUser; inAdmin?
         {!inAdmin && (
           <>
             <DropdownMenuSeparator />
+            <DropdownMenuItem asChild className="px-2 py-2">
+              <Link to="/profilim">
+                <UserIcon className="text-muted-foreground" aria-hidden />
+                Profilim
+              </Link>
+            </DropdownMenuItem>
             <DropdownMenuItem asChild className="px-2 py-2">
               <Link to="/ilanlarim">
                 <ListIcon className="text-muted-foreground" aria-hidden />

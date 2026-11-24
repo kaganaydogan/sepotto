@@ -59,6 +59,12 @@ test.describe('yatay taşma yok', () => {
       }
       await visit(page, '/olmayan-bir-sayfa')
 
+      // Profilim: görünüm ve düzenleme formu
+      await visit(page, '/profilim')
+      await page.getByRole('region', { name: 'İletişim bilgileri' }).getByRole('button', { name: 'Düzenle' }).tap()
+      await expect(page.getByLabel('Telefon', { exact: true })).toBeFocused()
+      await expectNoHorizontalOverflow(page, 'Profilim › düzenleme')
+
       // Ana sayfa: uzun başlıklı gerçek kartlarla; arama yalnız vitrinde (üst üste iki arama kutusu yok)
       await visit(page, '/')
       const latest = page.getByRole('region', { name: 'Son eklenen ilanlar' })
@@ -189,6 +195,16 @@ test.describe('üye, telefonda', () => {
     await expect(page).toHaveURL('/ilanlarim')
     await expect(menu).toBeHidden()
     await expect(page.getByRole('heading', { name: 'İlanlarım', level: 1 })).toBeVisible()
+  })
+
+  test('mobil menüden Profilim açılır', async ({ page }) => {
+    await page.goto('/')
+    await page.getByRole('button', { name: 'Menüyü aç' }).tap()
+    const menu = page.getByRole('dialog', { name: 'Menü' })
+    await menu.getByRole('navigation', { name: 'Sayfalar' }).getByRole('link', { name: 'Profilim' }).tap()
+    await expect(page).toHaveURL('/profilim')
+    await expect(menu).toBeHidden()
+    await expect(page.getByRole('heading', { name: 'Profilim', level: 1 })).toBeVisible()
   })
 
   test('ana sayfa: mobil menüde İlan Ver ve yasal metinler, alt bilgi bağlantıları çalışır', async ({ page }) => {

@@ -1,5 +1,5 @@
 import { Link } from 'react-router'
-import { HomeIcon, LayoutDashboardIcon, ListIcon, PlusIcon, SearchIcon } from 'lucide-react'
+import { HomeIcon, LayoutDashboardIcon, ListIcon, PlusIcon, SearchIcon, UserIcon } from 'lucide-react'
 import { isStaff, type SessionUser } from '@sepotto/shared'
 import { CategoryIcon } from '@/features/catalog/category-icon-view'
 import { searchHref, useCategoryOptions } from '@/features/catalog/queries'
@@ -51,6 +51,10 @@ export function MobileMenu({
             <Link to="/ilanlarim" onClick={close} className={linkClass}>
               <ListIcon className="size-4.5 text-muted-foreground" aria-hidden />
               İlanlarım
+            </Link>
+            <Link to="/profilim" onClick={close} className={linkClass}>
+              <UserIcon className="size-4.5 text-muted-foreground" aria-hidden />
+              Profilim
             </Link>
             {isStaff(me.role) && (
               <Link to="/yonetim" onClick={close} className={linkClass}>

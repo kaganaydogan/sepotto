@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import type { MyListingListResponse, OwnerAction, OwnerTabStatus } from '@sepotto/shared'
 import { api } from '@/lib/api'
 import { refreshPublicListings } from '@/features/search/queries'
+import { PROFILE_KEY } from '@/features/profile/queries'
 
 /**
  * İlanlarım API çağrıları. Anahtarlar ['my-listings', ...] altında: İlan Ver formundaki tek ilan
@@ -35,6 +36,8 @@ export function useOwnerAction() {
     void queryClient.invalidateQueries({ queryKey: KEY })
     // İlan sahibi moderatörse yönetimdeki sayaçlar da güncellensin (onay kuyruğu değişmiş olabilir)
     void queryClient.invalidateQueries({ queryKey: ['admin-listings'] })
+    // Profilim'deki yayında / tamamlanan sayıları
+    void queryClient.invalidateQueries({ queryKey: PROFILE_KEY })
     refreshPublicListings(queryClient)
   }
   const mutation = useMutation({

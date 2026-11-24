@@ -106,6 +106,11 @@ export const router = createBrowserRouter([
                 lazy: () => import('@/features/my-listings/my-listings-page').then((m) => ({ Component: m.MyListingsPage })),
               },
               {
+                // Profilim (karar #56): oturumdaki kullanıcının kendi profili; adreste kimlik yok
+                path: '/profilim',
+                lazy: () => import('@/features/profile/profile-page').then((m) => ({ Component: m.ProfilePage })),
+              },
+              {
                 // İlan Ara (?q=&kategori=&min=&max=&para=&tarih=&sirala=&sayfa=, karar #36, #52)
                 path: '/ilanlar',
                 lazy: () => import('@/features/search/search-page').then((m) => ({ Component: m.SearchPage })),

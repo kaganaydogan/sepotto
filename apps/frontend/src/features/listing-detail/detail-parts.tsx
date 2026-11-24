@@ -247,7 +247,11 @@ export function SellerCard({ seller, isOwn }: { seller: ListingSeller; isOwn: bo
       )}
       {isOwn && (
         <p className="text-xs text-muted-foreground">
-          Diğer üyeler yalnız bu bilgileri görür; e-posta adresiniz gösterilmez.
+          Diğer üyeler yalnız bu bilgileri görür; e-posta adresiniz gösterilmez. Telefonunuzu{' '}
+          <Link to="/profilim" className="font-medium text-primary hover:underline">
+            Profilim
+          </Link>
+          'den paylaşabilir veya gizleyebilirsiniz.
         </p>
       )}
     </section>
