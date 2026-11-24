@@ -24,6 +24,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { ApiRequestError } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { tabOf } from '@/features/my-listings/tabs'
+import { refreshPublicListings } from '@/features/search/queries'
 import { AttributeFields } from './attribute-fields'
 import { CategoryPicker } from './category-picker'
 import {
@@ -171,6 +172,7 @@ export function ListingEditor({ formKey, initial, categories, limits, editRoute 
   function finish(saved: MyListing, sent: boolean) {
     allowLeave.current = true
     void queryClient.invalidateQueries({ queryKey: ['my-listings', 'list'] })
+    refreshPublicListings(queryClient)
     const slug = tabOf(saved.status as OwnerTabStatus).slug
     navigate(slug ? `/ilanlarim?durum=${slug}` : '/ilanlarim', { state: { notice: resultNoticeFor(mode, saved, sent) } })
   }

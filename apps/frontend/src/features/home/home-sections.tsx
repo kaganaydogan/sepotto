@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import {
+  ArrowRightIcon,
   CameraIcon,
   ChevronRightIcon,
   MessagesSquareIcon,
@@ -13,6 +14,9 @@ import {
 import type { CategoryOption } from '@sepotto/shared'
 import { CategoryIcon } from '@/features/catalog/category-icon-view'
 import { searchHref, type useCategoryOptions } from '@/features/catalog/queries'
+import { LoadError } from '@/features/admin/page-parts'
+import { ListingTile, ListingTileSkeleton } from '@/features/search/listing-tile'
+import { useLatestListings } from '@/features/search/queries'
 import { Button } from '@/components/ui/button'
 import { BRAND } from '@/lib/brand'
 
@@ -22,13 +26,68 @@ import { BRAND } from '@/lib/brand'
  * --primary (lacivert), --cta (altın sarısı, yalnız ana eylem) ve --brand-deep (koyu zemin) değişkenlerinden gelir.
  */
 
-/**
- * Son eklenen ilanlar. Moderatörün onayladığı son ilanların kartları buraya gelecek
- * (kart bileşeni sonra yazılır). Şimdilik yalnız boş durum.
- */
+/** Ana sayfadaki kart sayısı: 2, 3 ve 4 sütunda da satırlar tam dolar */
+const LATEST_COUNT = 12
+
+/** Son eklenen ilanlar: en son yayımlanan kartlar, devamı İlan Ara'da. */
 export function LatestListings() {
+  const { data, error, refetch } = useLatestListings()
+
+  // Eldeki kartlar yenileme başarısız olsa da kalır; hata yalnız gösterecek hiçbir şey yokken yazılır
+  if (!data) {
+    if (error) {
+      return (
+        <div className="rounded-xl border bg-card">
+          <LoadError message={error.message} onRetry={() => void refetch()} />
+        </div>
+      )
+    }
+    return (
+      <TileGrid aria-busy="true" aria-label="Yükleniyor">
+        {Array.from({ length: LATEST_COUNT }, (_, i) => (
+          <li key={i}>
+            <ListingTileSkeleton />
+          </li>
+        ))}
+      </TileGrid>
+    )
+  }
+  if (data.items.length === 0) return <NoListings />
+
   return (
-    <div className="flex flex-col items-center gap-4 rounded-2xl border border-dashed border-primary/20 bg-card px-6 py-14 text-center">
+    <div className="space-y-6">
+      <TileGrid>
+        {data.items.slice(0, LATEST_COUNT).map((l) => (
+          <li key={l.id} className="flex">
+            <ListingTile listing={l} />
+          </li>
+        ))}
+      </TileGrid>
+      {data.total > LATEST_COUNT && (
+        <div className="flex justify-center">
+          <Button asChild variant="outline" size="lg" className="h-11 w-full bg-card px-6 sm:w-auto">
+            <Link to="/ilanlar">
+              Tüm ilanları gör ({data.total.toLocaleString('tr-TR')})
+              <ArrowRightIcon aria-hidden />
+            </Link>
+          </Button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function TileGrid({ children, ...props }: React.ComponentProps<'ul'>) {
+  return (
+    <ul className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4" {...props}>
+      {children}
+    </ul>
+  )
+}
+
+function NoListings() {
+  return (
+    <div className="flex flex-col items-center gap-4 rounded-2xl border border-dashed border-primary/20 bg-card px-6 py-12 text-center">
       <span className="grid size-14 place-items-center rounded-2xl bg-primary/8 text-primary">
         <PackageOpenIcon className="size-7" aria-hidden />
       </span>
@@ -48,6 +107,7 @@ export function LatestListings() {
   )
 }
 
+/** Arama alanı: kelime ve kategori → İlan Ara (karar #36) */
 export function HeroSearch({ categories }: { categories: CategoryOption[] }) {
   const navigate = useNavigate()
   const [q, setQ] = useState('')
@@ -71,6 +131,7 @@ export function HeroSearch({ categories }: { categories: CategoryOption[] }) {
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Ne arıyorsun? Örn. bisiklet, kiralık daire"
+          maxLength={100}
           className="h-12 w-full rounded-xl bg-transparent pr-3 pl-11 text-[0.95rem] text-foreground outline-none placeholder:text-muted-foreground focus-visible:bg-muted/60"
         />
       </label>
@@ -122,18 +183,20 @@ export function PopularLinks({ categories }: { categories: CategoryOption[] }) {
   )
 }
 
-/** Vitrinin sağındaki "satmak istediğin bir şey mi var?" kartı. */
+/** Vitrinin sağındaki "satmak istediğin bir şey mi var?" kartı; telefonda simgesiz ve kısa (ilanlar aşağı itilmesin). */
 export function SellCard() {
   return (
-    <div className="rounded-2xl border border-white/12 bg-white/6 p-6 text-white backdrop-blur-sm">
-      <span className="grid size-11 place-items-center rounded-xl bg-cta text-cta-foreground">
+    <div className="rounded-2xl border border-white/12 bg-white/6 p-4 text-white backdrop-blur-sm sm:p-6 sm:max-lg:flex sm:max-lg:items-center sm:max-lg:gap-6">
+      <span className="hidden size-11 place-items-center rounded-xl bg-cta text-cta-foreground lg:grid">
         <CameraIcon className="size-5.5" aria-hidden />
       </span>
-      <h2 className="mt-4 text-lg font-semibold">Satmak istediğin bir şey mi var?</h2>
-      <p className="mt-1.5 text-sm leading-relaxed text-white/70">
-        Fotoğraflarını yükle, birkaç dakikada ilanını oluştur. Moderatör onayından sonra bütün üyeler görür.
-      </p>
-      <Button asChild variant="cta" size="lg" className="mt-5 h-11 w-full">
+      <div className="min-w-0 sm:max-lg:flex-1">
+        <h2 className="font-semibold sm:text-lg lg:mt-4">Satmak istediğin bir şey mi var?</h2>
+        <p className="mt-1.5 hidden text-sm leading-relaxed text-white/70 sm:block">
+          Fotoğraflarını yükle, birkaç dakikada ilanını oluştur. Moderatör onayından sonra bütün üyeler görür.
+        </p>
+      </div>
+      <Button asChild variant="cta" size="lg" className="h-11 max-sm:mt-3 max-sm:w-full sm:max-lg:px-5 lg:mt-5 lg:w-full">
         <Link to="/ilan-ver">
           <PlusIcon className="size-4.5" aria-hidden />
           Hemen İlan Ver
@@ -143,21 +206,27 @@ export function SellCard() {
   )
 }
 
+const CATEGORY_GRID = 'grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5'
+
+/**
+ * Aktif ana kategoriler. Kart tek bağlantıdır; alt kategoriler özet olarak yazar (seçimi üst menüde ve İlan Ara'da).
+ * Kısa tutulur: asıl içerik olan son ilanlar ilk ekrana yakın kalsın.
+ */
 export function CategoryGrid({ query }: { query: ReturnType<typeof useCategoryOptions> }) {
   if (query.isPending) {
     return (
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5" aria-busy>
+      <div className={CATEGORY_GRID} aria-busy="true" aria-label="Yükleniyor">
         {Array.from({ length: 5 }, (_, i) => (
-          <div key={i} className="h-44 animate-pulse rounded-2xl bg-card ring-1 ring-border" />
+          <div key={i} className="h-18 animate-pulse rounded-2xl bg-card ring-1 ring-border" />
         ))}
       </div>
     )
   }
   if (query.isError) {
     return (
-      <p className="rounded-xl bg-card p-6 text-sm text-muted-foreground ring-1 ring-border">
-        Kategoriler yüklenemedi. Sayfayı yenilemeyi deneyin.
-      </p>
+      <div className="rounded-xl border bg-card">
+        <LoadError message={query.error.message} onRetry={() => void query.refetch()} />
+      </div>
     )
   }
   if (query.data.length === 0) {
@@ -168,39 +237,28 @@ export function CategoryGrid({ query }: { query: ReturnType<typeof useCategoryOp
     )
   }
   return (
-    <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
-      {query.data.map((c) => {
-        return (
-          <article
-            key={c.id}
-            className="group relative flex flex-col rounded-2xl bg-card p-4 ring-1 sm:p-5 ring-border transition-shadow hover:shadow-lg hover:shadow-primary/8 hover:ring-primary/25"
+    <ul className={CATEGORY_GRID}>
+      {query.data.map((c) => (
+        // Tek sayıda kategoride iki sütunlu düzende sondaki kart satırı doldurur
+        <li key={c.id} className="flex min-w-0 max-lg:last:odd:col-span-2">
+          <Link
+            to={searchHref({ kategori: c.id })}
+            aria-label={c.name}
+            className="group flex w-full min-w-0 items-center gap-2.5 rounded-2xl bg-card p-3 ring-1 ring-border transition-shadow outline-none hover:shadow-lg hover:shadow-primary/8 hover:ring-primary/25 focus-visible:ring-2 focus-visible:ring-ring sm:gap-3 sm:p-4"
           >
-            <span className="grid size-12 place-items-center rounded-xl bg-primary/8 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
-              <CategoryIcon name={c.name} className="size-6" />
+            <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/8 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground sm:size-11">
+              <CategoryIcon name={c.name} className="size-5.5" />
             </span>
-            <h3 className="mt-4 font-semibold">
-              {/* Kartın tamamı tıklanabilir; alt kategori bağlantıları üstte kalır */}
-              <Link to={searchHref({ kategori: c.id })} className="after:absolute after:inset-0 after:rounded-2xl">
-                {c.name}
-              </Link>
-            </h3>
-            <ul className="relative mt-2 space-y-1 text-sm text-muted-foreground">
-              {c.children.slice(0, 3).map((child) => (
-                <li key={child.id}>
-                  <Link
-                    to={searchHref({ kategori: child.id })}
-                    className="transition-colors hover:text-primary hover:underline"
-                  >
-                    {child.name}
-                  </Link>
-                </li>
-              ))}
-              {c.children.length > 3 && <li className="text-xs">+{c.children.length - 3} alt kategori daha</li>}
-            </ul>
-          </article>
-        )
-      })}
-    </div>
+            <span className="min-w-0">
+              <span className="block text-sm font-semibold break-words sm:text-base">{c.name}</span>
+              <span className="hidden truncate text-xs text-muted-foreground sm:block">
+                {c.children.map((child) => child.name).join(', ')}
+              </span>
+            </span>
+          </Link>
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -230,7 +288,7 @@ export function Hero({ children }: { children: React.ReactNode }) {
         aria-hidden
         className="pointer-events-none absolute top-1/2 -right-24 -z-10 hidden size-[30rem] -translate-y-1/2 opacity-[0.06] lg:block"
       />
-      <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-14 lg:py-16">{children}</div>
+      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-12">{children}</div>
     </section>
   )
 }

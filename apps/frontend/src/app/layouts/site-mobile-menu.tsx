@@ -6,6 +6,7 @@ import { searchHref, useCategoryOptions } from '@/features/catalog/queries'
 import { BrandLogo } from '@/components/brand-logo'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { BRAND } from '@/lib/brand'
 
 /** Telefon/tablet menüsü (mobil menü): İlan Ver, sayfalar, kategoriler, yasal metinler. */
 export function MobileMenu({
@@ -75,13 +76,16 @@ export function MobileMenu({
             </nav>
           )}
 
-          <div className="flex flex-wrap gap-x-4 gap-y-1 border-t px-3 pt-4 text-xs text-muted-foreground">
-            <Link to="/kullanim-kosullari" onClick={close} className="hover:text-foreground hover:underline">
-              Kullanım Koşulları
-            </Link>
-            <Link to="/aydinlatma-metni" onClick={close} className="hover:text-foreground hover:underline">
-              Aydınlatma Metni
-            </Link>
+          <div className="space-y-2 border-t px-3 pt-3 text-xs text-muted-foreground">
+            <div className="flex flex-wrap gap-x-4">
+              <Link to="/kullanim-kosullari" onClick={close} className="py-2 hover:text-foreground hover:underline">
+                Kullanım Koşulları
+              </Link>
+              <Link to="/aydinlatma-metni" onClick={close} className="py-2 hover:text-foreground hover:underline">
+                Aydınlatma Metni
+              </Link>
+            </div>
+            <p className="leading-relaxed">{BRAND.support}</p>
           </div>
         </div>
       </SheetContent>

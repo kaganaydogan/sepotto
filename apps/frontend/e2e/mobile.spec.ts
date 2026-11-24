@@ -59,6 +59,13 @@ test.describe('yatay taşma yok', () => {
       }
       await visit(page, '/olmayan-bir-sayfa')
 
+      // Ana sayfa: uzun başlıklı gerçek kartlarla; arama yalnız vitrinde (üst üste iki arama kutusu yok)
+      await visit(page, '/')
+      const latest = page.getByRole('region', { name: 'Son eklenen ilanlar' })
+      await expect(latest.getByRole('article').filter({ hasText: longWord.title })).toBeVisible()
+      await expect(latest.getByRole('article').filter({ hasText: published.title })).toBeVisible()
+      await expect(page.getByRole('searchbox').filter({ visible: true })).toHaveCount(1)
+
       // İlan Ara: uzun başlıklı kartlar, uzun kelimeli filtre etiketi ve filtre çekmecesi
       await visit(page, `/ilanlar?q=${tag}`)
       await expect(page.getByRole('region', { name: 'Arama sonuçları' }).getByRole('article')).toHaveCount(2)
@@ -182,6 +189,42 @@ test.describe('üye, telefonda', () => {
     await expect(page).toHaveURL('/ilanlarim')
     await expect(menu).toBeHidden()
     await expect(page.getByRole('heading', { name: 'İlanlarım', level: 1 })).toBeVisible()
+  })
+
+  test('ana sayfa: mobil menüde İlan Ver ve yasal metinler, alt bilgi bağlantıları çalışır', async ({ page }) => {
+    const menu = page.getByRole('dialog', { name: 'Menü' })
+    const footer = page.getByRole('contentinfo')
+    const openMenu = async () => {
+      await page.goto('/')
+      await page.getByRole('button', { name: 'Menüyü aç' }).tap()
+      await expect(menu).toBeVisible()
+      await menu.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+    }
+    await openMenu()
+    await expectNoHorizontalOverflow(page, 'Ana sayfa › mobil menü')
+    await expect(menu).toContainText('site yönetimine başvurabilirsiniz')
+
+    const targets: [string, string, string][] = [
+      ['İlan Ver', '/ilan-ver', 'İlan Ver'],
+      ['Kullanım Koşulları', '/kullanim-kosullari', 'Kullanım Koşulları'],
+      ['Aydınlatma Metni', '/aydinlatma-metni', 'Aydınlatma Metni'],
+    ]
+    for (const [link, url, heading] of targets) {
+      await openMenu()
+      await menu.getByRole('link', { name: link, exact: true }).tap()
+      await expect(page).toHaveURL(url)
+      await expect(menu).toBeHidden()
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(heading)
+    }
+
+    await page.goto('/')
+    await expect(footer).toContainText('site yönetimine başvurabilirsiniz')
+    for (const [link, url, heading] of [...targets, ['İlan Ara', '/ilanlar', 'Tüm ilanlar'], ['İlanlarım', '/ilanlarim', 'İlanlarım']]) {
+      await page.goto('/')
+      await footer.getByRole('link', { name: link, exact: true }).tap()
+      await expect(page).toHaveURL(url)
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(heading)
+    }
   })
 
   test('İlanlarım kartındaki işlem telefonda da çalışır', async ({ page, createListing, myListing }) => {

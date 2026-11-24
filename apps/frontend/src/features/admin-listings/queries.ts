@@ -7,6 +7,7 @@ import type {
   ModerationStatus,
 } from '@sepotto/shared'
 import { api } from '@/lib/api'
+import { refreshPublicListings } from '@/features/search/queries'
 
 /** İlan yönetimi API çağrıları. Bütün anahtarlar ['admin-listings', ...] altında. */
 const KEY = ['admin-listings'] as const
@@ -69,6 +70,7 @@ export function useListingDecision(listing: Pick<AdminListingDetail, 'id' | 'upd
       queryClient.setQueryData([...KEY, 'detail', listing.id], detail)
       void queryClient.invalidateQueries({ queryKey: [...KEY, 'list'] })
       void queryClient.invalidateQueries({ queryKey: [...KEY, 'summary'] })
+      refreshPublicListings(queryClient)
     },
   })
 }

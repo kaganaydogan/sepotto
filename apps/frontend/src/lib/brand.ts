@@ -7,4 +7,5 @@ export const BRAND = {
   organization: 'Pazaryeri',
   product: 'İlan Platformu',
   logo: '/logo.png',
+  support: 'Hesap ve teknik sorunlar için site yönetimine başvurabilirsiniz.',
 } as const

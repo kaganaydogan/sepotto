@@ -1,6 +1,7 @@
 import { Link } from 'react-router'
 import { ArrowRightIcon, MessagesSquareIcon, ShieldCheckIcon, UserCheckIcon } from 'lucide-react'
 import type { SessionUser } from '@sepotto/shared'
+import { ServerUnavailable } from '@/app/guards/server-unavailable'
 import { useMe } from '@/features/auth/use-me'
 import { useCategoryOptions } from '@/features/catalog/queries'
 import { Button } from '@/components/ui/button'
@@ -19,14 +20,15 @@ import {
 } from './home-sections'
 
 /**
- * Ana Sayfa (iskelet).
- * Giriş yapmış üye: vitrin + arama, kategoriler, son eklenenler, nasıl çalışır.
- * Misafir: platformun tanıtımı + Giriş Yap / Kayıt Ol (ilanlar yalnız üyelere açık).
- * "Son eklenenler" sonra gerçek ilan kartlarıyla dolacak; şimdilik boş durum gösterir.
+ * Ana Sayfa (karar #36, #55).
+ * Giriş yapmış üye: vitrin + arama, kategoriler, son eklenen ilanlar, nasıl çalışır.
+ * Misafir: platformun tanıtımı + Giriş Yap / Kayıt Ol. İlanlar yalnız üyelere açık; misafirde hiç istenmez.
  */
 export function HomePage() {
-  const { data: me, isPending } = useMe()
+  const { data: me, isPending, isError, isFetching, refetch } = useMe()
   if (isPending) return <div className="min-h-[60svh]" aria-busy />
+  // Sunucuya ulaşılamadı: oturumu açık üyeye misafir ekranı gösterme
+  if (isError && me === undefined) return <ServerUnavailable onRetry={() => void refetch()} retrying={isFetching} />
   return me ? <MemberHome me={me} /> : <GuestHome />
 }
 
@@ -38,8 +40,8 @@ function MemberHome({ me }: { me: SessionUser }) {
   return (
     <>
       <Hero>
-        <div className="grid items-center gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-12">
-          <div className="space-y-6">
+        <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-12">
+          <div className="min-w-0 space-y-6">
             <HeroHeading>
               Merhaba {me.firstName}, kullanmadığın eşyaları değerlendir ya da aradığını diğer üyelerden bul.
             </HeroHeading>
@@ -50,14 +52,18 @@ function MemberHome({ me }: { me: SessionUser }) {
         </div>
       </Hero>
 
-      <div className="mx-auto max-w-7xl space-y-14 px-4 py-10 sm:px-6 sm:py-14">
-        <section aria-labelledby="kategoriler" className="space-y-5">
-          <SectionHeading id="kategoriler" title="Kategoriler" action={{ to: '/ilanlar', label: 'Tüm ilanlar' }} />
+      <div className="mx-auto max-w-7xl space-y-10 px-4 py-8 sm:space-y-12 sm:px-6 sm:py-10">
+        <section aria-labelledby="kategoriler" className="space-y-4">
+          <SectionHeading id="kategoriler" title="Kategoriler" />
           <CategoryGrid query={categories} />
         </section>
 
-        <section aria-labelledby="son-eklenenler" className="space-y-5">
-          <SectionHeading id="son-eklenenler" title="Son eklenen ilanlar" />
+        <section aria-labelledby="son-eklenenler" className="space-y-4">
+          <SectionHeading
+            id="son-eklenenler"
+            title="Son eklenen ilanlar"
+            action={{ to: '/ilanlar', label: 'Tümünü gör' }}
+          />
           <LatestListings />
         </section>
 
@@ -67,7 +73,6 @@ function MemberHome({ me }: { me: SessionUser }) {
   )
 }
 
-/** Kelime + kategori → İlan Ara (arama alanı). */
 // ───────────────────────── Misafir ─────────────────────────
 
 function GuestHome() {

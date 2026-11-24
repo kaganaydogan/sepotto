@@ -9,6 +9,7 @@ import type {
   UserStatus,
 } from '@sepotto/shared'
 import { api } from '@/lib/api'
+import { refreshPublicListings } from '@/features/search/queries'
 
 /** Kullanıcı yönetimi API çağrıları. Bütün anahtarlar ['admin-users', ...] altında. */
 const KEY = ['admin-users'] as const
@@ -90,6 +91,8 @@ export function useUserDecision(id: string) {
       void queryClient.invalidateQueries({ queryKey: [...KEY, 'list'] })
       void queryClient.invalidateQueries({ queryKey: [...KEY, 'history'] })
       void queryClient.invalidateQueries({ queryKey: [...KEY, 'summary'] })
+      // Askıya alınanın ilanları listelerden çıkar, etkinleştirilince geri gelir (karar #23)
+      refreshPublicListings(queryClient)
     },
   })
 }

@@ -56,15 +56,13 @@ export function SiteFooter() {
           </Link>
         </FooterColumn>
 
-        <FooterColumn title="Yardım">
-          <p className="leading-relaxed text-white/65">
-            Hesap ve teknik sorunlar için site yönetimine başvurabilirsiniz.
-          </p>
+        <FooterColumn title="İletişim">
+          <p className="leading-relaxed text-white/65">{BRAND.support}</p>
         </FooterColumn>
       </div>
 
       <div className="border-t border-white/10">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-4 text-xs text-white/50 sm:px-6">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-4 text-xs text-white/60 sm:px-6">
           <span>
             © {year} {BRAND.organization}. Yalnız üyelerin kullanımı içindir.
           </span>
@@ -81,7 +79,7 @@ export function SiteFooter() {
 function FooterColumn({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="space-y-3">
-      <p className="text-xs font-semibold tracking-wider text-white/45 uppercase">{title}</p>
+      <p className="text-xs font-semibold tracking-wider text-white/60 uppercase">{title}</p>
       <div className="flex flex-col items-start gap-2">{children}</div>
     </div>
   )

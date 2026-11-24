@@ -31,7 +31,7 @@ export function SiteHeader() {
   const { data: me, isPending } = useMe()
   const [menuOpen, setMenuOpen] = useState(false)
   // Adres değişince (ör. vitrinden arama) arama kutusu yeni kelimeyle baştan kurulsun
-  const { search } = useLocation()
+  const { pathname, search } = useLocation()
 
   return (
     <header className="sticky top-0 z-40 border-b bg-card shadow-[0_1px_0_0_var(--border),0_4px_16px_-12px_oklch(0.25_0.07_266/0.25)]">
@@ -93,9 +93,12 @@ export function SiteHeader() {
 
       {me && (
         <>
-          <div className="px-4 pb-3 md:hidden">
-            <HeaderSearch key={search} />
-          </div>
+          {/* Ana sayfada vitrinin arama alanı hemen altta: telefonda üst üste iki arama kutusu olmasın */}
+          {pathname !== '/' && (
+            <div className="px-4 pb-3 md:hidden">
+              <HeaderSearch key={search} />
+            </div>
+          )}
           <CategoryBar />
           <MobileMenu me={me} open={menuOpen} onOpenChange={setMenuOpen} />
         </>
