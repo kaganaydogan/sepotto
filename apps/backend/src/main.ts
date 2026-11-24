@@ -1,7 +1,7 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
 import { configureApp } from './app.setup.js';
-import { loadEnv } from './env.js';
+import { listenHost, loadEnv } from './env.js';
 
 loadEnv();
 
@@ -9,7 +9,7 @@ async function bootstrap() {
   const app = configureApp(await NestFactory.create(AppModule));
   const port = Number(process.env.PORT ?? 3000);
   try {
-    await app.listen(port);
+    await app.listen(port, listenHost());
   } catch (e) {
     // En sık sebep: başka bir "pnpm dev" penceresi açık kalmış. Ne yapılacağını Türkçe söyle.
     if ((e as NodeJS.ErrnoException).code === 'EADDRINUSE') {

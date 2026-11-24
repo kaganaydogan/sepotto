@@ -14,3 +14,12 @@ export function loadEnv() {
     );
   }
 }
+
+/**
+ * Backend'in dinlediği adres (karar #57). Varsayılan yalnız bu bilgisayar: aynı ağdaki (ör. ortak Wi-Fi) başka bir cihaz
+ * API'ye doğrudan bağlanamaz; site API'ye aynı bilgisayardaki Vite / ters proxy üzerinden ulaşır. Proxy başka bir
+ * makinedeyse API_HOST bilerek ayarlanır; unutulursa dışarıya kapalı kalır.
+ */
+export function listenHost(env: NodeJS.ProcessEnv = process.env): string {
+  return env.API_HOST?.trim() || '127.0.0.1';
+}

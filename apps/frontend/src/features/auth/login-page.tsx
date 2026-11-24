@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { FieldGroup } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { AuthShell } from './auth-shell'
+import { DevAccounts } from './dev-accounts'
 import { ME_QUERY_KEY } from './use-me'
 import type { LoginRedirectState } from './redirect'
 import type { ForgotPasswordState } from './forgot-password-page'
@@ -113,6 +114,19 @@ export function LoginPage() {
               </Link>
             </div>
           </div>
+
+          {/* GEÇİCİ: yalnız `pnpm dev`de görünür, yayından önce silinecek (dev-accounts.tsx) */}
+          {import.meta.env.DEV && (
+            <DevAccounts
+              disabled={isSubmitting}
+              onSelect={(values) => {
+                form.setValue('email', values.email)
+                form.setValue('password', values.password)
+                form.clearErrors()
+                void onSubmit()
+              }}
+            />
+          )}
 
           <Button type="submit" size="lg" className="h-10 w-full" disabled={isSubmitting}>
             {isSubmitting ? 'Giriş yapılıyor…' : 'Giriş Yap'}
