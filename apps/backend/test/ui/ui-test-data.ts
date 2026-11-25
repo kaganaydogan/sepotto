@@ -72,6 +72,8 @@ interface UiTestRun {
   };
   /** Kayıt testinin kullanacağı, henüz var olmayan e-posta */
   registerEmail: string;
+  /** Tur başında var olan ilan fotoğrafları (arayüz testlerinde istenmez) */
+  otherPhotos: string[];
 }
 
 assertLocalDatabase(process.env.DATABASE_URL);
@@ -215,6 +217,7 @@ async function setup(dir: string) {
       },
     },
     registerEmail: email('kayit'),
+    otherPhotos: (await prisma.listingPhoto.findMany({ where: { listing: { status: 'PUBLISHED' } }, select: { id: true } })).map((p) => p.id),
   };
   await mkdir(dir, { recursive: true });
   await writeFile(path.join(dir, 'run.json'), JSON.stringify(run, null, 2));

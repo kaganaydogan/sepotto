@@ -35,6 +35,8 @@ export interface RunData {
   category: { parentName: string; children: Record<CategoryKey, { id: string; name: string }> }
   /** Kayıt testinin kullanacağı, henüz var olmayan e-posta */
   registerEmail: string
+  /** Tur başlamadan önce var olan (deneme) ilan fotoğrafları: testlerde istenmez (bkz. fixtures.ts) */
+  otherPhotos: string[]
 }
 
 let cached: RunData | undefined

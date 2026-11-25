@@ -3,6 +3,7 @@
  *   - uye@sepotto.test (Ayşe): İlanlarım'ın her sekmesi için bir ilan (taslak, onay bekliyor, yayında,
  *     reddedildi, pasif, tamamlandı, yayından kaldırıldı)
  *   - uye2@sepotto.test (Mehmet): onay kuyruğunda bekleyenler ve yayında ilanlar
+ *   - ikisine: vitrini dolduran gerçek fotoğraflı 18 yayında ilan (karar #67)
  *
  * Çalıştır:  pnpm db:demo            → eksik deneme ilanlarını kurar (tekrar çalıştırmak güvenli, kopya oluşmaz)
  *            pnpm db:demo --sifirla  → deneme ilanlarını silip baştan kurar (tarihler yeniden "bugün"e göre ayarlanır)
@@ -15,7 +16,7 @@
 import { PrismaPg } from '@prisma/adapter-pg';
 import sharp from 'sharp';
 import { randomUUID } from 'node:crypto';
-import { rm } from 'node:fs/promises';
+import { readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { Prisma, PrismaClient, type ListingStatus } from '../src/generated/prisma/client.js';
 import { PhotoStorage } from '../src/listings/photo-storage.js';
@@ -42,8 +43,11 @@ interface Demo {
   description: string;
   price: number | null;
   attributes?: Record<string, string | number | boolean>;
-  colors: [string, string];
-  photos: number;
+  /** Çizilen deneme fotoğrafının renkleri ve adedi */
+  colors?: [string, string];
+  photos?: number;
+  /** Gerçek fotoğraf: prisma/demo-photos/<ad>.jpg (Unsplash Lisansı: ücretsiz) */
+  files?: string[];
   status: ListingStatus;
   /** Son durum değişikliği kaç saat önce */
   hoursAgo: number;
@@ -120,6 +124,103 @@ const DEMOS: Demo[] = [
     description: 'A+ enerji sınıfı, 4 yıllık. Taşınma nedeniyle satılık; nakliye alıcıya aittir.',
     colors: ['#0369a1', '#7dd3fc'], photos: 2, status: 'PUBLISHED', hoursAgo: 120,
   },
+  // ── Dolu bir vitrin için yayındakiler (gerçek fotoğraflı, karar #67) ──
+  {
+    n: 13, owner: 'uye2', category: 'Mobilya', title: 'Üçlü kadife koltuk, zümrüt yeşili', price: 12400,
+    description: 'Az kullanıldı, kumaşında leke ve yırtık yok. Ahşap ayakları sökülebiliyor.',
+    files: ['koltuk'], status: 'PUBLISHED', hoursAgo: 3,
+  },
+  {
+    n: 14, owner: 'uye', category: 'Telefon', title: 'Akıllı saat, iki kayışlı', price: 1850,
+    description: 'Kutusunda duruyor, yedek kayışı ve şarj aparatı var. Ekranında çizik yok.',
+    attributes: { durum: 'Az kullanılmış' },
+    files: ['kol'], status: 'PUBLISHED', hoursAgo: 4,
+  },
+  {
+    n: 15, owner: 'uye2', category: 'Mobilya', title: 'Ahşap bar taburesi', price: 420,
+    description: 'Masif ahşap, 75 cm. Sağlam, sallanmıyor. Elden teslim edilir.',
+    files: ['tabure'], status: 'PUBLISHED', hoursAgo: 6,
+  },
+  {
+    n: 16, owner: 'uye', category: 'Bilgisayar', title: 'Kulak üstü kablosuz kulaklık', price: 2100,
+    description: 'Gürültü engelleme çalışıyor, pil ömrü yaklaşık 25 saat. Kutusu var.',
+    attributes: { durum: 'Az kullanılmış' },
+    files: ['kulaklik2'], status: 'PUBLISHED', hoursAgo: 8,
+  },
+  {
+    n: 17, owner: 'uye2', category: 'Mobilya', title: 'Metal masa lambası, mat gri', price: 680,
+    description: 'Ayarlanabilir başlıklı masa lambası. Ampulüyle birlikte verilir.',
+    files: ['lamba'], status: 'PUBLISHED', hoursAgo: 11,
+  },
+  {
+    n: 18, owner: 'uye', category: 'Bisiklet', title: 'Yol bisikleti, 54 kadro', price: 14900,
+    description: 'Bakımı yeni yapıldı, lastikleri değişti. Boy 175–182 cm için uygun.',
+    files: ['bisiklet'], status: 'PUBLISHED', hoursAgo: 14,
+  },
+  {
+    n: 19, owner: 'uye2', category: 'Bilgisayar', title: 'Dizüstü bilgisayar, 16 GB RAM', price: 27500,
+    description: '512 GB SSD, pil sağlığı iyi. Faturası ve kutusu duruyor.',
+    attributes: { durum: 'Az kullanılmış' },
+    files: ['laptop'], status: 'PUBLISHED', hoursAgo: 18,
+  },
+  {
+    n: 20, owner: 'uye', category: 'Kitap', title: 'Şiir kitabı, İngilizce', price: 140,
+    description: 'Sayfaları temiz, altı çizili yer yok.',
+    files: ['kitap2'], status: 'PUBLISHED', hoursAgo: 22,
+  },
+  {
+    n: 21, owner: 'uye2', category: 'Mobilya', title: 'Duvar saati, ceviz kaplama', price: 390,
+    description: 'Sessiz mekanizmalı, 30 cm çap. Pille çalışır.',
+    files: ['saat'], status: 'PUBLISHED', hoursAgo: 28,
+  },
+  {
+    n: 22, owner: 'uye', category: 'Mobilya', title: 'Sarı berjer, tekli', price: 4600,
+    description: 'Okuma köşesi için ideal, kumaşı silinebilir. Taşınma nedeniyle satılık.',
+    files: ['berjer'], status: 'PUBLISHED', hoursAgo: 33,
+  },
+  {
+    n: 23, owner: 'uye2', category: 'Telefon', title: 'Akıllı telefon, 128 GB, kutulu', price: 21500,
+    description: 'Pil sağlığı %91. Kılıfı ve ekran koruyucusuyla birlikte.',
+    attributes: { durum: 'Az kullanılmış' },
+    files: ['tel'], status: 'PUBLISHED', hoursAgo: 40,
+  },
+  {
+    n: 24, owner: 'uye', category: 'Bilgisayar', title: 'İnce dizüstü, 512 GB', price: 34000,
+    description: 'Hafif ve sessiz, günlük iş için kullanıldı. Şarj aleti orijinal.',
+    attributes: { durum: 'Az kullanılmış' },
+    files: ['mac'], status: 'PUBLISHED', hoursAgo: 46,
+  },
+  {
+    n: 25, owner: 'uye2', category: 'Mobilya', title: 'İkili koltuk, kiremit kumaş', price: 8600,
+    description: 'Minderleri yıkanabilir, iki yastığıyla verilir.',
+    files: ['kirmizi'], status: 'PUBLISHED', hoursAgo: 52,
+  },
+  {
+    n: 26, owner: 'uye', category: 'Bisiklet', title: 'Şehir bisikleti, deri sele', price: 11200,
+    description: 'Tek vites, hafif kadro. Işığı ve kilidi hediye.',
+    files: ['bisiklet2'], status: 'PUBLISHED', hoursAgo: 60,
+  },
+  {
+    n: 27, owner: 'uye2', category: 'Bebek ve Çocuk', title: 'Ahşap oyuncak ve peluş seti', price: 750,
+    description: 'Temizlendi, eksiği yok. 1–4 yaş için uygun.',
+    files: ['bebek'], status: 'PUBLISHED', hoursAgo: 70,
+  },
+  {
+    n: 28, owner: 'uye', category: 'Bilgisayar', title: 'Siyah kablolu kulaklık', price: 650,
+    description: 'Katlanabiliyor, mikrofonu çalışıyor.',
+    attributes: { durum: 'Az kullanılmış' },
+    files: ['kulaklik'], status: 'PUBLISHED', hoursAgo: 80,
+  },
+  {
+    n: 29, owner: 'uye2', category: 'Kitap', title: 'Klasik roman seti, 8 kitap', price: 260,
+    description: 'Ciltleri sağlam, sayfaları temiz.',
+    files: ['kitap'], status: 'PUBLISHED', hoursAgo: 90,
+  },
+  {
+    n: 30, owner: 'uye', category: 'Beyaz Eşya', title: 'Retro mini buzdolabı, turkuaz', price: 6900,
+    description: 'Sessiz çalışıyor, iki yıllık. Nakliye alıcıya aittir.',
+    files: ['dolap'], status: 'PUBLISHED', hoursAgo: 100,
+  },
 ];
 
 const createKey = (n: number) => `dddddddd-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -169,6 +270,11 @@ async function photo(label: string, [c1, c2]: [string, string], i: number): Prom
   return sharp(Buffer.from(svg)).jpeg({ quality: 88 }).toBuffer();
 }
 
+async function photosOf(d: Demo): Promise<Buffer[]> {
+  if (d.files) return Promise.all(d.files.map((f) => readFile(new URL(`./demo-photos/${f}.jpg`, import.meta.url))));
+  return Promise.all(Array.from({ length: d.photos ?? 0 }, (_, i) => photo(d.title.split(',')[0], d.colors ?? ['#0B7271', '#FFC94D'], i)));
+}
+
 async function main() {
   const people = await prisma.user.findMany({
     where: { email: { in: ['uye@sepotto.test', 'uye2@sepotto.test', 'moderator@sepotto.test'] } },
@@ -215,8 +321,8 @@ async function main() {
 
     // Fotoğraflar: önce diske (gerçek işleme hattı), sonra veritabanına
     const photoRows: Prisma.ListingPhotoCreateManyListingInput[] = [];
-    for (let i = 0; i < d.photos; i++) {
-      const p = await storage.process(await photo(d.title.split(',')[0], d.colors, i), ['image/jpeg']);
+    for (const [i, buffer] of (await photosOf(d)).entries()) {
+      const p = await storage.process(buffer, ['image/jpeg']);
       const photoId = randomUUID();
       const lg = storage.key(id, photoId, 'lg');
       const sm = storage.key(id, photoId, 'sm');

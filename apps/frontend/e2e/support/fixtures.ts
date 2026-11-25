@@ -113,6 +113,11 @@ export const test = base.extend<Fixtures>({
 
   apiErrorGuard: [
     async ({ page }, provide) => {
+      // Veritabanındaki deneme ilanlarının fotoğrafları istenmez: kaç deneme ilanı olursa olsun tur, fotoğraf istek
+      // sınırına (karar #51) takılmasın. `page.route` değil CDP: tarayıcının önbelleği açık kalır.
+      const cdp = await page.context().newCDPSession(page)
+      await cdp.send('Network.enable')
+      await cdp.send('Network.setBlockedURLs', { urls: runData().otherPhotos.map((id) => `*/listing-photos/${id}/*`) })
       const problems: string[] = []
       page.on('response', (res) => {
         if (res.url().includes('/api/') && (res.status() >= 500 || res.status() === 429)) {
