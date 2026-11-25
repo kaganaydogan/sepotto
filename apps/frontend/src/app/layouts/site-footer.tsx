@@ -5,7 +5,7 @@ import { useMe } from '@/features/auth/use-me'
 import { BrandLogo } from '@/components/brand-logo'
 import { BRAND } from '@/lib/brand'
 
-/** Alt bilgi: site, sayfa bağlantıları, yasal metinler, iletişim. */
+/** Alt bilgi: marka, sayfa bağlantıları, yasal metinler, iletişim. */
 export function SiteFooter() {
   const { data: me } = useMe()
   const [year] = useState(() => new Date().getFullYear())
@@ -15,7 +15,7 @@ export function SiteFooter() {
     <footer className="bg-brand-deep text-sm text-white">
       <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:grid-cols-2 sm:px-6 lg:grid-cols-[2fr_1fr_1fr_1.4fr]">
         <div className="space-y-3">
-          <BrandLogo tone="inverse" />
+          <BrandLogo tone="inverse" className="h-10" />
           <p className="max-w-sm leading-relaxed text-white/65">
             Üyelerin güvenle alışveriş yaptığı, her ilanın moderatör onayından geçtiği alışveriş platformu.
           </p>
@@ -63,7 +63,7 @@ export function SiteFooter() {
       <div className="border-t border-white/10">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-4 text-xs text-white/60 sm:px-6">
           <span>
-            © {year} {BRAND.organization}
+            © {year} {BRAND.name}
           </span>
           <span className="flex items-center gap-1.5">
             <ShieldCheckIcon className="size-3.5" aria-hidden />
@@ -88,7 +88,7 @@ export function CompactFooter() {
   return (
     <footer className="border-t border-white/10 bg-brand-deep text-xs text-white">
       <div className="mx-auto flex max-w-7xl flex-col items-center gap-x-6 gap-y-1 px-4 py-2.5 short:py-1.5 sm:px-6 sm:not-short:py-3 xl:flex-row xl:justify-between">
-        <BrandLogo tone="inverse" className="hidden shrink-0 xl:flex [&>img]:size-8" />
+        <BrandLogo tone="inverse" className="hidden h-7 xl:block" />
         <ul className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-white/80 max-[359px]:gap-x-2 max-[359px]:text-[0.6875rem] sm:gap-x-7">
           {FACTS.map(({ icon: Icon, text }) => (
             <li key={text} className="flex items-center gap-2 whitespace-nowrap">
@@ -98,7 +98,7 @@ export function CompactFooter() {
           ))}
         </ul>
         <p className="text-center text-white/60 xl:text-right">
-          © {year} {BRAND.organization}
+          © {year} {BRAND.name}
           <span className="mt-0.5 hidden xl:block">{BRAND.support}</span>
         </p>
       </div>

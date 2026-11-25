@@ -68,25 +68,26 @@
 
 :root {
     --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
+    --foreground: oklch(0.285 0.037 192.5);
     --card: oklch(1 0 0);
-    --card-foreground: oklch(0.145 0 0);
+    --card-foreground: oklch(0.285 0.037 192.5);
     --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.145 0 0);
-    /* Marka rengi: lacivert. Bütün düğme ve vurgular buradan gelir; değiştirmek için yalnız bu satırlar. */
-    --primary: oklch(0.37 0.095 266);
+    --popover-foreground: oklch(0.285 0.037 192.5);
+    /* Marka rengi: petrol yeşili (karar #66). Logodaki #0E7C7B'nin bir tık koyusu (#0B7271): açık yeşil zemindeki yazı da
+       okunurluk sınırının (4.5) üstünde kalsın. Bütün düğme ve vurgular buradan gelir. */
+    --primary: oklch(0.501 0.083 193.7);
     --primary-foreground: oklch(0.985 0 0);
-    /* İkinci marka rengi: altın sarısı. Yalnız ana eylem (İlan Ver) ve küçük vurgular; her yerde kullanma. */
-    --cta: oklch(0.82 0.15 78);
-    --cta-foreground: oklch(0.27 0.06 60);
-    /* Koyu lacivert: alt bilgi, ana sayfa vitrini, giriş ekranı zemini */
-    --brand-deep: oklch(0.25 0.07 266);
-    --secondary: oklch(0.965 0.012 262);
-    --secondary-foreground: oklch(0.37 0.095 266);
-    --muted: oklch(0.97 0.004 262);
-    --muted-foreground: oklch(0.52 0.02 262);
-    --accent: oklch(0.955 0.018 262);
-    --accent-foreground: oklch(0.37 0.095 266);
+    /* İkinci marka rengi: sarı (#FFC94D); üstündeki yazı her zaman koyu. Yalnız ana eylem (İlan Ver) ve küçük vurgular; her yerde kullanma. */
+    --cta: oklch(0.863 0.149 84.7);
+    --cta-foreground: oklch(0.285 0.037 192.5);
+    /* Koyu yeşil (#0F1F1E): alt bilgi, ana sayfa vitrini, giriş ekranı zemini */
+    --brand-deep: oklch(0.225 0.022 190.6);
+    --secondary: oklch(0.962 0.012 192);
+    --secondary-foreground: oklch(0.437 0.072 193.5);
+    --muted: oklch(0.973 0.004 192);
+    --muted-foreground: oklch(0.505 0.021 192);
+    --accent: oklch(0.950 0.016 192.1);
+    --accent-foreground: oklch(0.437 0.072 193.5);
     --destructive: oklch(0.577 0.245 27.325);
     /* Durum renkleri (karar #36). Her durumun üç tonu var:
        <durum>        → simge, nokta, çerçeve (ring-<durum>/20), dolu zemin
@@ -106,9 +107,9 @@
     --info: oklch(0.588 0.158 241.966);
     --info-soft: oklch(0.977 0.013 236.62);
     --info-strong: oklch(0.443 0.11 240.79);
-    --border: oklch(0.915 0.008 262);
-    --input: oklch(0.89 0.01 262);
-    --ring: oklch(0.6 0.13 262);
+    --border: oklch(0.908 0.011 189.8);
+    --input: oklch(0.880 0.013 190);
+    --ring: oklch(0.62 0.1 193);
     --chart-1: oklch(0.87 0 0);
     --chart-2: oklch(0.556 0 0);
     --chart-3: oklch(0.439 0 0);
@@ -116,13 +117,13 @@
     --chart-5: oklch(0.269 0 0);
     --radius: 0.625rem;
     --sidebar: oklch(0.985 0 0);
-    --sidebar-foreground: oklch(0.145 0 0);
-    --sidebar-primary: oklch(0.37 0.095 266);
+    --sidebar-foreground: oklch(0.285 0.037 192.5);
+    --sidebar-primary: oklch(0.501 0.083 193.7);
     --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.955 0.018 262);
-    --sidebar-accent-foreground: oklch(0.37 0.095 266);
-    --sidebar-border: oklch(0.915 0.008 262);
-    --sidebar-ring: oklch(0.6 0.13 262);
+    --sidebar-accent: oklch(0.950 0.016 192.1);
+    --sidebar-accent-foreground: oklch(0.437 0.072 193.5);
+    --sidebar-border: oklch(0.908 0.011 189.8);
+    --sidebar-ring: oklch(0.62 0.1 193);
 }
 
 .dark {

@@ -6,7 +6,7 @@ import { api } from '@/lib/api'
  * Çıkış Yap: sunucudaki oturumu kapatır ve giriş ekranını SAYFAYI YENİLEYEREK açar.
  *
  * Neden yenileme? (1) Önceki kullanıcının tarayıcı belleğindeki bütün verisi (ilanlar, mesajlar...)
- * kesin olarak silinir; ortak bilgisayar kullanılabilir. (2) Uygulama içi yönlendirme,
+ * kesin olarak silinir; ortak bilgisayar kullanılıyor olabilir. (2) Uygulama içi yönlendirme,
  * korumalı sayfanın "girişten sonra buraya dön" yönlendirmesiyle yarışıp bir sonraki kullanıcıyı
  * öncekinin sayfasına götürebiliyordu.
  */

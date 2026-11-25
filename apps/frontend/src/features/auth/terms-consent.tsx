@@ -32,7 +32,7 @@ interface TermsConsentProps {
 }
 
 /**
- * Kayıt formu: Bilgilendirme metni ve kullanım koşulları.
+ * Kayıt formu: aydınlatma metni ve kullanım koşulları.
  * Tek satırlık onay; metinler sayfadan çıkmadan pencerede açılır.
  */
 export function TermsConsent({ checked, onCheckedChange, onBlur, error, inputRef }: TermsConsentProps) {

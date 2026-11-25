@@ -99,7 +99,7 @@ const SECTIONS: { label: string; items: NavItem[] }[] = [
 ]
 
 /**
- * Yönetim alanının iskeleti: solda lacivert yan menü, üstte bildirim zili + hesap menüsü.
+ * Yönetim alanının iskeleti: solda koyu yeşil yan menü, üstte bildirim zili + hesap menüsü.
  * Yalnız yetkililer (moderatör, yönetici) girer; üyeye "erişim yok" ekranı gösterilir.
  * Asıl yetki kontrolü backend'de; bu yalnız arayüzdür.
  */
@@ -166,7 +166,7 @@ function AdminShell({ me }: { me: SessionUser }) {
               <MenuIcon className="size-5" aria-hidden />
             </Button>
             <Link to="/yonetim" className="lg:hidden" aria-label="Yönetim paneli">
-              <BrandLogo className="[&>span]:hidden sm:[&>span]:flex" />
+              <BrandLogo className="h-9" />
             </Link>
             <p className="hidden text-sm font-medium text-muted-foreground lg:block">Yönetim paneli</p>
 
@@ -202,7 +202,7 @@ function Sidebar({ me, onNavigate }: { me: SessionUser; onNavigate?: () => void 
     <div className="flex h-full flex-col">
       <div className="flex h-16 shrink-0 items-center border-b border-white/10 px-5">
         <Link to="/yonetim" onClick={onNavigate} aria-label="Yönetim paneli">
-          <BrandLogo tone="inverse" />
+          <BrandLogo tone="inverse" className="h-9" />
         </Link>
       </div>
 

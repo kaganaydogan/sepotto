@@ -68,8 +68,8 @@ const DEMOS: Demo[] = [
     colors: ['#0f766e', '#2dd4bf'], photos: 3, status: 'PUBLISHED', hoursAgo: 72,
   },
   {
-    n: 4, owner: 'uye', category: 'Kiralık Daire', title: 'Metroya 5 dakika yürüme mesafesinde 2+1', price: 18000,
-    description: 'Güney cephe, doğalgazlı, asansörlü binada 3. kat. Aidat kiraya dahil. Merkeze çok yakın.',
+    n: 4, owner: 'uye', category: 'Kiralık Daire', title: 'Merkeze 5 dakika yürüme mesafesinde 2+1', price: 18000,
+    description: 'Güney cephe, doğalgazlı, asansörlü binada 3. kat. Aidat kiraya dahil. Metroya çok yakın.',
     attributes: { odaSayisi: '2+1', esyali: false },
     colors: ['#9a3412', '#fbbf24'], photos: 3, status: 'PUBLISHED', hoursAgo: 26,
   },
@@ -95,7 +95,7 @@ const DEMOS: Demo[] = [
     description: 'Ofisten çıkan monitör, sorunsuz çalışıyor.',
     attributes: { durum: 'Kullanılmış' },
     colors: ['#4c1d95', '#a78bfa'], photos: 1, status: 'REMOVED', hoursAgo: 30,
-    reason: 'Yasaklı ilan: yasaklı ürün satılamaz (karar tablosu #4).',
+    reason: 'Yasaklı ilan: size ait olmayan ürün satılamaz (karar tablosu #4).',
   },
   // ── Mehmet: onay kuyruğu ve yayındakiler ──
   {

@@ -9,7 +9,7 @@ import { createValidationPipe } from './common/validation.js';
  */
 export function configureApp(app: INestApplication) {
   // Ters proxy (nginx vb.) arkasında gerçek istemci IP'si X-Forwarded-For'dan okunur. Ayarlanmazsa
-  // herkes proxy'nin IP'si görünür ve IP başına istek sınırı (giriş, kayıt) herkesi birlikte keser.
+  // herkes proxy'nin IP'si görünür ve IP başına istek sınırı (giriş, kayıt) bütün kullanıcıları birlikte keser.
   const trustProxy = parseTrustProxy(process.env.TRUST_PROXY);
   if (trustProxy !== undefined) app.getHttpAdapter().getInstance().set('trust proxy', trustProxy);
 

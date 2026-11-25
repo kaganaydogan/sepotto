@@ -17,7 +17,7 @@ import { BRAND } from '@/lib/brand'
 
 /**
  * Kullanım Koşulları ve Aydınlatma Metni'nin sözleri (karar tablosu #15). Sayfa ve Kayıt Ol penceresi aynı metni
- * gösterir; görünüm legal-sections.tsx'te. Site ve ürün adı `lib/brand.ts`'den gelir.
+ * gösterir; görünüm legal-sections.tsx'te. Marka adı `lib/brand.ts`'den gelir.
  * Metin değişirse LEGAL_UPDATED tarihi de güncellenir.
  */
 export const LEGAL_UPDATED = '25 Kasım 2026'
@@ -47,7 +47,7 @@ export const TERMS: LegalDoc = {
       id: 'kapsam',
       title: '1. Kapsam',
       icon: FileTextIcon,
-      text: `${BRAND.product}, ${BRAND.organization} üyelerinin kişisel eşya, vasıta, emlak ve benzeri ilanlarını birbirleriyle paylaşması için sunulur. Ticari faaliyet amacıyla kullanılamaz.`,
+      text: `${BRAND.name}, üyelerin ürünlerini ilan olarak yayımladığı ve birbirleriyle alışveriş yaptığı bir platformdur.`,
     },
     {
       id: 'hesap',
@@ -67,8 +67,8 @@ export const TERMS: LegalDoc = {
       items: [
         'İlaç, tıbbi malzeme ve cihazlar',
         'Silah ve benzeri tehlikeli ürünler',
-        'Kişisel ya da gizli bilgi içeren her türlü içerik',
-        'Size ait olmayan eşya',
+        'Başkasının kişisel verisini veya gizli bilgi içeren her türlü içerik',
+        'Size ait olmayan veya satma yetkiniz bulunmayan ürünler',
         'Yasalara aykırı, yanıltıcı veya başkasının haklarını ihlal eden her türlü ilan',
       ],
     },
@@ -88,7 +88,7 @@ export const TERMS: LegalDoc = {
       id: 'sorumluluk',
       title: '6. Sorumluluk',
       icon: ScaleIcon,
-      text: 'Alışveriş ilan sahibi ile alıcı arasında gerçekleşir. Site, ilan içeriklerinin doğruluğundan ve taraflar arasındaki alışverişin sonucundan sorumlu değildir.',
+      text: 'Alışveriş ilan sahibi ile alıcı arasında gerçekleşir. Site yönetimi, ilan içeriklerinin doğruluğundan ve taraflar arasındaki alışverişin sonucundan sorumlu değildir.',
     },
   ],
 }
@@ -101,7 +101,7 @@ export const PRIVACY: LegalDoc = {
       id: 'giris',
       title: 'Giriş',
       icon: InfoIcon,
-      text: `6698 sayılı Kişisel Verilerin Korunması Kanunu (KVKK) uyarınca, veri sorumlusu sıfatıyla ${BRAND.organization} olarak ${BRAND.product} kapsamında işlenen kişisel verileriniz hakkında sizi bilgilendiririz.`,
+      text: `6698 sayılı Kişisel Verilerin Korunması Kanunu (KVKK) uyarınca, veri sorumlusu sıfatıyla ${BRAND.name} olarak platformumuzda işlenen kişisel verileriniz hakkında sizi bilgilendiririz.`,
     },
     {
       id: 'islenen-veriler',
@@ -129,13 +129,13 @@ export const PRIVACY: LegalDoc = {
       id: 'aktarim-ve-saklama',
       title: 'Aktarım ve saklama',
       icon: ArchiveIcon,
-      text: 'Verileriniz üçüncü kişilere aktarılmaz; yasal zorunluluk hâlleri saklıdır. Verileriniz sitenin kişisel veri saklama ve imha politikasında belirtilen süre boyunca saklanır.',
+      text: 'Verileriniz üçüncü kişilere aktarılmaz; yasal zorunluluk hâlleri saklıdır. Verileriniz kişisel veri saklama ve imha politikamızda belirtilen süre boyunca saklanır.',
     },
     {
       id: 'haklariniz',
       title: 'Haklarınız',
       icon: UserCheckIcon,
-      text: `KVKK'nın 11. maddesi uyarınca verilerinizin işlenip işlenmediğini öğrenme, düzeltilmesini veya silinmesini isteme gibi haklara sahipsiniz. Başvurularınızı yazılı olarak veya kayıtlı elektronik posta (KEP), güvenli elektronik imza ya da sitede kayıtlı e-posta adresiniz aracılığıyla veri sorumlusu ${BRAND.organization} yönetimine iletebilirsiniz.`,
+      text: `KVKK'nın 11. maddesi uyarınca verilerinizin işlenip işlenmediğini öğrenme, düzeltilmesini veya silinmesini isteme gibi haklara sahipsiniz. Başvurularınızı yazılı olarak veya kayıtlı elektronik posta (KEP), güvenli elektronik imza ya da sistemde kayıtlı e-posta adresiniz aracılığıyla veri sorumlusu ${BRAND.name} yönetimine iletebilirsiniz.`,
     },
   ],
 }

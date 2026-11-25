@@ -63,7 +63,7 @@ const COPY: Record<ModerationAction, Copy> = {
     reasonPlaceholder: 'Hangi kurala aykırı olduğunu yazın.',
     presets: [
       'Yasaklı ilan: ilaç ve tıbbi malzeme satışı yapılamaz.',
-      'Yasaklı ilan: yasaklı ürün satılamaz.',
+      'Yasaklı ilan: size ait olmayan ürün satılamaz.',
       'İlan kişisel ya da gizli bilgi içeriyor.',
       'Yasaklı ilan: silah veya tehlikeli ürün.',
     ],

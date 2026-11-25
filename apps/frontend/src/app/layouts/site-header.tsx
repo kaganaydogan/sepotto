@@ -67,8 +67,10 @@ export function SiteHeader() {
         >
           <MenuIcon className="size-5" aria-hidden />
         </Button>
-        <Link to="/" aria-label={`${BRAND.organization} ${BRAND.product} – Ana Sayfa`} className="shrink-0 whitespace-nowrap">
-          <BrandLogo className="max-[18em]:[&>img]:size-8 lg:[&>img]:size-11 [&>span]:hidden" />
+        <Link to="/" aria-label={`${BRAND.name} – Ana Sayfa`} className="shrink-0 whitespace-nowrap">
+          {/* Yazılı logo yer olan ekranlarda; telefonda ve kategorilerin sıkıştığı 1024–1279 px'te yalnız simge */}
+          <BrandLogo variant="mark" animate className="h-9 max-[18em]:h-8 md:max-lg:hidden xl:hidden" />
+          <BrandLogo animate className="hidden h-9 md:max-lg:block xl:block" />
         </Link>
 
         <CategoryNav inert={searching === 'wide'} />

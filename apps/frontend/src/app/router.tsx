@@ -139,7 +139,7 @@ export const router = createBrowserRouter([
         ],
       },
       {
-        // Yönetim alanı: kendi iskeleti (lacivert yan menü). Yalnız yetkililer girer (AdminLayout kontrol eder).
+        // Yönetim alanı: kendi iskeleti (koyu yeşil yan menü). Yalnız yetkililer girer (AdminLayout kontrol eder).
         path: '/yonetim',
         element: <AdminLayout />,
         HydrateFallback: () => null,

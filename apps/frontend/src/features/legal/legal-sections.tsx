@@ -147,7 +147,7 @@ export function SectionPanel({ doc, current, onPick, headingAs: Heading = 'h2', 
     >
       {/* Silik logo filigranı: kısa bölümlerde kart boş durmasın */}
       <img
-        src={BRAND.logo}
+        src={BRAND.mark}
         alt=""
         aria-hidden
         className="pointer-events-none absolute right-6 -bottom-10 -z-10 hidden size-72 opacity-[0.07] grayscale-[30%] lg:block"

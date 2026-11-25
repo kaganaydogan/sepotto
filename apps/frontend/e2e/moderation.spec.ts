@@ -140,7 +140,7 @@ test('yayındaki ilan gerekçeyle kaldırılır; gerekçe ve karar veren saklan�
   const l = await createListing({ title: `Serum askısı ${tag}` })
   const other = await createListing({ title: `Tansiyon aleti ${tag}` })
   const moderator = fullName(runData().accounts.moderator)
-  const text = 'Yasaklı ilan: yasaklı ürün satılamaz.'
+  const text = 'Yasaklı ilan: size ait olmayan ürün satılamaz.'
 
   // Üye: yönetim ekranı açılmaz, doğrudan istek reddedilir, ilan yayında kalır
   const plainMember = await api('owner')

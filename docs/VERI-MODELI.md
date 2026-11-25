@@ -31,7 +31,8 @@ erDiagram
         enum role "MEMBER | MODERATOR | ADMIN"
         enum status "PENDING | ACTIVE | REJECTED | SUSPENDED"
         string phone "isteğe bağlı"
-        bool showPhone "satıcı özetinde göster"
+        bool showPhone "satıcı özetinde göster (yalnız giriş yapmış üyelere, #63)"
+        datetime emailVerifiedAt "e-postasını doğruladığı an (#62)"
     }
     Listing {
         uuid id
@@ -62,6 +63,7 @@ ilişkileri yoktur; kim ve hangi kayıt bilgisi kimlik olarak saklanır.
 | Kural | Nasıl sağlanıyor |
 |---|---|
 | Aynı e-postayla iki hesap olmaz | `User.email` benzersiz |
+| Doğrulama ve şifre yenileme bağlantısı birbirinin yerine kullanılamaz (#62) | Ayrı tablolar; token yalnız SHA-256 özeti olarak saklanır |
 | Aynı favori iki kez eklenmez | `Favorite` birincil anahtarı `(userId, listingId)` |
 | Aynı ilan + aynı iki kişi = tek konuşma | `Conversation (listingId, buyerId)` benzersiz |
 | Mesaj çift gönderilmez | `Message (conversationId, senderId, clientMessageId)` benzersiz |

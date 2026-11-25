@@ -34,7 +34,7 @@ export function ListingPreview({ open, onOpenChange, values, fields, categoryPat
       <DialogContent className="max-w-4xl gap-0 p-0 sm:max-w-4xl">
         <DialogHeader className="border-b px-5 py-4">
           <DialogTitle>Önizleme</DialogTitle>
-          <DialogDescription>İlanınız onaylandığında diğer üyeler böyle görecek.</DialogDescription>
+          <DialogDescription>İlanınız onaylandığında herkes böyle görecek.</DialogDescription>
         </DialogHeader>
 
         <div className="grid gap-6 p-5 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">

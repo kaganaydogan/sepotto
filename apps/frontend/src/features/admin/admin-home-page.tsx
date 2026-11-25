@@ -169,7 +169,7 @@ function ModeratorOverview() {
           value={s.published}
           icon={EyeIcon}
           tone="bg-emerald-100 text-emerald-700"
-          note="Üyelerin gördüğü ilanlar"
+          note="Herkesin gördüğü ilanlar"
         />
       </section>
       <ListingQueuePanel />

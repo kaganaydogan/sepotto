@@ -7,7 +7,7 @@ import type { Role } from '../roles.js';
  * Ad soyad, e-posta, rol, hesap durumu ve üyelik tarihi salt okunurdur (adı yönetici onaylar, rolü yönetici verir).
  */
 
-/** Telefon: rakam, boşluk, + ( ) - ; 4–15 rakam (4 haneli dahili numara da olur). Boş bırakılırsa silinir. */
+/** Telefon: rakam, boşluk, + ( ) - ; 4–15 rakam (4 haneli dahili de olur). Boş bırakılırsa silinir. */
 const PHONE_CHARS = /^[\d\s+()-]*$/;
 const digitCount = (v: string) => v.replace(/\D/g, '').length;
 

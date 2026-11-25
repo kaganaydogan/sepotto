@@ -51,7 +51,7 @@ export function ListingDetailPage() {
 function useDocumentTitle(title: string) {
   useEffect(() => {
     const previous = document.title
-    document.title = `${title} · ${BRAND.organization}`
+    document.title = `${title} · ${BRAND.name}`
     return () => {
       document.title = previous
     }

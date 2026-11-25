@@ -1,4 +1,4 @@
-# Alışveriş Platformu (ad ve logo hazırlanıyor)
+# Sepotto
 
 Üyelerin ürün sattığı, ilanların moderasyondan geçtiği, herkesin giriş yapmadan gezebildiği pazaryeri.
 
@@ -50,7 +50,7 @@
    Tarayıcıda http://localhost:5173 adresini aç; ana sayfa gelmeli ve deneme hesabıyla giriş yapılabilmeli.
    API ve veritabanı kontrolü: http://localhost:3000/api/v1/health
 
-   **E-postalar (geliştirme):** gerçek e-posta gönderilmez. Şifremi Unuttum bağlantısı gibi e-postalar `pnpm dev`
+   **E-postalar (geliştirme):** `.env`'de `SMTP_*` doluysa gerçek e-posta gider (karar #65); boşsa gönderilmez. Kayıt doğrulama ve Şifremi Unuttum bağlantıları `pnpm dev`
    çalışan terminale `[Mail]` başlığıyla yazdırılır; bağlantıyı oradan kopyalayıp tarayıcıda aç. Bu yalnız
    `.env` → `WEB_URL` yerel adresken (`localhost`) olur; sunucuda e-posta içeriği güvenlik gereği log'a yazılmaz.
 

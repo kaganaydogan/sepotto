@@ -23,7 +23,7 @@ import { BRAND } from '@/lib/brand'
 /*
  * Ana sayfanın bölümleri. Sayfa düzeni (hangi bölüm hangi sırada) home-page.tsx'te.
  * Tasarım değişikliği çoğunlukla yalnız bu dosyada yapılır; renkler index.css'teki
- * --primary (lacivert), --cta (altın sarısı, yalnız ana eylem) ve --brand-deep (koyu zemin) değişkenlerinden gelir.
+ * --primary (petrol yeşili), --cta (sarı, yalnız ana eylem) ve --brand-deep (koyu zemin) değişkenlerinden gelir.
  */
 
 /** Ana sayfadaki kart sayısı: 2, 3 ve 4 sütunda da satırlar tam dolar */
@@ -274,16 +274,16 @@ export function Feature({ icon: Icon, title, text }: { icon: LucideIcon; title: 
   )
 }
 
-/** Koyu lacivert vitrin şeridi; sağda logonun soluk büyük bir kopyası. */
+/** Koyu yeşil vitrin şeridi; sağda marka simgesinin soluk büyük bir kopyası. */
 export function Hero({ children }: { children: React.ReactNode }) {
   return (
     <section className="relative isolate overflow-hidden bg-brand-deep text-white">
       <div
         aria-hidden
-        className="absolute inset-0 -z-10 bg-[radial-gradient(60rem_30rem_at_15%_-10%,oklch(0.42_0.12_262/0.55),transparent),radial-gradient(40rem_25rem_at_100%_120%,oklch(0.82_0.15_78/0.12),transparent)]"
+        className="absolute inset-0 -z-10 bg-[radial-gradient(60rem_30rem_at_15%_-10%,oklch(0.5_0.085_193/0.55),transparent),radial-gradient(40rem_25rem_at_100%_120%,oklch(0.82_0.15_78/0.12),transparent)]"
       />
       <img
-        src={BRAND.logo}
+        src={BRAND.markInverse}
         alt=""
         aria-hidden
         className="pointer-events-none absolute top-1/2 -right-24 -z-10 hidden size-[30rem] -translate-y-1/2 opacity-[0.06] lg:block"
@@ -301,7 +301,7 @@ export function HeroHeading({ children }: { children: React.ReactNode }) {
         Doğrulanmış üyeler, moderatör onaylı ilanlar
       </p>
       <h1 className="text-3xl leading-tight font-bold tracking-tight text-balance sm:text-4xl lg:text-[2.75rem]">
-        Güvenle al, sat, kirala.
+        {BRAND.slogan}.
       </h1>
       <p className="max-w-2xl text-base leading-relaxed text-white/70 sm:text-lg">{children}</p>
     </div>

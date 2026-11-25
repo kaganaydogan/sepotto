@@ -1,12 +1,13 @@
 import { Link, Outlet, useLocation } from 'react-router'
 import { BrandBackdrop } from '@/components/brand-backdrop'
+import { BrandLogo } from '@/components/brand-logo'
 import { BRAND } from '@/lib/brand'
 import { cn } from '@/lib/utils'
 import './auth-transition.css'
 
 /**
  * Giriş Yap, Kayıt Ol ve Şifremi Unuttum ekranlarının tam ekran iskeleti (üst menü yok).
- * Lacivert zemin, arkada büyük ve bulanık logo; ortada tek kart: solda marka alanı, sağda form.
+ * Koyu yeşil zemin, arkada büyük ve bulanık marka simgesi; ortada tek kart: solda marka alanı, sağda form.
  * Mobilde kartın sol alanı gizlenir, logo formun üstüne geçer.
  */
 export function AuthLayout() {
@@ -48,9 +49,8 @@ function BrandPanel() {
       <div className="pointer-events-none absolute -right-24 -bottom-40 size-96 rounded-full border border-white/10" aria-hidden />
 
       <div className="auth-brand relative m-auto flex max-w-xs flex-col items-center px-8 py-10 text-center">
-        <img src={BRAND.logo} alt="Logo" className="size-28 rounded-full shadow-xl ring-4 ring-white/15" />
-        <h2 className="mt-6 text-2xl font-semibold tracking-tight">{BRAND.organization}</h2>
-        <p className="mt-1 text-white/80">{BRAND.product}</p>
+        <BrandLogo tone="inverse" className="h-16" />
+        <p className="mt-6 text-lg font-medium">{BRAND.slogan}</p>
         <div className="my-5 h-px w-14 bg-white/25" aria-hidden />
         <p className="text-sm leading-relaxed text-white/70">
           Doğrulanmış üyeler ve moderatör onaylı ilanlarla güvenli alışveriş.
@@ -63,12 +63,8 @@ function BrandPanel() {
 /** Mobilde sol alan gizli: logo ve ad formun üstünde. */
 function MobileBrand() {
   return (
-    <div className="auth-mobile-brand mb-6 flex items-center gap-3 lg:hidden">
-      <img src={BRAND.logo} alt="Logo" className="size-12" />
-      <div className="leading-tight">
-        <p className="font-semibold">{BRAND.organization}</p>
-        <p className="text-sm text-muted-foreground">{BRAND.product}</p>
-      </div>
+    <div className="auth-mobile-brand mb-6 lg:hidden">
+      <BrandLogo className="h-10" />
     </div>
   )
 }

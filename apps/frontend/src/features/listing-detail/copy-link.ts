@@ -1,6 +1,6 @@
 /**
- * Metni panoya kopyalar. `navigator.clipboard` yalnız güvenli bağlantıda (https veya localhost) vardır; yerel
- * sunucu http ile açılırsa eski yöntem (`execCommand('copy')`) denenir. İkisi de olmazsa `false` döner, arayüz
+ * Metni panoya kopyalar. `navigator.clipboard` yalnız güvenli bağlantıda (https veya localhost) vardır; site
+ * http ile açılırsa eski yöntem (`execCommand('copy')`) denenir. İkisi de olmazsa `false` döner, arayüz
  * bağlantıyı elle kopyalanacak biçimde gösterir.
  */
 export async function copyText(text: string): Promise<boolean> {

@@ -33,7 +33,7 @@
 .site-search-box:has(.site-search-input:focus-visible) { box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent); }
 .site-search[data-open] .site-search-box {
   background: var(--card);
-  box-shadow: 0 0 0 2px var(--cta), 0 18px 50px -12px oklch(0.15 0.06 266 / 0.55);
+  box-shadow: 0 0 0 2px var(--cta), 0 18px 50px -12px oklch(0.15 0.03 191 / 0.55);
 }
 .site-search[data-open][data-wide] .site-search-box {
   height: 3.25rem;
@@ -118,7 +118,7 @@
   overscroll-behavior: contain;
   border-radius: 1.25rem;
   background: var(--card);
-  box-shadow: 0 30px 70px -18px oklch(0.15 0.06 266 / 0.55);
+  box-shadow: 0 30px 70px -18px oklch(0.15 0.03 191 / 0.55);
   opacity: 0;
   visibility: hidden;
   transform: translateY(-0.75rem);

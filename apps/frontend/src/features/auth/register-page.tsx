@@ -119,7 +119,7 @@ export function RegisterPage() {
             </FormField>
           </div>
 
-          {/* Bilgilendirme metni + kullanım koşulları: pencerede okunur, "Okudum, kabul ediyorum" */}
+          {/* Aydınlatma metni + kullanım koşulları: pencerede okunur, "Okudum, kabul ediyorum" */}
           <Controller
             name="acceptTerms"
             control={control}

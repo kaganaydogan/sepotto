@@ -210,7 +210,7 @@ function MoreMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-52">
-        {/* Yayındaki ilan: üyelerin gördüğü sayfa */}
+        {/* Yayındaki ilan: herkesin gördüğü sayfa */}
         {l.status === 'PUBLISHED' && (
           <DropdownMenuItem asChild className="py-2">
             <Link to={listingHref(l.number)}>

@@ -362,8 +362,8 @@ export function RulesNote() {
     <div className="flex gap-3 rounded-2xl bg-primary/[0.04] p-4 text-sm ring-1 ring-primary/10">
       <ShieldCheckIcon className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden />
       <p className="leading-relaxed text-muted-foreground">
-        İlanınız moderatör onayından sonra yayımlanır. İlaç, tıbbi malzeme, yasaklı ürün ve gizli bilgi içeren
-        ilanlar kabul edilmez.{' '}
+        İlanınız moderatör onayından sonra yayımlanır. İlaç, tıbbi malzeme, silah, size ait olmayan
+        ürün ve kişisel bilgi içeren ilanlar kabul edilmez.{' '}
         <Link to="/kullanim-kosullari" target="_blank" className="font-medium text-primary hover:underline">
           Kullanım koşulları
         </Link>
@@ -390,7 +390,7 @@ export function MobileActionBar({
   onPreview: () => void
 }) {
   return (
-    <div className="sticky bottom-0 z-30 -mx-4 mt-6 flex items-center gap-2 border-t bg-card/95 px-4 py-3 shadow-[0_-4px_16px_-12px_oklch(0.25_0.07_266/0.3)] backdrop-blur sm:-mx-6 sm:px-6 lg:hidden">
+    <div className="sticky bottom-0 z-30 -mx-4 mt-6 flex items-center gap-2 border-t bg-card/95 px-4 py-3 shadow-[0_-4px_16px_-12px_oklch(0.22_0.03_191/0.3)] backdrop-blur sm:-mx-6 sm:px-6 lg:hidden">
       <Button type="button" variant="outline" size="icon-lg" className="size-11 shrink-0" aria-label="Önizle" onClick={onPreview}>
         <EyeIcon aria-hidden />
       </Button>

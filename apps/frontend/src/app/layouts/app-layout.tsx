@@ -12,7 +12,7 @@ interface RouteHandle {
   compactFooter?: boolean
 }
 
-/** Üye ekranlarının ortak iskeleti: üst menü + kategori çubuğu + içerik + alt bilgi.
+/** Sitenin ortak iskeleti: üst menü (kategoriler ve arama içinde) + içerik + alt bilgi.
  * Parçalar ayrı dosyalarda: site-header.tsx, site-mobile-menu.tsx, site-footer.tsx. */
 export function AppLayout() {
   const handles = useMatches().map((m) => m.handle as RouteHandle | undefined)

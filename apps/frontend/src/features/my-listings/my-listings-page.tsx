@@ -297,7 +297,7 @@ function Empty({
         <div className="space-y-1">
           <p className="text-lg font-semibold">Henüz ilanınız yok</p>
           <p className="max-w-sm text-sm text-muted-foreground">
-            Kullanmadığınız eşyaları diğer üyelere birkaç dakikada ilan olarak sunabilirsiniz.
+            Kullanmadığınız eşyaları birkaç dakikada ilan olarak satışa sunabilirsiniz.
           </p>
         </div>
         <Button asChild variant="cta" size="lg" className="h-10 px-5">

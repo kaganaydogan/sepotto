@@ -162,8 +162,7 @@ function AccountSection({ profile, memberSince }: { profile: MyProfile; memberSi
         ))}
       </dl>
       <p className="mt-4 border-t pt-4 text-xs text-muted-foreground">
-        Bu bilgiler yönetim tarafından onaylanır ve buradan değiştirilemez. Ad, e-posta veya rol için site
-        İşlem birimine başvurun.
+        Bu bilgiler buradan değiştirilemez. Ad, e-posta veya rol değişikliği için site yönetimine başvurun.
       </p>
     </section>
   )

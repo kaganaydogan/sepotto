@@ -333,7 +333,7 @@ function DecisionCard({
         </summary>
         <div className="space-y-2 px-5 pb-4 text-sm text-amber-950/85">
           <ul className="grid grid-cols-2 gap-x-3 gap-y-1">
-            {['İlaç ve tıbbi malzeme', 'Silah', 'Kişisel ya da gizli bilgi', 'Yasaklı ürün'].map((r) => (
+            {['İlaç ve tıbbi malzeme', 'Silah', 'Kişisel / gizli bilgi', 'Başkasına ait ürün'].map((r) => (
               <li key={r} className="flex items-center gap-1.5">
                 <span className="size-1 rounded-full bg-amber-700" aria-hidden />
                 {r}

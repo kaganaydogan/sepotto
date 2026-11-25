@@ -1,11 +1,13 @@
 /**
- * Marka bilgileri tek yerde. Ad veya logo değişirse yalnız burası
- * (ve renk için src/index.css → --primary) değiştirilir.
- * Logo (public/logo.png, köşeleri saydam daire).
+ * Marka bilgileri tek yerde (karar #66). Ad, slogan veya logo değişirse burası, `components/brand-logo.tsx` (logonun
+ * çizimi), `public/sepotto-*.svg`, `index.html` başlığı; renkler `src/index.css` (--primary, --cta, --brand-deep).
  */
 export const BRAND = {
-  organization: 'Pazaryeri',
-  product: 'İlan Platformu',
-  logo: '/logo.png',
+  name: 'Sepotto',
+  slogan: 'Güvenle al, kolayca sat',
+  /** Yalnız simge (yeşil kare + sepet) */
+  mark: '/sepotto-simge.svg',
+  /** Koyu zeminde süs olarak kullanılan beyaz simge */
+  markInverse: '/sepotto-simge-beyaz.svg',
   support: 'Hesap ve teknik sorunlar için site yönetimine başvurabilirsiniz.',
 } as const

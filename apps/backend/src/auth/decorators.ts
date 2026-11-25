@@ -6,7 +6,8 @@ export const ROLES = 'roles';
 
 /**
  * Oturum gerektirmeyen uç nokta (kayıt, giriş, şifremi unuttum, vitrin). Varsayılan: oturum ZORUNLU.
- * Oturum varsa kullanıcı yine okunur: `@CurrentUser()` misafirde `undefined` olur (`viewer?: AuthUser` yaz).
+ * Oturum varsa kullanıcı yine okunur: `@CurrentUser()` misafirde `undefined` olur
+ * (`viewer: AuthUser | undefined` yaz).
  */
 export const Public = () => SetMetadata(IS_PUBLIC, true);
 
