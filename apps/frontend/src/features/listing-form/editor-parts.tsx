@@ -200,7 +200,7 @@ export function PriceField({
   )
 }
 
-/** İlanın arama sonuçlarında görüneceği kart (canlı). */
+/** İlanın arama sonuçlarında görüneceği kart (canlı); düzeni `ListingTile` ile aynıdır. */
 export function ListingCardPreview({
   className,
   values,
@@ -221,8 +221,8 @@ export function ListingCardPreview({
         <h2 className="text-sm font-semibold">İlan kartı</h2>
         <span className="text-xs text-muted-foreground">Aramada böyle görünür</span>
       </div>
-      <div className="overflow-hidden rounded-xl ring-1 ring-border">
-        <div className="grid aspect-[4/3] place-items-center bg-muted">
+      <div>
+        <div className="grid aspect-square place-items-center overflow-hidden rounded-lg bg-muted">
           {cover ? (
             <img src={cover.thumbUrl} alt="Kapak fotoğrafı" className="size-full object-cover" />
           ) : (
@@ -232,13 +232,15 @@ export function ListingCardPreview({
             </span>
           )}
         </div>
-        <div className="space-y-1 p-3">
-          <p className="truncate text-xs text-muted-foreground">{categoryPath ?? 'Kategori seçilmedi'}</p>
-          <p className={cn('line-clamp-2 min-h-10 text-sm font-semibold break-words', !values.title.trim() && 'text-muted-foreground')}>
+        <div className="pt-3">
+          <p className="text-[1.06rem] leading-6 font-bold tracking-tight">
+            {typeof price === 'number' ? formatPrice(price, values.currency) : `— ${CURRENCY_SHORT[values.currency]}`}
+          </p>
+          <p className={cn('mt-0.5 line-clamp-2 text-[0.94rem] leading-[1.35] break-words', !values.title.trim() && 'text-muted-foreground')}>
             {values.title.trim() || 'İlan başlığı'}
           </p>
-          <p className="text-lg font-bold text-primary">
-            {typeof price === 'number' ? formatPrice(price, values.currency) : `— ${CURRENCY_SHORT[values.currency]}`}
+          <p className="mt-1 truncate text-[0.8rem] leading-5 text-muted-foreground">
+            {categoryPath?.split(' › ').at(-1) ?? 'Kategori seçilmedi'}
           </p>
         </div>
       </div>

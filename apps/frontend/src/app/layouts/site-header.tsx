@@ -4,13 +4,12 @@ import { Link, useLocation } from 'react-router'
 import { BellIcon, HeartIcon, MenuIcon, MessageCircleIcon, PlusIcon, ShoppingCartIcon, type LucideIcon } from 'lucide-react'
 import { isStaff } from '@sepotto/shared'
 import { useMe } from '@/features/auth/use-me'
-import type { LoginRedirectState } from '@/features/auth/redirect'
 import { NotificationBell } from '@/features/admin/notification-bell'
 import { BrandLogo } from '@/components/brand-logo'
 import { Button } from '@/components/ui/button'
 import { BRAND } from '@/lib/brand'
 import { cn } from '@/lib/utils'
-import { AccountMenu } from './account-menu'
+import { AccountMenu, GuestMenu } from './account-menu'
 import { CategoryNav } from './site-category-nav'
 import { MobileMenu } from './site-mobile-menu'
 import { SearchShade, SiteSearch } from './site-search'
@@ -24,15 +23,16 @@ const SEARCH_SLOT = 'hidden h-10 flex-1 md:block lg:w-40 lg:flex-none xl:w-54'
  * kategoriler satırda (dar ekranda çekmecede). Aynı bağlantıyı ikinci bir yere koyma.
  * Favori, mesaj, bildirim (üyede) ve sepet simgeleri yerinde durur ama henüz çalışmaz (`SoonButton`); görevi yapılınca
  * bağlantıya çevrilir. Yetkilinin zili çalışır.
- * Misafir de kategorileri ve aramayı kullanır (karar #63); sağda hesap yerine Giriş Yap / Kayıt Ol vardır.
+ * Misafir de kategorileri ve aramayı kullanır (karar #63); bildirim ve mesaj simgesi yoktur, profil simgesinde Giriş Yap ve Kayıt Ol
+ * açılır (karar #67); İlan Ver girişe yönlendirir.
  */
 export function SiteHeader() {
   const { data: me, isPending } = useMe()
   const [menuOpen, setMenuOpen] = useState(false)
   // Geniş ve dar ekranın arama kutuları ayrı; aynı anda biri açıktır
   const [searching, setSearching] = useState<'wide' | 'narrow' | null>(null)
-  const { pathname, search } = useLocation()
-  // Adres (ör. vitrinden arama) ya da kullanıcı değişince arama kutusu baştan kurulsun
+  const { search } = useLocation()
+  // Adres (ör. yeni arama) ya da kullanıcı değişince arama kutusu baştan kurulsun
   const searchKey = `${me?.id}${search}`
   const headerRef = useRef<HTMLElement>(null)
   const [hidden, show] = useHideOnScroll(headerRef, searching !== null)
@@ -85,15 +85,19 @@ export function SiteHeader() {
           inert={searching === 'wide'}
           className="site-header-fade ml-auto flex shrink-0 items-center gap-1 max-[18em]:gap-0.5 sm:gap-1.5"
         >
-          {/* Oturum bilgisi gelene kadar boş: "Giriş Yap" bir an görünüp kaybolmasın */}
-          {isPending ? null : me ? (
+          {/* Oturum bilgisi gelene kadar boş: misafir simgesi bir an görünüp kaybolmasın */}
+          {!isPending && (
             <>
               <SoonButton icon={HeartIcon} label="Favorilerim" />
-              {/* 1024–1279 px: kategorilere yer kalsın */}
-              <SoonButton icon={MessageCircleIcon} label="Mesajlarım" className="lg:max-xl:hidden" />
-              {isStaff(me.role) ? <NotificationBell me={me} /> : <SoonButton icon={BellIcon} label="Bildirimler" />}
+              {me && (
+                <>
+                  {/* 1024–1279 px: kategorilere yer kalsın */}
+                  <SoonButton icon={MessageCircleIcon} label="Mesajlarım" className="lg:max-xl:hidden" />
+                  {isStaff(me.role) ? <NotificationBell me={me} /> : <SoonButton icon={BellIcon} label="Bildirimler" />}
+                </>
+              )}
               <SoonButton icon={ShoppingCartIcon} label="Sepetim" />
-              <AccountMenu me={me} />
+              {me ? <AccountMenu me={me} /> : <GuestMenu />}
               <Button
                 asChild
                 variant="cta"
@@ -107,36 +111,18 @@ export function SiteHeader() {
                 </Link>
               </Button>
             </>
-          ) : (
-            <>
-              <SoonButton icon={HeartIcon} label="Favorilerim" />
-              <SoonButton icon={ShoppingCartIcon} label="Sepetim" />
-              {/* Girişten sonra bulunulan sayfaya dönülür */}
-              <Button asChild variant="ghost" size="lg" className="h-10 px-3 max-[18em]:px-1.5">
-                <Link to="/giris" state={{ from: pathname + search } satisfies LoginRedirectState}>
-                  Giriş Yap
-                </Link>
-              </Button>
-              {/* Telefonda yer dar: çekmecede */}
-              <Button asChild size="lg" className="hidden h-10 rounded-full px-4 sm:inline-flex">
-                <Link to="/kayit">Kayıt Ol</Link>
-              </Button>
-            </>
           )}
         </div>
       </div>
 
-      {/* Ana sayfada vitrinin arama alanı hemen altta: telefonda üst üste iki arama kutusu olmasın */}
-      {pathname !== '/' && (
-        <div className="px-4 pb-3 md:hidden">
-          {isPending ? (
-            <div className="h-11" />
-          ) : (
-            <SiteSearch key={searchKey} wide={false} open={searching === 'narrow'} onOpenChange={setNarrow} />
-          )}
-        </div>
-      )}
-      <MobileMenu open={menuOpen} onOpenChange={setMenuOpen} guest={!isPending && !me} />
+      <div className="px-4 pb-3 md:hidden">
+        {isPending ? (
+          <div className="h-11" />
+        ) : (
+          <SiteSearch key={searchKey} wide={false} open={searching === 'narrow'} onOpenChange={setNarrow} />
+        )}
+      </div>
+      <MobileMenu open={menuOpen} onOpenChange={setMenuOpen} />
       {createPortal(<SearchShade open={searching !== null} />, document.body)}
     </header>
   )

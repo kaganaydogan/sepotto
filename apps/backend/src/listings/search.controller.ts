@@ -2,6 +2,7 @@ import { Controller, Get, Header, Param, Query } from '@nestjs/common';
 import {
   listingNumberSchema,
   listingSearchQuerySchema,
+  type HomeShelvesResponse,
   type ListingDetail,
   type ListingSearchQuery,
   type ListingSearchResponse,
@@ -32,6 +33,14 @@ export class SearchController {
     @Query({ schema: listingSearchQuerySchema }) query: ListingSearchQuery,
   ): Promise<ListingSearchResponse> {
     return this.searchService.search(viewer, query);
+  }
+
+  /** GET /listings/home — ana sayfanın kategori rafları (karar #67); `:no`dan önce durmalı */
+  @Public()
+  @Header('Cache-Control', 'private, no-cache')
+  @Get('home')
+  home(@CurrentUser() viewer: AuthUser | undefined): Promise<HomeShelvesResponse> {
+    return this.searchService.homeShelves(viewer);
   }
 
   /** GET /listings/1234 — yayında olmayan ilan, hiç olmayan ilanla aynı 404'ü döner (karar #53) */

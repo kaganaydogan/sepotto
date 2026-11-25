@@ -1,7 +1,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/geist";
+@import "@fontsource-variable/libre-franklin";
 
 @custom-variant dark (&:is(.dark *));
 /* Kaydırmasız sayfalar (yasal metinler): alçak ekranda sıkışık düzen (740 px altı); çok alçakta (440 px altı, yan
@@ -11,7 +11,7 @@
 
 @theme inline {
     --font-heading: var(--font-sans);
-    --font-sans: 'Geist Variable', sans-serif;
+    --font-sans: 'Libre Franklin Variable', 'Helvetica Neue', Arial, sans-serif;
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
     --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -28,6 +28,8 @@
     --color-cta: var(--cta);
     --color-cta-foreground: var(--cta-foreground);
     --color-brand-deep: var(--brand-deep);
+    --color-brand-green: var(--brand-green);
+    --color-footer: var(--footer);
     --color-ring: var(--ring);
     --color-input: var(--input);
     --color-border: var(--border);
@@ -80,8 +82,12 @@
     /* İkinci marka rengi: sarı (#FFC94D); üstündeki yazı her zaman koyu. Yalnız ana eylem (İlan Ver) ve küçük vurgular; her yerde kullanma. */
     --cta: oklch(0.863 0.149 84.7);
     --cta-foreground: oklch(0.285 0.037 192.5);
-    /* Koyu yeşil (#0F1F1E): alt bilgi, ana sayfa vitrini, giriş ekranı zemini */
+    /* Çok koyu yeşil (#0F1F1E): giriş ekranı zemini, açık arama */
     --brand-deep: oklch(0.225 0.022 190.6);
+    /* Ana sayfa vitrini (#0B3B3A): sayfadaki tek geniş yeşil alan (karar #67) */
+    --brand-green: oklch(0.321 0.049 192.9);
+    /* Alt bilgi (#151B1A): nötr koyu, vitrinin yeşiliyle yarışmaz */
+    --footer: oklch(0.216 0.009 184.3);
     --secondary: oklch(0.962 0.012 192);
     --secondary-foreground: oklch(0.437 0.072 193.5);
     --muted: oklch(0.973 0.004 192);
@@ -115,7 +121,8 @@
     --chart-3: oklch(0.439 0 0);
     --chart-4: oklch(0.371 0 0);
     --chart-5: oklch(0.269 0 0);
-    --radius: 0.625rem;
+    /* 6 px (karar #67): düğme, kutu ve fotoğraf köşesi. Arama, hesap ve kategori yuvarlakları ayrı (rounded-full). */
+    --radius: 0.375rem;
     --sidebar: oklch(0.985 0 0);
     --sidebar-foreground: oklch(0.285 0.037 192.5);
     --sidebar-primary: oklch(0.501 0.083 193.7);

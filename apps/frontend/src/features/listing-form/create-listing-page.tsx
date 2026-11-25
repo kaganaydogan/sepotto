@@ -1,6 +1,6 @@
 import { Link, Navigate, useLocation, useParams } from 'react-router'
 import { AlertTriangleIcon, SearchXIcon } from 'lucide-react'
-import { canOwnerEdit } from '@sepotto/shared'
+import { LISTING_TITLE_MAX, canOwnerEdit } from '@sepotto/shared'
 import { useCategoryOptions } from '@/features/catalog/queries'
 import { Button } from '@/components/ui/button'
 import { ApiRequestError } from '@/lib/api'
@@ -10,6 +10,7 @@ import { StatusView } from './status-view'
 
 /**
  * İlan Ver ve İlan Düzenle. Adresler:
+ *   /ilan-ver?baslik=...       ana sayfadaki satış alanından (karar #67): başlık dolu gelir, adresten hemen silinir
  *   /ilan-ver                  yeni ilan (ilk kayıtta sunucuda taslak oluşur, adres /ilan-ver/<id> olur)
  *   /ilan-ver/<id>             kayıtlı taslağa devam (sayfa yenilenince veriler sunucudan gelir)
  *   /ilanlarim/<id>/duzenle    reddedilen, pasif veya yayındaki ilanı düzenle; başarıda İlanlarım'a dönülür
@@ -69,6 +70,7 @@ function ListingFormPage({ editRoute }: { editRoute: boolean }) {
     <ListingEditor
       key={formKey}
       formKey={formKey}
+      startTitle={id ? '' : (new URLSearchParams(location.search).get('baslik') ?? '').trim().slice(0, LISTING_TITLE_MAX)}
       initial={listing.data ?? null}
       categories={categories.data}
       limits={limits.data}

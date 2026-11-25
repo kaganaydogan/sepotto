@@ -5,10 +5,12 @@ import { SiteHeader } from './site-header'
 
 /**
  * Rota `handle: { fullBleed: true }` verirse sayfa tam genişlikte çizilir (ör. ana sayfa vitrini).
+ * `wide: true`: beyaz zemin ve geniş alan (ana sayfa, karar #67); alt bilgi de aynı hizaya gelir.
  * `compactFooter: true`: ince alt bilgi; sayfa ekran yüksekliğine kilitlenir (kaydırmasız yasal metinler).
  */
 interface RouteHandle {
   fullBleed?: boolean
+  wide?: boolean
   compactFooter?: boolean
 }
 
@@ -19,6 +21,7 @@ export function AppLayout() {
   return (
     <AppFrame
       fullBleed={handles.some((h) => h?.fullBleed)}
+      wide={handles.some((h) => h?.wide)}
       compactFooter={handles.some((h) => h?.compactFooter)}
     >
       <Outlet />
@@ -30,10 +33,11 @@ export function AppLayout() {
 export function AppFrame({
   children,
   fullBleed = false,
+  wide = false,
   compactFooter = false,
 }: RouteHandle & { children: React.ReactNode }) {
   return (
-    <div className={cn('flex min-h-svh flex-col bg-muted/60', compactFooter && 'lockable:h-svh lockable:overflow-hidden')}>
+    <div className={cn('flex min-h-svh flex-col', wide ? 'bg-background' : 'bg-muted/60', compactFooter && 'lockable:h-svh lockable:overflow-hidden')}>
       <a
         href="#icerik"
         className="sr-only z-50 rounded-md bg-card px-3 py-2 text-sm font-medium shadow focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
@@ -52,7 +56,7 @@ export function AppFrame({
       >
         {children}
       </main>
-      {compactFooter ? <CompactFooter /> : <SiteFooter />}
+      {compactFooter ? <CompactFooter /> : <SiteFooter wide={wide} />}
     </div>
   )
 }

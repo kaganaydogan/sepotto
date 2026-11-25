@@ -1,8 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import {
   CURRENCIES,
+  HOME_SHELF_SIZE,
   SEARCH_PAGE_SIZE,
   type Currency,
+  type HomeShelvesResponse,
   type ListingSearchQuery,
   type ListingSearchResponse,
   type SearchListingItem,
@@ -11,6 +13,7 @@ import {
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { AuthUser } from '../auth/decorators.js';
+import { SIBLING_ORDER } from '../categories/categories.service.js';
 import { PUBLIC_LISTING_WHERE, listingTextWhere } from './listing-visibility.js';
 import { PHOTO_ORDER, photoUrl } from './listings.service.js';
 import { pageSlices } from './page-slices.js';
@@ -82,6 +85,46 @@ export class SearchService {
     }
 
     return { items: rows.map((r) => toSearchItem(r, viewer)), total, page: query.page, pageSize };
+  }
+
+  /**
+   * Ana sayfanın kategori rafları (karar #67): her ana kategorinin en yeni ilanları ve ilan sayıları tek istekte.
+   * Görünürlük kuralı aramayla aynıdır; kategori sırası menüdeki sıradır, pasif kategori gelmez.
+   */
+  async homeShelves(viewer: AuthUser | undefined): Promise<HomeShelvesResponse> {
+    const [mains, groups] = await Promise.all([
+      this.prisma.category.findMany({
+        where: { parentId: null, isActive: true },
+        orderBy: SIBLING_ORDER,
+        select: { id: true, children: { where: { isActive: true }, select: { id: true } } },
+      }),
+      this.prisma.listing.groupBy({ by: ['categoryId'], where: PUBLIC_LISTING_WHERE, _count: { _all: true } }),
+    ]);
+    const direct = new Map(groups.map((g) => [g.categoryId, g._count._all]));
+    const counts: Record<string, number> = {};
+    for (const main of mains) {
+      let total = direct.get(main.id) ?? 0;
+      for (const child of main.children) {
+        const n = direct.get(child.id) ?? 0;
+        if (n > 0) counts[child.id] = n;
+        total += n;
+      }
+      if (total > 0) counts[main.id] = total;
+    }
+    const shelves = await Promise.all(
+      mains
+        .filter((main) => counts[main.id])
+        .map(async (main) => {
+          const rows = await this.prisma.listing.findMany({
+            where: { AND: [PUBLIC_LISTING_WHERE, { categoryId: { in: [main.id, ...main.children.map((c) => c.id)] } }] },
+            select: SEARCH_ITEM_SELECT,
+            orderBy: ORDER.newest,
+            take: HOME_SHELF_SIZE,
+          });
+          return { categoryId: main.id, total: counts[main.id], items: rows.map((r) => toSearchItem(r, viewer)) };
+        }),
+    );
+    return { shelves, counts };
   }
 }
 

@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery, type QueryClient } from '@tanstack/react-query'
-import type { ListingSearchResponse } from '@sepotto/shared'
+import type { HomeShelvesResponse, ListingSearchResponse } from '@sepotto/shared'
 import { api } from '@/lib/api'
 import { apiQuery, readFilters, type SearchFilters } from './search-params'
 
@@ -21,7 +21,7 @@ export function useListingSearch(filters: SearchFilters) {
 const LATEST_QUERY = apiQuery(readFilters(new URLSearchParams()))
 
 /**
- * Ana Sayfa "Son eklenen ilanlar": İlan Ara'nın filtresiz ilk sayfası (karar #55). Görünürlük kuralı tek
+ * Ana Sayfa "Yeni eklenenler": İlan Ara'nın filtresiz ilk sayfası (karar #55). Görünürlük kuralı tek
  * yerde kalır, "Tümünü gör" bekletmeden açılır. Ana sayfa her açılışta sunucuya sorar (`staleTime: 0`): başkasının
  * kaldırılan ilanı önbellekten gelmesin; bellekteki kartlar o sırada ekranda kalır.
  */
@@ -29,6 +29,18 @@ export function useLatestListings() {
   return useQuery({
     queryKey: [KEY, LATEST_QUERY],
     queryFn: () => api<ListingSearchResponse>(`/listings?${LATEST_QUERY}`),
+    staleTime: 0,
+  })
+}
+
+/**
+ * Ana sayfanın kategori rafları ve bölümlerin görünüp görünmeyeceği (karar #67), tek istek. Anahtarı aramayla aynı aileden:
+ * `refreshPublicListings` bunu da yeniler. `staleTime: 0`: kaldırılan ilan önbellekten gelmesin.
+ */
+export function useHomeShelves() {
+  return useQuery({
+    queryKey: [KEY, 'home'],
+    queryFn: () => api<HomeShelvesResponse>('/listings/home'),
     staleTime: 0,
   })
 }

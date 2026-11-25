@@ -47,6 +47,8 @@ import { listingApi, myListingKey } from './queries'
 
 interface Props {
   formKey: string
+  /** Yeni ilanda hazır gelen başlık (ana sayfadaki satış alanı) */
+  startTitle?: string
   initial: MyListing | null
   categories: CategoryOption[]
   limits: ListingLimits
@@ -68,7 +70,7 @@ interface Props {
  *
  * Her modda: kaydedilmemiş değişiklik varken sayfadan ayrılmak istenirse uyarı penceresi çıkar.
  */
-export function ListingEditor({ formKey, initial, categories, limits, editRoute = false }: Props) {
+export function ListingEditor({ formKey, startTitle = '', initial, categories, limits, editRoute = false }: Props) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [listing, setListing] = useState<MyListing | null>(initial)
@@ -135,6 +137,14 @@ export function ListingEditor({ formKey, initial, categories, limits, editRoute 
       },
     })
   }, [form, clearErrors])
+
+  // Ana sayfadaki satış alanından gelen başlık: bir kez forma yazılır ve adresten silinir (form yeniden kurulmaz; menüden
+  // yeniden açılan formda ya da başka kullanıcıda kalmaz)
+  useEffect(() => {
+    if (!startTitle) return
+    setValue('title', startTitle, { shouldDirty: true })
+    void navigate('/ilan-ver', { replace: true, state: { formKey } })
+  }, [startTitle, formKey, navigate, setValue])
 
   useEffect(() => {
     const onUnload = (e: BeforeUnloadEvent) => {

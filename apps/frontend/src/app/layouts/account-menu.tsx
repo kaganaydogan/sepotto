@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router'
-import { ChevronDownIcon, HomeIcon, LayoutDashboardIcon, ListIcon, LogOutIcon, UserIcon } from 'lucide-react'
+import { Link, useLocation } from 'react-router'
+import { ChevronDownIcon, HomeIcon, LayoutDashboardIcon, ListIcon, LogInIcon, LogOutIcon, UserIcon, UserPlusIcon } from 'lucide-react'
 import { ROLE_LABELS, isStaff, type SessionUser } from '@sepotto/shared'
+import type { LoginRedirectState } from '@/features/auth/redirect'
 import { useLogout } from '@/features/auth/use-logout'
 import { UserAvatar } from '@/components/user-avatar'
 import {
@@ -138,6 +139,53 @@ export function AccountMenu({ me, inAdmin = false }: { me: SessionUser; inAdmin?
         >
           <LogOutIcon aria-hidden />
           {logout.isPending ? 'Çıkış yapılıyor…' : 'Çıkış Yap'}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+/** Misafirin hesap menüsü (karar #67): profil simgesi; Giriş Yap ve Kayıt Ol içinde. Girişten sonra bulunulan sayfaya dönülür. */
+export function GuestMenu() {
+  const { open, onOpenChange, byHover, hoverProps } = useHoverMenu(true)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const { pathname, search } = useLocation()
+
+  return (
+    <DropdownMenu open={open} onOpenChange={onOpenChange} modal={false}>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          aria-label="Giriş yap veya kayıt ol"
+          ref={triggerRef}
+          {...hoverProps}
+          onPointerDown={(e) => byHover.current && e.preventDefault()}
+          className="grid size-9 place-items-center rounded-full text-foreground/80 transition-colors hover:bg-muted hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none data-[state=open]:bg-muted data-[state=open]:text-primary"
+        >
+          <UserIcon className="size-5" aria-hidden />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="end"
+        sideOffset={12}
+        className="w-60 rounded-xl p-1.5 shadow-xl duration-200"
+        {...hoverProps}
+        onInteractOutside={(e) => {
+          if (byHover.current && triggerRef.current?.contains(e.target as Node)) e.preventDefault()
+        }}
+        onCloseAutoFocus={(e) => byHover.current && e.preventDefault()}
+      >
+        <DropdownMenuItem asChild className="px-2 py-2.5">
+          <Link to="/giris" state={{ from: pathname + search } satisfies LoginRedirectState}>
+            <LogInIcon className="text-muted-foreground" aria-hidden />
+            Giriş Yap
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild className="px-2 py-2.5">
+          <Link to="/kayit">
+            <UserPlusIcon className="text-muted-foreground" aria-hidden />
+            Kayıt Ol
+          </Link>
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

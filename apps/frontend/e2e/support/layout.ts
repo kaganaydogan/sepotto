@@ -10,7 +10,11 @@ import { expect, type Page } from '@playwright/test'
  * (expect.soft): test ilk taşan sayfada durmaz, bütün sayfaları gezer ve sonunda hepsini birlikte raporlar.
  */
 export async function expectNoHorizontalOverflow(page: Page, where: string) {
-  const result = await page.evaluate(() => {
+  const result = await page.evaluate(async () => {
+    // Ana sayfa vitrini kayarken fotoğraf kısa süre ekran dışındadır (karar #67): yerine oturunca, aynı anda ölçülür
+    const hero = document.querySelector('.home-hero-photos')
+    const moving = () => hero && (!hero.querySelector('[data-state="on"]') || hero.getAnimations({ subtree: true }).length > 0)
+    for (let i = 0; i < 300 && moving(); i++) await new Promise(requestAnimationFrame)
     const vw = document.documentElement.clientWidth
     const offenders: string[] = []
     const scrollsSideways = (el: Element) => {

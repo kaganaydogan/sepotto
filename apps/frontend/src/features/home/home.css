@@ -1,0 +1,63 @@
+/*
+ * Ana sayfa (karar #67): vitrin, açılış ve kaydırdıkça belirme. Yalnız transform ve opacity oynar; sayfa
+ * yeniden yerleşmez. Windows'un "animasyon efektleri" ayarına bakmaz (karar #60).
+ */
+.home {
+  --spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --slide: cubic-bezier(0.45, 0.05, 0.15, 1);
+}
+
+/* Vitrin: telefonda fotoğraf üstte, yazı altta; tablet ve üstünde yan yana */
+.home-hero { container-type: inline-size; overflow: hidden; }
+.home-hero-grid { display: grid; grid-template-columns: minmax(0, 1fr); }
+.home-hero-text { display: grid; align-items: center; padding: 1.75rem 1.25rem; }
+.home-hero-slide {
+  grid-area: 1 / 1;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(0.6rem);
+  transition: opacity 250ms, transform 350ms var(--slide), visibility 0s 300ms;
+}
+.home-hero-slide[data-on] {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition: opacity 450ms 200ms, transform 600ms 200ms var(--spring);
+}
+.home-hero-photos { position: relative; overflow: hidden; height: 15rem; order: -1; }
+.home-hero-photos img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: translateX(100%);
+}
+/* Giren sağdan gelir (açılışta ilk fotoğraf da), çıkan sola gider; bekleyenler sağda (kayma görünmeden) durur */
+.home-hero-photos img[data-state='on'] { transform: none; transition: transform 850ms var(--slide); }
+.home-hero-photos img[data-state='out'] { transform: translateX(-100%); transition: transform 850ms var(--slide); }
+
+@container (min-width: 48rem) {
+  .home-hero-grid { grid-template-columns: 42fr 58fr; height: 20rem; }
+  .home-hero-text { padding: 0 1.5rem; }
+  .home-hero-photos { height: auto; order: 0; }
+}
+@container (min-width: 64rem) {
+  .home-hero-grid { grid-template-columns: minmax(24rem, 38fr) 62fr; height: 23.5rem; }
+}
+@container (min-width: 80rem) {
+  .home-hero-text { padding: 0 3rem 0 max(2.5rem, (100cqw - 90rem) / 2); }
+}
+
+/* Açılış: yazı ve bölümler sırayla yükselir, vitrin fotoğrafı sağdan kayar */
+.home[data-opening] .home-rise {
+  animation: home-rise 650ms var(--spring) both;
+  animation-delay: calc(var(--n, 0) * 80ms);
+}
+@keyframes home-rise {
+  from { opacity: 0; transform: translateY(0.9rem); }
+}
+
+/* Kaydırdıkça beliren bölümler */
+.home-reveal { transition: opacity 600ms ease-out, transform 700ms var(--spring); }
+.home-reveal[data-waiting] { opacity: 0; transform: translateY(0.9rem); }

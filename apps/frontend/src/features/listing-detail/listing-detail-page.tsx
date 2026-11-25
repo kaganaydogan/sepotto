@@ -123,7 +123,7 @@ function DetailView({ listing: l }: { listing: ListingDetail }) {
               </Link>
             )}
           </div>
-          <ul className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
+          <ul className="grid grid-cols-2 gap-x-3.5 gap-y-7 sm:gap-x-4 md:grid-cols-4">
             {l.similar.map((s) => (
               <li key={s.id} className="flex">
                 <ListingTile listing={s} />

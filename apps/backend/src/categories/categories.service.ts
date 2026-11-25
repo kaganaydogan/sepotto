@@ -60,7 +60,7 @@ const NODE_FIELDS = {
   fields: { where: { isActive: true }, orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }], select: { label: true } },
 } satisfies Prisma.CategorySelect;
 
-const SIBLING_ORDER: Prisma.CategoryOrderByWithRelationInput[] = [{ sortOrder: 'asc' }, { name: 'asc' }, { id: 'asc' }];
+export const SIBLING_ORDER: Prisma.CategoryOrderByWithRelationInput[] = [{ sortOrder: 'asc' }, { name: 'asc' }, { id: 'asc' }];
 const FIELD_ORDER: Prisma.CategoryFieldOrderByWithRelationInput[] = [{ sortOrder: 'asc' }, { id: 'asc' }];
 
 type NodeRow = Prisma.CategoryGetPayload<{ select: typeof NODE_FIELDS }>;

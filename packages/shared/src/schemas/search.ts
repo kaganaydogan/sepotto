@@ -100,3 +100,14 @@ export interface SearchListingItem {
 }
 
 export type ListingSearchResponse = Paginated<SearchListingItem>;
+
+/** Ana sayfada bir kategoriden gösterilen ilan sayısı: geniş ekranda tek dolu satır (karar #67) */
+export const HOME_SHELF_SIZE = 5;
+
+/** GET /listings/home — ana sayfanın kategori rafları ve "ilanı olmayan bölümü gösterme" bilgisi (karar #67) */
+export interface HomeShelvesResponse {
+  /** Aktif ana kategoriler, menüdeki sırayla; yalnız yayında ilanı olanlar */
+  shelves: { categoryId: string; total: number; items: SearchListingItem[] }[];
+  /** Yayında ilanı olan ana ve alt kategoriler: kimlik → ilan sayısı */
+  counts: Record<string, number>;
+}

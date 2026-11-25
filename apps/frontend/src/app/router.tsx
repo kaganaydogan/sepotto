@@ -78,9 +78,9 @@ export const router = createBrowserRouter([
         HydrateFallback: () => null,
         children: [
           {
-            // Ana Sayfa: vitrin tam genişlikte (AppLayout kenar boşluğu eklemez)
+            // Ana Sayfa: vitrin tam genişlikte (AppLayout kenar boşluğu eklemez), beyaz zemin (karar #67)
             path: '/',
-            handle: { fullBleed: true },
+            handle: { fullBleed: true, wide: true },
             lazy: () => import('@/features/home/home-page').then((m) => ({ Component: m.HomePage })),
           },
           {

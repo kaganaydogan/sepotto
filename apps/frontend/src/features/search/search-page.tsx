@@ -179,7 +179,7 @@ export function SearchPage() {
 /** Telefonda iki, geniş ekranda üç-dört sütun */
 function TileGrid({ children, ...props }: React.ComponentProps<'ul'>) {
   return (
-    <ul className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4" {...props}>
+    <ul className="grid grid-cols-2 gap-x-3.5 gap-y-7 sm:gap-x-4 sm:gap-y-8 md:grid-cols-3 xl:grid-cols-4" {...props}>
       {children}
     </ul>
   )

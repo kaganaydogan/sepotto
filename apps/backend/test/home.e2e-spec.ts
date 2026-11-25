@@ -12,7 +12,7 @@ import sharp from 'sharp';
 import { randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import path from 'node:path';
-import type { AdminCategoryDetail, AdminListingDetail, ListingSearchResponse, MyListing } from '@sepotto/shared';
+import type { AdminCategoryDetail, AdminListingDetail, HomeShelvesResponse, ListingSearchResponse, MyListing } from '@sepotto/shared';
 import { loadEnv } from '../src/env.js';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
@@ -35,6 +35,7 @@ describe('Ana Sayfa (e2e)', () => {
   let prisma: PrismaService;
   let storage: PhotoStorage;
   let categoryId: string;
+  let mainId: string;
   let photo: Buffer;
   const sid: Record<string, string> = {};
   const userId: Record<string, string> = {};
@@ -58,15 +59,14 @@ describe('Ana Sayfa (e2e)', () => {
         data: { email: testEmail(name), passwordHash, firstName: 'Test', lastName: 'Kişi', role, status: 'ACTIVE' },
       });
       userId[name] = u.id;
-      const res = await http().post('/api/v1/auth/login').send({ email: testEmail(name), password: PASSWORD }).expect(200);
-      const cookie = ([] as string[]).concat(res.headers['set-cookie'] ?? []).find((c) => c.startsWith(`${SESSION_COOKIE}=`));
-      sid[name] = (cookie as string).split(';')[0];
+      await login(name);
     }
     const create = async (name: string, parentId?: string) => {
       const body = { name: `E2E ${runId} ${name}`, ...(parentId && { parentId }) };
       return ((await as('yonetici').post('/api/v1/admin/categories', body).expect(201)).body as AdminCategoryDetail).id;
     };
-    categoryId = await create('Telefon', await create('Elektronik'));
+    mainId = await create('Elektronik');
+    categoryId = await create('Telefon', mainId);
   });
 
   afterAll(async () => {
@@ -85,6 +85,11 @@ describe('Ana Sayfa (e2e)', () => {
   });
 
   const http = () => request(app.getHttpServer());
+  async function login(name: string) {
+    const res = await http().post('/api/v1/auth/login').send({ email: testEmail(name), password: PASSWORD }).expect(200);
+    const cookie = ([] as string[]).concat(res.headers['set-cookie'] ?? []).find((c) => c.startsWith(`${SESSION_COOKIE}=`));
+    sid[name] = (cookie as string).split(';')[0];
+  }
   const as = (who: string) => ({
     get: (p: string) => http().get(p).set('Cookie', sid[who]),
     post: (p: string, body: object = {}) => http().post(p).set('Cookie', sid[who]).send(body),
@@ -166,5 +171,58 @@ describe('Ana Sayfa (e2e)', () => {
     expect(guest.length).toBeGreaterThan(0);
     expect(guest.map((i) => i.id)).toEqual(await latestIds());
     expect(guest.some((i) => i.isOwn)).toBe(false);
+  });
+
+  describe('kategori rafları: GET /listings/home (karar #67)', () => {
+    const HOME = '/api/v1/listings/home';
+    const home = async (who = 'uye') => (await as(who).get(HOME).expect(200)).body as HomeShelvesResponse;
+    // Askı testi satıcının oturumunu kapatmıştı
+    beforeAll(() => login('satici'));
+    const shelf = (r: HomeShelvesResponse) => r.shelves.find((s) => s.categoryId === mainId);
+
+    it('ana kategorinin en yeni 5 ilanı ve sayıları; onay bekleyen, kaldırılan ve pasife alınan yok', async () => {
+      const waiting = await pending('Rafta bekleyen');
+      const removed = await published('Raftan kaldırılan');
+      await decide(removed.id, 'remove', 'Yasaklı ürün satılamaz.');
+      const inactive = await published('Raftan pasife alınan');
+      await as('satici').post(`${MY}/${inactive.id}/deactivate`).expect(200);
+      const made: string[] = [];
+      for (let i = 0; i < 6; i++) made.unshift((await published(`Raf ilanı ${i}`)).id);
+
+      const r = await home();
+      const s = shelf(r)!;
+      expect(s.items.map((i) => i.id)).toEqual(made.slice(0, 5));
+      const visible = await prisma.listing.count({ where: { categoryId, status: 'PUBLISHED', owner: { status: 'ACTIVE' } } });
+      expect(s.total).toBe(visible);
+      expect(r.counts[mainId]).toBe(visible);
+      expect(r.counts[categoryId]).toBe(visible);
+      const all = JSON.stringify(r);
+      for (const l of [waiting, removed, inactive]) expect(all).not.toContain(l.id);
+      // Satıcı bilgisi yok
+      expect(all).not.toContain(userId.satici);
+      expect(all).not.toContain(testEmail('satici'));
+    });
+
+    it('misafir de görür; "Sizin ilanınız" yalnız sahibinde; ara sunucular saklamaz', async () => {
+      const guest = await http().get(HOME).expect(200);
+      expect(guest.headers['cache-control']).toBe('private, no-cache');
+      expect(shelf(guest.body as HomeShelvesResponse)!.items.some((i) => i.isOwn)).toBe(false);
+      expect(shelf(await home('satici'))!.items.every((i) => i.isOwn)).toBe(true);
+    });
+
+    it('sahibi askıdaysa ya da kategori pasifse raf ve sayılar çıkmaz', async () => {
+      await as('yonetici').post(`/api/v1/admin/users/${userId.satici}/suspend`, { reason: 'Kurallara aykırı davranış' }).expect(200);
+      let r = await home();
+      expect(shelf(r)).toBeUndefined();
+      expect(r.counts[mainId]).toBeUndefined();
+      await as('yonetici').post(`/api/v1/admin/users/${userId.satici}/activate`).expect(200);
+      expect(shelf(await home())).toBeDefined();
+
+      await prisma.category.update({ where: { id: categoryId }, data: { isActive: false } });
+      r = await home();
+      expect(shelf(r)).toBeUndefined();
+      expect(r.counts[categoryId]).toBeUndefined();
+      await prisma.category.update({ where: { id: categoryId }, data: { isActive: true } });
+    });
   });
 });

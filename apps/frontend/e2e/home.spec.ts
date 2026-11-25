@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
 import type { BrowserContext, Page } from '@playwright/test'
-import type { AdminListingDetail, ListingSearchResponse } from '@sepotto/shared'
+import type { AdminListingDetail, HomeShelvesResponse, ListingSearchResponse } from '@sepotto/shared'
 import { REMOVE_REASON, expect, test, uniq } from './support/fixtures.ts'
-import { runData, sessionFile, type Who } from './support/run-data.ts'
+import { NO_SESSION, runData, sessionFile, type Who } from './support/run-data.ts'
 
 /**
  * Ana Sayfa — temel akış kullanıcının gördüğü hâliyle (karar #55). Dördüncü madde (telefonda menü ve
@@ -10,7 +10,7 @@ import { runData, sessionFile, type Who } from './support/run-data.ts'
  * Testler sırayla çalışır ve az önce onaylanan ilan en yenidir; yine de her test yalnız kendi ilanına bakar.
  */
 
-const latest = (page: Page) => page.getByRole('region', { name: 'Son eklenen ilanlar' })
+const latest = (page: Page) => page.getByRole('region', { name: 'Yeni eklenenler' })
 const tile = (page: Page, title: string) => latest(page).getByRole('article').filter({ hasText: title })
 
 /** Uygulama içinde (sayfa yenilenmeden) ana sayfaya dönüş: üst menüdeki logo */
@@ -21,10 +21,233 @@ const goMyListings = async (page: Page) => {
 }
 const goHome = (page: Page) => page.getByRole('banner').getByRole('link', { name: /Ana Sayfa$/ }).click()
 
+/** Ana sayfanın yeni düzeni (karar #67) */
+test.describe('vitrin ve bölümler', () => {
+  test.use({ storageState: NO_SESSION })
+
+  const hero = (page: Page) => page.getByRole('region', { name: 'Öne çıkanlar' })
+  const slide = (page: Page) => hero(page).locator('.home-hero-slide[data-on] h2')
+  /** Bütün kategorilerde ilan varmış gibi: slaytlar ve bölümler veriye bağlı kalmasın */
+  async function fullHome(page: Page, change: (body: HomeShelvesResponse) => HomeShelvesResponse = (b) => b) {
+    const categories = (await (await page.request.get('/api/v1/categories')).json()) as { id: string; children: { id: string }[] }[]
+    const counts = Object.fromEntries(categories.flatMap((c) => [c.id, ...c.children.map((x) => x.id)]).map((id) => [id, 12]))
+    const search = (await (await page.request.get('/api/v1/listings?sort=newest&page=1')).json()) as ListingSearchResponse
+    const items = Array.from({ length: 5 }, (_, i) => ({ ...search.items[0], id: `kopya-${i}` }))
+    const shelves = categories.map((c) => ({ categoryId: c.id, total: 12, items }))
+    await page.route('**/api/v1/listings/home', (route) => route.fulfill({ json: change({ shelves, counts }) }))
+  }
+
+  test('vitrin kendiliğinden kayar (“animasyonları azalt” ayarında da), yazının üstünde bekler, düğmeyle durur', async ({ page, createListing }) => {
+    test.setTimeout(60_000)
+    await createListing({ title: `Vitrin verisi ${uniq()}` })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await fullHome(page)
+    await page.goto('/')
+    const first = (await slide(page).textContent())!
+    expect(first).toContain('Güvenle al')
+    await expect(slide(page)).not.toHaveText(first, { timeout: 10_000 })
+    const second = (await slide(page).textContent())!
+    // Görünmeyen slaytın bağlantısına klavyeyle gidilmez
+    await expect(hero(page).getByRole('link', { name: 'Ürünleri incele' })).toHaveCount(0)
+    // Giren fotoğraf tam yerinde durur
+    await expect.poll(() => hero(page).locator('img[data-state="on"]').evaluate((el) => getComputedStyle(el).transform)).toBe('none')
+
+    await slide(page).hover()
+    await page.waitForTimeout(7500)
+    await expect(slide(page)).toHaveText(second)
+
+    await hero(page).getByRole('button', { name: 'Kaymayı duraklat' }).click()
+    await page.mouse.move(640, 620)
+    await page.waitForTimeout(7500)
+    await expect(slide(page)).toHaveText(second)
+    await hero(page).getByRole('button', { name: 'Kaymayı sürdür' }).click()
+    await page.mouse.move(640, 620)
+    await expect(slide(page)).not.toHaveText(second, { timeout: 10_000 })
+  })
+
+  test('açılışta ilk fotoğraf yüklenince sağdan kayarak girer; ana sayfaya dönünce yine, geri tuşunda oynamaz', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    // Yavaş fotoğraf: hareket boş alanda oynayıp bitmemeli
+    await page.route(/vitrin-koltuk.*\.webp$/, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 700))
+      await route.continue()
+    })
+    // Her karede ilk fotoğrafın yeri (genişliğe oranı) ve yüklenip yüklenmediği
+    await page.addInitScript(() => {
+      const w = window as unknown as { frames: { x: number; loaded: boolean; rise: string }[] }
+      w.frames = []
+      const tick = () => {
+        const img = document.querySelector<HTMLImageElement>('.home-hero-photos img')
+        if (img) {
+          const x = new DOMMatrix(getComputedStyle(img).transform).e / img.clientWidth
+          w.frames.push({ x, loaded: img.complete && img.naturalWidth > 0, rise: getComputedStyle(document.querySelector('.home-hero-text')!).animationName })
+        }
+        requestAnimationFrame(tick)
+      }
+      requestAnimationFrame(tick)
+    })
+    const frames = () => page.evaluate(() => (window as unknown as { frames: { x: number; loaded: boolean; rise: string }[] }).frames)
+    const restart = () => page.evaluate(() => void ((window as unknown as { frames: unknown[] }).frames = []))
+    const settled = async () => expect.poll(async () => (await frames()).at(-1)?.x, { timeout: 10_000 }).toBe(0)
+    /** Kayma gerçekten görüldü mü: ara konumlar var ve hepsi yüklü fotoğrafla */
+    const slid = async () => (await frames()).filter((f) => f.x > 0.02 && f.x < 0.98)
+
+    await page.goto('/')
+    await settled()
+    expect((await frames())[0].x).toBeCloseTo(1, 1)
+    expect((await slid()).length).toBeGreaterThan(3)
+    expect((await slid()).every((f) => f.loaded)).toBe(true)
+    expect((await frames())[0].rise).toBe('home-rise')
+
+    await page.getByRole('contentinfo').getByRole('link', { name: 'İlan Ara' }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Tüm ilanlar')
+    await restart()
+    await goHome(page)
+    await settled()
+    expect((await slid()).length).toBeGreaterThan(3)
+
+    await page.getByRole('contentinfo').getByRole('link', { name: 'İlan Ara' }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Tüm ilanlar')
+    await restart()
+    await page.goBack()
+    await settled()
+    expect(await slid()).toEqual([])
+  })
+
+  test('fotoğraf yüklenemese de vitrin yazısı ve bağlantıları çalışır', async ({ page }) => {
+    await page.route(/vitrin-koltuk.*\.webp$/, (route) => route.abort())
+    await page.goto('/')
+    await expect(hero(page).locator('img').first()).toHaveAttribute('data-state', 'on')
+    await hero(page).getByRole('link', { name: 'Ürünleri incele' }).click()
+    await expect(page).toHaveURL('/ilanlar')
+  })
+
+  test('ilanı olmayan bölüm ve slayt gösterilmez; hepsi varken gösterilir', async ({ page, createListing }) => {
+    await createListing({ title: `Bölüm verisi ${uniq()}` })
+    const parts = (p: Page) => [p.getByRole('region', { name: 'Derlemeler' }), p.getByRole('region', { name: 'Bütçene göre' }), p.getByRole('region', { name: 'Kategoride son ilanlar' })]
+    await fullHome(page)
+    await page.goto('/')
+    for (const part of parts(page)) await expect(part).toBeVisible()
+    await expect(hero(page).locator('img')).toHaveCount(3)
+    await expect(hero(page).getByRole('button', { name: 'Kaymayı duraklat' })).toBeVisible()
+
+    await page.unroute('**/api/v1/listings/home')
+    await fullHome(page, () => ({ shelves: [], counts: {} }))
+    await page.reload()
+    await expect(latest(page).getByRole('article').first()).toBeVisible()
+    await expect(hero(page).locator('img')).toHaveCount(1)
+    await expect(hero(page).getByRole('button')).toHaveCount(0) // tek slaytta duraklat düğmesi yok
+    for (const part of parts(page)) await expect(part).toHaveCount(0)
+  })
+
+  test('bir satırı doldurmayan kategori rafa çıkmaz; sekme sayfayı değiştirmeden rafı değiştirir', async ({ page, createListing }) => {
+    await createListing({ title: `Raf verisi ${uniq()}` })
+    const categories = (await (await page.request.get('/api/v1/categories')).json()) as { id: string; name: string }[]
+    const [a, b, c] = categories
+    await fullHome(page, (body) => ({
+      ...body,
+      shelves: body.shelves
+        .filter((s) => [a.id, b.id, c.id].includes(s.categoryId))
+        .map((s) => ({ ...s, items: s.items.map((i) => ({ ...i, title: `${s.categoryId} ürünü` })).slice(0, s.categoryId === c.id ? 4 : 5) })),
+    }))
+    await page.goto('/')
+    const shelf = page.getByRole('region', { name: 'Kategoride son ilanlar' })
+    const tabs = shelf.getByRole('group', { name: 'Kategori seç' })
+    await expect(tabs.getByRole('button')).toHaveText([a.name, b.name])
+    await expect(shelf.getByRole('article').first()).toContainText(`${a.id} ürünü`)
+    await tabs.getByRole('button', { name: b.name, exact: true }).click()
+    await expect(tabs.getByRole('button', { name: b.name, exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect(shelf.getByRole('article').first()).toContainText(`${b.id} ürünü`)
+    await expect(page).toHaveURL('/')
+    await shelf.getByRole('link', { name: 'Kategoriye git' }).click()
+    await expect(page).toHaveURL(`/ilanlar?kategori=${b.id}`)
+  })
+
+  test('Yeni eklenenler yerinde süzülür; "Tüm ilanlar" seçili süzgeçle açılır; bütçe İlan Ara’yı açar', async ({ page, createListing }) => {
+    const tag = uniq()
+    const cheap = await createListing({ title: `Ucuz ürün ${tag}`, price: 1000 })
+    const dear = await createListing({ title: `Pahalı ürün ${tag}`, price: 1001 })
+    // Süzgeçler ancak bir satırdan çok ilan varken çıkar
+    await page.route(/\/api\/v1\/listings\?sort=newest&page=1$/, async (route) => {
+      const response = await route.fetch()
+      await route.fulfill({ response, json: { ...((await response.json()) as ListingSearchResponse), total: 40 } })
+    })
+    await page.goto('/')
+    await expect(tile(page, cheap.title)).toBeVisible()
+    await expect(tile(page, dear.title)).toBeVisible()
+    await latest(page).getByRole('button', { name: '1.000 TL ve altı' }).click()
+    await expect(tile(page, dear.title)).toHaveCount(0)
+    await expect(tile(page, cheap.title)).toBeVisible()
+    await expect(page).toHaveURL('/')
+    await latest(page).getByRole('link', { name: 'Tüm ilanlar' }).click()
+    await expect(page).toHaveURL('/ilanlar?max=1000')
+
+    await page.goto('/')
+    await page.getByRole('region', { name: 'Bütçene göre' }).getByRole('link', { name: /^500 TL/ }).click()
+    await expect(page).toHaveURL('/ilanlar?max=500')
+  })
+
+  test('açılışta sayfa zıplamaz', async ({ page }) => {
+    await page.addInitScript(() => {
+      const w = window as unknown as { shift: number }
+      w.shift = 0
+      new PerformanceObserver((list) => {
+        for (const e of list.getEntries()) w.shift += (e as unknown as { value: number }).value
+      }).observe({ type: 'layout-shift', buffered: true })
+    })
+    // Yavaş bağlantı: önce oturum, sonra ilanlar geç gelir
+    await page.route(/\/api\/v1\/(auth\/me|listings)/, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 900))
+      await route.continue()
+    })
+    await page.goto('/')
+    await expect(latest(page).getByRole('article').first()).toBeVisible()
+    await page.waitForTimeout(1500)
+    expect(await page.evaluate(() => (window as unknown as { shift: number }).shift)).toBeLessThan(0.02)
+  })
+
+  test('kaydırınca bütün bölümler görünür hâle gelir', async ({ page }) => {
+    await page.goto('/')
+    await page.waitForLoadState('networkidle')
+    await page.mouse.move(640, 400)
+    for (let i = 0; i < 12; i++) {
+      await page.mouse.wheel(0, 500)
+      await page.waitForTimeout(120)
+    }
+    await expect(page.locator('.home-reveal[data-waiting]')).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'Sepotto’da alışveriş' })).toBeInViewport()
+  })
+
+  test('satış alanı: misafir girişten sonra yazdığı başlıkla İlan Ver’e gelir; başlık adreste ve sonraki formda kalmaz', async ({ page }) => {
+    const name = `Çalışma masası & <b>${uniq()}</b>`
+    await page.goto('/')
+    const box = page.getByLabel('Ne satmak istiyorsun?')
+    await box.fill(name)
+    await expect(page.getByRole('status').filter({ hasText: 'İlan taslağın' })).toContainText(name)
+    await page.getByRole('button', { name: 'İlanı başlat' }).click()
+    await expect(page).toHaveURL('/giris')
+    const { accounts, password } = runData()
+    await page.getByLabel('E-posta').fill(accounts.owner.email)
+    await page.getByLabel('Şifre', { exact: true }).fill(password)
+    await page.getByRole('button', { name: 'Giriş Yap', exact: true }).click()
+    await expect(page).toHaveURL('/ilan-ver')
+    const title = page.getByLabel('İlan başlığı')
+    await expect(title).toHaveValue(name)
+    // Kaydedilmemiş sayılır: ayrılırken uyarır
+    await page.getByRole('contentinfo').getByRole('link', { name: 'İlan Ara' }).click()
+    const leave = page.getByRole('alertdialog').or(page.getByRole('dialog'))
+    await expect(leave).toBeVisible()
+    await leave.getByRole('button').last().click()
+    if (!page.url().endsWith('/ilanlar')) await page.goto('/ilanlar')
+    await page.getByRole('banner').getByRole('link', { name: 'İlan Ver' }).click()
+    await expect(title).toHaveValue('')
+  })
+})
+
 test.describe('üye', () => {
   test.use({ storageState: sessionFile('owner') })
 
-  test('1. yeni onaylanan ilan Son eklenenler’in başında; karttan doğru detay açılır', async ({ page, api, createListing }) => {
+  test('1. yeni onaylanan ilan Yeni eklenenler’in başında; karttan doğru detay açılır', async ({ page, api, createListing }) => {
     const l = await createListing({ title: `Ana sayfa ilanı ${uniq()}`, owner: 'other', to: 'PENDING_REVIEW', price: 1250 })
     await page.goto('/')
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
@@ -49,29 +272,34 @@ test.describe('üye', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(l.title)
   })
 
-  test('2. arama alanında kelime ve kategori seçilir; İlan Ara bu değerlerle açılır', async ({ page, createListing }) => {
+  test('2. kategori ve kelime seçilir; İlan Ara bu değerlerle açılır (arama üst menüde, karar #67)', async ({ page, createListing }) => {
     const tag = `ana${uniq()}${uniq()}`
     const { children, parentName } = runData().category
     const match = await createListing({ title: `${tag} telefon`, category: 'telefon', attributes: { durum: 'Sıfır', garanti: true } })
     await createListing({ title: `${tag} kitap` }) // kelime aynı, kategori başka
 
+    const box = page.getByRole('banner').getByRole('searchbox', { name: 'İlanlarda ara' }).filter({ visible: true })
+    const search = async () => {
+      await box.click()
+      await box.fill(`  ${tag} `)
+      await page.keyboard.press('Enter')
+    }
     await page.goto('/')
-    const search = page.getByRole('search', { name: 'İlan ara', exact: true })
-    await search.getByLabel('Aranacak kelime').fill(`  ${tag} `)
-    await search.getByLabel('Kategori').selectOption(children.telefon.id)
-    await search.getByRole('button', { name: 'İlan Ara' }).click()
+    await search()
+    await expect(page).toHaveURL(`/ilanlar?q=${tag}`)
 
-    await expect(page).toHaveURL(`/ilanlar?q=${tag}&kategori=${children.telefon.id}`)
-    const results = page.getByRole('region', { name: 'Arama sonuçları' })
-    await expect(results.getByRole('article').getByRole('heading')).toHaveText([match.title])
-    await expect(page.getByRole('banner').getByRole('searchbox', { name: 'İlanlarda ara' }).first()).toHaveValue(tag)
-    await expect(page.getByRole('group', { name: 'Uygulanan filtreler' })).toContainText(`${parentName} › ${children.telefon.name}`)
-
-    // Kategori kartı o kategorinin ilanlarını açar
+    // Kategori yuvarlağı o kategorinin ilanlarını açar; üst menüdeki arama seçili kategoriyi korur
     await page.goto('/')
     await page.getByRole('region', { name: 'Kategoriler' }).getByRole('link', { name: parentName, exact: true }).click()
     await expect(page).toHaveURL(/\/ilanlar\?kategori=[0-9a-f-]{36}$/)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${parentName} ilanları`)
+    await page.goto(`/ilanlar?kategori=${children.telefon.id}`)
+    await search()
+    await expect(page).toHaveURL(`/ilanlar?kategori=${children.telefon.id}&q=${tag}`)
+    const results = page.getByRole('region', { name: 'Arama sonuçları' })
+    await expect(results.getByRole('article').getByRole('heading')).toHaveText([match.title])
+    await expect(box).toHaveValue(tag)
+    await expect(page.getByRole('group', { name: 'Uygulanan filtreler' })).toContainText(`${parentName} › ${children.telefon.name}`)
   })
 
   test('3. kaldırılan ilan ana sayfada görünmez (yenileyince ve uygulama içinde dönünce)', async ({ page, api, createListing }) => {
@@ -107,7 +335,7 @@ test.describe('üye', () => {
     await page.goto('/')
     await expect(tile(page, l.title)).toContainText('Sizin ilanınız')
     // Aynı liste İlan Ara'da da önbellekte (30 sn taze sayılır)
-    await latest(page).getByRole('link', { name: 'Tümünü gör' }).click()
+    await latest(page).getByRole('link', { name: 'Tüm ilanlar' }).click()
     await expect(page).toHaveURL('/ilanlar')
     const results = page.getByRole('region', { name: 'Arama sonuçları' })
     await expect(results.getByRole('article').filter({ hasText: l.title })).toBeVisible()
@@ -125,7 +353,7 @@ test.describe('üye', () => {
     await expect(tile(page, l.title)).toHaveCount(0)
   })
 
-  test('en fazla 12 kart; devamı "Tüm ilanları gör" ile İlan Ara’da', async ({ page, createListing }) => {
+  test('en fazla 10 kart; devamı "Tüm ilanlar" ile İlan Ara’da', async ({ page, createListing }) => {
     await createListing({ title: `Çoğaltılan ilan ${uniq()}` })
     // 24 ilanlık tam sayfa: gerçek yanıttaki ilk ilan çoğaltılır (24 ilanı tek tek kurmak turu uzatır)
     await page.route(/\/api\/v1\/listings\?/, async (route) => {
@@ -135,8 +363,8 @@ test.describe('üye', () => {
       await route.fulfill({ response, json: { ...body, items, total: 1234 } })
     })
     await page.goto('/')
-    await expect(latest(page).getByRole('article')).toHaveCount(12)
-    await latest(page).getByRole('link', { name: 'Tüm ilanları gör (1.234)' }).click()
+    await expect(latest(page).getByRole('article')).toHaveCount(10)
+    await latest(page).getByRole('link', { name: 'Tüm ilanlar' }).click()
     await expect(page).toHaveURL('/ilanlar')
   })
 
@@ -190,7 +418,8 @@ test.describe('aynı sekmede kullanıcı değişince', () => {
     await page.goto('/')
     await expect(tile(page, l.title)).toContainText('Sizin ilanınız')
     await switchSession(context, page, 'other')
-    await expect(page.getByText(`Merhaba ${runData().accounts.other.firstName},`)).toBeVisible()
+    const { firstName, lastName } = runData().accounts.other
+    await expect(page.getByRole('banner').getByRole('button', { name: `Hesap menüsü: ${firstName} ${lastName}` })).toBeVisible()
     await expect(tile(page, l.title)).toBeVisible()
     await expect(tile(page, l.title)).not.toContainText('Sizin ilanınız')
   })
@@ -246,7 +475,7 @@ test.describe('aynı sekmede kullanıcı değişince', () => {
   async function answerInstantly(page: Page) {
     await page.evaluate(async () => {
       const real = window.fetch.bind(window)
-      const urls = performance.getEntriesByType('resource').map((e) => new URL(e.name)).filter((u) => u.pathname.startsWith('/api/v1/') && !u.pathname.endsWith('/auth/me'))
+      const urls = performance.getEntriesByType('resource').map((e) => new URL(e.name)).filter((u) => u.pathname.startsWith('/api/v1/') && !u.pathname.endsWith('/auth/me') && !u.pathname.includes('/listing-photos/'))
       const saved = new Map<string, string>()
       for (const u of urls) {
         const res = await real(u)
@@ -268,7 +497,7 @@ test.describe('aynı sekmede kullanıcı değişince', () => {
 
   for (const [where, path, field] of [
     ['İlan Ver', '/ilan-ver', (page: Page) => page.getByLabel('İlan başlığı')],
-    ['ana sayfa araması', '/', (page: Page) => page.locator('main').getByRole('searchbox')],
+    ['ana sayfa satış alanı', '/', (page: Page) => page.getByLabel('Ne satmak istiyorsun?')],
     ['üst menü araması', '/ilanlarim', (page: Page) => page.locator('header').getByRole('searchbox').filter({ visible: true })],
   ] as const) {
     test(`${where}: yanıt anında gelse de öncekinin yazdığı kalmaz`, async ({ page, context }) => {

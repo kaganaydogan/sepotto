@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import type { Page } from '@playwright/test'
 import { expect, test, uniq } from './support/fixtures.ts'
 import { expectNoBrokenWords, expectNoHorizontalOverflow } from './support/layout.ts'
 import { NO_SESSION, runData, sessionFile } from './support/run-data.ts'
@@ -10,13 +11,46 @@ import { NO_SESSION, runData, sessionFile } from './support/run-data.ts'
  */
 test.use({ storageState: NO_SESSION })
 
+/** Misafirin profil simgesi (karar #67) */
+const guestMenu = (page: Page) => page.getByRole('banner').getByRole('button', { name: 'Giriş yap veya kayıt ol' })
+
+test('misafir üst menüsü: bildirim ve mesaj yok; profil simgesinde Giriş Yap (aynı sayfaya döner) ve Kayıt Ol', async ({ page }) => {
+  await page.goto('/ilanlar?min=100')
+  await expect(guestMenu(page)).toBeVisible()
+  const banner = page.getByRole('banner')
+  for (const name of ['Bildirimler', 'Mesajlarım']) await expect(banner.getByRole('button', { name: new RegExp(`^${name}`) })).toHaveCount(0)
+  for (const name of ['Favorilerim', 'Sepetim']) await expect(banner.getByRole('button', { name: `${name} (yakında)` })).toBeVisible()
+  await expect(banner.getByRole('link', { name: 'İlan Ver' })).toBeVisible()
+
+  // Fareyle gelince açılır, uzaklaşınca kapanır
+  await guestMenu(page).hover()
+  await expect(page.getByRole('menuitem')).toHaveText(['Giriş Yap', 'Kayıt Ol'])
+  await page.mouse.move(640, 600)
+  await expect(page.getByRole('menu')).toBeHidden()
+
+  // Klavyeyle
+  await guestMenu(page).focus()
+  await page.keyboard.press('Enter')
+  await page.getByRole('menuitem', { name: 'Kayıt Ol' }).press('Enter')
+  await expect(page).toHaveURL('/kayit')
+
+  await page.goto('/ilanlar?min=100')
+  await guestMenu(page).click()
+  await page.getByRole('menuitem', { name: 'Giriş Yap' }).click()
+  const { accounts, password } = runData()
+  await page.getByLabel('E-posta').fill(accounts.owner.email)
+  await page.getByLabel('Şifre', { exact: true }).fill(password)
+  await page.getByRole('button', { name: 'Giriş Yap', exact: true }).click()
+  await expect(page).toHaveURL('/ilanlar?min=100')
+})
+
 test('ana sayfa → kategori → arama → ilan: misafir giriş yapmadan gezer', async ({ page, createListing }) => {
   const l = await createListing({ title: `Vitrin ilanı ${uniq()}`, price: 2350 })
   const pending = await createListing({ title: `Bekleyen vitrin ${uniq()}`, to: 'PENDING_REVIEW' })
   await page.setViewportSize({ width: 1800, height: 900 })
   await page.goto('/')
-  await expect(page.getByRole('region', { name: 'Son eklenen ilanlar' }).getByRole('article').filter({ hasText: l.title })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Neden bu platform?' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Yeni eklenenler' }).getByRole('article').filter({ hasText: l.title })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Sepotto’da alışveriş' })).toBeVisible()
   await expect(page.getByText(pending.title)).toHaveCount(0)
   await expect(page.getByText('Sizin ilanınız')).toHaveCount(0)
 
@@ -104,7 +138,7 @@ test('misafirken açılmış sayfa girişten sonra kullanıcıya göre yenilenir
   // Başka sekmede çıkılmış gibi
   await context.clearCookies()
   await refocus()
-  await expect(page.getByRole('banner').getByRole('link', { name: 'Giriş Yap' })).toBeVisible()
+  await expect(guestMenu(page)).toBeVisible()
   await expect(own).toHaveCount(0)
   await expect(tile).toBeVisible()
 })
@@ -112,7 +146,7 @@ test('misafirken açılmış sayfa girişten sonra kullanıcıya göre yenilenir
 test('satmak ve kişisel sayfalar giriş ister; yazma istekleri sunucuda da reddedilir', async ({ page, request, createListing }) => {
   const l = await createListing({ title: `Dokunulmaz ilan ${uniq()}` })
   await page.goto('/')
-  await page.getByRole('main').getByRole('link', { name: /İlan Ver/ }).first().click()
+  await page.getByRole('main').getByRole('link', { name: 'Satış yap' }).click()
   await expect(page).toHaveURL('/giris')
   for (const path of ['/ilanlarim', '/profilim', `/ilanlarim/${l.id}/duzenle`]) {
     await page.goto(path)
@@ -146,21 +180,22 @@ test('misafir üst menüsü her ekran boyunda ve büyük yazıda sığar', async
   const cdp = await page.context().newCDPSession(page)
   for (const standard of [16, 24]) {
     await cdp.send('Page.setFontSizes', { fontSizes: { standard, fixed: 13 } })
-    for (const path of ['/ilanlar', `/ilan/${l.number}`]) {
+    for (const path of ['/', '/ilanlar', `/ilan/${l.number}`]) {
       await page.goto(path)
       await page.waitForLoadState('networkidle')
       for (const width of [320, 360, 768, 1024, 1366, 1920]) {
         await page.setViewportSize({ width, height: 800 })
-        await expect(page.getByRole('banner').getByRole('link', { name: 'Giriş Yap' })).toBeInViewport({ ratio: 1 })
+        await expect(guestMenu(page)).toBeInViewport({ ratio: 1 })
+        await expect(page.getByRole('banner').getByRole('link', { name: 'İlan Ver' })).toBeInViewport({ ratio: 1 })
         await expectNoHorizontalOverflow(page, `misafir ${path} @ ${width} px, yazı ${standard}`)
         if (standard === 16) await expectNoBrokenWords(page, `misafir ${path} @ ${width} px`)
       }
     }
   }
-  // Telefonda Kayıt Ol çekmecede
+  // Telefonda da profil simgesinden
   await cdp.send('Page.setFontSizes', { fontSizes: { standard: 16, fixed: 13 } })
   await page.setViewportSize({ width: 360, height: 740 })
-  await page.getByRole('button', { name: 'Menüyü aç' }).click()
-  await page.getByRole('dialog', { name: 'Menü' }).getByRole('link', { name: 'Kayıt Ol' }).click()
+  await guestMenu(page).click()
+  await page.getByRole('menuitem', { name: 'Kayıt Ol' }).click()
   await expect(page).toHaveURL('/kayit')
 })

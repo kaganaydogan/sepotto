@@ -23,8 +23,7 @@ async function sweep(page: Page, paths: string[], check: (page: Page, where: str
 
 const everything = async (page: Page, where: string) => {
   await expectNoHorizontalOverflow(page, where)
-  // Ana sayfadaki kategori kartı 320 px'te "Elektroni / k" diye bölünüyor; ana sayfa tasarımında düzeltilecek
-  if (where !== '/ @ 320 px') await expectNoBrokenWords(page, where)
+  await expectNoBrokenWords(page, where)
 }
 
 test('misafir: giriş, kayıt, şifre ve yasal sayfalar her ekran boyunda sığar', async ({ page }) => {
@@ -38,7 +37,7 @@ test('misafir, tarayıcıda yazıyı %150 büyütünce dar telefonda üst menü 
     await page.setViewportSize({ width, height: 640 })
     await page.goto('/kullanim-kosullari')
     await expect(page.locator('html')).toHaveCSS('font-size', '24px') // deneme anlamlı: yazı gerçekten büyüdü
-    await expect(page.getByRole('banner').getByRole('link', { name: 'Giriş Yap' })).toBeInViewport({ ratio: 1 })
+    await expect(page.getByRole('banner').getByRole('button', { name: 'Giriş yap veya kayıt ol' })).toBeInViewport({ ratio: 1 })
     await expectNoHorizontalOverflow(page, `/kullanim-kosullari @ ${width} px, yazı %150`)
   }
 })

@@ -1,97 +1,62 @@
-import { LockKeyholeIcon, ShieldCheckIcon, UserCheckIcon } from 'lucide-react'
-import type { SessionUser } from '@sepotto/shared'
+import { useEffect, useState } from 'react'
+import { useNavigationType } from 'react-router'
 import { ServerUnavailable } from '@/app/guards/server-unavailable'
+import { WIDE } from '@/app/layouts/wide'
 import { useMe } from '@/features/auth/use-me'
 import { useCategoryOptions } from '@/features/catalog/queries'
-import {
-  CategoryGrid,
-  Feature,
-  Hero,
-  HeroHeading,
-  HeroSearch,
-  HowItWorks,
-  LatestListings,
-  PopularLinks,
-  SectionHeading,
-  SellCard,
-} from './home-sections'
+import { useHomeShelves } from '@/features/search/queries'
+import { BRAND } from '@/lib/brand'
+import { cn } from '@/lib/utils'
+import { HeroCarousel } from './hero-carousel'
+import { Budgets, CategoryCircles, CategoryShelf, Collections, LatestListings, Reveal, SellBox, TrustNotes } from './home-sections'
+import './home.css'
+
+/** Bu sayfa yüklemesinde ana sayfa açıldı mı? (Yenilemede ve ilk girişte de gezinme türü POP'tur) */
+let opened = false
 
 /**
- * Ana Sayfa (karar #36, #55).
- * Herkese açık (karar #63): vitrin + arama, kategoriler, son eklenen ilanlar, nasıl çalışır. Misafirde ayrıca güven
- * bölümü vardır; İlan Ver girişe yönlendirir.
+ * Ana Sayfa (karar #36, #55, #67). Herkese açık (karar #63).
+ * Sıra: vitrin, kategoriler, yeni eklenenler, derlemeler, bütçeye göre, kategoride son ilanlar, satış alanı, güven notları.
+ * İlanı olmayan bölüm gösterilmez (GET /listings/home). Arama üst menüdedir.
  */
 export function HomePage() {
   const { data: me, isPending, isError, isFetching, refetch } = useMe()
-  if (isPending) return <div className="min-h-[60svh]" aria-busy />
+  if (isPending) return <div className="min-h-svh" aria-busy />
   // Sunucuya ulaşılamadı: oturumu açık üyeye misafir ekranı gösterme
   if (isError && me === undefined) return <ServerUnavailable onRetry={() => void refetch()} retrying={isFetching} />
-  // key: aynı sekmede kullanıcı değişirse yazılmış arama kalmaz (karar #55)
-  return <Home key={me?.id ?? 'misafir'} me={me ?? null} />
+  // key: aynı sekmede kullanıcı değişirse satış alanına yazılan kalmaz (karar #55)
+  return <Home key={me?.id ?? 'misafir'} />
 }
 
-function Home({ me }: { me: SessionUser | null }) {
+function Home() {
   const categories = useCategoryOptions()
+  const shelves = useHomeShelves()
+  const navigation = useNavigationType()
+  // Açılış hareketi: site açılınca ve ana sayfaya her gelişte; yalnız geri/ileri tuşunda oynamaz (kaldığı yere dönülür)
+  const [opening] = useState(() => !opened || navigation !== 'POP')
+  useEffect(() => {
+    opened = true
+  }, [])
+  const list = categories.data ?? []
+  const counts = shelves.data?.counts ?? {}
 
   return (
-    <>
-      <Hero>
-        <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-12">
-          <div className="min-w-0 space-y-6">
-            <HeroHeading>
-              {me ? `Merhaba ${me.firstName}, kullanmadığın` : 'Kullanmadığın'} eşyaları değerlendir ya da aradığını hemen bul.
-            </HeroHeading>
-            <HeroSearch categories={categories.data ?? []} />
-            {categories.data && categories.data.length > 0 && <PopularLinks categories={categories.data} />}
-          </div>
-          <SellCard />
-        </div>
-      </Hero>
-
-      <div className="mx-auto max-w-7xl space-y-10 px-4 py-8 sm:space-y-12 sm:px-6 sm:py-10">
-        <section aria-labelledby="kategoriler" className="space-y-4">
-          <SectionHeading id="kategoriler" title="Kategoriler" />
-          <CategoryGrid query={categories} />
-        </section>
-
-        <section aria-labelledby="son-eklenenler" className="space-y-4">
-          <SectionHeading
-            id="son-eklenenler"
-            title="Son eklenen ilanlar"
-            action={{ to: '/ilanlar', label: 'Tümünü gör' }}
-          />
-          <LatestListings />
-        </section>
-
-        {!me && <WhyUs />}
-        <HowItWorks />
+    <div className="home" data-opening={opening || undefined}>
+      <h1 className="sr-only">
+        {BRAND.name}: {BRAND.slogan}
+      </h1>
+      <HeroCarousel categories={list} counts={counts} opening={opening} />
+      <div className={cn(WIDE, 'pb-16 sm:pb-18')}>
+        <CategoryCircles query={categories} />
+        <LatestListings />
+        <Collections categories={list} counts={counts} />
+        <Budgets show={Object.keys(counts).length > 0} />
+        <CategoryShelf categories={list} shelves={shelves.data?.shelves ?? []} />
       </div>
-    </>
-  )
-}
-
-/** Misafire neden güvenebileceğini anlatır */
-function WhyUs() {
-  return (
-    <section aria-labelledby="neden" className="space-y-5">
-      <SectionHeading id="neden" title="Neden bu platform?" />
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        <Feature
-          icon={UserCheckIcon}
-          title="Doğrulanmış üyeler"
-          text="Her üyenin e-posta adresi doğrulanır. Doğrulanmamış hesap ilan veremez, giriş yapamaz."
-        />
-        <Feature
-          icon={ShieldCheckIcon}
-          title="Moderatör onaylı ilanlar"
-          text="Her ilan yayına girmeden önce incelenir. Kurallara aykırı ilanlar yayımlanmaz."
-        />
-        <Feature
-          icon={LockKeyholeIcon}
-          title="Bilgilerin sende kalır"
-          text="Soyadın ve e-postan kimseye gösterilmez; telefonunu yalnız sen istersen üyeler görür."
-        />
-      </div>
-    </section>
+      <SellBox categories={list} />
+      <Reveal className={WIDE}>
+        <TrustNotes />
+      </Reveal>
+    </div>
   )
 }

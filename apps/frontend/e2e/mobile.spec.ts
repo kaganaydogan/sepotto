@@ -98,9 +98,9 @@ test.describe('yatay taşma yok', () => {
       await expect(page.getByLabel('Telefon', { exact: true })).toBeFocused()
       await expectNoHorizontalOverflow(page, 'Profilim › düzenleme')
 
-      // Ana sayfa: uzun başlıklı gerçek kartlarla; arama yalnız vitrinde (üst üste iki arama kutusu yok)
+      // Ana sayfa: uzun başlıklı gerçek kartlarla; arama yalnız üst menüde (üst üste iki arama kutusu yok)
       await visit(page, '/')
-      const latest = page.getByRole('region', { name: 'Son eklenen ilanlar' })
+      const latest = page.getByRole('region', { name: 'Yeni eklenenler' })
       await expect(latest.getByRole('article').filter({ hasText: longWord.title })).toBeVisible()
       await expect(latest.getByRole('article').filter({ hasText: published.title })).toBeVisible()
       await expect(page.getByRole('searchbox').filter({ visible: true })).toHaveCount(1)
