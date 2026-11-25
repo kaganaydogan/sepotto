@@ -17,21 +17,19 @@ import { BRAND } from '@/lib/brand'
 
 /**
  * Kullanım Koşulları ve Aydınlatma Metni'nin sözleri (karar tablosu #15). Sayfa ve Kayıt Ol penceresi aynı metni
- * gösterir; görünüm legal-pages.tsx'te. Site ve ürün adı `lib/brand.ts`'den gelir.
+ * gösterir; görünüm legal-sections.tsx'te. Site ve ürün adı `lib/brand.ts`'den gelir.
  * Metin değişirse LEGAL_UPDATED tarihi de güncellenir.
  */
 export const LEGAL_UPDATED = '11 Kasım 2026'
 
 export interface LegalSection {
-  /** Adresteki bölüm bağlantısı (#yasakli-ilanlar) */
+  /** Bölüm kimliği; sayfada adrese de yazılır (#yasakli-ilanlar) */
   id: string
   title: string
   icon: LucideIcon
   text?: string
   items?: string[]
-  /** Metnin giriş yazısı: sayfada ilk bölüm olarak, Kayıt Ol penceresinde başlıksız durur */
-  intro?: boolean
-  /** Maddeler yasak bildirir: sayfada kırmızı işaretli kutularla gösterilir */
+  /** Maddeler yasak bildirir: kırmızı işaretli kutularla gösterilir */
   forbidden?: boolean
 }
 
@@ -103,7 +101,6 @@ export const PRIVACY: LegalDoc = {
       id: 'giris',
       title: 'Giriş',
       icon: InfoIcon,
-      intro: true,
       text: `6698 sayılı Kişisel Verilerin Korunması Kanunu (KVKK) uyarınca, veri sorumlusu sıfatıyla ${BRAND.organization} olarak ${BRAND.product} kapsamında işlenen kişisel verileriniz hakkında sizi bilgilendiririz.`,
     },
     {

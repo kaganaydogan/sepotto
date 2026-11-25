@@ -1,36 +1,24 @@
-import { useState, type ReactNode } from 'react'
-import { CheckIcon } from 'lucide-react'
-import { LegalUpdatedNote, PrivacyNoticeContent, TermsContent } from '@/features/legal/legal-pages'
-import { Button } from '@/components/ui/button'
+import { useState } from 'react'
+import { PRIVACY, TERMS, type LegalDoc } from '@/features/legal/legal-content'
+import { LegalDialog } from '@/features/legal/legal-dialog'
 import { Checkbox } from '@/components/ui/checkbox'
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
 import { FieldError } from '@/components/ui/field'
 
-type Doc = 'terms' | 'privacy'
+type DocKey = 'terms' | 'privacy'
 
 /**
  * terms: kabul edilen metin → "Okudum, kabul ediyorum" onay kutusunu işaretler.
  * privacy: KVKK aydınlatma metni kabul edilmez, yalnız okunur → "Okudum, anladım" pencereyi kapatır.
  */
-const DOCS: Record<Doc, { title: string; description: string; body: () => ReactNode; confirm: string }> = {
+const DOCS: Record<DocKey, { doc: LegalDoc; description: string; confirm: string }> = {
   terms: {
-    title: 'Kullanım Koşulları',
+    doc: TERMS,
     description: 'Platformu kullanmadan önce lütfen okuyun.',
-    body: TermsContent,
     confirm: 'Okudum, kabul ediyorum',
   },
   privacy: {
-    title: 'Aydınlatma Metni',
+    doc: PRIVACY,
     description: 'Kişisel verilerinizin nasıl işlendiği (KVKK).',
-    body: PrivacyNoticeContent,
     confirm: 'Okudum, anladım',
   },
 }
@@ -48,17 +36,21 @@ interface TermsConsentProps {
  * Tek satırlık onay; metinler sayfadan çıkmadan pencerede açılır.
  */
 export function TermsConsent({ checked, onCheckedChange, onBlur, error, inputRef }: TermsConsentProps) {
-  const [open, setOpen] = useState<Doc | null>(null)
-  const doc = open ? DOCS[open] : null
-  const Body = doc?.body
+  // Hangi metin ve açık mı ayrı tutulur: pencere kapanırken (animasyon) içi boşalmasın
+  const [shown, setShown] = useState<DocKey>('terms')
+  const [open, setOpen] = useState(false)
+  const { doc, description, confirm } = DOCS[shown]
 
-  const docLink = (d: Doc) => (
+  const docLink = (key: DocKey) => (
     <button
       type="button"
-      onClick={() => setOpen(d)}
+      onClick={() => {
+        setShown(key)
+        setOpen(true)
+      }}
       className="font-medium text-primary underline-offset-4 hover:underline focus-visible:underline focus-visible:outline-none"
     >
-      {DOCS[d].title}
+      {DOCS[key].doc.title}
     </button>
   )
 
@@ -90,36 +82,14 @@ export function TermsConsent({ checked, onCheckedChange, onBlur, error, inputRef
       </div>
       <FieldError id="acceptTerms-error" errors={[error]} className="pl-6.5" />
 
-      <Dialog open={open !== null} onOpenChange={(o) => !o && setOpen(null)}>
-        <DialogContent className="max-w-2xl">
-          {doc && Body && (
-            <>
-              <DialogHeader>
-                <DialogTitle>{doc.title}</DialogTitle>
-                <DialogDescription>{doc.description}</DialogDescription>
-              </DialogHeader>
-              <div className="-mx-6 min-h-0 flex-1 space-y-5 overflow-y-auto border-y px-6 py-4 text-sm leading-relaxed">
-                <Body />
-                <LegalUpdatedNote />
-              </div>
-              <DialogFooter>
-                <DialogClose asChild>
-                  <Button variant="outline">Kapat</Button>
-                </DialogClose>
-                <Button
-                  onClick={() => {
-                    if (open === 'terms') onCheckedChange(true)
-                    setOpen(null)
-                  }}
-                >
-                  <CheckIcon />
-                  {doc.confirm}
-                </Button>
-              </DialogFooter>
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
+      <LegalDialog
+        doc={doc}
+        open={open}
+        onClose={() => setOpen(false)}
+        description={description}
+        confirmLabel={confirm}
+        onConfirm={() => shown === 'terms' && onCheckedChange(true)}
+      />
     </div>
   )
 }

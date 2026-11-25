@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, test, uniq } from './support/fixtures.ts'
-import { expectNoHorizontalOverflow } from './support/layout.ts'
+import { expectNoBrokenWords, expectNoHorizontalOverflow } from './support/layout.ts'
 import { photoInput, pickCategory } from './support/listing-form.ts'
 import { photoFile, runData, sessionFile } from './support/run-data.ts'
 
@@ -29,6 +29,39 @@ async function openDialog(page: Page, button: string, title: string) {
   await expect(dialog).toBeVisible()
   await dialog.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)))
 }
+
+test('Kayıt Ol metin penceresi: bölümler menüden seçilir, kaymaz, taşmaz; onay kutuyu işaretler', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 })
+  await page.goto('/kayit')
+  for (const [name, confirm, checked] of [
+    ['Aydınlatma Metni', 'Okudum, anladım', false],
+    ['Kullanım Koşulları', 'Okudum, kabul ediyorum', true],
+  ] as const) {
+    await openDialog(page, name, name)
+    const dialog = page.getByRole('dialog', { name })
+    const menu = dialog.getByRole('button', { name: /^Bölüm seç/ })
+    for (let i = 0; i < 6; i++) {
+      await menu.tap()
+      const item = page.getByRole('menuitem').nth(i)
+      const title = (await item.textContent()) ?? ''
+      await item.tap()
+      await expect(dialog.getByRole('heading', { level: 3 })).toHaveText(title)
+      await expect(page.getByRole('menu')).toHaveCount(0)
+      await dialog.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)))
+      await expectNoHorizontalOverflow(page, `Kayıt Ol › ${name} › ${title}`)
+      await expectNoBrokenWords(page, `Kayıt Ol › ${name} › ${title}`)
+      const extra = await dialog.evaluate((el) => Math.max(...[el, ...el.querySelectorAll('[aria-live] > div')].map((e) => e.scrollHeight - e.clientHeight)))
+      expect.soft(extra, `${name} › ${title}: kaydırma yok`).toBeLessThanOrEqual(0)
+    }
+    // Parmakla basılan düğmeler yeterince büyük
+    for (const target of [dialog.getByRole('button', { name: confirm }), dialog.getByRole('button', { name: 'Pencereyi kapat' }), menu]) {
+      expect((await target.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
+    }
+    await dialog.getByRole('button', { name: confirm }).tap()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(page.getByRole('checkbox')).toBeChecked({ checked })
+  }
+})
 
 test.describe('yatay taşma yok', () => {
   test('ziyaretçi ekranları', async ({ page }) => {
