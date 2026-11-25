@@ -37,7 +37,7 @@ interface Copy {
 const COPY: Record<ModerationAction, Copy> = {
   APPROVE: {
     title: 'İlanı onayla',
-    effect: 'İlan yayına alınır ve bütün üyeler görebilir. İlan sahibi Yayında olarak görür.',
+    effect: 'İlan yayına alınır ve herkes görebilir. İlan sahibi Yayında olarak görür.',
     submitting: 'Onaylanıyor…',
     success: 'İlan onaylandı ve yayına alındı.',
   },

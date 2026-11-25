@@ -55,7 +55,7 @@ type DetailRow = Prisma.ListingGetPayload<{ select: typeof DETAIL_SELECT }>;
 export class ListingDetailService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async get(viewer: AuthUser, number: number): Promise<ListingDetail> {
+  async get(viewer: AuthUser | undefined, number: number): Promise<ListingDetail> {
     // `number` tekil indeksli: tek satır okunur
     const row = await this.prisma.listing.findFirst({
       where: { AND: [{ number }, PUBLIC_LISTING_WHERE] },
@@ -89,8 +89,8 @@ export class ListingDetailService {
       photos: row.photos.map(toPhotoView),
       // PUBLIC_LISTING_WHERE yayın tarihi olmayanı zaten dışarıda bırakır
       publishedAt: (row.publishedAt as Date).toISOString(),
-      seller: toSeller(row.owner),
-      isOwn: row.ownerId === viewer.id,
+      seller: toSeller(row.owner, !!viewer),
+      isOwn: row.ownerId === viewer?.id,
       similar: similar.map((s) => toSearchItem(s, viewer)),
     };
   }
@@ -107,8 +107,11 @@ function labelAttributes(raw: Prisma.JsonValue, fields: { key: string; label: st
   });
 }
 
-/** "Ayşe Kaya" → "Ayşe K." (karar #12). Telefon yalnız sahibi "göster" dediyse. */
-export function toSeller(o: DetailRow['owner']): ListingSeller {
+/**
+ * "Ayşe Kaya" → "Ayşe K." (karar #12). Telefon yalnız sahibi "göster" dediyse VE görüntüleyen giriş yapmışsa gönderilir:
+ * herkese açık sayfadan numara toplanamasın (karar #63). Misafire yalnız "numara var" bilgisi gider.
+ */
+export function toSeller(o: DetailRow['owner'], member: boolean): ListingSeller {
   const first = o.firstName.trim();
   const lastInitial = o.lastName.trim().charAt(0).toLocaleUpperCase('tr');
   const phone = o.showPhone && o.phone?.trim() ? o.phone.trim() : null;
@@ -116,6 +119,7 @@ export function toSeller(o: DetailRow['owner']): ListingSeller {
     displayName: lastInitial ? `${first} ${lastInitial}.` : first,
     initials: `${first.charAt(0)}${lastInitial}`.toLocaleUpperCase('tr'),
     memberSince: o.createdAt.toISOString(),
-    phone,
+    phone: member ? phone : null,
+    phoneForMembers: !member && phone !== null,
   };
 }

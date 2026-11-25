@@ -25,7 +25,8 @@ export const isListingNumber = (value: string | undefined): value is string =>
 export const SIMILAR_LISTINGS_LIMIT = 4;
 
 /**
- * Satıcı özeti (karar #12): ad + soyadın baş harfi, üyelik tarihi; telefon yalnız sahibi izin verdiyse.
+ * Satıcı özeti (karar #12): ad + soyadın baş harfi, üyelik tarihi; telefon yalnız sahibi izin verdiyse ve yalnız
+ * giriş yapmış kullanıcıya (karar #63).
  * E-posta, kullanıcı kimliği, rol ve hesap durumu yer almaz.
  */
 export interface ListingSeller {
@@ -35,6 +36,8 @@ export interface ListingSeller {
   initials: string;
   memberSince: string;
   phone: string | null;
+  /** Misafir için: satıcı numarasını paylaşıyor ama görmek için giriş gerekiyor */
+  phoneForMembers: boolean;
 }
 
 export interface ListingDetail {

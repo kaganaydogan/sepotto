@@ -193,7 +193,7 @@ export function SellCard() {
       <div className="min-w-0 sm:max-lg:flex-1">
         <h2 className="font-semibold sm:text-lg lg:mt-4">Satmak istediğin bir şey mi var?</h2>
         <p className="mt-1.5 hidden text-sm leading-relaxed text-white/70 sm:block">
-          Fotoğraflarını yükle, birkaç dakikada ilanını oluştur. Moderatör onayından sonra bütün üyeler görür.
+          Fotoğraflarını yükle, birkaç dakikada ilanını oluştur. Moderatör onayından sonra herkes görür.
         </p>
       </div>
       <Button asChild variant="cta" size="lg" className="h-11 max-sm:mt-3 max-sm:w-full sm:max-lg:px-5 lg:mt-5 lg:w-full">
@@ -298,7 +298,7 @@ export function HeroHeading({ children }: { children: React.ReactNode }) {
     <div className="space-y-3">
       <p className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/8 px-3 py-1 text-xs font-medium text-white/80">
         <ShieldCheckIcon className="size-3.5 text-cta" aria-hidden />
-        Yalnız üyelere özel
+        Doğrulanmış üyeler, moderatör onaylı ilanlar
       </p>
       <h1 className="text-3xl leading-tight font-bold tracking-tight text-balance sm:text-4xl lg:text-[2.75rem]">
         Güvenle al, sat, kirala.
@@ -341,7 +341,7 @@ const STEPS: { icon: LucideIcon; title: string; text: string }[] = [
   {
     icon: MessagesSquareIcon,
     title: 'Mesajlaş ve anlaş',
-    text: 'İlgilenen üyeler sana platform içinden mesaj gönderir.',
+    text: 'İlgilenenler sana platform içinden mesaj gönderir.',
   },
 ]
 

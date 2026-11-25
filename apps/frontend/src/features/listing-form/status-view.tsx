@@ -148,7 +148,7 @@ function Journey() {
         ))}
       </ol>
       <p className="mt-3 border-t pt-2.5 text-center text-xs text-muted-foreground">
-        Onaylanınca bütün üyeler görebilir. Sonucu İlanlarım sayfasından takip edebilirsiniz.
+        Onaylanınca herkes görebilir. Sonucu İlanlarım sayfasından takip edebilirsiniz.
       </p>
     </div>
   )

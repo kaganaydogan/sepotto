@@ -27,11 +27,13 @@ export const queryClient: QueryClient = new QueryClient({
 })
 
 /**
- * Bu sekmedeki kullanıcı değişince (oturum kapandı ya da başka sekmede başka hesapla girildi) önceki kullanıcının
- * bellekteki verisi silinir: ilanları, taslakları, "Sizin ilanınız" etiketi sonraki kullanıcıya görünmez (evde
- * ortak bilgisayar). Çıkış Yap zaten sayfayı yeniler; bu, çıkış düğmesinden geçmeyen yollar içindir.
+ * Bu sekmedeki kullanıcı değişince (giriş yapıldı, oturum kapandı ya da başka sekmede başka hesapla girildi) bellekteki
+ * veri silinir: önceki kullanıcının ilanları, taslakları, "Sizin ilanınız" etiketi ve satıcı telefonları sonrakine
+ * görünmez (ortak bilgisayar). Misafirken yüklenen sayfalar da girişten sonra yeni kullanıcıya göre yeniden istenir
+ * (karar #63). Açık sayfanın verisi hemen yeniden istenir; oturum isteyen sayfalar kapandığı için istenmez.
+ * `undefined`: oturum henüz bilinmiyor (sayfa yeni açıldı); ilk bilgi "değişiklik" sayılmaz.
  */
-let currentUserId: string | null = null
+let currentUserId: string | null | undefined
 const isPrivate = (query: { queryKey: readonly unknown[] }) => query.queryKey[0] !== ME_QUERY_KEY[0]
 
 queryClient.getQueryCache().subscribe((event) => {
@@ -40,8 +42,6 @@ queryClient.getQueryCache().subscribe((event) => {
   if (me === undefined) return // henüz bilinmiyor (yükleniyor ya da sunucuya ulaşılamadı): kullanıcı değişti sayılmaz
   const previous = currentUserId
   currentUserId = me?.id ?? null
-  if (previous === null || previous === currentUserId) return
-  // Yeni kullanıcı varsa açık sayfanın verisi onun oturumuyla yeniden istenir; yoksa yalnız silinir
-  if (me) void queryClient.resetQueries({ predicate: isPrivate })
-  else queryClient.removeQueries({ predicate: isPrivate })
+  if (previous === undefined || previous === currentUserId) return
+  void queryClient.resetQueries({ predicate: isPrivate })
 })

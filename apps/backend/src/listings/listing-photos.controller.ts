@@ -5,7 +5,7 @@ import { access } from 'node:fs/promises';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { photoIdSchema } from '@sepotto/shared';
-import { CurrentUser, type AuthUser } from '../auth/decorators.js';
+import { CurrentUser, Public, type AuthUser } from '../auth/decorators.js';
 import { ApiException } from '../common/api-exception.js';
 import { ListingsService } from './listings.service.js';
 import type { PhotoSize } from './photo-storage.js';
@@ -22,11 +22,11 @@ export const PHOTO_THROTTLE = { ttl: 60_000, limit: 600 };
 
 /**
  * İlan fotoğrafları. Dosyalar doğrudan (statik klasör olarak) sunulmaz: her istekte erişim izni denetlenir
- * (karar #40).
+ * (karar #40). Yayındaki ilanın fotoğrafı herkese açıktır (karar #63); ötekiler yalnız sahibine ve yetkiliye.
  *
  * Önbellek (karar #53): `private, no-cache` + ETag. Tarayıcı fotoğrafı saklar ama her gösterimden önce sunucuya
  * sorar; izin hâlâ varsa sunucu dosyayı yeniden göndermeden 304 döner (birkaç yüz bayt). İzin kalktıysa (ilan
- * kaldırıldı/pasife alındı, sahibi askıya alındı, oturum kapandı) 404/401 döner ve tarayıcı saklı kopyayı
+ * kaldırıldı/pasife alındı, sahibi askıya alındı, taslağını gören çıkış yaptı) 404 döner ve tarayıcı saklı kopyayı
  * GÖSTERMEZ. Eskiden `max-age=86400` vardı: ilanı bir kez açan kişi, ilan kaldırıldıktan sonra da fotoğrafı bir
  * gün görebiliyordu; ortak kullanılan bilgisayarda çıkış yapılınca da sonraki kişi görebiliyordu.
  * Fotoğrafın içeriği kimliğiyle sabittir (değişen fotoğraf yeni kimlik alır), bu yüzden ETag kimlik + boyuttur.
@@ -36,10 +36,11 @@ export const PHOTO_THROTTLE = { ttl: 60_000, limit: 600 };
 export class ListingPhotosController {
   constructor(private readonly listings: ListingsService) {}
 
+  @Public()
   @Throttle({ default: PHOTO_THROTTLE })
   @Get(':photoId/:size')
   async file(
-    @CurrentUser() viewer: AuthUser,
+    @CurrentUser() viewer: AuthUser | undefined,
     @Param('photoId', { schema: photoIdSchema }) photoId: string,
     @Param('size', { schema: sizeSchema }) size: PhotoSize,
     @Req() req: Request,

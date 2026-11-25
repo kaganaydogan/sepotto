@@ -2,7 +2,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { escapeLike, searchTerms } from '../common/like.js';
 
 /**
- * Üyelerin gördüğü ilanlar (karar #23, #52): yalnız **Yayında** ve sahibi **Aktif** olan ilan.
+ * Herkesin gördüğü ilanlar (karar #23, #52, #63): yalnız **Yayında** ve sahibi **Aktif** olan ilan.
  * Taslak, onay bekleyen, reddedilen, pasif, tamamlanan, kaldırılan ve silinen ilan hiçbir listede çıkmaz; sahibi
  * askıya alınan kullanıcının ilanları da (askı kalkınca kendiliğinden geri gelir, ilan durumu değişmez).
  * İlan Ara, İlan Detay ve Ana Sayfa bu koşulu kullanır: kural tek yerde durur.

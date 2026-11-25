@@ -269,7 +269,7 @@ function SearchBox({ initial, onSearch }: { initial: string; onSearch: (value: s
 
 /** Kategori seçimi: ana kategori (altındakiler dahil) veya tek alt kategori. Değişince hemen uygulanır. */
 function CategoryFilter({ value, onChange }: { value: string; onChange: (id: string) => void }) {
-  const options = useCategoryOptions(true).data ?? []
+  const options = useCategoryOptions().data ?? []
   return (
     <div className="relative md:w-60">
       <LayersIcon

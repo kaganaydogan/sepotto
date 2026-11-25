@@ -43,7 +43,7 @@ import type { ListingListState } from './listings-page'
 
 /** Karar düğmelerinin altındaki kısa açıklama: moderatör her kararın sonucunu düğmeye basmadan bilsin. */
 const ACTION_HINTS: Record<ModerationAction, string> = {
-  APPROVE: 'Yayına alınır, bütün üyeler görür',
+  APPROVE: 'Yayına alınır, herkes görür',
   REJECT: 'Sahibi gerekçeyi görür, düzeltip yeniden gönderir',
   REMOVE: 'Kesin karar: yasaklı içerik için',
 }

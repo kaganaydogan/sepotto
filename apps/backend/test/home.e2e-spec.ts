@@ -1,7 +1,7 @@
 /**
  * Ana Sayfa "Son eklenen ilanlar" (karar #55). Ayrı uç yok: ana sayfa İlan Ara'nın filtresiz ilk sayfasını
  * ister (`GET /listings?sort=newest&page=1`). Burada o isteğin sözü denetlenir: yeni onaylanan en başta, yayından çıkan
- * hemen yok, düzenlenip yeniden onaylanan öne çıkamaz, askıdaki sahibin ilanı yok, oturumsuz erişim yok.
+ * hemen yok, düzenlenip yeniden onaylanan öne çıkamaz, askıdaki sahibin ilanı yok, misafir de görür (karar #63).
  * Gerçek veritabanını kullanır; kendi kayıtlarını oluşturur ve sonunda siler. E2E dosyaları sırayla çalıştığı için
  * bu sırada başka ilan yayımlanmaz; yine de yalnız bu turun ilanlarına bakılır.
  */
@@ -161,7 +161,10 @@ describe('Ana Sayfa (e2e)', () => {
     expect((await latestIds())[0]).toBe(l.id);
   });
 
-  it('oturumsuz istek 401 döner (ilanlar yalnız üyelere açık, karar #1)', async () => {
-    expect((await http().get(LATEST).expect(401)).body.code).toBe('UNAUTHENTICATED');
+  it('misafir de aynı listeyi görür; kendi ilanı işareti hiç yoktur (karar #63)', async () => {
+    const guest = (await http().get(LATEST).expect(200)).body.items as { id: string; isOwn: boolean }[];
+    expect(guest.length).toBeGreaterThan(0);
+    expect(guest.map((i) => i.id)).toEqual(await latestIds());
+    expect(guest.some((i) => i.isOwn)).toBe(false);
   });
 });

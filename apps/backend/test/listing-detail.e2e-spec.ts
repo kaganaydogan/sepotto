@@ -237,6 +237,7 @@ describe('İlan Detay (e2e)', () => {
       initials: 'İÇ',
       memberSince: createdAt.toISOString(),
       phone: null,
+      phoneForMembers: false,
     });
 
     await prisma.user.update({ where: { id: userId.satici }, data: { showPhone: true } });
@@ -308,7 +309,7 @@ describe('İlan Detay (e2e)', () => {
   });
 
   // ── Kontrol 3 ──────────────────────────────────────────────────────────────
-  it('3. bağlantı ikinci aktif hesapta da aynı ilanı açar; oturumsuz istek 401', async () => {
+  it('3. bağlantı ikinci aktif hesapta ve misafirde de aynı ilanı açar (karar #63)', async () => {
     const l = await listing(`${word('paylas')} paylaşılan ilan`, 'PUBLISHED');
     // Benzer ilanların "Sizin ilanınız" işareti görüntüleyene göre değişir; ilanın kendisi herkese aynı
     const same = (d: ListingDetail) => ({ ...d, isOwn: null, similar: d.similar.map((s) => s.id) });
@@ -320,8 +321,51 @@ describe('İlan Detay (e2e)', () => {
       expect(same(d)).toEqual(same(forOwner));
     }
 
-    expect((await http().get(`${LISTINGS}/${l.number}`).expect(401)).body.code).toBe('UNAUTHENTICATED');
-    await http().get(forOwner.photos[0].url).expect(401);
+    const guest = await http().get(`${LISTINGS}/${l.number}`).expect(200);
+    expect(guest.body.isOwn).toBe(false);
+    expect(same(guest.body as ListingDetail)).toEqual(same(forOwner));
+    expect(guest.headers['cache-control']).toBe('private, no-cache');
+    await http().get(forOwner.photos[0].url).expect(200);
+  });
+
+  it('misafir: satıcının telefonu yanıtta hiç yok, yalnız "var" bilgisi; giriş yapan görür (karar #63)', async () => {
+    const phone = '0500 000 11 22';
+    await prisma.user.update({ where: { id: userId.satici }, data: { phone, showPhone: true } });
+    const l = await listing(`${word('telefon')} telefonlu`, 'PUBLISHED');
+    const guest = await http().get(`${LISTINGS}/${l.number}`).expect(200);
+    expect(guest.text).not.toContain(phone);
+    expect(guest.text).not.toContain('@'); // e-posta da yok
+    expect(guest.body.seller).toMatchObject({ phone: null, phoneForMembers: true });
+    expect((await detail(l.number, 'alici')).seller).toMatchObject({ phone, phoneForMembers: false });
+
+    // Paylaşmıyorsa misafire "var" bilgisi de gitmez
+    await prisma.user.update({ where: { id: userId.satici }, data: { showPhone: false } });
+    const hidden = await http().get(`${LISTINGS}/${l.number}`).expect(200);
+    expect(hidden.body.seller).toMatchObject({ phone: null, phoneForMembers: false });
+    await prisma.user.update({ where: { id: userId.satici }, data: { phone: null } });
+  });
+
+  it('misafir: yayında olmayan ilan ve fotoğrafı yok; hiç olmayan ilanla aynı yanıt (karar #63)', async () => {
+    const missing = (await http().get(`${LISTINGS}/2147483647`).expect(404)).body;
+    for (const status of ['DRAFT', 'PENDING_REVIEW', 'REJECTED', 'INACTIVE', 'COMPLETED', 'REMOVED', 'DELETED'] as const) {
+      const l = await listing(`${word('gizli')} ${status}`, 'PUBLISHED');
+      const { photos } = await detail(l.number);
+      await prisma.listing.update({ where: { id: l.id }, data: { status } });
+      const res = await http().get(`${LISTINGS}/${l.number}`).expect(404);
+      expect({ ...res.body, requestId: '' }).toEqual({ ...missing, requestId: '' });
+      for (const size of [photos[0].url, photos[0].thumbUrl]) {
+        await http().get(size).expect(404);
+        await http().get(size).set('If-None-Match', `"${photos[0].id}-lg"`).expect(404);
+      }
+    }
+    // Askıdaki satıcının yayındaki ilanı ve fotoğrafı da kapanır
+    const l = await listing(`${word('aski')} askıdaki`, 'PUBLISHED', { owner: 'askida' });
+    const { photos } = await detail(l.number);
+    await http().get(photos[0].url).expect(200);
+    await prisma.user.update({ where: { id: userId.askida }, data: { status: 'SUSPENDED' } });
+    await http().get(`${LISTINGS}/${l.number}`).expect(404);
+    await http().get(photos[0].url).expect(404);
+    await prisma.user.update({ where: { id: userId.askida }, data: { status: 'ACTIVE' } });
   });
 
   it('3. hatalı ilan numarası 400; olmayan numara 404', async () => {
@@ -421,13 +465,14 @@ describe('İlan Detay (e2e)', () => {
     expect((await detail(main.number)).category?.searchable).toBe(true);
   });
 
-  it('çıkış yapınca fotoğraf bağlantısı kapanır: ortak bilgisayarda sonraki kişi önbellekten göremez', async () => {
+  it('çıkış yapınca yayında olmayan ilanının fotoğrafı kapanır: ortak bilgisayarda sonraki kişi önbellekten göremez', async () => {
     const l = await listing(`${word('cikis')} ortak bilgisayar`, 'PUBLISHED');
     const [photo] = (await detail(l.number)).photos;
-    const login = sidFrom(await http().post('/api/v1/auth/login').send({ email: testEmail('alici'), password: PASSWORD }));
+    await prisma.listing.update({ where: { id: l.id }, data: { status: 'INACTIVE' } });
+    const login = sidFrom(await http().post('/api/v1/auth/login').send({ email: testEmail('satici'), password: PASSWORD }));
     const etag = (await http().get(photo.url).set('Cookie', `sid=${login}`).expect(200)).headers.etag as string;
 
     await http().post('/api/v1/auth/logout').set('Cookie', `sid=${login}`).expect(204);
-    await http().get(photo.url).set('Cookie', `sid=${login}`).set('If-None-Match', etag).expect(401);
+    await http().get(photo.url).set('Cookie', `sid=${login}`).set('If-None-Match', etag).expect(404);
   });
 });

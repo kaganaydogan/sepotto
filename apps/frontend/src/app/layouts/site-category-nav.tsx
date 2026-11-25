@@ -25,7 +25,7 @@ const MORE = 'daha-fazla'
  * Esc, dışarı tıklama ve bağlantıya tıklama kapatır.
  */
 export function CategoryNav({ inert }: { inert: boolean }) {
-  const { data: categories, isPending, isError } = useCategoryOptions(true)
+  const { data: categories, isPending, isError } = useCategoryOptions()
   // shownId panel kapanırken de kalır: içerik bir anda boşalmasın
   const [{ open: wantOpen, shownId }, setPanel] = useState<{ open: boolean; shownId: string | null }>({ open: false, shownId: null })
   // Arama açıkken panel kapalıdır

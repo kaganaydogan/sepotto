@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useId, useRef, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import {
   CalendarDaysIcon,
   CheckIcon,
@@ -16,6 +16,7 @@ import {
   UserRoundIcon,
 } from 'lucide-react'
 import { formatPrice, type AttributeValue, type ListingDetail, type ListingSeller } from '@sepotto/shared'
+import type { LoginRedirectState } from '@/features/auth/redirect'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { formatDate, formatDateTime, formatRelative } from '@/features/admin-users/format'
@@ -212,10 +213,12 @@ function CopyLinkButton({ number, compact = false }: { number: number; compact?:
 }
 
 /**
- * Satıcı özeti (karar #12): ad + soyadın baş harfi, üyelik tarihi; telefon yalnız satıcı izin verdiyse.
+ * Satıcı özeti (karar #12): ad + soyadın baş harfi, üyelik tarihi; telefon yalnız satıcı izin verdiyse ve yalnız giriş
+ * yapmış kullanıcıya (karar #63; misafire sunucu numarayı hiç göndermez).
  * Kendi ilanında başlık "Satıcı özetiniz" olur ve hangi bilginin paylaşıldığı yazar.
  */
 export function SellerCard({ seller, isOwn }: { seller: ListingSeller; isOwn: boolean }) {
+  const { pathname } = useLocation()
   return (
     <section aria-labelledby="seller-heading" className="space-y-3.5">
       <h2 id="seller-heading" className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
@@ -245,9 +248,17 @@ export function SellerCard({ seller, isOwn }: { seller: ListingSeller; isOwn: bo
           </a>
         </Button>
       )}
+      {seller.phoneForMembers && (
+        <Button asChild variant="outline" size="lg" className="h-10 w-full">
+          <Link to="/giris" state={{ from: pathname } satisfies LoginRedirectState}>
+            <PhoneIcon aria-hidden />
+            Numarayı görmek için giriş yap
+          </Link>
+        </Button>
+      )}
       {isOwn && (
         <p className="text-xs text-muted-foreground">
-          Diğer üyeler yalnız bu bilgileri görür; e-posta adresiniz gösterilmez. Telefonunuzu{' '}
+          Herkes yalnız bu bilgileri görür (telefonu yalnız giriş yapmış üyeler); e-posta adresiniz gösterilmez. Telefonunuzu{' '}
           <Link to="/profilim" className="font-medium text-primary hover:underline">
             Profilim
           </Link>
@@ -258,7 +269,7 @@ export function SellerCard({ seller, isOwn }: { seller: ListingSeller; isOwn: bo
   )
 }
 
-/** Güvenli alışveriş ipuçları: ilan platformlarının alışılmış kutusu; yüz yüze buluşmaya göre yazıldı */
+/** Güvenli alışveriş ipuçları: ilan platformlarının alışılmış kutusu */
 export function SafetyTips() {
   return (
     <section aria-labelledby="safety-heading" className="rounded-xl bg-info-soft p-4 ring-1 ring-info/20">
@@ -268,7 +279,7 @@ export function SafetyTips() {
       </h2>
       <ul className="mt-2 list-disc space-y-1 pl-5 text-[13px] leading-relaxed text-info-strong/90 marker:text-info">
         <li>Ürünü görmeden ödeme yapmayın, kapora göndermeyin.</li>
-        <li>Teslimatı gündüz, kalabalık bir yerde yapın.</li>
+        <li>Elden teslimatı kalabalık ve aydınlık bir yerde yapın.</li>
         <li>Kurallara aykırı bir ilan görürseniz şikâyet edin.</li>
       </ul>
     </section>

@@ -123,7 +123,7 @@ export const PRIVACY: LegalDoc = {
       id: 'kimler-gorebilir',
       title: 'Kimler görebilir?',
       icon: EyeIcon,
-      text: 'Diğer üyeler ilanlarınızda yalnız adınızı, soyadınızın baş harfini ve üyelik tarihinizi görür. Telefon numaranız yalnız siz izin verirseniz görünür. Şifreniz geri döndürülemez biçimde saklanır; yöneticiler dahil kimse göremez.',
+      text: 'İlanlarınız herkese açıktır; ilanınızda yalnız adınız, soyadınızın baş harfi ve üyelik tarihiniz görünür. Telefon numaranızı yalnız siz izin verirseniz ve yalnız giriş yapmış üyeler görür. Şifreniz geri döndürülemez biçimde saklanır; yöneticiler dahil kimse göremez.',
     },
     {
       id: 'aktarim-ve-saklama',

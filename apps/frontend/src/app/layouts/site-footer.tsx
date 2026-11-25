@@ -17,17 +17,16 @@ export function SiteFooter() {
         <div className="space-y-3">
           <BrandLogo tone="inverse" />
           <p className="max-w-sm leading-relaxed text-white/65">
-            {BRAND.organization} üyelerinin kendi aralarında güvenle alışveriş yaptığı, her ilanın moderatör
-            onayından geçtiği ilan platformu.
+            Üyelerin güvenle alışveriş yaptığı, her ilanın moderatör onayından geçtiği alışveriş platformu.
           </p>
         </div>
 
         <FooterColumn title="Platform">
+          <Link to="/ilanlar" className={linkClass}>
+            İlan Ara
+          </Link>
           {me ? (
             <>
-              <Link to="/ilanlar" className={linkClass}>
-                İlan Ara
-              </Link>
               <Link to="/ilan-ver" className={linkClass}>
                 İlan Ver
               </Link>
@@ -64,11 +63,11 @@ export function SiteFooter() {
       <div className="border-t border-white/10">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-4 text-xs text-white/60 sm:px-6">
           <span>
-            © {year} {BRAND.organization}. Yalnız üyelerin kullanımı içindir.
+            © {year} {BRAND.organization}
           </span>
           <span className="flex items-center gap-1.5">
             <ShieldCheckIcon className="size-3.5" aria-hidden />
-            Ticari faaliyet amacıyla kullanılamaz
+            Her ilan moderatör onayından geçer
           </span>
         </div>
       </div>
@@ -77,9 +76,9 @@ export function SiteFooter() {
 }
 
 const FACTS = [
-  { icon: UsersIcon, text: 'Üyelere özel' },
+  { icon: UsersIcon, text: 'Doğrulanmış üyeler' },
   { icon: ShieldCheckIcon, text: 'Moderatör onaylı' },
-  { icon: HandshakeIcon, text: 'Ticari satış yok' },
+  { icon: HandshakeIcon, text: 'Güvenli alışveriş' },
 ]
 
 /** İnce alt bilgi: kaydırmasız sayfalarda (yasal metinler) büyük alt bilginin yerine tek satır. */

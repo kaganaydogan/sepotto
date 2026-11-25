@@ -30,7 +30,7 @@ export function SearchPage() {
   const [params] = useSearchParams()
   const filters = readFilters(params)
   const navigate = useNavigate()
-  const categoryQuery = useCategoryOptions(true)
+  const categoryQuery = useCategoryOptions()
   const categories = categoryQuery.data
   const results = useListingSearch(filters)
   const [sheetOpen, setSheetOpen] = useState(false)

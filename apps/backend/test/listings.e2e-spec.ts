@@ -306,11 +306,11 @@ describe('Yeni İlan Oluştur (e2e)', () => {
     const thumb = await me.get(thumbUrl).buffer(true).expect(200);
     expect((await sharp(thumb.body as Buffer).metadata()).width).toBeLessThanOrEqual(480);
 
-    // Taslak sahibinin özel çalışmasıdır: başka üye da moderatör de göremez; oturumsuz 401
+    // Taslak sahibinin özel çalışmasıdır: başka üye, moderatör ve misafir göremez (hepsine "yok")
     await as('baska').get(url).expect(404);
     await as('moderator').get(url).expect(404);
     await as('yonetici').get(url).expect(404);
-    await http().get(url).expect(401);
+    await http().get(url).expect(404);
   });
 
   it('3. fotoğraf isteklerinin sınırı genel sınırdan geniştir (hızlı gezinmede resimler kırılmaz, karar #51)', async () => {

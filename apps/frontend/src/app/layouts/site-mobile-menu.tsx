@@ -5,6 +5,7 @@ import type { CategoryOption } from '@sepotto/shared'
 import { CategoryIcon } from '@/features/catalog/category-icon-view'
 import { searchHref, useCategoryOptions } from '@/features/catalog/queries'
 import { BrandLogo } from '@/components/brand-logo'
+import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { BRAND } from '@/lib/brand'
 import { cn } from '@/lib/utils'
@@ -14,9 +15,18 @@ const linkClass =
 
 /**
  * Telefon/tablet menüsü (karar #61): gezinme ve kategoriler (dokununca alt kategoriler açılır), yasal metinler.
- * Hesap sayfaları ve İlan Ver burada YOK; ikisi de üst menüde her ekranda görünür.
+ * Hesap sayfaları ve İlan Ver burada YOK; ikisi de üst menüde her ekranda görünür. Misafirde telefonda üst menüye
+ * sığmayan Kayıt Ol buradadır.
  */
-export function MobileMenu({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+export function MobileMenu({
+  open,
+  onOpenChange,
+  guest,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  guest: boolean
+}) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="left" className="flex flex-col gap-0 overflow-y-auto bg-card p-0">
@@ -25,19 +35,26 @@ export function MobileMenu({ open, onOpenChange }: { open: boolean; onOpenChange
         <div className="flex h-16 shrink-0 items-center border-b px-4">
           <BrandLogo />
         </div>
-        <MenuBody close={() => onOpenChange(false)} />
+        <MenuBody close={() => onOpenChange(false)} guest={guest} />
       </SheetContent>
     </Sheet>
   )
 }
 
 /** Yalnız çekmece açıkken kurulur: her açılışta kategoriler kapalı başlar */
-function MenuBody({ close }: { close: () => void }) {
-  const { data: categories } = useCategoryOptions(true)
+function MenuBody({ close, guest }: { close: () => void; guest: boolean }) {
+  const { data: categories } = useCategoryOptions()
   const [openId, setOpenId] = useState<string | null>(null)
 
   return (
     <div className="space-y-4 p-4">
+      {guest && (
+        <Button asChild size="lg" className="h-11 w-full sm:hidden">
+          <Link to="/kayit" onClick={close}>
+            Kayıt Ol
+          </Link>
+        </Button>
+      )}
       <nav aria-label="Sayfalar" className="space-y-0.5">
         <Link to="/" onClick={close} className={linkClass}>
           <HomeIcon className="size-4.5 text-muted-foreground" aria-hidden />

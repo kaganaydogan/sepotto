@@ -93,6 +93,18 @@ export const router = createBrowserRouter([
             handle: { fullBleed: true, compactFooter: true },
             lazy: () => import('@/features/legal/legal-pages').then((m) => ({ Component: m.PrivacyNoticePage })),
           },
+          // Herkese açık vitrin (karar #63): arama ve ilan sayfası giriş istemez
+          {
+            // İlan Ara (?q=&kategori=&min=&max=&para=&tarih=&sirala=&sayfa=, karar #36, #52)
+            path: '/ilanlar',
+            lazy: () => import('@/features/search/search-page').then((m) => ({ Component: m.SearchPage })),
+          },
+          {
+            // İlan Detay (ilan numarasıyla, karar #53). Yalnız yayındaki ilan açılır.
+            path: '/ilan/:no',
+            lazy: () =>
+              import('@/features/listing-detail/listing-detail-page').then((m) => ({ Component: m.ListingDetailPage })),
+          },
           {
             element: <RequireAuth />,
             children: [
@@ -117,17 +129,6 @@ export const router = createBrowserRouter([
                 // Profilim (karar #56): oturumdaki kullanıcının kendi profili; adreste kimlik yok
                 path: '/profilim',
                 lazy: () => import('@/features/profile/profile-page').then((m) => ({ Component: m.ProfilePage })),
-              },
-              {
-                // İlan Ara (?q=&kategori=&min=&max=&para=&tarih=&sirala=&sayfa=, karar #36, #52)
-                path: '/ilanlar',
-                lazy: () => import('@/features/search/search-page').then((m) => ({ Component: m.SearchPage })),
-              },
-              {
-                // İlan Detay (ilan numarasıyla, karar #53). Yalnız yayındaki ilan açılır.
-                path: '/ilan/:no',
-                lazy: () =>
-                  import('@/features/listing-detail/listing-detail-page').then((m) => ({ Component: m.ListingDetailPage })),
               },
             ],
           },

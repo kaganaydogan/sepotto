@@ -30,7 +30,7 @@ export function EditListingPage() {
 function ListingFormPage({ editRoute }: { editRoute: boolean }) {
   const { id } = useParams()
   const location = useLocation()
-  const categories = useCategoryOptions(true)
+  const categories = useCategoryOptions()
   const limits = useListingLimits()
   const listing = useMyListing(id)
 

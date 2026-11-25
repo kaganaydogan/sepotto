@@ -279,13 +279,13 @@ export class ListingsService {
    * Diğer her durumda "bulunamadı": fotoğrafın varlığı ele verilmez.
    * Yayındaki ilanın düzenlemesinde yüklenen, henüz kaydedilmemiş fotoğrafı YALNIZ ilan sahibi açabilir.
    */
-  async photoPath(viewer: AuthUser, photoId: string, size: PhotoSize): Promise<string> {
+  async photoPath(viewer: AuthUser | undefined, photoId: string, size: PhotoSize): Promise<string> {
     const staged = await this.prisma.stagedListingPhoto.findUnique({
       where: { id: photoId },
       select: { storageKey: true, thumbKey: true, listing: { select: { ownerId: true, status: true } } },
     });
     if (staged) {
-      if (staged.listing.ownerId !== viewer.id || staged.listing.status === 'DELETED') {
+      if (staged.listing.ownerId !== viewer?.id || staged.listing.status === 'DELETED') {
         throw new ApiException(404, 'PHOTO_NOT_FOUND', 'Fotoğraf bulunamadı');
       }
       return this.storage.absolute(size === 'lg' ? staged.storageKey : staged.thumbKey);
@@ -302,8 +302,8 @@ export class ListingsService {
     const allowed =
       !!l &&
       l.status !== 'DELETED' &&
-      (l.ownerId === viewer.id ||
-        (isStaff(viewer.role) && l.status !== 'DRAFT') ||
+      (l.ownerId === viewer?.id ||
+        (!!viewer && isStaff(viewer.role) && l.status !== 'DRAFT') ||
         (l.status === 'PUBLISHED' && l.owner.status === 'ACTIVE'));
     if (!photo || !allowed) throw new ApiException(404, 'PHOTO_NOT_FOUND', 'Fotoğraf bulunamadı');
     return this.storage.absolute(size === 'lg' ? photo.storageKey : photo.thumbKey);

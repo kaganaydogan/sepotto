@@ -45,7 +45,7 @@ export function ContactSection({ profile }: { profile: MyProfile }) {
           <h2 id="contact-heading" className="text-base font-semibold">
             İletişim bilgileri
           </h2>
-          <p className="text-sm text-muted-foreground">İlanlarınıza ilgi duyan üyeler size bu bilgiyle ulaşabilir.</p>
+          <p className="text-sm text-muted-foreground">İlanlarınıza ilgi duyan üyeler size bu bilgiyle ulaşabilir; giriş yapmayanlar göremez.</p>
         </div>
         {!editing && (
           <Button
@@ -188,7 +188,7 @@ function ContactForm({ profile, onCancel, onSaved }: { profile: MyProfile; onCan
             </div>
             <p id="showPhone-hint" className="pl-6.5 text-xs text-muted-foreground">
               {hasPhone
-                ? 'İşaretlemezseniz numaranız kaydedilir ama kimseye gösterilmez.'
+                ? 'Yalnız giriş yapmış üyeler görür. İşaretlemezseniz numaranız kaydedilir ama kimseye gösterilmez.'
                 : 'Önce bir telefon numarası girin.'}
             </p>
             {errors.showPhone?.message && <p className="pl-6.5 text-sm text-destructive">{errors.showPhone.message}</p>}
@@ -208,7 +208,7 @@ function ContactForm({ profile, onCancel, onSaved }: { profile: MyProfile; onCan
   )
 }
 
-/** Diğer üyelerin İlan Detay'da gördüğü satıcı özeti (karar #12): kişisel profilden ayrı, ne paylaşıldığı açık. */
+/** Giriş yapmış üyelerin İlan Detay'da gördüğü satıcı özeti (karar #12): kişisel profilden ayrı, ne paylaşıldığı açık. */
 function SellerPreview({ profile }: { profile: MyProfile }) {
   const lastInitial = profile.lastName.trim().charAt(0).toLocaleUpperCase('tr')
   const shown = profile.showPhone && profile.phone

@@ -42,14 +42,14 @@ const ORDER: Record<SearchSort, Prisma.ListingOrderByWithRelationInput[]> = {
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * İlan Ara (karar #52). Oturum açmış her üye arar; sonuçlarda yalnız Yayında ve sahibi aktif ilanlar
+ * İlan Ara (karar #52). Herkes arar (karar #63); sonuçlarda yalnız Yayında ve sahibi aktif ilanlar
  * (`PUBLIC_LISTING_WHERE`). Filtre, sıralama ve sayfalama sunucuda yapılır.
  */
 @Injectable()
 export class SearchService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async search(viewer: AuthUser, query: ListingSearchQuery): Promise<ListingSearchResponse> {
+  async search(viewer: AuthUser | undefined, query: ListingSearchQuery): Promise<ListingSearchResponse> {
     const where = buildWhere(query);
     const pageSize = SEARCH_PAGE_SIZE;
     const skip = (query.page - 1) * pageSize;
@@ -96,7 +96,7 @@ function buildWhere(q: ListingSearchQuery): Prisma.ListingWhereInput {
   return { AND: and };
 }
 
-export function toSearchItem(row: Row, viewer: AuthUser): SearchListingItem {
+export function toSearchItem(row: Row, viewer: AuthUser | undefined): SearchListingItem {
   const cover = row.photos[0];
   return {
     id: row.id,
@@ -109,6 +109,6 @@ export function toSearchItem(row: Row, viewer: AuthUser): SearchListingItem {
     photoCount: row._count.photos,
     // PUBLIC_LISTING_WHERE yayın tarihi olmayanı zaten dışarıda bırakır
     publishedAt: (row.publishedAt as Date).toISOString(),
-    isOwn: row.ownerId === viewer.id,
+    isOwn: row.ownerId === viewer?.id,
   };
 }

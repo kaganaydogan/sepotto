@@ -1,6 +1,6 @@
-# İlan Platformu
+# Alışveriş Platformu (ad ve logo hazırlanıyor)
 
-Üyelerin ilan verdiği, ilanların moderasyondan geçtiği ve üyelerin mesajlaştığı web platformu.
+Üyelerin ürün sattığı, ilanların moderasyondan geçtiği, herkesin giriş yapmadan gezebildiği pazaryeri.
 
 ## Gereksinimler
 

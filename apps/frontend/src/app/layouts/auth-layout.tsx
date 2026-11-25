@@ -53,7 +53,7 @@ function BrandPanel() {
         <p className="mt-1 text-white/80">{BRAND.product}</p>
         <div className="my-5 h-px w-14 bg-white/25" aria-hidden />
         <p className="text-sm leading-relaxed text-white/70">
-          Üyelere özel, yönetici onaylı ve güvenli ilan platformu.
+          Doğrulanmış üyeler ve moderatör onaylı ilanlarla güvenli alışveriş.
         </p>
       </div>
     </aside>

@@ -4,6 +4,7 @@ import { Link, useLocation } from 'react-router'
 import { BellIcon, HeartIcon, MenuIcon, MessageCircleIcon, PlusIcon, ShoppingCartIcon, type LucideIcon } from 'lucide-react'
 import { isStaff } from '@sepotto/shared'
 import { useMe } from '@/features/auth/use-me'
+import type { LoginRedirectState } from '@/features/auth/redirect'
 import { NotificationBell } from '@/features/admin/notification-bell'
 import { BrandLogo } from '@/components/brand-logo'
 import { Button } from '@/components/ui/button'
@@ -14,13 +15,16 @@ import { CategoryNav } from './site-category-nav'
 import { MobileMenu } from './site-mobile-menu'
 import { SearchShade, SiteSearch } from './site-search'
 
+/** Satırda aramanın yeri */
+const SEARCH_SLOT = 'hidden h-10 flex-1 md:block lg:w-40 lg:flex-none xl:w-54'
+
 /**
  * Üst menü (karar #61), tek satır: logo, kategoriler, arama, hesap, İlan Ver. Sayfa aşağı kayarken gizlenir, yukarı
  * kayınca gelir. Her hedefin tek yeri vardır: hesaba ait sayfalar (Profilim, İlanlarım, yönetim) yalnız hesap menüsünde,
  * kategoriler satırda (dar ekranda çekmecede). Aynı bağlantıyı ikinci bir yere koyma.
  * Favori, mesaj, bildirim (üyede) ve sepet simgeleri yerinde durur ama henüz çalışmaz (`SoonButton`); görevi yapılınca
  * bağlantıya çevrilir. Yetkilinin zili çalışır.
- * Giriş yapmamış kullanıcı yalnız logo + ad ve Giriş Yap / Kayıt Ol görür (ilanlar yalnız üyelere açık).
+ * Misafir de kategorileri ve aramayı kullanır (karar #63); sağda hesap yerine Giriş Yap / Kayıt Ol vardır.
  */
 export function SiteHeader() {
   const { data: me, isPending } = useMe()
@@ -53,39 +57,26 @@ export function SiteHeader() {
       className="site-header sticky top-0 z-40 border-b bg-card"
     >
       <div className="relative flex h-16 items-center gap-3 px-4 max-[18em]:gap-1 max-[18em]:px-2 sm:px-6 lg:h-[4.5rem] lg:gap-7 xl:px-10">
-        {me && (
-          <Button
-            variant="ghost"
-            size="icon-lg"
-            className="site-header-fade -ml-2 max-[18em]:ml-0 lg:hidden"
-            inert={searching === 'wide'}
-            aria-label="Menüyü aç"
-            onClick={() => setMenuOpen(true)}
-          >
-            <MenuIcon className="size-5" aria-hidden />
-          </Button>
-        )}
+        <Button
+          variant="ghost"
+          size="icon-lg"
+          className="site-header-fade -ml-2 max-[18em]:ml-0 lg:hidden"
+          inert={searching === 'wide'}
+          aria-label="Menüyü aç"
+          onClick={() => setMenuOpen(true)}
+        >
+          <MenuIcon className="size-5" aria-hidden />
+        </Button>
         <Link to="/" aria-label={`${BRAND.organization} ${BRAND.product} – Ana Sayfa`} className="shrink-0 whitespace-nowrap">
-          {/* Üye siteyi tanır: yalnız logo. Misafirde ad da yazar. */}
-          <BrandLogo
-            className={cn(
-              'max-[18em]:[&>img]:size-8 lg:[&>img]:size-11',
-              me || isPending ? '[&>span]:hidden' : '[&>span]:hidden sm:[&>span]:flex',
-            )}
-          />
+          <BrandLogo className="max-[18em]:[&>img]:size-8 lg:[&>img]:size-11 [&>span]:hidden" />
         </Link>
 
-        {me && (
-          <>
-            <CategoryNav inert={searching === 'wide'} />
-            <SiteSearch
-              key={searchKey}
-              wide
-              open={searching === 'wide'}
-              onOpenChange={setWide}
-              className="hidden h-10 flex-1 md:block lg:w-40 lg:flex-none xl:w-54"
-            />
-          </>
+        <CategoryNav inert={searching === 'wide'} />
+        {/* Oturum belli olana kadar yeri boş durur: kutu bir kez kurulsun, o arada yazılan kaybolmasın */}
+        {isPending ? (
+          <div className={SEARCH_SLOT} />
+        ) : (
+          <SiteSearch key={searchKey} wide open={searching === 'wide'} onOpenChange={setWide} className={SEARCH_SLOT} />
         )}
 
         <div
@@ -116,29 +107,35 @@ export function SiteHeader() {
             </>
           ) : (
             <>
-              <Button asChild variant="ghost" size="lg" className="h-10 px-3 max-[19em]:px-1.5">
-                <Link to="/kayit">Kayıt Ol</Link>
+              <SoonButton icon={HeartIcon} label="Favorilerim" />
+              <SoonButton icon={ShoppingCartIcon} label="Sepetim" />
+              {/* Girişten sonra bulunulan sayfaya dönülür */}
+              <Button asChild variant="ghost" size="lg" className="h-10 px-3 max-[18em]:px-1.5">
+                <Link to="/giris" state={{ from: pathname + search } satisfies LoginRedirectState}>
+                  Giriş Yap
+                </Link>
               </Button>
-              <Button asChild size="lg" className="h-10 px-4 max-[19em]:px-2">
-                <Link to="/giris">Giriş Yap</Link>
+              {/* Telefonda yer dar: çekmecede */}
+              <Button asChild size="lg" className="hidden h-10 rounded-full px-4 sm:inline-flex">
+                <Link to="/kayit">Kayıt Ol</Link>
               </Button>
             </>
           )}
         </div>
       </div>
 
-      {me && (
-        <>
-          {/* Ana sayfada vitrinin arama alanı hemen altta: telefonda üst üste iki arama kutusu olmasın */}
-          {pathname !== '/' && (
-            <div className="px-4 pb-3 md:hidden">
-              <SiteSearch key={searchKey} wide={false} open={searching === 'narrow'} onOpenChange={setNarrow} />
-            </div>
+      {/* Ana sayfada vitrinin arama alanı hemen altta: telefonda üst üste iki arama kutusu olmasın */}
+      {pathname !== '/' && (
+        <div className="px-4 pb-3 md:hidden">
+          {isPending ? (
+            <div className="h-11" />
+          ) : (
+            <SiteSearch key={searchKey} wide={false} open={searching === 'narrow'} onOpenChange={setNarrow} />
           )}
-          <MobileMenu open={menuOpen} onOpenChange={setMenuOpen} />
-          {createPortal(<SearchShade open={searching !== null} />, document.body)}
-        </>
+        </div>
       )}
+      <MobileMenu open={menuOpen} onOpenChange={setMenuOpen} guest={!isPending && !me} />
+      {createPortal(<SearchShade open={searching !== null} />, document.body)}
     </header>
   )
 }

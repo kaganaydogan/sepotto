@@ -344,8 +344,21 @@ describe('İlan Ara (e2e)', () => {
     await as('baska').get(mine.coverThumbUrl!).expect(200);
   });
 
-  it('oturum ister; hatalı filtre alan hatasıyla 400 döner', async () => {
-    expect((await http().get(SEARCH).expect(401)).body.code).toBe('UNAUTHENTICATED');
+  it('misafir arar: yalnız yayındaki ilan, kişisel işaret yok, ara sunucuda saklanmaz (karar #63)', async () => {
+    const w = word('misafir');
+    const l = await listing(`${w} yayında`, 'PUBLISHED', 'uye');
+    await listing(`${w} bekleyen`, 'PENDING_REVIEW', 'uye');
+    const res = await http().get(`${SEARCH}?q=${w}`).expect(200);
+    expect(res.body.items.map((i: { id: string }) => i.id)).toEqual([l.id]);
+    expect(res.body.items[0].isOwn).toBe(false);
+    expect(res.headers['cache-control']).toBe('private, no-cache');
+    // Geçersiz oturum çerezi de misafir sayılır (hata vermez, yetki kazandırmaz)
+    const stale = await http().get(`${SEARCH}?q=${w}`).set('Cookie', 'sid=uydurma').expect(200);
+    expect(stale.body.items[0].isOwn).toBe(false);
+    await http().get(res.body.items[0].coverThumbUrl).expect(200);
+  });
+
+  it('hatalı filtre alan hatasıyla 400 döner', async () => {
 
     const bad = async (query: string, field: string) => {
       const res = await as('uye').get(`${SEARCH}?${query}`).expect(400);

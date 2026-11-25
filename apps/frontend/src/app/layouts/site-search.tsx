@@ -211,7 +211,7 @@ export function SiteSearch({
 
 /** Kutu boşken sırayla değişen örnek ("Bisiklet ara"): gerçek alt kategorilerden. Ekran okuyucu görmez, kutunun adı sabittir. */
 function SearchHint() {
-  const { data: categories } = useCategoryOptions(true)
+  const { data: categories } = useCategoryOptions()
   const hints = categories?.flatMap((c) => c.children.slice(0, 2)).map((c) => `${c.name} ara`) ?? []
   const [tick, setTick] = useState(0)
   useEffect(() => {
@@ -229,7 +229,7 @@ function SearchHint() {
 const lower = (s: string) => s.toLocaleLowerCase('tr')
 
 function Suggestions({ q, open, onPick, onSubmit }: { q: string; open: boolean; onPick: () => void; onSubmit: () => void }) {
-  const { data: categories } = useCategoryOptions(true)
+  const { data: categories } = useCategoryOptions()
   const [typed, setTyped] = useState(q)
   useEffect(() => {
     const timer = setTimeout(() => setTyped(q), TYPING_DELAY)

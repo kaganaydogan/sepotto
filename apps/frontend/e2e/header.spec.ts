@@ -233,6 +233,7 @@ test.describe('üye', () => {
 
   test('arama: tıklayınca odak modu açılır, Esc ve dışarı tıklama kapatır; dışarı tıklama alttaki bağlantıyı açmaz', async ({ page }) => {
     await page.goto('/')
+    await expect(searchBox(page)).toBeVisible()
     const width = async () => (await searchForm(page).first().boundingBox())!.width
     const closed = await width()
     expect(closed, 'kutu açılışta küçük (tam genişlikten küçülerek gelmez)').toBeLessThan(260)

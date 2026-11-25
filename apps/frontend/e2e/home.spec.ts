@@ -171,22 +171,6 @@ test.describe('üye', () => {
   })
 })
 
-test('misafir tanıtımı görür; ilan istenmez', async ({ page, request }) => {
-  const asked: string[] = []
-  page.on('request', (r) => {
-    const { pathname } = new URL(r.url())
-    if (pathname.startsWith('/api/v1/listing') || pathname === '/api/v1/categories') asked.push(pathname)
-  })
-  await page.goto('/')
-  await expect(page.getByRole('heading', { name: 'Neden bu platform?' })).toBeVisible()
-  await expect(latest(page)).toHaveCount(0)
-  await page.waitForLoadState('networkidle')
-  expect(asked).toEqual([])
-  const res = await request.get('/api/v1/listings?sort=newest&page=1')
-  expect(res.status()).toBe(401)
-  expect(await res.json()).toMatchObject({ code: 'UNAUTHENTICATED' })
-})
-
 /**
  * Aynı sekmede kullanıcı değişirse (ortak bilgisayar) öncekinin bellekteki verisi görünmez. Giriş/çıkış yapılmaz,
  * tarayıcının çerezi değiştirilir: başka sekmede çıkılıp başka hesapla girilmiş gibi (kayıtlı oturumlar açık kalır).
