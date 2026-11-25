@@ -6,6 +6,7 @@ Tek kaynak: `apps/backend/prisma/schema.prisma`. Tabloları görmek için: `pnpm
 erDiagram
     User ||--o{ Session : "oturumları"
     User ||--o{ PasswordResetToken : "şifre yenileme bağlantıları"
+    User ||--o{ EmailVerificationToken : "e-posta doğrulama bağlantıları"
     User ||--o{ Listing : "ilan verir"
     User ||--o{ Favorite : "favoriler"
     User ||--o{ Report : "şikâyet eder"

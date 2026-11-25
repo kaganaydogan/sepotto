@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures.ts'
+import { VERIFY_SUBJECT, mailsTo, verifyLinkIn, waitForMail } from './support/mailbox.ts'
 import { fullName, runData, sessionFile, type Account } from './support/run-data.ts'
 
 /**
@@ -46,11 +47,11 @@ test.describe('Giriş Yap', () => {
     await expect(page.getByLabel('Şifre', { exact: true })).toBeFocused()
   })
 
-  test('onay bekleyen hesap doğru şifreyle de giremez, nedeni söylenir', async ({ page }) => {
+  test('e-postası doğrulanmamış hesap doğru şifreyle de giremez, nedeni söylenir', async ({ page }) => {
     const { accounts, password } = runData()
     await login(page, accounts.pending.email, password)
 
-    await expect(page.getByRole('status').filter({ hasText: 'Hesabınız yönetici onayı bekliyor' })).toBeVisible()
+    await expect(page.getByRole('status').filter({ hasText: 'E-posta adresiniz henüz doğrulanmadı' })).toBeVisible()
     await expect(page).toHaveURL('/giris')
   })
 
@@ -142,17 +143,57 @@ test.describe('Kayıt Ol', () => {
   }
   const submit = (page: Page) => page.getByRole('button', { name: 'Kayıt Ol', exact: true }).click()
 
-  test('geçerli form: "Yönetici onayı bekleniyor"; hesap onaylanana kadar giriş yapılamaz', async ({ page }) => {
+  test('kayıt → e-posta → bağlantı + şifre: hesap açılır; öncesinde giriş yok, yanlış şifreyle açılmaz (karar #62)', async ({ page }) => {
     const { registerEmail } = runData()
     await fillForm(page, { email: registerEmail, password: 'Kayit1234' })
     await submit(page)
 
-    await expect(page.getByRole('heading', { name: 'Yönetici onayı bekleniyor' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'E-postanı kontrol et' })).toBeVisible()
     await expect(page.getByText(registerEmail)).toBeVisible()
+    // E-posta az önce gitti: hemen yeniden gönderilemez
+    await expect(page.getByRole('button', { name: /^Yeniden gönder \(\d+ sn\)$/ })).toBeDisabled()
+    const mail = await waitForMail(registerEmail, VERIFY_SUBJECT)
+    expect(mail.text).not.toContain('Kayit1234')
 
+    // Doğrulamadan giriş yapılamaz; giriş ekranı yeni bağlantı önerir
     await page.getByRole('link', { name: 'Giriş sayfasına git' }).click()
     await login(page, registerEmail, 'Kayit1234')
-    await expect(page.getByRole('status').filter({ hasText: 'Hesabınız yönetici onayı bekliyor' })).toBeVisible()
+    await expect(page.getByRole('status').filter({ hasText: 'E-posta adresiniz henüz doğrulanmadı' })).toBeVisible()
+    await page.getByRole('button', { name: 'Doğrulama e-postasını yeniden gönder' }).click()
+    await expect(page.getByRole('status').filter({ hasText: 'İstek alındı' })).toBeVisible()
+    await expect(page).toHaveURL('/giris')
+
+    // Sunucu 60 saniyede bir e-posta gönderir: yenisi gitmedi, ilk bağlantı hâlâ geçerli
+    const link = verifyLinkIn(mail)
+    await page.goto(link)
+    await expect(page.getByRole('heading', { name: 'E-postanı doğrula' })).toBeVisible()
+    await expect(page.getByText(registerEmail)).toBeVisible()
+    const password = page.getByLabel('Şifre', { exact: true })
+    await password.fill('Yanlis1234')
+    await page.getByRole('button', { name: 'Doğrula ve giriş yap' }).click()
+    await expect(password).toHaveAccessibleDescription(/Şifre hatalı/)
+    await expect(page).toHaveURL(/eposta-dogrula/)
+
+    await password.fill('Kayit1234')
+    await page.getByRole('button', { name: 'Doğrula ve giriş yap' }).click()
+    await expect(page).toHaveURL('/')
+    await expect(page.getByRole('button', { name: 'Hesap menüsü: Selin Karaağaç' })).toBeVisible()
+    expect(mailsTo(registerEmail)).toHaveLength(1)
+
+    // Bağlantı bir daha kullanılamaz
+    await page.goto('/')
+    await page.goto(link)
+    await expect(page.getByRole('heading', { name: 'Hesap zaten doğrulanmış' })).toBeVisible()
+  })
+
+  test('doğrulama bağlantısı eksik ya da uydurmaysa açıklama ve Giriş Yap', async ({ page }) => {
+    for (const hash of ['', `#${'A'.repeat(43)}`, '#kisa']) {
+      await page.goto('/')
+      await page.goto(`/eposta-dogrula${hash}`)
+      await expect(page.getByRole('heading', { name: 'Bağlantı geçersiz' })).toBeVisible()
+    }
+    await page.getByRole('main').getByRole('link', { name: 'Giriş Yap' }).click()
+    await expect(page).toHaveURL('/giris')
   })
 
   test('kayıtlı e-postayla ikinci kayıt olmaz, hata e-posta alanının altında', async ({ page }) => {
@@ -163,7 +204,7 @@ test.describe('Kayıt Ol', () => {
     const email = page.getByLabel('E-posta')
     await expect(email).toHaveAttribute('aria-invalid', 'true')
     await expect(email).toHaveAccessibleDescription(/daha önce kayıt olunmuş/)
-    await expect(page.getByRole('heading', { name: 'Yönetici onayı bekleniyor' })).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'E-postanı kontrol et' })).toHaveCount(0)
   })
 
   test('şifre tekrarı uyuşmazsa hata o alanda; sunucuya istek gitmez', async ({ page }) => {

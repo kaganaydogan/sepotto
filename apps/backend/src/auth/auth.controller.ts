@@ -5,24 +5,32 @@ import {
   forgotPasswordSchema,
   loginSchema,
   registerSchema,
+  resendVerificationSchema,
   resetPasswordSchema,
   resetTokenSchema,
+  verifyEmailSchema,
+  verifyTokenSchema,
   type ForgotPasswordInput,
   type LoginInput,
   type RegisterInput,
+  type ResendVerificationInput,
   type ResetPasswordInput,
   type ResetTokenInfo,
   type ResetTokenInput,
   type SessionUser,
+  type VerifyEmailInput,
+  type VerifyTokenInfo,
+  type VerifyTokenInput,
 } from '@sepotto/shared';
 import { AuthService } from './auth.service.js';
+import { EmailVerificationService } from './email-verification.service.js';
 import { PasswordResetService } from './password-reset.service.js';
 import { CurrentUser, Public, type AuthUser } from './decorators.js';
 import { SESSION_COOKIE, sessionCookieOptions } from './session.js';
 
 /**
  * Kayıt ucu sınırı: aynı IP'den 15 dakikada en fazla 10 deneme.
- * E-posta taramasını, toplu sahte başvuruyu ve pahalı parola özetiyle sunucuyu yorma girişimini yavaşlatır.
+ * E-posta taramasını, toplu sahte kaydı ve pahalı parola özetiyle sunucuyu yorma girişimini yavaşlatır.
  */
 export const REGISTER_THROTTLE = { limit: 10, ttl: 15 * 60_000 };
 
@@ -41,11 +49,16 @@ export const FORGOT_THROTTLE = { limit: 10, ttl: 15 * 60_000 };
 /** Bağlantı kontrolü ve yeni şifre: aynı IP'den 15 dakikada en fazla 30 istek (token tahmin girişimine karşı). */
 export const RESET_THROTTLE = { limit: 30, ttl: 15 * 60_000 };
 
+/** Doğrulama e-postasını yeniden gönderme ve bağlantı denemesi sınırları: şifre sıfırlamayla aynı gerekçe (karar #62). */
+export const RESEND_THROTTLE = { limit: 10, ttl: 15 * 60_000 };
+export const VERIFY_THROTTLE = { limit: 30, ttl: 15 * 60_000 };
+
 @Controller('auth')
 export class AuthController {
   constructor(
     private readonly auth: AuthService,
     private readonly passwordReset: PasswordResetService,
+    private readonly verification: EmailVerificationService,
   ) {}
 
   /** Oturumdaki kullanıcı. Oturum yoksa SessionGuard 401 döner. */
@@ -61,6 +74,43 @@ export class AuthController {
   @Post('register')
   register(@Body({ schema: registerSchema }) body: RegisterInput) {
     return this.auth.register(body);
+  }
+
+  /** Doğrulama bağlantısını yeniden gönder → her zaman 204 (hesap var mı, doğrulanmış mı belli edilmez). */
+  @Public()
+  @Throttle({ default: RESEND_THROTTLE })
+  @HttpCode(204)
+  @Post('verification/resend')
+  resendVerification(@Body({ schema: resendVerificationSchema }) body: ResendVerificationInput) {
+    this.verification.requestLink(body.email);
+  }
+
+  /** Doğrulama ekranı açılınca bağlantının kontrolü → 200 { email } veya 400 VERIFY_LINK_*. Token gövdede gider. */
+  @Public()
+  @Throttle({ default: VERIFY_THROTTLE })
+  @HttpCode(200)
+  @Post('verification/check')
+  checkVerification(@Body({ schema: verifyTokenSchema }) body: VerifyTokenInput): Promise<VerifyTokenInfo> {
+    return this.verification.checkLink(body.token);
+  }
+
+  /** Bağlantı + şifre → hesap etkinleşir, oturum açılır (karar #62). Bu tarayıcının önceki oturumu kapanır. */
+  @Public()
+  @Throttle({ default: VERIFY_THROTTLE })
+  @HttpCode(200)
+  @Post('verification/confirm')
+  async confirmVerification(
+    @Body({ schema: verifyEmailSchema }) body: VerifyEmailInput,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<SessionUser> {
+    const user = await this.verification.confirm(body);
+    const { token, expiresAt } = await this.auth.openSession(user.id, {
+      userAgent: req.headers['user-agent'],
+      previousToken: req.cookies?.[SESSION_COOKIE],
+    });
+    res.cookie(SESSION_COOKIE, token, { ...sessionCookieOptions(), expires: expiresAt });
+    return user;
   }
 
   /** Giriş Yap → 200 kullanıcı bilgisi + HttpOnly `sid` cookie */

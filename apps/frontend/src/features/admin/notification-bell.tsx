@@ -1,5 +1,5 @@
 import { Link } from 'react-router'
-import { BellIcon, CheckCircle2Icon, ClipboardCheckIcon, ClockIcon, InboxIcon, type LucideIcon } from 'lucide-react'
+import { BellIcon, CheckCircle2Icon, ClipboardCheckIcon, InboxIcon, type LucideIcon } from 'lucide-react'
 import { isStaff, type SessionUser } from '@sepotto/shared'
 import { Button } from '@/components/ui/button'
 import {
@@ -26,7 +26,7 @@ interface Task {
 
 /**
  * Bildirim zili: yetkilinin bekleyen işleri. Moderatör ve yönetici: onay bekleyen ilanlar.
- * Yalnız yönetici: onay bekleyen kayıt başvurusu, açık hesap talebi. Veri yönetim paneliyle aynı özetlerden gelir.
+ * Yalnız yönetici: açık hesap talebi. E-postasını doğrulamamış kayıt yöneticinin işi değildir (karar #62). Veri yönetim paneliyle aynı özetlerden gelir.
  * Şikâyetler · kişisel bildirimler bu zile eklenecek.
  */
 export function NotificationBell({ me }: { me: SessionUser }) {
@@ -51,17 +51,6 @@ export function NotificationBell({ me }: { me: SessionUser }) {
       to: '/yonetim/ilanlar',
     })
   }
-  if (data && data.counts.PENDING > 0) {
-    const oldest = data.pending[0]
-    tasks.push({
-      key: 'pending',
-      icon: ClockIcon,
-      tone: 'bg-amber-100 text-amber-700',
-      title: `${data.counts.PENDING} kayıt başvurusu onay bekliyor`,
-      detail: oldest ? `En eskisi ${formatRelative(oldest.createdAt)} geldi` : undefined,
-      to: '/yonetim/kullanicilar',
-    })
-  }
   if (data && data.openRequests > 0) {
     tasks.push({
       key: 'requests',
@@ -71,7 +60,7 @@ export function NotificationBell({ me }: { me: SessionUser }) {
       to: '/yonetim/kullanicilar?durum=tumu&talep=1',
     })
   }
-  const count = (listingData?.pending ?? 0) + (data ? data.counts.PENDING + data.openRequests : 0)
+  const count = (listingData?.pending ?? 0) + (data?.openRequests ?? 0)
   const badge = count > 99 ? '99+' : String(count)
 
   return (
@@ -110,7 +99,7 @@ export function NotificationBell({ me }: { me: SessionUser }) {
             <div className="flex flex-col items-center gap-2 px-3 py-6 text-center">
               <CheckCircle2Icon className="size-7 text-emerald-600" aria-hidden />
               <p className="text-sm font-medium">Bekleyen iş yok</p>
-              <p className="text-xs text-muted-foreground">Yeni ilan, başvuru veya talep gelince burada görünür.</p>
+              <p className="text-xs text-muted-foreground">Yeni ilan veya talep gelince burada görünür.</p>
             </div>
           ) : (
             tasks.map(({ key, icon: Icon, tone, title, detail, to }) => (

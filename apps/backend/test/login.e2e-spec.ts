@@ -151,10 +151,10 @@ describe('Giriş Yap (e2e)', () => {
     expect(sidFrom(wrong)).toBeUndefined();
   });
 
-  it('2. onay bekleyen hesap doğru parolayla da reddedilir, oturum açılmaz', async () => {
+  it('2. e-postası doğrulanmamış hesap doğru parolayla da reddedilir, oturum açılmaz', async () => {
     const res = await login(testEmail('bekleyen')).expect(403);
     expect(res.body.code).toBe('ACCOUNT_PENDING');
-    expect(res.body.message).toContain('onay');
+    expect(res.body.message).toContain('doğrulanmadı');
     expect(sidFrom(res)).toBeUndefined();
     expect(await sessionsOf(testEmail('bekleyen'))).toBe(0);
   });

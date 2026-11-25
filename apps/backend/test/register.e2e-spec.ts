@@ -16,7 +16,8 @@ import { PrismaService } from '../src/prisma/prisma.service.js';
 import { REGISTER_THROTTLE } from '../src/auth/auth.controller.js';
 
 loadEnv();
-// Test .env içeriğine bağlı kalmasın: izinli alan adı burada sabitlenir.
+// Test .env içeriğine bağlı kalmasın: isteğe bağlı alan adı kısıtlaması burada açılır (karar #62; kısıtlamasız kayıt
+// email-verification.e2e-spec.ts'te).
 process.env.ALLOWED_EMAIL_DOMAINS = 'sepotto.test';
 
 const runId = randomUUID().slice(0, 8);
@@ -55,7 +56,7 @@ describe('Kayıt Ol (e2e)', () => {
   const register = (body: object) => request(app.getHttpServer()).post('/api/v1/auth/register').send(body);
   const countByEmail = (email: string) => prisma.user.count({ where: { email } });
 
-  it('1. geçerli form → hesap Onay bekliyor durumunda, üye rolüyle kaydedilir', async () => {
+  it('1. geçerli form → hesap Doğrulama bekliyor durumunda, üye rolüyle kaydedilir', async () => {
     const res = await register({ ...form('gecerli'), email: `  ${testEmail('gecerli').toUpperCase()} ` }).expect(201);
 
     // Yanıtta kimlik, parola özeti veya oturum yok
@@ -113,7 +114,7 @@ describe('Kayıt Ol (e2e)', () => {
     expect(await countByEmail(testEmail('uyusmayan'))).toBe(0);
   });
 
-  it('4. istekte rol/durum gönderilse de hesap üye ve onay bekliyor olarak kalır', async () => {
+  it('4. istekte rol/durum gönderilse de hesap üye ve doğrulama bekliyor olarak kalır', async () => {
     await register({ ...form('rol'), role: 'ADMIN', status: 'ACTIVE', statusReason: 'x' }).expect(201);
 
     const user = await prisma.user.findUniqueOrThrow({ where: { email: testEmail('rol') } });
@@ -122,7 +123,7 @@ describe('Kayıt Ol (e2e)', () => {
     expect(user.statusReason).toBeNull();
   });
 
-  it('izinli olmayan e-posta reddedilir, kayıt oluşmaz', async () => {
+  it('alan adı kısıtlaması açıksa başka alan adı reddedilir, kayıt oluşmaz', async () => {
     const email = `e2e-${runId}-dis@gmail.com`;
     const res = await register({ ...form('dis'), email }).expect(400);
 

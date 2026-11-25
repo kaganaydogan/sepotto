@@ -7,6 +7,7 @@ import {
 } from '@sepotto/shared';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ApiException } from '../common/api-exception.js';
+import { BackgroundJobs } from '../common/background-jobs.js';
 import { Mailer } from '../mail/mailer.js';
 import { hashPassword } from './password.js';
 import { LoginAttempts } from './login-attempts.js';
@@ -16,8 +17,8 @@ import { hashToken, newToken } from './session.js';
 export const RESET_RESEND_COOLDOWN_MS = 60_000;
 
 /**
- * Şifresini yenileyebilecek hesaplar (karar tablosu #28). Onay bekleyen kullanıcı şifresini unuttuysa
- * onaydan önce yenileyebilir. Reddedilmiş ve askıdaki hesaba bağlantı gönderilmez.
+ * Şifresini yenileyebilecek hesaplar (karar tablosu #28). E-postasını doğrulamamış hesap da yenileyebilir; bağlantı e-postaya
+ * gittiği için bu, e-postanın ona ait olduğunu da kanıtlar ve hesap etkinleşir (karar #62). Reddedilmiş ve askıdaki hesaba bağlantı gönderilmez.
  */
 const ELIGIBLE: UserStatus[] = ['ACTIVE', 'PENDING'];
 
@@ -29,9 +30,7 @@ const ELIGIBLE: UserStatus[] = ['ACTIVE', 'PENDING'];
  */
 @Injectable()
 export class PasswordResetService {
-  private readonly logger = new Logger('PasswordReset');
-  /** Arka planda süren işler: bağlantı hazırlama, bilgilendirme e-postası (testler bitmelerini bekleyebilsin diye tutulur). */
-  private readonly jobs = new Set<Promise<void>>();
+  private readonly jobs = new BackgroundJobs(new Logger('PasswordReset'));
 
   constructor(
     private readonly prisma: PrismaService,
@@ -45,12 +44,12 @@ export class PasswordResetService {
    * ne de yanıtın süresi e-postanın sistemde kayıtlı olup olmadığını ele verir.
    */
   requestLink(email: string): void {
-    this.inBackground(() => this.sendLink(email), 'Şifre yenileme bağlantısı hazırlanamadı');
+    this.jobs.run(() => this.sendLink(email), 'Şifre yenileme bağlantısı hazırlanamadı');
   }
 
   /** Arka plandaki işlerin bitmesini bekler (testler için). */
-  async whenIdle(): Promise<void> {
-    await Promise.all(this.jobs);
+  whenIdle(): Promise<void> {
+    return this.jobs.whenIdle();
   }
 
   /** Yeni Şifre ekranı açılınca: bağlantı geçerli mi? Geçerliyse hangi hesaba ait olduğu döner. */
@@ -83,6 +82,13 @@ export class PasswordResetService {
       });
       if (updated.count === 0) throw linkInvalid();
 
+      // Bağlantı e-postaya gitti: e-posta bu kişinin. Doğrulanmamış hesap etkinleşir; başkasının bu e-postayla, kendi
+      // şifresiyle açtığı kayıt da böylece gerçek sahibine geçer (karar #62).
+      const verifiedAt = new Date();
+      await tx.user.updateMany({ where: { id: link.userId, status: 'PENDING' }, data: { status: 'ACTIVE' } });
+      await tx.user.updateMany({ where: { id: link.userId, emailVerifiedAt: null }, data: { emailVerifiedAt: verifiedAt } });
+      await tx.emailVerificationToken.deleteMany({ where: { userId: link.userId, usedAt: null } });
+
       await tx.session.deleteMany({ where: { userId: link.userId } });
       await tx.passwordResetToken.deleteMany({ where: { userId: link.userId, usedAt: null } });
     });
@@ -93,7 +99,7 @@ export class PasswordResetService {
     // Hesabın gerçek sahibine haber: şifreyi başkası değiştirdiyse hemen fark etsin (karar tablosu #29).
     // Gönderim başarısız olsa da şifre değişikliği geri alınmaz; hata yalnız log'a yazılır.
     const { email, firstName } = link.user;
-    this.inBackground(() => this.sendChangedNotice(email, firstName), 'Şifre değişikliği bildirimi gönderilemedi');
+    this.jobs.run(() => this.sendChangedNotice(email, firstName), 'Şifre değişikliği bildirimi gönderilemedi');
   }
 
   private async sendLink(email: string): Promise<void> {
@@ -162,17 +168,6 @@ export class PasswordResetService {
     });
   }
 
-  /**
-   * İşi arka planda çalıştırır: isteğin yanıtını bekletmez. Hata kullanıcıya yansımaz, log'a yazılır
-   * (e-posta adresi ve token log'a yazılmaz).
-   */
-  private inBackground(work: () => Promise<void>, failureMessage: string): void {
-    const job: Promise<void> = work()
-      .catch((e: unknown) => this.logger.error(`${failureMessage}: ${errorText(e)}`))
-      .finally(() => this.jobs.delete(job));
-    this.jobs.add(job);
-  }
-
   /** Bağlantıyı bulur; geçersiz, kullanılmış veya süresi dolmuşsa nedenini söyleyen hata fırlatır. */
   private async findUsableLink(token: string) {
     const link = await this.prisma.passwordResetToken.findUnique({
@@ -199,16 +194,6 @@ export class PasswordResetService {
 function resetUrl(token: string): string {
   const web = (process.env.WEB_URL ?? 'http://localhost:5173').replace(/\/+$/, '');
   return `${web}/yeni-sifre#${token}`;
-}
-
-/**
- * Log'a yazılacak hata özeti: yalnız hatanın türü ve kodu (ör. "PrismaClientKnownRequestError (P1001)").
- * Hata MESAJI yazılmaz: Prisma'nın hata mesajları sorgudaki değerleri (e-posta adresi gibi) içerebilir.
- */
-export function errorText(e: unknown): string {
-  if (!(e instanceof Error)) return 'bilinmeyen hata';
-  const code = (e as { code?: unknown }).code;
-  return typeof code === 'string' ? `${e.name} (${code})` : e.name;
 }
 
 function linkInvalid() {

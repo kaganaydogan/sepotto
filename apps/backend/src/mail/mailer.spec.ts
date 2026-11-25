@@ -3,7 +3,7 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { ConsoleMailer, OutboxMailer, createMailer, isLocalWebUrl } from './mailer.js';
-import { errorText } from '../auth/password-reset.service.js';
+import { errorText } from '../common/background-jobs.js';
 
 describe('Arka plan hata kaydı kişisel veri içermez', () => {
   it('hata mesajı log\'a yazılmaz; yalnız tür ve kod', () => {

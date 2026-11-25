@@ -128,6 +128,8 @@ export interface AdminUserDetail extends Omit<AdminUserListItem, 'openRequest'> 
   phone: string | null;
   /** Son ret/askı gerekçesi — yalnız yönetimde görünür (karar #22) */
   statusReason: string | null;
+  /** E-postasını doğruladığı an; yönetici elle etkinleştirdiyse null (karar #62) */
+  emailVerifiedAt: string | null;
   updatedAt: string;
   openRequests: { id: string; type: AccountRequestKind; note: string | null; createdAt: string }[];
   history: UserAuditEntry[];

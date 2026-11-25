@@ -72,7 +72,7 @@ function ProfileContent({ profile }: { profile: MyProfile }) {
             </span>
             <span className="inline-flex items-center gap-1.5">
               <BadgeCheckIcon className="size-4 text-success" aria-hidden />
-              Yönetici onaylı hesap
+              Doğrulanmış hesap
             </span>
           </p>
         </div>

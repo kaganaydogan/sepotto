@@ -72,7 +72,7 @@ export const registerSchema = registerFields.refine((d) => d.password === d.pass
 });
 export type RegisterInput = z.infer<typeof registerSchema>;
 
-/** Kayıt başarılı yanıtı: hesap yönetici onayı bekliyor. Kimlik veya oturum bilgisi dönmez. */
+/** Kayıt başarılı yanıtı: hesap e-posta doğrulaması bekliyor (karar #62). Kimlik veya oturum bilgisi dönmez. */
 export interface RegisterResponse {
   status: 'PENDING';
 }
@@ -135,6 +135,28 @@ export const resetPasswordSchema = z
   .object({ token: resetToken, ...newPasswordFields })
   .refine(samePassword, passwordsMatch);
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
+
+/** E-posta doğrulama bağlantısının geçerlilik süresi (karar #62). */
+export const VERIFY_LINK_TTL_HOURS = 24;
+
+/** POST /auth/verification/resend: doğrulama bağlantısını yeniden gönder. */
+export const resendVerificationSchema = z.object({ email });
+export type ResendVerificationInput = z.infer<typeof resendVerificationSchema>;
+
+/** Doğrulama ekranı açılınca bağlantının kontrolü. */
+export const verifyTokenSchema = z.object({ token: resetToken });
+export type VerifyTokenInput = z.infer<typeof verifyTokenSchema>;
+
+export interface VerifyTokenInfo {
+  email: string;
+}
+
+/** Doğrulama ekranındaki tek alan: kayıttaki şifre. Giriş formundaki gibi kural aranmaz. */
+export const verifyPasswordFormSchema = loginSchema.pick({ password: true });
+
+/** POST /auth/verification/confirm: bağlantı + kayıttaki şifre (bağlantı tek başına yetmez, karar #62). */
+export const verifyEmailSchema = z.object({ token: resetToken, password: loginSchema.shape.password });
+export type VerifyEmailInput = z.infer<typeof verifyEmailSchema>;
 
 /** Oturumdaki kullanıcı: GET /auth/me ve POST /auth/login yanıtı. Parola özeti, oturum bilgisi içermez. */
 export interface SessionUser {

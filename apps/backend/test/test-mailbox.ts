@@ -19,11 +19,21 @@ export class TestMailbox extends Mailer {
 
   /** Bu adrese gelen en son şifre yenileme bağlantısının token'ı ("şifreniz değişti" bildirimleri atlanır). */
   lastResetToken(to: string): string {
-    const tokens = this.inbox(to)
-      .map((m) => m.text.match(/\/yeni-sifre#([A-Za-z0-9_-]+)/)?.[1])
-      .filter((t): t is string => Boolean(t));
-    const token = tokens.at(-1);
-    if (!token) throw new Error(`${to} adresine şifre yenileme bağlantısı gelmedi`);
+    return this.lastToken(to, 'yeni-sifre');
+  }
+
+  /** Bu adrese gelen en son e-posta doğrulama bağlantısının token'ı (karar #62). */
+  lastVerifyToken(to: string): string {
+    return this.lastToken(to, 'eposta-dogrula');
+  }
+
+  private lastToken(to: string, path: string): string {
+    const pattern = new RegExp(`/${path}#([A-Za-z0-9_-]+)`);
+    const token = this.inbox(to)
+      .map((m) => m.text.match(pattern)?.[1])
+      .filter((t): t is string => Boolean(t))
+      .at(-1);
+    if (!token) throw new Error(`${to} adresine /${path} bağlantısı gelmedi`);
     return token;
   }
 }

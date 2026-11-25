@@ -74,7 +74,7 @@ export function ForgotPasswordPage() {
                 autoComplete="username"
                 autoCapitalize="none"
                 spellCheck={false}
-                placeholder="ad.soyad@sepotto.test"
+                placeholder="ornek@eposta.com"
                 className="h-10"
                 {...register('email')}
               />

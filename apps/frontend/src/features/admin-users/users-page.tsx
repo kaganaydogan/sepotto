@@ -20,7 +20,7 @@ import { UserAvatar } from '@/components/user-avatar'
 
 /** URL'deki sekme adı ↔ hesap durumu. "tumu" → filtre yok. */
 const TABS: { slug: string; status: UserStatus | undefined; label: string }[] = [
-  { slug: 'bekleyen', status: 'PENDING', label: 'Onay bekleyen' },
+  { slug: 'bekleyen', status: 'PENDING', label: 'Doğrulama bekleyen' },
   { slug: 'aktif', status: 'ACTIVE', label: 'Aktif' },
   { slug: 'askida', status: 'SUSPENDED', label: 'Askıda' },
   { slug: 'reddedilen', status: 'REJECTED', label: 'Reddedilen' },
@@ -61,7 +61,7 @@ export function AdminUsersPage() {
     <div className="space-y-6">
       <div className="space-y-3">
         <Breadcrumb items={[{ label: 'Yönetim', to: '/yonetim' }, { label: 'Kullanıcılar' }]} />
-        <PageHeader title="Kullanıcılar" description="Kayıt başvurularını değerlendirin, hesap durumlarını yönetin.">
+        <PageHeader title="Kullanıcılar" description="Üyeleri ve hesap durumlarını yönetin.">
           <Button asChild variant="outline" size="lg">
             <Link to="/yonetim/kullanicilar/islem-gecmisi">
               <HistoryIcon aria-hidden /> İşlem geçmişi
@@ -157,8 +157,8 @@ export function AdminUsersPage() {
           ) : (
             <EmptyState
               icon={UsersIcon}
-              title={tab.status === 'PENDING' ? 'Bekleyen başvuru yok' : `"${tab.label}" durumunda hesap yok`}
-              description={tab.status === 'PENDING' ? 'Yeni kayıt başvuruları burada listelenir.' : undefined}
+              title={tab.status === 'PENDING' ? 'Doğrulama bekleyen kayıt yok' : `"${tab.label}" durumunda hesap yok`}
+              description={tab.status === 'PENDING' ? 'E-postasını henüz doğrulamamış kayıtlar burada listelenir.' : undefined}
             />
           )
         ) : (

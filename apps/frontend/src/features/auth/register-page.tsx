@@ -2,8 +2,8 @@ import { useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Link } from 'react-router'
-import { CircleCheckIcon } from 'lucide-react'
-import { registerSchema, type RegisterResponse } from '@sepotto/shared'
+import { MailCheckIcon } from 'lucide-react'
+import { registerSchema, VERIFY_LINK_TTL_HOURS, type RegisterResponse } from '@sepotto/shared'
 import { api } from '@/lib/api'
 import { applyApiErrors } from '@/lib/form-errors'
 import { FormField } from '@/components/form-field'
@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { FieldGroup } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { AuthShell } from './auth-shell'
+import { ResendVerification } from './resend-verification'
 import { TermsConsent } from './terms-consent'
 
 /** Sunucudan gelen alan hatalarının yazılabileceği form alanları. */
@@ -44,7 +45,7 @@ export function RegisterPage() {
     formState: { errors, isSubmitting },
   } = form
 
-  // İstek sürerken isSubmitting true kalır ve düğme kapanır: çift tıklama ikinci başvuru göndermez.
+  // İstek sürerken isSubmitting true kalır ve düğme kapanır: çift tıklama ikinci kayıt göndermez.
   const onSubmit = form.handleSubmit(async (values) => {
     setFormError(null)
     try {
@@ -61,7 +62,7 @@ export function RegisterPage() {
   return (
     <AuthShell
       title="Kayıt Ol"
-      description="Hesabınız yönetici onayından sonra açılır."
+      description="E-postanı doğruladıktan sonra alışverişe ve satışa başlayabilirsin."
       footer={loginLink}
     >
       <form onSubmit={onSubmit} noValidate>
@@ -90,7 +91,7 @@ export function RegisterPage() {
                 autoComplete="email"
                 autoCapitalize="none"
                 spellCheck={false}
-                placeholder="ad.soyad@sepotto.test"
+                placeholder="ornek@eposta.com"
                 className="h-10"
                 {...register('email')}
               />
@@ -142,27 +143,35 @@ export function RegisterPage() {
   )
 }
 
+/** Kayıt sonrası: e-postadaki bağlantı beklenir (karar #62). Hesap açılmadan giriş yapılamaz. */
 function RegisterSuccess({ email }: { email: string }) {
   return (
     // Başarı ekranı yumuşakça belirir ("animasyonları azalt" ayarında efekt yok)
     <div role="status" className="animate-in duration-500 fade-in zoom-in-95 motion-reduce:animate-none">
       <AuthShell
         icon={
-          <span className="mb-3 flex size-12 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
-            <CircleCheckIcon className="size-7" aria-hidden />
+          <span className="mb-3 flex size-12 items-center justify-center rounded-full bg-success-soft text-success">
+            <MailCheckIcon className="size-6" aria-hidden />
           </span>
         }
-        title="Yönetici onayı bekleniyor"
+        title="E-postanı kontrol et"
         description={
           <>
-            <strong className="break-all text-foreground">{email}</strong> adresiyle başvurunuz alındı. Hesabınız
-            onaylandığında bu e-posta ve şifrenizle giriş yapabilirsiniz.
+            <strong className="break-all text-foreground">{email}</strong> adresine doğrulama bağlantısı gönderdik.
+            Bağlantıyı açıp şifreni girince hesabın hazır.
           </>
         }
+        footer={
+          <Link to="/giris" viewTransition className="font-medium text-primary underline-offset-4 hover:underline">
+            Giriş sayfasına git
+          </Link>
+        }
       >
-        <Button asChild size="lg" className="h-10 w-full">
-          <Link to="/giris" viewTransition>Giriş sayfasına git</Link>
-        </Button>
+        <ul className="mb-5 list-disc space-y-1.5 pl-5 text-sm text-muted-foreground">
+          <li>Bağlantı {VERIFY_LINK_TTL_HOURS} saat geçerlidir ve yalnız bir kez kullanılabilir.</li>
+          <li>E-posta gelmezse istenmeyen (spam) klasörüne bak.</li>
+        </ul>
+        <ResendVerification email={email} justSent />
       </AuthShell>
     </div>
   )

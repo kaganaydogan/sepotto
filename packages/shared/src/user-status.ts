@@ -39,8 +39,8 @@ export const USER_AUDIT_ACTIONS: Record<UserAction, string> = {
 
 /** İşlem geçmişi ekranında gösterilen metin: "user.suspend" → "Askıya aldı" */
 export const USER_AUDIT_LABELS: Record<string, string> = {
-  'user.approve': 'Başvuruyu onayladı',
-  'user.reject': 'Başvuruyu reddetti',
+  'user.approve': 'Kaydı onayladı',
+  'user.reject': 'Kaydı reddetti',
   'user.suspend': 'Hesabı askıya aldı',
   'user.activate': 'Hesabı etkinleştirdi',
 };

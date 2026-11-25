@@ -36,18 +36,18 @@ interface Copy {
 
 const COPY: Record<UserAction, Copy> = {
   APPROVE: {
-    title: 'Başvuruyu onayla',
-    effect: 'Hesap aktif olacak ve kullanıcı platforma giriş yapabilecek.',
+    title: 'Kaydı onayla',
+    effect: 'E-posta doğrulanmadan hesap elle etkinleşir. Yalnız kişinin bu e-postanın sahibi olduğundan eminseniz kullanın.',
     submitting: 'Onaylanıyor…',
-    success: 'Başvuru onaylandı. Kullanıcı artık giriş yapabilir.',
+    success: 'Kayıt onaylandı. Kullanıcı artık giriş yapabilir.',
   },
   REJECT: {
-    title: 'Başvuruyu reddet',
-    effect: 'Ret kesindir: bu e-posta adresiyle yeniden başvuru yapılamaz.',
+    title: 'Kaydı reddet',
+    effect: 'Ret kesindir: bu e-posta adresiyle yeniden kayıt olunamaz.',
     reasonLabel: 'Ret gerekçesi',
-    reasonPlaceholder: 'Ör. Üye listesinde kaydı bulunamadı.',
+    reasonPlaceholder: 'Ör. Sahte kayıt olduğu anlaşıldı.',
     submitting: 'Reddediliyor…',
-    success: 'Başvuru reddedildi.',
+    success: 'Kayıt reddedildi.',
     destructive: true,
   },
   SUSPEND: {

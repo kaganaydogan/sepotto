@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { ApiException } from '../common/api-exception.js';
 
 /** Aynı e-postaya art arda en fazla 5 hatalı deneme; sonra 15 dakika kilit (karar tablosu #17). */
 export const LOGIN_LOCK = { maxFailures: 5, windowMs: 15 * 60_000, maxTracked: 10_000 };
@@ -59,4 +60,14 @@ export class LoginAttempts {
     }
     return entry;
   }
+}
+
+/** Kilit hatası: giriş ve e-posta doğrulama aynı sayacı ve aynı mesajı kullanır. */
+export function loginLocked(lockedMs: number) {
+  const minutes = Math.ceil(lockedMs / 60_000);
+  return new ApiException(
+    429,
+    'LOGIN_LOCKED',
+    `Çok fazla hatalı deneme yapıldı. ${minutes} dakika sonra tekrar deneyin veya şifrenizi sıfırlayın.`,
+  );
 }

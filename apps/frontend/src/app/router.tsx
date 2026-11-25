@@ -9,6 +9,7 @@ import { RequireAuth } from './guards/require-auth'
  * Bütün sayfalar burada tanımlanır. Adresler:
  *   /kayit, /giris
  *   /sifremi-unuttum, /yeni-sifre#<token>
+ *   /eposta-dogrula#<token>                   → kayıt sonrası doğrulama (karar #62)
  *   /ilan-ver, /ilanlarim, /ilanlarim/:id/duzenle
  *   /ilanlar (İlan Ara), /ilan/:no (İlan Detay)
  *   /yonetim/...  (AdminLayout: yalnız MODERATOR, ADMIN)
@@ -64,6 +65,11 @@ export const router = createBrowserRouter([
           {
             path: '/yeni-sifre',
             lazy: () => import('@/features/auth/reset-password-page').then((m) => ({ Component: m.ResetPasswordPage })),
+          },
+          {
+            // E-posta doğrulama (karar #62): aynı gerekçeyle GuestOnly dışında
+            path: '/eposta-dogrula',
+            lazy: () => import('@/features/auth/verify-email-page').then((m) => ({ Component: m.VerifyEmailPage })),
           },
         ],
       },

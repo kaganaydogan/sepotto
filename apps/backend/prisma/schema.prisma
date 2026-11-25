@@ -27,33 +27,35 @@ enum UserStatus {
 }
 
 model User {
-  id             String     @id @default(uuid(7)) @db.Uuid
-  email          String     @unique // her zaman küçük harfle saklanır
-  passwordHash   String
-  firstName      String
-  lastName       String
-  phone          String?
-  showPhone      Boolean    @default(false) // satıcı özetinde telefon görünsün mü
-  role           Role       @default(MEMBER)
-  status         UserStatus @default(PENDING)
-  statusReason   String? // ret / askı gerekçesi
-  notifyMessages Boolean    @default(true)
-  notifyListing  Boolean    @default(true)
-  createdAt      DateTime   @default(now())
-  updatedAt      DateTime   @updatedAt
+  id              String     @id @default(uuid(7)) @db.Uuid
+  email           String     @unique // her zaman küçük harfle saklanır
+  passwordHash    String
+  firstName       String
+  lastName        String
+  phone           String?
+  showPhone       Boolean    @default(false) // satıcı özetinde telefon görünsün mü
+  role            Role       @default(MEMBER)
+  status          UserStatus @default(PENDING)
+  statusReason    String? // ret / askı gerekçesi
+  emailVerifiedAt DateTime? // e-postanın bu kişiye ait olduğu kanıtlandı (doğrulama bağlantısı ya da şifre yenileme)
+  notifyMessages  Boolean    @default(true)
+  notifyListing   Boolean    @default(true)
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
 
   sessions        Session[]
   resetTokens     PasswordResetToken[]
+  verifyTokens    EmailVerificationToken[]
   accountRequests AccountRequest[]
   listings        Listing[]
   favorites       Favorite[]
   reports         Report[]
   notifications   Notification[]
   sentMessages    Message[]
-  buyerChats      Conversation[]       @relation("Buyer")
-  sellerChats     Conversation[]       @relation("Seller")
-  blocking        Block[]              @relation("Blocker")
-  blockedBy       Block[]              @relation("Blocked")
+  buyerChats      Conversation[]           @relation("Buyer")
+  sellerChats     Conversation[]           @relation("Seller")
+  blocking        Block[]                  @relation("Blocker")
+  blockedBy       Block[]                  @relation("Blocked")
 
   @@index([status])
 }
@@ -73,6 +75,20 @@ model Session {
 }
 
 model PasswordResetToken {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// Kayıt sonrası e-posta doğrulama bağlantısı (karar #62). Şifre yenilemeden AYRI tablo: biri ötekinin yerine kullanılamaz.
+model EmailVerificationToken {
   id        String    @id @default(uuid(7)) @db.Uuid
   userId    String    @db.Uuid
   tokenHash String    @unique
@@ -195,9 +211,9 @@ model Listing {
   conversations Conversation[]
   reports       Report[]
 
+  @@unique([ownerId, createKey])
   @@index([status, publishedAt(sort: Desc)])
   @@index([ownerId, status])
-  @@unique([ownerId, createKey])
   @@index([categoryId, status])
   // Türkçe "içinde geçiyor" araması için trigram indeksi (pg_trgm eklentisi migration'da kurulur)
   @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin, map: "Listing_searchText_trgm_idx")

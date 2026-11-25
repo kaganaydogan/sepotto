@@ -23,7 +23,7 @@ const users = [
   { email: 'yonetici@sepotto.test', firstName: 'Ali', lastName: 'Yönetici', role: 'ADMIN' as const },
 ];
 
-/** Kullanıcılar ekranını denemek için yönetici onayı bekleyen hesaplar (giriş yapamazlar). */
+/** E-postası doğrulanmamış hesaplar (giriş yapamazlar; karar #62). Yönetim › Kullanıcılar'ı denemek için de kullanılır. */
 const pendingUsers = [
   { email: 'bekleyen@sepotto.test', firstName: 'Can', lastName: 'Bekleyen' },
   { email: 'bekleyen2@sepotto.test', firstName: 'Elif', lastName: 'Başvuru' },

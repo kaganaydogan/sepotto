@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { FieldGroup } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { AuthShell } from './auth-shell'
+import { ResendVerification } from './resend-verification'
 import { DevAccounts } from './dev-accounts'
 import { ME_QUERY_KEY } from './use-me'
 import type { LoginRedirectState } from './redirect'
@@ -25,6 +26,8 @@ export function LoginPage() {
   const queryClient = useQueryClient()
   const redirectState = useLocation().state as LoginRedirectState | null
   const [notice, setNotice] = useState<Notice | null>(null)
+  // Şifre doğru ama e-posta doğrulanmamış: bu adrese yeni bağlantı gönderilebilir (karar #62)
+  const [unverified, setUnverified] = useState<string | null>(null)
 
   const form = useForm({
     resolver: zodResolver(loginSchema),
@@ -41,16 +44,18 @@ export function LoginPage() {
 
   const onSubmit = form.handleSubmit(async (values) => {
     setNotice(null)
+    setUnverified(null)
     try {
       const user = await api<SessionUser>('/auth/login', { method: 'POST', body: values })
       // Oturum bilgisi önbelleğe yazılır; GuestOnly bunu görüp kullanıcıyı rolüne göre yönlendirir.
       queryClient.setQueryData(ME_QUERY_KEY, user)
     } catch (error) {
-      // Yanlış bilgi, çok fazla deneme: kırmızı uyarı. Onay bekleyen hesap bir hata değil: sarı bilgi.
+      // Yanlış bilgi, çok fazla deneme: kırmızı uyarı. Doğrulanmamış hesap bir hata değil: sarı bilgi.
       const message = applyApiErrors(error, form.setError, FIELDS)
       if (message) {
         const pending = error instanceof ApiRequestError && error.code === 'ACCOUNT_PENDING'
         setNotice({ tone: pending ? 'warning' : 'error', message })
+        if (pending) setUnverified(values.email)
       }
       form.resetField('password', { keepError: true })
       form.setFocus('password')
@@ -81,6 +86,7 @@ export function LoginPage() {
       <form onSubmit={onSubmit} noValidate>
         <FieldGroup className="gap-5">
           {shownNotice && <FormNotice notice={shownNotice} />}
+          {unverified && <ResendVerification key={unverified} email={unverified} />}
 
           <FormField id="email" label="E-posta" error={errors.email}>
             {(field) => (
@@ -91,7 +97,7 @@ export function LoginPage() {
                 autoComplete="username"
                 autoCapitalize="none"
                 spellCheck={false}
-                placeholder="ad.soyad@sepotto.test"
+                placeholder="ornek@eposta.com"
                 className="h-10"
                 {...register('email')}
               />

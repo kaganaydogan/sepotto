@@ -37,7 +37,7 @@ export function useAdminUsers(params: UserListParams) {
 
 /**
  * Yönetim paneli sayaçları + bildirim zili. 30 sn'de bir ve sekmeye dönünce yenilenir
- * (başka bir yönetici işlem yaptıysa veya yeni başvuru geldiyse sayı güncellensin).
+ * (başka bir yönetici işlem yaptıysa veya yeni kayıt geldiyse sayı güncellensin).
  * `enabled: false` → istek hiç atılmaz (ör. ADMIN olmayan kullanıcı).
  */
 export function useAdminSummary(enabled = true) {

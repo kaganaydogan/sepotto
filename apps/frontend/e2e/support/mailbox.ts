@@ -19,6 +19,7 @@ export interface SentMail {
 /** Backend'deki konu satırları (`password-reset.service.ts`) */
 export const RESET_SUBJECT = 'Şifre yenileme bağlantınız'
 export const CHANGED_SUBJECT = 'Şifreniz değiştirildi'
+export const VERIFY_SUBJECT = 'E-posta adresinizi doğrulayın' // email-verification.service.ts
 
 /** Bu adrese gelen e-postalar, eskiden yeniye. */
 export function mailsTo(to: string): SentMail[] {
@@ -50,6 +51,13 @@ export async function waitForMail(to: string, subject: string, count = 1): Promi
 export function resetLinkIn(mail: SentMail): string {
   const link = mail.text.match(/https?:\/\/\S+\/yeni-sifre#[A-Za-z0-9_-]+/)?.[0]
   if (!link) throw new Error(`"${mail.subject}" e-postasında şifre yenileme bağlantısı yok`)
+  return link
+}
+
+/** E-postadaki doğrulama bağlantısı (http://localhost:5180/eposta-dogrula#<token>, karar #62) */
+export function verifyLinkIn(mail: SentMail): string {
+  const link = mail.text.match(/https?:\/\/\S+\/eposta-dogrula#[A-Za-z0-9_-]+/)?.[0]
+  if (!link) throw new Error(`"${mail.subject}" e-postasında doğrulama bağlantısı yok`)
   return link
 }
 

@@ -20,7 +20,7 @@ import { BRAND } from '@/lib/brand'
  * gösterir; görünüm legal-sections.tsx'te. Site ve ürün adı `lib/brand.ts`'den gelir.
  * Metin değişirse LEGAL_UPDATED tarihi de güncellenir.
  */
-export const LEGAL_UPDATED = '11 Kasım 2026'
+export const LEGAL_UPDATED = '25 Kasım 2026'
 
 export interface LegalSection {
   /** Bölüm kimliği; sayfada adrese de yazılır (#yasakli-ilanlar) */
@@ -54,7 +54,7 @@ export const TERMS: LegalDoc = {
       title: '2. Hesap',
       icon: UserIcon,
       items: [
-        'Yalnız e-posta adresiyle başvurulabilir; hesap yönetici onayından sonra açılır.',
+        'Geçerli bir e-posta adresiyle kayıt olunur; hesap, adres doğrulandıktan sonra açılır.',
         'Hesap kişiseldir. Şifrenizi kimseyle paylaşmayın; hesabınızla yapılan işlemlerden siz sorumlusunuz.',
         'Kurallara aykırı kullanımda hesap askıya alınabilir.',
       ],
@@ -117,7 +117,7 @@ export const PRIVACY: LegalDoc = {
       id: 'isleme-amaclari',
       title: 'İşleme amaçları',
       icon: TargetIcon,
-      text: 'Hesabınızın oluşturulması ve doğrulanması, ilan ve mesajlaşma hizmetinin sunulması, kurallara aykırı içeriklerin denetlenmesi ve platform güvenliğinin sağlanması.',
+      text: 'Hesabınızın oluşturulması ve e-posta adresinizin size ait olduğunun doğrulanması, ilan ve mesajlaşma hizmetinin sunulması, kurallara aykırı içeriklerin denetlenmesi ve platform güvenliğinin sağlanması.',
     },
     {
       id: 'kimler-gorebilir',

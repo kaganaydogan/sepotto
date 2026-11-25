@@ -79,7 +79,7 @@ function UserDetail({ user }: { user: AdminUserDetail }) {
     : user.role === 'ADMIN' && user.status === 'ACTIVE'
       ? 'Sistem yöneticisi hesabı askıya alınamaz. Gerekirse önce rolü değiştirilmelidir.'
       : user.status === 'REJECTED'
-        ? 'Reddedilen başvuru kesindir; bu hesapla yapılabilecek işlem yok.'
+        ? 'Reddedilen kayıt kesindir; bu hesapla yapılabilecek işlem yok.'
         : null
 
   return (
@@ -155,6 +155,7 @@ function UserDetail({ user }: { user: AdminUserDetail }) {
               <Row label="Telefon">{user.phone ?? <span className="text-muted-foreground">Girilmemiş</span>}</Row>
               <Row label="Rol">{ROLE_LABELS[user.role]}</Row>
               <Row label="Kayıt tarihi">{formatDateTime(user.createdAt)}</Row>
+              <Row label="E-posta doğrulama">{user.emailVerifiedAt ? formatDateTime(user.emailVerifiedAt) : 'Doğrulanmadı'}</Row>
               <Row label="Son güncelleme">{formatDateTime(user.updatedAt)}</Row>
             </dl>
             {user.statusReason && (user.status === 'REJECTED' || user.status === 'SUSPENDED') && (

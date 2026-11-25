@@ -132,6 +132,7 @@ export class AdminUsersService {
         ...LIST_FIELDS,
         phone: true,
         statusReason: true,
+        emailVerifiedAt: true,
         updatedAt: true,
         accountRequests: {
           where: { status: 'OPEN' },
@@ -148,11 +149,12 @@ export class AdminUsersService {
       take: DETAIL_HISTORY_LIMIT,
     });
 
-    const { accountRequests, createdAt, updatedAt, ...rest } = user;
+    const { accountRequests, createdAt, updatedAt, emailVerifiedAt, ...rest } = user;
     return {
       ...rest,
       createdAt: createdAt.toISOString(),
       updatedAt: updatedAt.toISOString(),
+      emailVerifiedAt: emailVerifiedAt?.toISOString() ?? null,
       openRequests: accountRequests.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() })),
       history: logs.map(toAuditEntry),
     };

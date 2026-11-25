@@ -1,44 +1,44 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import type { LoginInput, RegisterInput, RegisterResponse, SessionUser, UserStatus } from '@sepotto/shared';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ApiException } from '../common/api-exception.js';
 import { dummyPasswordHash, hashPassword, verifyPassword } from './password.js';
-import { LoginAttempts } from './login-attempts.js';
+import { EmailVerificationService } from './email-verification.service.js';
+import { LoginAttempts, loginLocked } from './login-attempts.js';
 import { hashToken, newToken, sessionExpiry } from './session.js';
 
-/** Şifre doğru ama hesap aktif değil: kullanıcıya ne olduğunu söyle (PDF: "bekleyen hesap uyarısı"). */
+/** Şifre doğru ama hesap aktif değil: kullanıcıya ne olduğunu söyle (bekleyen hesap uyarısı). */
 const INACTIVE_ACCOUNT: Record<Exclude<UserStatus, 'ACTIVE'>, [code: string, message: string]> = {
-  PENDING: ['ACCOUNT_PENDING', 'Hesabınız yönetici onayı bekliyor. Onaylandığında giriş yapabilirsiniz.'],
-  REJECTED: ['ACCOUNT_REJECTED', 'Kayıt başvurunuz onaylanmadı. Ayrıntı için yöneticiye başvurun.'],
+  PENDING: ['ACCOUNT_PENDING', 'E-posta adresiniz henüz doğrulanmadı. Size gönderdiğimiz bağlantıyı açın ya da yeni bağlantı isteyin.'],
+  REJECTED: ['ACCOUNT_REJECTED', 'Kaydınız kabul edilmedi. Ayrıntı için yöneticiye başvurun.'],
   SUSPENDED: ['ACCOUNT_SUSPENDED', 'Hesabınız askıya alındı. Ayrıntı için yöneticiye başvurun.'],
 };
 
 @Injectable()
 export class AuthService {
-  /** Kayıt olunabilecek e-posta alan adları (.env → ALLOWED_EMAIL_DOMAINS). */
+  /** İsteğe bağlı kısıtlama: yalnız bu alan adlarıyla kayıt (.env → ALLOWED_EMAIL_DOMAINS). Boşsa her e-posta (karar #62). */
   private readonly allowedDomains = parseDomains(process.env.ALLOWED_EMAIL_DOMAINS);
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly attempts: LoginAttempts,
+    private readonly verification: EmailVerificationService,
   ) {
-    if (this.allowedDomains.length === 0) {
-      new Logger('Auth').warn('ALLOWED_EMAIL_DOMAINS tanımlı değil: her alan adından kayıt başvurusu kabul ediliyor.');
-    }
     // Sahte özet açılışta hazırlansın: ilk "kayıtlı olmayan e-posta" denemesi de diğerleri kadar sürsün
     void dummyPasswordHash();
   }
 
   /**
-   * Kayıt Ol. Hesap her zaman ÜYE rolü ve ONAY BEKLİYOR durumuyla oluşur;
-   * oturum açılmaz, giriş ancak yönetici onayından sonra mümkündür.
+   * Kayıt Ol. Hesap her zaman ÜYE rolü ve DOĞRULAMA BEKLİYOR durumuyla oluşur; oturum açılmaz.
+   * Doğrulama bağlantısı e-postayla gider; hesap bağlantı + şifreyle etkinleşir (karar #62).
    */
   async register(input: RegisterInput): Promise<RegisterResponse> {
-    this.assertCorporateEmail(input.email);
+    this.assertAllowedDomain(input.email);
 
     // Önce ucuz kontrol: kayıtlı e-posta için pahalı parola özetini hiç hesaplama.
-    // Reddedilmiş başvuru da burada yakalanır (karar tablosu #9: aynı e-postayla yeniden başvurulamaz).
+    // Doğrulanmamış hesabın da üzerine yazılmaz: başkası, sizin bekleyen kaydınızın şifresini değiştiremesin.
+    // Reddedilmiş kayıt da burada yakalanır (karar tablosu #9).
     const existing = await this.prisma.user.findUnique({ where: { email: input.email }, select: { id: true } });
     if (existing) throw emailTaken();
 
@@ -61,6 +61,7 @@ export class AuthService {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') throw emailTaken();
       throw e;
     }
+    this.verification.requestLink(input.email);
     return { status: 'PENDING' };
   }
 
@@ -74,14 +75,7 @@ export class AuthService {
     meta: { userAgent?: string; previousToken?: string } = {},
   ): Promise<{ token: string; expiresAt: Date; user: SessionUser }> {
     const lockedMs = this.attempts.lockedFor(input.email);
-    if (lockedMs > 0) {
-      const minutes = Math.ceil(lockedMs / 60_000);
-      throw new ApiException(
-        429,
-        'LOGIN_LOCKED',
-        `Çok fazla hatalı deneme yapıldı. ${minutes} dakika sonra tekrar deneyin veya şifrenizi sıfırlayın.`,
-      );
-    }
+    if (lockedMs > 0) throw loginLocked(lockedMs);
 
     const user = await this.prisma.user.findUnique({ where: { email: input.email } });
     // Hesap yoksa da bir özet kontrol edilir: yanıt süresi hesabın varlığını ele vermesin.
@@ -97,6 +91,16 @@ export class AuthService {
       throw new ApiException(403, code, message);
     }
 
+    const { id, email, firstName, lastName, role } = user;
+    const session = await this.openSession(id, meta);
+    return { ...session, user: { id, email, firstName, lastName, role } };
+  }
+
+  /** Yeni oturum: giriş ve e-posta doğrulama kullanır. Çağıran, kimliği ve hesabın etkin olduğunu doğrulamış olmalıdır. */
+  async openSession(
+    userId: string,
+    meta: { userAgent?: string; previousToken?: string },
+  ): Promise<{ token: string; expiresAt: Date }> {
     // Her girişte YENİ token: önceden ele geçirilmiş bir token girişle geçerli hâle gelemez.
     const token = newToken();
     const expiresAt = sessionExpiry();
@@ -106,14 +110,13 @@ export class AuthService {
         ? [this.prisma.session.deleteMany({ where: { tokenHash: hashToken(meta.previousToken) } })]
         : []),
       // Süresi dolmuş eski oturumları temizle (tablo şişmesin)
-      this.prisma.session.deleteMany({ where: { userId: user.id, expiresAt: { lt: new Date() } } }),
+      this.prisma.session.deleteMany({ where: { userId, expiresAt: { lt: new Date() } } }),
       this.prisma.session.create({
-        data: { userId: user.id, tokenHash: hashToken(token), expiresAt, userAgent: meta.userAgent?.slice(0, 255) },
+        data: { userId, tokenHash: hashToken(token), expiresAt, userAgent: meta.userAgent?.slice(0, 255) },
       }),
     ]);
 
-    const { id, email, firstName, lastName, role } = user;
-    return { token, expiresAt, user: { id, email, firstName, lastName, role } };
+    return { token, expiresAt };
   }
 
   /** Çıkış Yap: oturum kaydı silinir; aynı token bir daha kullanılamaz. Oturum yoksa sessizce geçer. */
@@ -121,26 +124,26 @@ export class AuthService {
     if (token) await this.prisma.session.deleteMany({ where: { tokenHash: hashToken(token) } });
   }
 
-  private assertCorporateEmail(email: string) {
+  private assertAllowedDomain(email: string) {
     if (this.allowedDomains.length === 0) return;
     const domain = email.slice(email.lastIndexOf('@') + 1);
     if (!this.allowedDomains.includes(domain)) {
       const list = this.allowedDomains.map((d) => `@${d}`).join(', ');
-      const message = `Yalnız e-posta adresiyle kayıt olabilirsiniz (${list})`;
+      const message = `Yalnız şu adreslerle kayıt olabilirsiniz: ${list}`;
       throw new ApiException(400, 'VALIDATION_ERROR', 'Formda hatalı alanlar var', { email: [message] });
     }
   }
 }
 
 /**
- * Hesabın durumu (onay bekliyor, reddedildi, askıda) yanıtta belli edilmez; hepsi için aynı mesaj.
+ * Hesabın durumu (doğrulanmamış, reddedildi, askıda) yanıtta belli edilmez; hepsi için aynı mesaj.
  */
 function emailTaken() {
-  const message = 'Bu e-posta adresiyle daha önce kayıt olunmuş. Giriş yapmayı deneyin veya yöneticiye başvurun.';
+  const message = 'Bu e-posta adresiyle daha önce kayıt olunmuş. Giriş yapmayı deneyin ya da Şifremi Unuttum’u kullanın.';
   return new ApiException(409, 'EMAIL_TAKEN', message, { email: [message] });
 }
 
-/** "ornek.com.tr, Sepotto.test" → ["ornek.com.tr", "sepotto.test"] */
+/** "firma.com, Firma.com.tr" → ["firma.com", "firma.com.tr"] */
 function parseDomains(value: string | undefined): string[] {
   return (value ?? '')
     .split(',')

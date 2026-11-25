@@ -37,7 +37,7 @@ async function tryLogin(a: Account) {
 }
 
 /** Listede ara ve hesabın detayını aç (gerçek kullanım: yönetici adı veya e-postayı yazar) */
-async function openFromList(page: Page, a: Account, tab: 'Onay bekleyen' | 'Aktif') {
+async function openFromList(page: Page, a: Account, tab: 'Doğrulama bekleyen' | 'Aktif') {
   await page.goto('/yonetim/kullanicilar')
   const list = page.getByRole('region', { name: 'Kullanıcı listesi' })
   await list.getByRole('navigation', { name: 'Hesap durumu' }).getByRole('link', { name: new RegExp(`^${tab}`) }).click()
@@ -64,12 +64,12 @@ test.describe('Yönetim › Kullanıcılar', () => {
     const applicant = accounts.applicant
     expect(await tryLogin(applicant)).toEqual({ status: 403, code: 'ACCOUNT_PENDING' })
 
-    await openFromList(page, applicant, 'Onay bekleyen')
-    await expect(header(page).getByText('Onay bekliyor', { exact: true })).toBeVisible()
+    await openFromList(page, applicant, 'Doğrulama bekleyen')
+    await expect(header(page).getByText('Doğrulama bekliyor', { exact: true })).toBeVisible()
     await expect(historyPanel(page).getByText('Henüz işlem yok')).toBeVisible()
 
     await header(page).getByRole('button', { name: 'Onayla' }).click()
-    const confirm = dialog(page, 'Başvuruyu onayla')
+    const confirm = dialog(page, 'Kaydı onayla')
     await expect(confirm).toContainText(applicant.email)
     // Onayda gerekçe sorulmaz
     await expect(confirm.getByRole('textbox')).toHaveCount(0)
@@ -80,7 +80,7 @@ test.describe('Yönetim › Kullanıcılar', () => {
     await expect(header(page).getByText('Aktif', { exact: true })).toBeVisible()
     await expect(header(page).getByRole('button')).toHaveText(['Askıya Al'])
     await expect(historyPanel(page).getByRole('listitem')).toHaveCount(1)
-    await expect(historyPanel(page).getByRole('listitem')).toContainText(`${fullName(accounts.admin)} başvuruyu onayladı`)
+    await expect(historyPanel(page).getByRole('listitem')).toContainText(`${fullName(accounts.admin)} kaydı onayladı`)
 
     expect((await serverUser(await api('admin'), applicant)).status).toBe('ACTIVE')
     expect((await tryLogin(applicant)).status).toBe(200)
@@ -95,9 +95,9 @@ test.describe('Yönetim › Kullanıcılar', () => {
     const { accounts } = runData()
     const applicant = accounts.applicantReject
 
-    await openFromList(page, applicant, 'Onay bekleyen')
+    await openFromList(page, applicant, 'Doğrulama bekleyen')
     await header(page).getByRole('button', { name: 'Reddet' }).click()
-    const reject = dialog(page, 'Başvuruyu reddet')
+    const reject = dialog(page, 'Kaydı reddet')
     const reason = reject.getByRole('textbox', { name: /Ret gerekçesi/ })
 
     // Gerekçesiz gönderilemez: hata alanın altında, pencere açık, hesap değişmedi
@@ -114,11 +114,11 @@ test.describe('Yönetim › Kullanıcılar', () => {
 
     await expect(header(page).getByText('Reddedildi', { exact: true })).toBeVisible()
     await expect(header(page).getByRole('button')).toHaveCount(0)
-    await expect(header(page)).toContainText('Reddedilen başvuru kesindir')
+    await expect(header(page)).toContainText('Reddedilen kayıt kesindir')
     await expect(page.getByText('Ret gerekçesi', { exact: true }).locator('..')).toContainText(REJECT_REASON)
     const entry = historyPanel(page).getByRole('listitem')
     await expect(entry).toHaveCount(1)
-    await expect(entry).toContainText(`${fullName(accounts.admin)} başvuruyu reddetti`)
+    await expect(entry).toContainText(`${fullName(accounts.admin)} kaydı reddetti`)
     await expect(entry.getByRole('blockquote')).toContainText(REJECT_REASON)
 
     const { id, status } = await serverUser(await api('admin'), applicant)
@@ -129,7 +129,7 @@ test.describe('Yönetim › Kullanıcılar', () => {
     await page.goto(`/yonetim/kullanicilar/islem-gecmisi?kullanici=${id}`)
     const records = page.getByRole('region', { name: 'İşlem kayıtları' })
     await expect(records.getByRole('listitem')).toHaveCount(1)
-    await expect(records).toContainText(`${fullName(accounts.admin)} başvuruyu reddetti`)
+    await expect(records).toContainText(`${fullName(accounts.admin)} kaydı reddetti`)
     await expect(records.getByRole('link', { name: fullName(applicant) })).toBeVisible()
     await expect(records.getByRole('blockquote')).toContainText(REJECT_REASON)
   })

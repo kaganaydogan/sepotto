@@ -31,7 +31,7 @@
    ```
 
    `DATABASE_URL` içindeki kullanıcı adı ve şifreyi kendi PostgreSQL bilgilerine göre düzenle.
-   `ALLOWED_EMAIL_DOMAINS` kayıt olunabilecek e-posta alan adlarıdır (deneme hesapları için `sepotto.test`).
+   `ALLOWED_EMAIL_DOMAINS` isteğe bağlıdır: doluysa yalnız o alan adlarıyla kayıt olunur; boşsa her e-postayla (karar #62).
 
 4. **Tabloları oluştur ve deneme verisini yükle**
 
@@ -64,8 +64,8 @@
 | Üye (ikinci) | uye2@sepotto.test | Aktif |
 | Moderatör | moderator@sepotto.test | Aktif |
 | Sistem yöneticisi | yonetici@sepotto.test | Aktif |
-| Üye | bekleyen@sepotto.test | Onay bekliyor |
-| Üye | bekleyen2@sepotto.test | Onay bekliyor |
+| Üye | bekleyen@sepotto.test | Doğrulama bekliyor |
+| Üye | bekleyen2@sepotto.test | Doğrulama bekliyor |
 
 Geliştirmede giriş ekranındaki **Deneme hesapları** menüsünden de seçilip girilebilir (yalnız `pnpm dev`; derlenen
 sitede yoktur). Bu hesaplar ve şifre yalnız yerel denemeler içindir, canlıda kullanılmaz.

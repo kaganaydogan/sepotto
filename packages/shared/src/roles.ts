@@ -8,12 +8,12 @@ export const ROLE_LABELS: Record<Role, string> = {
   ADMIN: 'Sistem Yöneticisi',
 };
 
-/** Hesap durumları. Yalnız ACTIVE hesaplar giriş yapabilir ve işlem yapabilir. */
+/** Hesap durumları. PENDING: e-postasını henüz doğrulamamış (karar #62). Yalnız ACTIVE hesaplar giriş yapabilir ve işlem yapabilir. */
 export const USER_STATUSES = ['PENDING', 'ACTIVE', 'REJECTED', 'SUSPENDED'] as const;
 export type UserStatus = (typeof USER_STATUSES)[number];
 
 export const USER_STATUS_LABELS: Record<UserStatus, string> = {
-  PENDING: 'Onay bekliyor',
+  PENDING: 'Doğrulama bekliyor',
   ACTIVE: 'Aktif',
   REJECTED: 'Reddedildi',
   SUSPENDED: 'Askıya alındı',

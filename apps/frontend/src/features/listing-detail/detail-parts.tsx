@@ -235,7 +235,7 @@ export function SellerCard({ seller, isOwn }: { seller: ListingSeller; isOwn: bo
       </div>
       <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <ShieldCheckIcon className="size-3.5 text-success" aria-hidden />
-        Yönetici onaylı üye
+        Doğrulanmış üye
       </p>
       {seller.phone && (
         <Button asChild variant="outline" size="lg" className="h-10 w-full">

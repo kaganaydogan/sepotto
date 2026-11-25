@@ -28,7 +28,7 @@ const everything = async (page: Page, where: string) => {
 }
 
 test('misafir: giriş, kayıt, şifre ve yasal sayfalar her ekran boyunda sığar', async ({ page }) => {
-  await sweep(page, ['/', '/giris', '/kayit', '/sifremi-unuttum', '/kullanim-kosullari#yasakli-ilanlar', '/aydinlatma-metni#haklariniz'], everything)
+  await sweep(page, ['/', '/giris', '/kayit', '/sifremi-unuttum', '/eposta-dogrula', '/kullanim-kosullari#yasakli-ilanlar', '/aydinlatma-metni#haklariniz'], everything)
 })
 
 test('misafir, tarayıcıda yazıyı %150 büyütünce dar telefonda üst menü yine sığar', async ({ page }) => {

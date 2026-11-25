@@ -17,7 +17,7 @@ const relative = new Intl.RelativeTimeFormat('tr', { numeric: 'auto' })
 /** 2 gün ve fazlası için sayıyla: "auto" biçimi 2 gün önceye eski bir söyleyişle "evvelsi gün" diyor */
 const relativeNumeric = new Intl.RelativeTimeFormat('tr', { numeric: 'always' })
 
-/** "3 dakika önce", "dün", "5 gün önce" — bekleyen başvurunun ne kadar süredir beklediğini göstermek için. */
+/** "3 dakika önce", "dün", "5 gün önce" — bekleyen kaydın ne kadar süredir beklediğini göstermek için. */
 export function formatRelative(iso: string, now = Date.now()): string {
   const seconds = Math.round((new Date(iso).getTime() - now) / 1000)
   const abs = Math.abs(seconds)

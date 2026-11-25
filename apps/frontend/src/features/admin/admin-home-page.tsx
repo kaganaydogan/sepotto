@@ -85,12 +85,11 @@ function AdminOverview() {
       <section aria-label="Sayaçlar" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatTile
           to="/yonetim/kullanicilar"
-          label="Onay bekleyen başvuru"
+          label="Doğrulama bekleyen"
           value={s.counts.PENDING}
           icon={ClockIcon}
-          tone="bg-amber-100 text-amber-700"
-          note={oldest ? `En eskisi ${formatRelative(oldest.createdAt)} geldi` : 'Bekleyen başvuru yok'}
-          highlight={s.counts.PENDING > 0}
+          tone="bg-muted text-muted-foreground"
+          note={oldest ? `En eskisi ${formatRelative(oldest.createdAt)} geldi` : 'Bekleyen kayıt yok'}
         />
         <StatTile
           to="/yonetim/kullanicilar?durum=aktif"
@@ -98,7 +97,7 @@ function AdminOverview() {
           value={s.counts.ACTIVE}
           icon={UserCheckIcon}
           tone="bg-emerald-100 text-emerald-700"
-          note={`Son 7 günde ${s.newThisWeek} yeni başvuru`}
+          note={`Son 7 günde ${s.newThisWeek} yeni kayıt`}
         />
         <StatTile
           to="/yonetim/kullanicilar?durum=askida"
@@ -106,7 +105,7 @@ function AdminOverview() {
           value={s.counts.SUSPENDED}
           icon={BanIcon}
           tone="bg-orange-100 text-orange-700"
-          note={`${s.counts.REJECTED} başvuru reddedildi`}
+          note={`${s.counts.REJECTED} kayıt reddedildi`}
         />
         <StatTile
           to="/yonetim/kullanicilar?durum=tumu&talep=1"
@@ -223,20 +222,20 @@ function StatTile({
   )
 }
 
-/** En eski 5 bekleyen başvuru: ilk gelen ilk sırada, ne zamandır beklediği yazar. */
+/** En eski 5 doğrulama bekleyen kayıt: ilk gelen ilk sırada, ne zamandır beklediği yazar. */
 function PendingPanel({ summary }: { summary: AdminUserSummary }) {
   const total = summary.counts.PENDING
   return (
     <Panel
-      title="Bekleyen başvurular"
+      title="Doğrulama bekleyen kayıtlar"
       count={total}
       action={total > 0 ? <PanelLink to="/yonetim/kullanicilar">Tümünü gör</PanelLink> : undefined}
     >
       {summary.pending.length === 0 ? (
         <EmptyState
           icon={CheckCircle2Icon}
-          title="Bekleyen başvuru yok"
-          description="Yeni kayıt başvuruları geldiğinde burada, ilk gelen en üstte sıralanır."
+          title="Bekleyen kayıt yok"
+          description="E-postasını henüz doğrulamamış kayıtlar burada, ilk gelen en üstte sıralanır."
         />
       ) : (
         <ul className="divide-y">
@@ -268,7 +267,7 @@ function PendingPanel({ summary }: { summary: AdminUserSummary }) {
       )}
       {total > summary.pending.length && (
         <p className="border-t px-5 py-3 text-xs text-muted-foreground">
-          En eski {summary.pending.length} başvuru gösteriliyor; toplam {total}.
+          En eski {summary.pending.length} kayıt gösteriliyor; toplam {total}.
         </p>
       )}
     </Panel>
