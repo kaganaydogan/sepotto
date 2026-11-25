@@ -2,10 +2,11 @@ import * as React from 'react'
 import { Dialog as DialogPrimitive } from 'radix-ui'
 import { XIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useReturnFocus } from './use-return-focus'
 
 /**
  * Pencere (shadcn/ui "dialog" bileşeni, radix-ui üzerine).
- * Erişilebilir: açılınca odak pencereye geçer, Esc ile kapanır, arka plan etkileşime kapanır.
+ * Erişilebilir: açılınca odak pencereye geçer, Esc ile kapanır, arka plan etkileşime kapanır; kapanınca odak açan öğeye döner.
  */
 function Dialog(props: React.ComponentProps<typeof DialogPrimitive.Root>) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />
@@ -17,6 +18,11 @@ function DialogTrigger(props: React.ComponentProps<typeof DialogPrimitive.Trigge
 
 function DialogClose(props: React.ComponentProps<typeof DialogPrimitive.Close>) {
   return <DialogPrimitive.Close data-slot="dialog-close" {...props} />
+}
+
+/** Yalnız pencere açıkken kurulur: açan öğe (useReturnFocus) her açılışta yeniden alınır */
+function DialogSurface({ onCloseAutoFocus, ...props }: React.ComponentProps<typeof DialogPrimitive.Content>) {
+  return <DialogPrimitive.Content data-slot="dialog-content" onCloseAutoFocus={useReturnFocus(onCloseAutoFocus)} {...props} />
 }
 
 function DialogContent({
@@ -34,8 +40,7 @@ function DialogContent({
         data-slot="dialog-overlay"
         className="fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px] data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0"
       />
-      <DialogPrimitive.Content
-        data-slot="dialog-content"
+      <DialogSurface
         className={cn(
           // İçerik ekrana sığmazsa (kısa dizüstü ekranı, uzun form) pencerenin içi kaydırılır; düğmelere her zaman ulaşılır
           'fixed top-1/2 left-1/2 z-50 flex max-h-[85svh] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col gap-4 overflow-y-auto overscroll-contain rounded-xl border bg-card p-6 shadow-2xl',
@@ -51,7 +56,7 @@ function DialogContent({
             <span className="sr-only">Kapat</span>
           </DialogPrimitive.Close>
         )}
-      </DialogPrimitive.Content>
+      </DialogSurface>
     </DialogPrimitive.Portal>
   )
 }

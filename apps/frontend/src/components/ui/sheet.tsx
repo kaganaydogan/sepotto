@@ -2,10 +2,11 @@ import * as React from 'react'
 import { Dialog as SheetPrimitive } from 'radix-ui'
 import { XIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useReturnFocus } from './use-return-focus'
 
 /**
  * Kenardan kayan panel (shadcn/ui "sheet" ile aynı yapı, radix-ui Dialog üzerine).
- * Telefonda yönetim menüsü için. Açılınca odak panele geçer, Esc ile kapanır, arka plan kilitlenir.
+ * Telefonda yönetim menüsü için. Açılınca odak panele geçer, Esc ile kapanır, arka plan kilitlenir; kapanınca odak açan öğeye döner.
  */
 function Sheet(props: React.ComponentProps<typeof SheetPrimitive.Root>) {
   return <SheetPrimitive.Root data-slot="sheet" {...props} />
@@ -17,6 +18,11 @@ function SheetTrigger(props: React.ComponentProps<typeof SheetPrimitive.Trigger>
 
 function SheetClose(props: React.ComponentProps<typeof SheetPrimitive.Close>) {
   return <SheetPrimitive.Close data-slot="sheet-close" {...props} />
+}
+
+/** Yalnız panel açıkken kurulur: açan öğe (useReturnFocus) her açılışta yeniden alınır */
+function SheetSurface({ onCloseAutoFocus, ...props }: React.ComponentProps<typeof SheetPrimitive.Content>) {
+  return <SheetPrimitive.Content data-slot="sheet-content" onCloseAutoFocus={useReturnFocus(onCloseAutoFocus)} {...props} />
 }
 
 function SheetContent({
@@ -32,8 +38,7 @@ function SheetContent({
         data-slot="sheet-overlay"
         className="fixed inset-0 z-50 bg-black/40 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0"
       />
-      <SheetPrimitive.Content
-        data-slot="sheet-content"
+      <SheetSurface
         className={cn(
           'fixed inset-y-0 z-50 flex h-full w-72 max-w-[85vw] flex-col shadow-2xl transition ease-in-out',
           'data-[state=closed]:animate-out data-[state=closed]:duration-200 data-[state=open]:animate-in data-[state=open]:duration-300 motion-reduce:animate-none',
@@ -55,7 +60,7 @@ function SheetContent({
           <XIcon className="size-5" />
           <span className="sr-only">Kapat</span>
         </SheetPrimitive.Close>
-      </SheetPrimitive.Content>
+      </SheetSurface>
     </SheetPrimitive.Portal>
   )
 }
