@@ -3,7 +3,8 @@ import { createMailer, Mailer } from './mailer.js';
 
 /**
  * E-posta gönderimi. Global: bildirimler gibi sonraki modüller de doğrudan kullanır.
- * Postacı `createMailer` ile seçilir: varsayılan ConsoleMailer, arayüz testlerinde OutboxMailer (karar #54).
+ * Postacı `createMailer` ile seçilir: arayüz testinde OutboxMailer (#54), SMTP ayarı varsa SmtpMailer (#65), yoksa
+ * ConsoleMailer.
  */
 @Global()
 @Module({

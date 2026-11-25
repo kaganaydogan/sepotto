@@ -41,7 +41,7 @@ describe('ConsoleMailer · e-posta içeriği yalnız yerel geliştirmede yazdır
   });
 
   it('sunucuda bağlantı log\'a YAZILMAZ, yalnız uyarı çıkar', async () => {
-    for (const web of ['https://ilan.ornek.com.tr', 'http://10.0.0.5:8080', undefined, 'bozuk-adres']) {
+    for (const web of ['https://ornek.com', 'http://10.0.0.5:8080', undefined, 'bozuk-adres']) {
       const out = await logged(web);
       expect(out).not.toContain('GIZLI-BAGLANTI');
       expect(out).toContain('E-posta gönderimi yapılandırılmadı');
@@ -54,7 +54,7 @@ describe('ConsoleMailer · e-posta içeriği yalnız yerel geliştirmede yazdır
     expect(isLocalWebUrl('http://[::1]:5173')).toBe(true);
     // "localhost" ile başlayan ama başka bir alan adı olan adres yerel sayılmaz
     expect(isLocalWebUrl('https://localhost.saldirgan.com')).toBe(false);
-    expect(isLocalWebUrl('https://ilan.ornek.com.tr')).toBe(false);
+    expect(isLocalWebUrl('https://ornek.com')).toBe(false);
     expect(isLocalWebUrl(undefined)).toBe(false);
   });
 });
@@ -87,7 +87,7 @@ describe('createMailer · test posta kutusu (OutboxMailer) yalnız yerelde seçi
 
   it('sunucuda veya göreli yolda ayar YOK SAYILIR: dosyaya hiçbir şey yazılmaz', async () => {
     for (const env of [
-      { WEB_URL: 'https://ilan.ornek.com.tr', MAIL_OUTBOX_DIR: dir },
+      { WEB_URL: 'https://ornek.com', MAIL_OUTBOX_DIR: dir },
       { WEB_URL: undefined, MAIL_OUTBOX_DIR: dir },
       { WEB_URL: 'https://localhost.saldirgan.com', MAIL_OUTBOX_DIR: dir },
       { WEB_URL: 'http://localhost:5180', MAIL_OUTBOX_DIR: 'posta' },

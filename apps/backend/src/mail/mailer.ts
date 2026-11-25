@@ -2,22 +2,10 @@ import { Injectable, Logger } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { Mailer, type Mail } from './mailer-base.js';
+import { SmtpMailer, readSmtpConfig, smtpSend } from './smtp-mailer.js';
 
-export interface Mail {
-  to: string;
-  subject: string;
-  /** Düz metin gövde */
-  text: string;
-}
-
-/**
- * E-posta gönderen servis. Uygulama yalnız bu sınıfı tanır; gerçek gönderim (SMTP) eklendiğinde
- * yalnız buradaki uygulama değişir, şifre sıfırlama kodu değişmez.
- * Testlerde yerine kurmaca posta kutusu konur (test/test-mailbox.ts).
- */
-export abstract class Mailer {
-  abstract send(mail: Mail): Promise<void>;
-}
+export { Mailer, type Mail };
 
 /**
  * Site yerel bilgisayarda mı çalışıyor? (.env → WEB_URL: localhost / 127.0.0.1 / [::1])
@@ -79,7 +67,7 @@ export class OutboxMailer extends Mailer {
 }
 
 /**
- * Uygulamanın postacısını seçer. Varsayılan ConsoleMailer. `MAIL_OUTBOX_DIR` (mutlak klasör yolu) yalnız yerel
+ * Uygulamanın postacısını seçer: test posta kutusu → SMTP (`SMTP_HOST` verilmişse, karar #65) → ConsoleMailer. `MAIL_OUTBOX_DIR` (mutlak klasör yolu) yalnız yerel
  * adreste geçerlidir; sunucuda (WEB_URL yerel değil) verilmişse YOK SAYILIR ve uyarı yazılır: yanlışlıkla
  * bırakılan bir ayar, gerçek kullanıcıların şifre yenileme bağlantılarını diske yazamaz.
  */
@@ -88,6 +76,12 @@ export function createMailer(env: NodeJS.ProcessEnv = process.env): Mailer {
   if (dir) {
     if (isLocalWebUrl(env.WEB_URL) && path.isAbsolute(dir)) return new OutboxMailer(dir);
     new Logger('Mail').warn('MAIL_OUTBOX_DIR yalnız yerel adreste ve mutlak klasör yoluyla kullanılır; yok sayıldı.');
+  }
+  const smtp = readSmtpConfig(env);
+  if (smtp && 'missing' in smtp) {
+    new Logger('Mail').warn(`SMTP ayarı eksik veya hatalı (${smtp.missing.join(', ')}); e-posta gönderilmeyecek.`);
+  } else if (smtp) {
+    return new SmtpMailer(smtp.from, smtpSend(smtp), new ConsoleMailer());
   }
   return new ConsoleMailer();
 }
