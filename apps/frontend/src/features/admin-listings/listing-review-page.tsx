@@ -157,22 +157,25 @@ function Review({ listing, listHref, listSearch }: { listing: AdminListingDetail
         </aside>
 
         <Card title="İlan bilgileri" className="lg:col-start-1 lg:row-start-2">
-          <dl className="grid gap-px overflow-hidden rounded-lg border bg-border text-sm sm:grid-cols-2 sm:[&>div:last-child:nth-child(odd)]:col-span-2">
-            <Spec label="Kategori">
-              {categoryPath}
-              {listing.category && !listing.category.isActive && (
-                <span className="ml-1.5 rounded-full bg-muted px-1.5 py-px text-[11px] text-muted-foreground">pasif</span>
-              )}
-            </Spec>
-            <Spec label="Fiyat">{formatPrice(listing.price, listing.currency)}</Spec>
-            {listing.attributes.map((a) => (
-              <Spec key={a.key} label={a.label}>
-                {formatValue(a.value)}
+          {/* İki sütun, ekrana değil kartın genişliğine göre: yan menü ve karar sütunu açıkken karta 275 px kalabilir */}
+          <div className="@container">
+            <dl className="grid grid-cols-1 gap-px overflow-hidden rounded-lg border bg-border text-sm @md:grid-cols-2 @md:[&>div:last-child:nth-child(odd)]:col-span-2">
+              <Spec label="Kategori">
+                {categoryPath}
+                {listing.category && !listing.category.isActive && (
+                  <span className="ml-1.5 rounded-full bg-muted px-1.5 py-px text-[11px] text-muted-foreground">pasif</span>
+                )}
               </Spec>
-            ))}
-            <Spec label="Oluşturulma">{formatDateTime(listing.createdAt)}</Spec>
-            <Spec label="Fotoğraf">{listing.photos.length} adet</Spec>
-          </dl>
+              <Spec label="Fiyat">{formatPrice(listing.price, listing.currency)}</Spec>
+              {listing.attributes.map((a) => (
+                <Spec key={a.key} label={a.label}>
+                  {formatValue(a.value)}
+                </Spec>
+              ))}
+              <Spec label="Oluşturulma">{formatDateTime(listing.createdAt)}</Spec>
+              <Spec label="Fotoğraf">{listing.photos.length} adet</Spec>
+            </dl>
+          </div>
           <h3 className="mt-5 mb-2 text-sm font-semibold">Açıklama</h3>
           <p className="text-sm leading-relaxed break-words whitespace-pre-line text-foreground/90">{listing.description}</p>
         </Card>
@@ -670,12 +673,12 @@ function Card({
   )
 }
 
-/** Özellik tablosu hücresi (e-ticaret ürün sayfalarındaki "Ürün özellikleri" gibi). */
+/** Özellik tablosu hücresi (e-ticaret ürün sayfalarındaki "Ürün özellikleri" gibi). Sığmayan değer alt satıra iner, bölünmez. */
 function Spec({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="flex items-baseline justify-between gap-3 bg-card px-3 py-2.5">
-      <dt className="shrink-0 text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 text-right font-medium break-words">{children}</dd>
+    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 bg-card px-3 py-2.5">
+      <dt className="min-w-0 break-words text-muted-foreground">{label}</dt>
+      <dd className="ml-auto min-w-0 text-right font-medium break-words">{children}</dd>
     </div>
   )
 }

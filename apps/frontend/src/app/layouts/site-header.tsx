@@ -80,10 +80,10 @@ export function SiteHeader() {
             </>
           ) : (
             <>
-              <Button asChild variant="ghost" size="lg" className="h-10 px-3">
+              <Button asChild variant="ghost" size="lg" className="h-10 px-3 max-[19em]:px-1.5">
                 <Link to="/kayit">Kayıt Ol</Link>
               </Button>
-              <Button asChild size="lg" className="h-10 px-4">
+              <Button asChild size="lg" className="h-10 px-4 max-[19em]:px-2">
                 <Link to="/giris">Giriş Yap</Link>
               </Button>
             </>

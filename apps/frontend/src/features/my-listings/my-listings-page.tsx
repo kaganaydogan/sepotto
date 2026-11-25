@@ -157,12 +157,13 @@ function Tabs({
   const total = counts ? Object.values(counts).reduce((a, b) => a + b, 0) : undefined
   // "Kaldırılan" sekmesi yalnız böyle bir ilan varsa görünür (çoğu kullanıcıda hiç olmaz)
   const visible = TABS.filter((t) => t.status !== 'REMOVED' || t === current || (counts?.REMOVED ?? 0) > 0)
+  // Telefonda sekmeler yana kayar (sağdaki solma devamı olduğunu gösterir); tablet ve üstünde sığmayan alta iner
   return (
     <nav
       aria-label="İlan durumu"
       className="overflow-x-auto border-b [scrollbar-width:none] max-md:[mask-image:linear-gradient(to_right,black_85%,transparent)]"
     >
-      <ul className="flex w-max min-w-full gap-1 px-2 sm:px-3">
+      <ul className="flex w-max min-w-full gap-x-1 px-2 sm:px-3 md:w-auto md:flex-wrap">
         {visible.map((t) => {
           const count = t.status ? counts?.[t.status] : total
           const active = t === current

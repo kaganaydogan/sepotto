@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
-import { expect, test } from './support/fixtures.ts'
+import { expect, test, uniq } from './support/fixtures.ts'
 import { expectNoBrokenWords, expectNoHorizontalOverflow } from './support/layout.ts'
-import { sessionFile } from './support/run-data.ts'
+import { fullName, runData, sessionFile } from './support/run-data.ts'
 
 /**
  * Ekran boyları (karar #58): yan boşluklar ve telefondan geniş ekrana taşma denetimi. Telefona özel işleyiş (çekmece,
@@ -31,12 +31,37 @@ test('misafir: giriş, kayıt, şifre ve yasal sayfalar her ekran boyunda sığa
   await sweep(page, ['/', '/giris', '/kayit', '/sifremi-unuttum', '/kullanim-kosullari#yasakli-ilanlar', '/aydinlatma-metni#haklariniz'], everything)
 })
 
+test('misafir, tarayıcıda yazıyı %150 büyütünce dar telefonda üst menü yine sığar', async ({ page }) => {
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Page.setFontSizes', { fontSizes: { standard: 24, fixed: 20 } })
+  for (const width of [320, 360]) {
+    await page.setViewportSize({ width, height: 640 })
+    await page.goto('/kullanim-kosullari')
+    await expect(page.locator('html')).toHaveCSS('font-size', '24px') // deneme anlamlı: yazı gerçekten büyüdü
+    await expect(page.getByRole('banner').getByRole('link', { name: 'Giriş Yap' })).toBeInViewport({ ratio: 1 })
+    await expectNoHorizontalOverflow(page, `/kullanim-kosullari @ ${width} px, yazı %150`)
+  }
+})
+
 test.describe('üye', () => {
   test.use({ storageState: sessionFile('owner') })
 
   test('üye ekranları her ekran boyunda sığar', async ({ page, createListing }) => {
     const listing = await createListing({ title: 'Az kullanılmış çocuk bisikleti, 20 jant' })
     await sweep(page, ['/', '/ilanlar', `/ilan/${listing.number}`, '/ilanlarim', '/ilan-ver', '/profilim', '/kullanim-kosullari#hesap'], everything)
+  })
+
+  test('İlanlarım: tablet ve üstünde bütün durum sekmeleri görünür', async ({ page, createListing }) => {
+    await createListing({ title: `Kaldırılan ilan ${uniq()}`, to: 'REMOVED' }) // "Kaldırılan" sekmesi ancak böyle görünür
+    await page.goto('/ilanlarim')
+    const tabs = page.getByRole('navigation', { name: 'İlan durumu' })
+    await expect(tabs.getByRole('link', { name: 'Kaldırılan' })).toBeAttached()
+    for (const width of [768, 820, 900, 1024, 1100, 1366]) {
+      await page.setViewportSize({ width, height: 800 })
+      for (const name of ['Tamamlanan', 'Kaldırılan']) {
+        await expect.soft(tabs.getByRole('link', { name }), `${width} px: ${name}`).toBeInViewport({ ratio: 1 })
+      }
+    }
   })
 
   for (const [label, width] of [
@@ -70,7 +95,95 @@ test.describe('yönetim', () => {
   test.describe('moderatör', () => {
     test.use({ storageState: sessionFile('moderator') })
     test('moderatör ekranları yana taşmaz', async ({ page }) => {
-      await sweep(page, ['/yonetim', '/yonetim/ilanlar'], expectNoHorizontalOverflow)
+      await sweep(page, ['/yonetim'], expectNoHorizontalOverflow)
+      await sweep(page, ['/yonetim/ilanlar?durum=tumu'], everything)
+    })
+
+    test('ilan inceleme: her genişlikte bilgiler okunur, hiçbir kelime ortadan bölünmez', async ({ page, createListing }) => {
+      const listing = await createListing({
+        title: `Az kullanılmış telefon ${uniq()}`,
+        to: 'PENDING_REVIEW',
+        category: 'telefon',
+        attributes: { durum: 'Az kullanılmış', garanti: true },
+      })
+      // Uzun etiket ve değer de sığmalı (gerçek kategoriye alan eklemeden, yalnız bu sayfanın yanıtında)
+      await page.route(`**/api/v1/admin/listings/${listing.id}`, async (route) => {
+        const response = await route.fetch()
+        const body = (await response.json()) as { attributes: object[] }
+        body.attributes.push({ key: 'uzun', label: 'Garanti kapsamındaki aksesuarlar', value: 'Kulaklık, şarj aleti, koruyucu kılıf' })
+        await route.fulfill({ response, json: body })
+      })
+      await page.goto(`/yonetim/ilanlar/${listing.id}`)
+      const info = page.locator('section').filter({ has: page.getByRole('heading', { name: 'İlan bilgileri', level: 2 }) })
+      await expect(info.getByText('Kulaklık, şarj aleti, koruyucu kılıf')).toBeVisible()
+      for (const width of [...WIDTHS, 360, 1060, 1100]) {
+        await page.setViewportSize({ width, height: 900 })
+        await everything(page, `İlan inceleme @ ${width} px`)
+        // Değer en az bir kelimelik yer bulur: dar sütunda harf harf alt alta dizilmez
+        const tallest = await info.locator('dd').evaluateAll((all) => Math.max(...all.map((dd) => dd.getBoundingClientRect().height)))
+        expect.soft(tallest, `${width} px: değer en çok iki satır`).toBeLessThanOrEqual(45)
+        // İki sütun yalnız yer varsa: hücreler sıkışmaz
+        const narrowest = await info.locator('dl > div').evaluateAll((all) => Math.min(...all.map((cell) => cell.getBoundingClientRect().width)))
+        expect.soft(narrowest, `${width} px: hücre en az 200 px`).toBeGreaterThanOrEqual(200)
+      }
+    })
+
+    test('ilan listesi: tablet ve üstünde bütün durum sekmeleri görünür', async ({ page }) => {
+      await page.goto('/yonetim/ilanlar')
+      const tabs = page.getByRole('navigation', { name: 'İlan durumu' })
+      await expect(tabs.getByRole('link')).toHaveCount(7)
+      for (const width of [768, 820, 1024, 1100, 1180, 1280, 1920]) {
+        await page.setViewportSize({ width, height: 800 })
+        for (const name of ['Tamamlanan', 'Tümü']) {
+          await expect.soft(tabs.getByRole('link', { name }), `${width} px: ${name}`).toBeInViewport({ ratio: 1 })
+        }
+      }
+      await page.setViewportSize({ width: 768, height: 800 })
+      await tabs.getByRole('link', { name: 'Tümü' }).click()
+      await expect(page).toHaveURL(/durum=tumu/)
+    })
+
+    // Yan menü 1024 px'te açılır, listeye 700 px kalır: düzen ekrana değil listenin genişliğine göre değişir
+    test('ilan listesi: her genişlikte ad tam okunur, fiyat satıcıya binmez, satıcı ve durum görünür', async ({ page, createListing }) => {
+      const listing = await createListing({ title: `Az kullanılmış 26 jant dağ bisikleti ${uniq()}`, price: 1234567 })
+      const owner = fullName(runData().accounts.owner)
+      // Sahibinin hesabı askıda görünsün (gerçek hesaba dokunmadan, yalnız bu sayfanın yanıtında)
+      await page.route('**/api/v1/admin/listings?*', async (route) => {
+        const response = await route.fetch()
+        const body = (await response.json()) as { items: { owner: { status: string } }[] }
+        for (const item of body.items) item.owner.status = 'SUSPENDED'
+        await route.fulfill({ response, json: body })
+      })
+      await page.goto(`/yonetim/ilanlar?durum=yayinda&ara=${encodeURIComponent(listing.title)}`)
+      const row = page.getByRole('region', { name: 'İlan listesi' }).getByRole('link', { name: new RegExp(listing.title) })
+      const title = row.getByText(listing.title, { exact: true })
+      await expect(title).toBeVisible()
+
+      for (const width of [320, 360, 768, 820, 900, 1024, 1100, 1180, 1280, 1366, 1920]) {
+        await page.setViewportSize({ width, height: 800 })
+        const where = `${width} px`
+        const hidden = await title.evaluate((el) => Math.max(el.scrollHeight - el.clientHeight, el.scrollWidth - el.clientWidth))
+        // 360 px altında en uzun adlar iki satırdan sonra kısalabilir
+        if (width >= 360) expect.soft(hidden, `${where}: ad kesilmez`).toBeLessThanOrEqual(1)
+        const price = row.getByText('1.234.567 TL')
+        const name = row.getByText(owner).filter({ visible: true })
+        await expect(name, where).toHaveCount(1)
+        await expect(row.getByText('Hesabı askıda').filter({ visible: true }), where).toHaveCount(1)
+        await expect(row.getByText('Yayında', { exact: true }), where).toBeVisible()
+        // Fiyat kutusu: yazının kendisi (blok değil)
+        const textBox = (el: Element) => {
+          const range = document.createRange()
+          range.selectNodeContents(el)
+          const { left, right, top, bottom } = range.getBoundingClientRect()
+          return { left, right, top, bottom, lines: range.getClientRects().length }
+        }
+        const [p, n] = [await price.evaluate(textBox), await name.evaluate(textBox)]
+        expect.soft(p.lines, `${where}: fiyat tek satır`).toBe(1)
+        const overlap = Math.min(p.right, n.right) > Math.max(p.left, n.left) && Math.min(p.bottom, n.bottom) > Math.max(p.top, n.top)
+        expect.soft(overlap, `${where}: fiyat satıcının üstüne binmez`).toBe(false)
+        // Dört sütun yalnız sığdığında: satıcı simgesi de fiyattan ayrı durur
+        if (n.left > p.left + 100) expect.soft(n.left - p.right, `${where}: fiyat ile satıcı arasında simge kadar yer`).toBeGreaterThan(40)
+      }
     })
   })
 

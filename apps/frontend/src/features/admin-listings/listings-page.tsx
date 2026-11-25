@@ -82,11 +82,12 @@ export function AdminListingsPage() {
       </div>
 
       <section aria-label="İlan listesi" className="overflow-hidden rounded-xl border bg-card shadow-xs">
+        {/* Telefonda sekmeler yana kayar (sağdaki solma devamı olduğunu gösterir); tablet ve üstünde sığmayan alta iner */}
         <nav
           aria-label="İlan durumu"
           className="overflow-x-auto border-b [scrollbar-width:none] max-md:[mask-image:linear-gradient(to_right,black_80%,transparent)]"
         >
-          <ul className="flex w-max min-w-full gap-1 px-2 sm:px-4">
+          <ul className="flex w-max min-w-full gap-x-1 px-2 sm:px-4 md:w-auto md:flex-wrap">
             {TABS.map((t) => {
               const count = counts
                 ? t.status
@@ -305,8 +306,11 @@ function CategoryFilter({ value, onChange }: { value: string; onChange: (id: str
   )
 }
 
-/** Masaüstü sütunları: İlan | İlan sahibi | Durum | Tarih. */
-const COLUMNS = 'md:grid md:grid-cols-[minmax(0,1fr)_13rem_10rem_7.5rem] md:items-center md:gap-4'
+/**
+ * Geniş liste sütunları: İlan | İlan sahibi | Durum | Tarih. Ekrana değil listenin kendi genişliğine bakılır
+ * (`@4xl`, 56rem): yan menü açıkken 1024 px ekranda listeye 700 px kalır, dört sütun sığmaz → kart düzeni.
+ */
+const COLUMNS = '@4xl:grid @4xl:grid-cols-[minmax(0,1fr)_12rem_9rem_7.5rem] @4xl:items-center @4xl:gap-4'
 
 function ListingList({
   items,
@@ -320,10 +324,10 @@ function ListingList({
   const state: ListingListState = { listSearch }
   const meId = useMe().data?.id
   return (
-    <>
+    <div className="@container">
       <div
         aria-hidden
-        className="hidden items-center gap-3 border-b bg-muted/20 px-4 py-2.5 text-xs font-medium tracking-wide text-muted-foreground uppercase md:flex"
+        className="hidden items-center gap-3 border-b bg-muted/20 px-4 py-2.5 text-xs font-medium tracking-wide text-muted-foreground uppercase @4xl:flex"
       >
         <div className={cn('flex-1', COLUMNS)}>
           <span>İlan</span>
@@ -366,9 +370,9 @@ function ListingList({
                       )}
                     </span>
                     <div className="min-w-0 space-y-0.5">
-                      <p className="flex min-w-0 items-start gap-2 md:items-center">
-                        {/* Telefonda başlık iki satıra kadar, masaüstünde tek satır */}
-                        <span className="line-clamp-2 font-medium group-hover:text-primary md:line-clamp-1">
+                      {/* Başlık iki satıra kadar; uzunsa "Sizin ilanınız" alta iner, başlığın yerini yemez */}
+                      <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+                        <span className="line-clamp-2 min-w-0 font-medium break-words group-hover:text-primary">
                           {l.title || 'Başlıksız ilan'}
                         </span>
                         {own && (
@@ -385,8 +389,8 @@ function ListingList({
                     </div>
                   </div>
 
-                  {/* İlan sahibi (masaüstü) */}
-                  <div className="hidden min-w-0 items-center gap-2.5 md:flex">
+                  {/* İlan sahibi (geniş liste) */}
+                  <div className="hidden min-w-0 items-center gap-2.5 @4xl:flex">
                     <UserAvatar firstName={firstName} lastName={lastName} size="sm" />
                     <div className="min-w-0 text-sm">
                       <p className="truncate font-medium">{l.owner.name}</p>
@@ -398,15 +402,18 @@ function ListingList({
                     </div>
                   </div>
 
-                  {/* Durum (+ bekleme süresi) — mobilde başlığın altında tek satır */}
-                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5 pl-[4.875rem] sm:pl-[5.375rem] md:mt-0 md:flex-col md:items-start md:pl-0">
+                  {/* Durum (+ bekleme süresi) — kart düzeninde başlığın altında, sahibiyle tek satır */}
+                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5 pl-[4.875rem] sm:pl-[5.375rem] @4xl:mt-0 @4xl:flex-col @4xl:items-start @4xl:pl-0">
                     {l.status === 'PENDING_REVIEW' ? (
                       <WaitBadge since={l.updatedAt} />
                     ) : (
                       <ListingStatusBadge status={l.status} />
                     )}
-                    <span className="text-xs text-muted-foreground md:hidden">
+                    <span className="min-w-0 text-xs break-words text-muted-foreground @4xl:hidden">
                       {l.owner.name}
+                      {l.owner.status === 'SUSPENDED' && (
+                        <span className="font-medium text-destructive-strong"> · Hesabı askıda</span>
+                      )}
                       {l.status !== 'PENDING_REVIEW' && <> · {formatRelative(l.updatedAt)}</>}
                     </span>
                   </div>
@@ -415,7 +422,7 @@ function ListingList({
                   <time
                     dateTime={l.updatedAt}
                     title={formatDateTime(l.updatedAt)}
-                    className="hidden text-sm text-muted-foreground tabular-nums md:block"
+                    className="hidden text-sm text-muted-foreground tabular-nums @4xl:block"
                   >
                     {l.status === 'PENDING_REVIEW' ? formatDateTime(l.updatedAt) : formatRelative(l.updatedAt)}
                   </time>
@@ -429,7 +436,7 @@ function ListingList({
           )
         })}
       </ul>
-    </>
+    </div>
   )
 }
 
