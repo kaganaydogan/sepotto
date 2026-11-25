@@ -1,81 +1,116 @@
-import { useState } from 'react'
-import { Link, NavLink, useLocation, useNavigate, useSearchParams } from 'react-router'
-import { ChevronDownIcon, ListIcon, MenuIcon, PlusIcon, SearchIcon, ShieldCheckIcon } from 'lucide-react'
-import type { CategoryOption } from '@sepotto/shared'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { Link, useLocation } from 'react-router'
+import { BellIcon, HeartIcon, MenuIcon, MessageCircleIcon, PlusIcon, ShoppingCartIcon, type LucideIcon } from 'lucide-react'
+import { isStaff } from '@sepotto/shared'
 import { useMe } from '@/features/auth/use-me'
 import { NotificationBell } from '@/features/admin/notification-bell'
-import { CategoryIcon } from '@/features/catalog/category-icon-view'
-import { searchHref, useCategoryOptions } from '@/features/catalog/queries'
 import { BrandLogo } from '@/components/brand-logo'
 import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
 import { BRAND } from '@/lib/brand'
 import { cn } from '@/lib/utils'
 import { AccountMenu } from './account-menu'
+import { CategoryNav } from './site-category-nav'
 import { MobileMenu } from './site-mobile-menu'
+import { SearchShade, SiteSearch } from './site-search'
 
 /**
- * Üst menü: logo, arama, İlanlarım, bildirim zili, hesap menüsü ve İlan Ver.
- * Altında ana kategoriler; üzerine gelince/tıklayınca alt kategoriler açılır.
- * Telefonda: menü düğmesi soldan çekmece açar, arama kutusu logonun altına iner.
- * Giriş yapmamış kullanıcı yalnız logo + Giriş Yap / Kayıt Ol görür (ilanlar yalnız üyelere açık).
+ * Üst menü (karar #61), tek satır: logo, kategoriler, arama, hesap, İlan Ver. Sayfa aşağı kayarken gizlenir, yukarı
+ * kayınca gelir. Her hedefin tek yeri vardır: hesaba ait sayfalar (Profilim, İlanlarım, yönetim) yalnız hesap menüsünde,
+ * kategoriler satırda (dar ekranda çekmecede). Aynı bağlantıyı ikinci bir yere koyma.
+ * Favori, mesaj, bildirim (üyede) ve sepet simgeleri yerinde durur ama henüz çalışmaz (`SoonButton`); görevi yapılınca
+ * bağlantıya çevrilir. Yetkilinin zili çalışır.
+ * Giriş yapmamış kullanıcı yalnız logo + ad ve Giriş Yap / Kayıt Ol görür (ilanlar yalnız üyelere açık).
  */
 export function SiteHeader() {
   const { data: me, isPending } = useMe()
   const [menuOpen, setMenuOpen] = useState(false)
-  // Adres (ör. vitrinden arama) ya da kullanıcı değişince arama kutusu baştan kurulsun
+  // Geniş ve dar ekranın arama kutuları ayrı; aynı anda biri açıktır
+  const [searching, setSearching] = useState<'wide' | 'narrow' | null>(null)
   const { pathname, search } = useLocation()
+  // Adres (ör. vitrinden arama) ya da kullanıcı değişince arama kutusu baştan kurulsun
   const searchKey = `${me?.id}${search}`
+  const headerRef = useRef<HTMLElement>(null)
+  const [hidden, show] = useHideOnScroll(headerRef, searching !== null)
+
+  const setWide = useCallback((open: boolean) => setSearching(open ? 'wide' : null), [])
+  const setNarrow = useCallback((open: boolean) => setSearching(open ? 'narrow' : null), [])
+  // Ekran boyu telefon ↔ geniş sınırını geçerse açık arama kapanır (öteki kutu görünür hâle gelir)
+  useEffect(() => {
+    const query = window.matchMedia('(min-width: 48rem)')
+    const onChange = () => setSearching(null)
+    query.addEventListener('change', onChange)
+    return () => query.removeEventListener('change', onChange)
+  }, [])
 
   return (
-    <header className="sticky top-0 z-40 border-b bg-card shadow-[0_1px_0_0_var(--border),0_4px_16px_-12px_oklch(0.25_0.07_266/0.25)]">
-      <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:px-6 lg:h-[4.5rem] lg:gap-6">
+    <header
+      ref={headerRef}
+      data-hidden={(hidden && !searching) || undefined}
+      data-searching={searching === 'wide' || undefined}
+      // Klavyeyle üst menüye gelince görünür olur
+      onFocus={show}
+      className="site-header sticky top-0 z-40 border-b bg-card"
+    >
+      <div className="relative flex h-16 items-center gap-3 px-4 max-[18em]:gap-1 max-[18em]:px-2 sm:px-6 lg:h-[4.5rem] lg:gap-7 xl:px-10">
         {me && (
           <Button
             variant="ghost"
             size="icon-lg"
-            className="-ml-2 lg:hidden"
+            className="site-header-fade -ml-2 max-[18em]:ml-0 lg:hidden"
+            inert={searching === 'wide'}
             aria-label="Menüyü aç"
             onClick={() => setMenuOpen(true)}
           >
             <MenuIcon className="size-5" aria-hidden />
           </Button>
         )}
-        <Link to="/" aria-label={`${BRAND.organization} ${BRAND.product} – Ana Sayfa`} className="shrink-0">
-          <BrandLogo className="[&>span]:hidden sm:[&>span]:flex" />
+        <Link to="/" aria-label={`${BRAND.organization} ${BRAND.product} – Ana Sayfa`} className="shrink-0 whitespace-nowrap">
+          {/* Üye siteyi tanır: yalnız logo. Misafirde ad da yazar. */}
+          <BrandLogo
+            className={cn(
+              'max-[18em]:[&>img]:size-8 lg:[&>img]:size-11',
+              me || isPending ? '[&>span]:hidden' : '[&>span]:hidden sm:[&>span]:flex',
+            )}
+          />
         </Link>
 
-        {me && <HeaderSearch key={searchKey} className="hidden max-w-xl flex-1 md:flex" />}
+        {me && (
+          <>
+            <CategoryNav inert={searching === 'wide'} />
+            <SiteSearch
+              key={searchKey}
+              wide
+              open={searching === 'wide'}
+              onOpenChange={setWide}
+              className="hidden h-10 flex-1 md:block lg:w-40 lg:flex-none xl:w-54"
+            />
+          </>
+        )}
 
-        <div className="ml-auto flex items-center gap-1 sm:gap-1.5">
+        <div
+          inert={searching === 'wide'}
+          className="site-header-fade ml-auto flex shrink-0 items-center gap-1 max-[18em]:gap-0.5 sm:gap-1.5"
+        >
           {/* Oturum bilgisi gelene kadar boş: "Giriş Yap" bir an görünüp kaybolmasın */}
           {isPending ? null : me ? (
             <>
-              {/* Bu sayfadayken etkin görünür (NavLink aria-current="page" ekler) */}
+              <SoonButton icon={HeartIcon} label="Favorilerim" />
+              {/* 1024–1279 px: kategorilere yer kalsın */}
+              <SoonButton icon={MessageCircleIcon} label="Mesajlarım" className="lg:max-xl:hidden" />
+              {isStaff(me.role) ? <NotificationBell me={me} /> : <SoonButton icon={BellIcon} label="Bildirimler" />}
+              <SoonButton icon={ShoppingCartIcon} label="Sepetim" />
+              <AccountMenu me={me} />
               <Button
                 asChild
-                variant="ghost"
+                variant="cta"
                 size="lg"
-                className="hidden px-3 text-muted-foreground aria-[current=page]:bg-muted aria-[current=page]:text-foreground xl:inline-flex"
+                className="ml-1 h-10 rounded-full px-3 max-[18em]:ml-0 max-[18em]:px-1.5 sm:px-4 lg:ml-2"
               >
-                <NavLink to="/ilanlarim">
-                  <ListIcon aria-hidden />
-                  İlanlarım
-                </NavLink>
-              </Button>
-              <NotificationBell me={me} />
-              <AccountMenu me={me} />
-              <Button asChild variant="cta" size="lg" className="ml-1 hidden h-10 px-4 sm:inline-flex">
                 <Link to="/ilan-ver">
                   <PlusIcon className="size-4.5" aria-hidden />
-                  İlan Ver
+                  {/* Çok dar ekranda ya da büyük yazıda yalnız simge (ad ekran okuyucuda kalır) */}
+                  <span className="max-[22em]:sr-only">İlan Ver</span>
                 </Link>
               </Button>
             </>
@@ -97,11 +132,11 @@ export function SiteHeader() {
           {/* Ana sayfada vitrinin arama alanı hemen altta: telefonda üst üste iki arama kutusu olmasın */}
           {pathname !== '/' && (
             <div className="px-4 pb-3 md:hidden">
-              <HeaderSearch key={searchKey} />
+              <SiteSearch key={searchKey} wide={false} open={searching === 'narrow'} onOpenChange={setNarrow} />
             </div>
           )}
-          <CategoryBar />
-          <MobileMenu me={me} open={menuOpen} onOpenChange={setMenuOpen} />
+          <MobileMenu open={menuOpen} onOpenChange={setMenuOpen} />
+          {createPortal(<SearchShade open={searching !== null} />, document.body)}
         </>
       )}
     </header>
@@ -109,108 +144,48 @@ export function SiteHeader() {
 }
 
 /**
- * Kelime ile arama → İlan Ara. İlan Ara sayfasındayken kutu aranan kelimeyle dolu gelir ve yeni arama
- * seçili filtreleri/sıralamayı korur (yalnız kelime değişir, 1. sayfaya dönülür). Başka sayfadan yeni arama başlar.
+ * Yeri hazır, sayfası henüz yapılmamış simge: tıklayınca bir yere gitmez. Telefonda yer dar olduğu için görünmez.
+ * `disabled` değil `aria-disabled`: klavyeyle gelen ve ekran okuyucu kullanan da "yakında" olduğunu öğrenir.
  */
-function HeaderSearch({ className }: { className?: string }) {
-  const navigate = useNavigate()
-  const { pathname } = useLocation()
-  const [params] = useSearchParams()
-  const onSearchPage = pathname === '/ilanlar'
-  const [q, setQ] = useState(() => (onSearchPage ? (params.get('q') ?? '') : ''))
-  const submit = () => {
-    if (!onSearchPage) return navigate(searchHref({ q }))
-    const next = new URLSearchParams(params)
-    next.delete('sayfa')
-    if (q.trim()) next.set('q', q.trim())
-    else next.delete('q')
-    const qs = next.toString()
-    navigate(qs ? `/ilanlar?${qs}` : '/ilanlar')
-  }
-
+function SoonButton({ icon: Icon, label, className }: { icon: LucideIcon; label: string; className?: string }) {
   return (
-    <form
-      role="search"
-      className={cn('relative flex w-full items-center', className)}
-      onSubmit={(e) => {
-        e.preventDefault()
-        void submit()
-      }}
+    <button
+      type="button"
+      aria-disabled
+      aria-label={`${label} (yakında)`}
+      className={cn(
+        'group relative hidden size-9 place-items-center rounded-full text-foreground/80 transition-colors outline-none hover:bg-muted hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50 md:grid',
+        className,
+      )}
     >
-      <SearchIcon className="pointer-events-none absolute left-3.5 size-4.5 text-muted-foreground" aria-hidden />
-      <input
-        type="search"
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        placeholder="İlanlarda ara: bisiklet, buzdolabı, kiralık daire…"
-        aria-label="İlanlarda ara"
-        maxLength={100}
-        className="h-11 w-full rounded-xl border border-input bg-muted/60 pr-24 pl-10 text-sm transition-colors outline-none placeholder:text-muted-foreground focus:border-ring focus:bg-card focus:ring-3 focus:ring-ring/25"
-      />
-      <Button type="submit" size="lg" className="absolute right-1.5 h-8 rounded-lg px-3.5">
-        Ara
-      </Button>
-    </form>
+      <Icon className="size-5" aria-hidden />
+      <span
+        aria-hidden
+        className="pointer-events-none absolute top-full left-1/2 mt-1.5 -translate-x-1/2 rounded-md bg-brand-deep px-2 py-1 text-xs whitespace-nowrap text-white opacity-0 transition-opacity group-hover:opacity-100 group-hover:delay-200 group-focus-visible:opacity-100"
+      >
+        {label} · yakında
+      </span>
+    </button>
   )
 }
 
-/** Ana kategoriler çubuğu (yalnız geniş ekran). Her biri alt kategorilerini açan bir menü. */
-function CategoryBar() {
-  const { data: categories, isPending, isError } = useCategoryOptions(true)
-
-  return (
-    <nav aria-label="Kategoriler" className="hidden border-t lg:block">
-      <div className="mx-auto flex h-11 max-w-7xl items-center gap-1 px-4 sm:px-6">
-        {isPending ? (
-          // Yüklenirken çubuk zıplamasın: yer tutucular
-          Array.from({ length: 5 }, (_, i) => (
-            <span key={i} className="mx-2 h-3 w-20 animate-pulse rounded bg-muted" aria-hidden />
-          ))
-        ) : isError ? (
-          <span className="px-2 text-xs text-muted-foreground">Kategoriler yüklenemedi.</span>
-        ) : (
-          categories.map((c) => <CategoryMenu key={c.id} category={c} />)
-        )}
-        {/* Yer kategorilerin: kategori çoğalırsa veya ekran darsa önce bu not kısalır, sonra uzun kategori adları */}
-        <span className="ml-auto hidden min-w-0 shrink-99 items-center gap-1.5 text-xs text-muted-foreground xl:flex">
-          <ShieldCheckIcon className="size-3.5 shrink-0 text-success" aria-hidden />
-          <span className="truncate">Bütün ilanlar moderatör onayından geçer</span>
-        </span>
-      </div>
-    </nav>
-  )
-}
-
-function CategoryMenu({ category }: { category: CategoryOption }) {
-  return (
-    <DropdownMenu modal={false}>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          className="group flex h-8 min-w-0 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium text-foreground/80 transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none data-[state=open]:bg-muted data-[state=open]:text-foreground"
-        >
-          <CategoryIcon name={category.name} className="size-4 shrink-0 text-primary/70" />
-          <span className="truncate">{category.name}</span>
-          <ChevronDownIcon
-            className="size-3.5 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180"
-            aria-hidden
-          />
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" sideOffset={6} className="w-60 p-1.5">
-        <DropdownMenuLabel className="px-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-          {category.name}
-        </DropdownMenuLabel>
-        {category.children.map((child) => (
-          <DropdownMenuItem key={child.id} asChild className="px-2 py-2">
-            <Link to={searchHref({ kategori: child.id })}>{child.name}</Link>
-          </DropdownMenuItem>
-        ))}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem asChild className="px-2 py-2 font-medium text-primary">
-          <Link to={searchHref({ kategori: category.id })}>Tüm {category.name} ilanları</Link>
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
+/** Aşağı kayarken gizle, yukarı kayarken göster. Menülerden biri ya da arama açıkken olduğu gibi kalır. */
+function useHideOnScroll(header: React.RefObject<HTMLElement | null>, locked: boolean) {
+  const [hidden, setHidden] = useState(false)
+  useEffect(() => {
+    let last = window.scrollY
+    const onScroll = () => {
+      const y = window.scrollY
+      const moved = y - last
+      // Parmak titremesi gibi küçük oynamalar sayılmaz
+      if (Math.abs(moved) < 6) return
+      last = y
+      if (locked || header.current?.querySelector('[data-state="open"]')) return
+      setHidden(moved > 0 && y > 140)
+    }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [header, locked])
+  const show = useCallback(() => setHidden(false), [])
+  return [hidden, show] as const
 }

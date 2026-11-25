@@ -70,7 +70,7 @@ test.describe('üye', () => {
     ['dizüstü', 1366],
     ['geniş ekran', 1920],
   ] as const) {
-    test(`${label} (${width} px): yazı tam boy; üst menü, içerik ve alt bilgi aynı hizada`, async ({ page }) => {
+    test(`${label} (${width} px): yazı tam boy; içerik ve alt bilgi aynı hizada, üst menü tam genişlikte`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 })
       await page.goto('/ilanlar')
       const title = page.getByRole('heading', { level: 1 })
@@ -80,8 +80,8 @@ test.describe('üye', () => {
       const left = (await title.boundingBox())?.x ?? 0
       const logo = await page.getByRole('banner').getByRole('link', { name: /Ana Sayfa$/ }).boundingBox()
       const footer = await page.getByRole('contentinfo').getByRole('img').or(page.getByRole('contentinfo').locator('img')).first().boundingBox()
-      // Tablette logonun solunda menü düğmesi durur
-      if (width >= 1024) expect(Math.abs((logo?.x ?? 0) - left), 'üst menü ile içerik aynı hizada').toBeLessThanOrEqual(2)
+      // Üst menü ekranın kenarına yakın durur, içerik daha içeride (karar #61); tablette logonun solunda menü düğmesi var
+      if (width >= 1024) expect(logo?.x ?? 0, 'üst menü tam genişlikte').toBeLessThanOrEqual(40)
       expect(Math.abs((footer?.x ?? 0) - left), 'alt bilgi ile içerik aynı hizada').toBeLessThanOrEqual(2)
 
       // Dizüstü ve masaüstünde iki yanda boşluk; tablet ve küçük dizüstünde ekran tam kullanılır

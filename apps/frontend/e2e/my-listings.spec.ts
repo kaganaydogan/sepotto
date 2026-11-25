@@ -168,7 +168,9 @@ test('başka üyenin ilanı listede çıkmaz; doğrudan bağlantı ve istekle de
 
   // Listede ilan numarasıyla aransa bile çıkmaz
   await page.goto(`/ilanlarim?ara=${theirs.number}`)
-  await expect(page.getByText(`"${theirs.number}" ile eşleşen ilan yok`)).toBeVisible()
+  // (numara kendi ilanının başlık ekinde rastlantıyla geçebilir: boş sonuç değil, onun ilanının olmaması ölçülür)
+  await expect(page.getByRole('article').or(page.getByText(`"${theirs.number}" ile eşleşen ilan yok`)).first()).toBeVisible()
+  await expect(card(page, theirs.title)).toHaveCount(0)
 
   // Düzenleme bağlantısı doğrudan açılınca
   await page.goto(`/ilanlarim/${theirs.id}/duzenle`)

@@ -220,27 +220,64 @@ test.describe('yatay taşma yok', () => {
 test.describe('üye, telefonda', () => {
   test.use({ storageState: sessionFile('owner') })
 
-  test('mobil menüden İlanlarım açılır', async ({ page }) => {
+  for (const [name, url] of [
+    ['İlanlarım', '/ilanlarim'],
+    ['Profilim', '/profilim'],
+  ] as const) {
+    test(`hesap menüsünden ${name} açılır (karar #61)`, async ({ page }) => {
+      await page.goto('/')
+      await page.getByRole('button', { name: /^Hesap menüsü/ }).tap()
+      await page.getByRole('menuitem', { name }).tap()
+      await expect(page).toHaveURL(url)
+      await expect(page.getByRole('menu')).toBeHidden()
+      await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible()
+    })
+  }
+
+  test('mobil menü: kategoriye dokununca alt kategoriler açılır, seçilen kategori sayfası gelir (karar #61)', async ({ page }) => {
+    const { parentName, children } = runData().category
     await page.goto('/')
     await page.getByRole('button', { name: 'Menüyü aç' }).tap()
     const menu = page.getByRole('dialog', { name: 'Menü' })
-    await menu.getByRole('navigation', { name: 'Sayfalar' }).getByRole('link', { name: 'İlanlarım' }).tap()
-    await expect(page).toHaveURL('/ilanlarim')
+    const group = menu.getByRole('button', { name: parentName, exact: true })
+    await expect(group).toHaveAttribute('aria-expanded', 'false')
+    await group.tap()
+    await expect(group).toHaveAttribute('aria-expanded', 'true')
+    await expect(menu.getByRole('link', { name: `Tüm ${parentName} ilanları` })).toBeVisible()
+    await expectNoHorizontalOverflow(page, 'Mobil menü › açık kategori')
+    await menu.getByRole('link', { name: children.kitap.name, exact: true }).tap()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${parentName} › ${children.kitap.name}`)
     await expect(menu).toBeHidden()
-    await expect(page.getByRole('heading', { name: 'İlanlarım', level: 1 })).toBeVisible()
-  })
-
-  test('mobil menüden Profilim açılır', async ({ page }) => {
-    await page.goto('/')
+    // Yeniden açılınca kapalı başlar
     await page.getByRole('button', { name: 'Menüyü aç' }).tap()
-    const menu = page.getByRole('dialog', { name: 'Menü' })
-    await menu.getByRole('navigation', { name: 'Sayfalar' }).getByRole('link', { name: 'Profilim' }).tap()
-    await expect(page).toHaveURL('/profilim')
-    await expect(menu).toBeHidden()
-    await expect(page.getByRole('heading', { name: 'Profilim', level: 1 })).toBeVisible()
+    await expect(group).toHaveAttribute('aria-expanded', 'false')
   })
 
-  test('ana sayfa: mobil menüde İlan Ver ve yasal metinler, alt bilgi bağlantıları çalışır', async ({ page }) => {
+  test('arama: kutu yerinde kalır, öneriler altında açılır, taşmaz; dışarı dokununca kapanır (karar #61)', async ({ page, createListing }) => {
+    const tag = `telefonda${uniq()}`
+    const l = await createListing({ title: `${tag} çok uzun başlıklı bir bisiklet ilanı, az kullanılmış`, price: 12500 })
+    await page.goto('/ilanlarim')
+    const box = page.getByRole('banner').getByRole('searchbox').filter({ visible: true })
+    await box.tap()
+    await box.fill(tag)
+    const row = page.getByRole('banner').getByRole('region', { name: 'İlanlar' }).getByRole('link', { name: new RegExp(tag) })
+    await expect(row).toContainText('12.500 TL')
+    await expectNoHorizontalOverflow(page, 'Telefon › açık arama')
+    await page.touchscreen.tap(180, 620)
+    await expect(row).toBeHidden()
+    await box.tap()
+    await box.fill(tag)
+    await row.tap()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(l.title)
+  })
+
+  test('İlan Ver üst menüde her zaman görünür', async ({ page }) => {
+    await page.goto('/ilanlarim')
+    await page.getByRole('banner').getByRole('link', { name: 'İlan Ver' }).tap()
+    await expect(page.getByRole('heading', { name: 'İlan Ver', level: 1 })).toBeVisible()
+  })
+
+  test('ana sayfa: mobil menüde yasal metinler, alt bilgi bağlantıları çalışır', async ({ page }) => {
     const menu = page.getByRole('dialog', { name: 'Menü' })
     const footer = page.getByRole('contentinfo')
     const openMenu = async () => {
@@ -254,7 +291,6 @@ test.describe('üye, telefonda', () => {
     await expect(menu).toContainText('site yönetimine başvurabilirsiniz')
 
     const targets: [string, string, string][] = [
-      ['İlan Ver', '/ilan-ver', 'İlan Ver'],
       ['Kullanım Koşulları', '/kullanim-kosullari', 'Kullanım Koşulları'],
       ['Aydınlatma Metni', '/aydinlatma-metni', 'Aydınlatma Metni'],
     ]
@@ -268,7 +304,7 @@ test.describe('üye, telefonda', () => {
 
     await page.goto('/')
     await expect(footer).toContainText('site yönetimine başvurabilirsiniz')
-    for (const [link, url, heading] of [...targets, ['İlan Ara', '/ilanlar', 'Tüm ilanlar'], ['İlanlarım', '/ilanlarim', 'İlanlarım']]) {
+    for (const [link, url, heading] of [...targets, ['İlan Ver', '/ilan-ver', 'İlan Ver'], ['İlan Ara', '/ilanlar', 'Tüm ilanlar'], ['İlanlarım', '/ilanlarim', 'İlanlarım']]) {
       await page.goto('/')
       await footer.getByRole('link', { name: link, exact: true }).tap()
       await expect(page).toHaveURL(url)

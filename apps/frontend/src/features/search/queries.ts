@@ -33,6 +33,20 @@ export function useLatestListings() {
   })
 }
 
+/**
+ * Üst menünün kısa listeleri (karar #61): arama önerileri ve kategori panelindeki son ilanlar. İlan Ara ile aynı sorgu ve
+ * önbellek: görünürlük kuralı tek yerde kalır, arkasından İlan Ara açılınca sonuç hazırdır. Yalnız `enabled` iken istenir.
+ */
+export function useListingPreview(filters: Partial<SearchFilters>, enabled: boolean) {
+  const query = apiQuery({ ...readFilters(new URLSearchParams()), ...filters })
+  return useQuery({
+    queryKey: [KEY, query],
+    queryFn: () => api<ListingSearchResponse>(`/listings?${query}`),
+    enabled,
+    staleTime: 30_000,
+  })
+}
+
 /** Yayındaki ilanlar değişti (onay, kaldırma, pasife alma, askı…): ana sayfa, arama ve detay yeniden istensin. */
 export function refreshPublicListings(queryClient: QueryClient) {
   void queryClient.invalidateQueries({ queryKey: [KEY] })

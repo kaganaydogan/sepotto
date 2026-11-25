@@ -14,6 +14,11 @@ const latest = (page: Page) => page.getByRole('region', { name: 'Son eklenen ila
 const tile = (page: Page, title: string) => latest(page).getByRole('article').filter({ hasText: title })
 
 /** Uygulama içinde (sayfa yenilenmeden) ana sayfaya dönüş: üst menüdeki logo */
+/** Üst menü › Hesabım › İlanlarım (karar #61) */
+const goMyListings = async (page: Page) => {
+  await page.getByRole('banner').getByRole('button', { name: /^Hesap menüsü/ }).click()
+  await page.getByRole('menuitem', { name: 'İlanlarım' }).click()
+}
 const goHome = (page: Page) => page.getByRole('banner').getByRole('link', { name: /Ana Sayfa$/ }).click()
 
 test.describe('üye', () => {
@@ -30,7 +35,7 @@ test.describe('üye', () => {
     const mod = await api('moderator')
     const { updatedAt: version } = (await (await mod.get(`/api/v1/admin/listings/${l.id}`)).json()) as AdminListingDetail
     expect((await mod.post(`/api/v1/admin/listings/${l.id}/approve`, { data: { version } })).ok()).toBe(true)
-    await page.getByRole('banner').getByRole('link', { name: 'İlanlarım' }).click()
+    await goMyListings(page)
     await expect(page).toHaveURL('/ilanlarim')
     await goHome(page)
     const first = latest(page).getByRole('article').first()
@@ -89,7 +94,7 @@ test.describe('üye', () => {
     await expect(tile(page, b.title)).toBeVisible()
     await expect(tile(page, a.title)).toHaveCount(0)
 
-    await page.getByRole('banner').getByRole('link', { name: 'İlanlarım' }).click()
+    await goMyListings(page)
     await expect(page).toHaveURL('/ilanlarim')
     await remove(b.id)
     await goHome(page)
@@ -107,7 +112,7 @@ test.describe('üye', () => {
     const results = page.getByRole('region', { name: 'Arama sonuçları' })
     await expect(results.getByRole('article').filter({ hasText: l.title })).toBeVisible()
 
-    await page.getByRole('banner').getByRole('link', { name: 'İlanlarım' }).click()
+    await goMyListings(page)
     const card = page.getByRole('article').filter({ hasText: l.title })
     await card.getByRole('button', { name: 'Pasife al', exact: true }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Pasife al', exact: true }).click()
@@ -333,7 +338,7 @@ test.describe('aynı sekmede kullanıcı değişince', () => {
     const release = await holdMyListings(page)
     await switchSession(context, page, 'other')
     await expect(page).not.toHaveURL('/giris')
-    if (!page.url().endsWith('/ilanlarim')) await page.getByRole('banner').getByRole('link', { name: 'İlanlarım' }).click()
+    if (!page.url().endsWith('/ilanlarim')) await goMyListings(page)
     await expect(page.getByRole('heading', { name: 'İlanlarım', level: 1 })).toBeVisible()
     await expect(card).toHaveCount(0)
     const answered = page.waitForResponse(/\/api\/v1\/my\/listings\?/)

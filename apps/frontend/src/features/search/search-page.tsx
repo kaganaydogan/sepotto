@@ -50,7 +50,7 @@ export function SearchPage() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-8">
         <aside aria-label="Filtreler" className="hidden lg:block">
           {/* Üst menünün altında sabit durur; uzun kategori listesinde kendi içinde kayar (alt bölümler erişilebilir kalsın) */}
-          <div className="sticky top-32 max-h-[calc(100dvh-9rem)] overflow-y-auto rounded-xl border bg-card p-4 shadow-xs">
+          <div className="sticky top-26 max-h-[calc(100dvh-8rem)] overflow-y-auto rounded-xl border bg-card p-4 shadow-xs">
             <FilterPanel filters={filters} categories={categoryQuery} />
           </div>
         </aside>

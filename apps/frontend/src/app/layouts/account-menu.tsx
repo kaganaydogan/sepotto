@@ -1,3 +1,4 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { ChevronDownIcon, HomeIcon, LayoutDashboardIcon, ListIcon, LogOutIcon, UserIcon } from 'lucide-react'
 import { ROLE_LABELS, isStaff, type SessionUser } from '@sepotto/shared'
@@ -11,45 +12,78 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { cn } from '@/lib/utils'
+
+/** Fareyle üzerine gelince açılma / uzaklaşınca kapanma beklemesi (ms) */
+const HOVER_OPEN = 110
+const HOVER_CLOSE = 260
 
 /**
- * Hesap menüsü: simge + ad + rol. Tıklayınca kimlik bilgisi, kısayollar ve Çıkış Yap.
+ * Hesap menüsü. Sitede düğme yalnız simgedir (ad menüde yazar) ve fareyle üzerine gelince de açılır; yönetim alanında
+ * düğmede "ad + rol" yazar, tıklayınca açılır. Ad düğmede yazıyorsa menüde tekrar edilmez.
  * Çıkış menünün içinde: yanlışlıkla tıklanma riski azalır, üst menü sade kalır.
  * Hem üye ekranlarının üst menüsünde hem yönetim alanında kullanılır.
  */
 export function AccountMenu({ me, inAdmin = false }: { me: SessionUser; inAdmin?: boolean }) {
   const logout = useLogout()
+  const { open, onOpenChange, byHover, hoverProps } = useHoverMenu(!inAdmin)
+  const triggerRef = useRef<HTMLButtonElement>(null)
   const fullName = `${me.firstName} ${me.lastName}`
 
   return (
-    <DropdownMenu>
+    // Sitede modal değil: fare menüden çıkınca kapanabilsin, sayfa kilitlenmesin
+    <DropdownMenu open={open} onOpenChange={onOpenChange} modal={inAdmin}>
       <DropdownMenuTrigger asChild>
         <button
           type="button"
           aria-label={`Hesap menüsü: ${fullName}`}
-          className="group flex items-center gap-2.5 rounded-full p-1 transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none data-[state=open]:bg-muted sm:pr-2.5"
+          ref={triggerRef}
+          {...hoverProps}
+          // Üzerine gelince açılmış menü tıklayınca kapanmasın
+          onPointerDown={(e) => byHover.current && e.preventDefault()}
+          className={cn(
+            'group flex items-center gap-2.5 rounded-full p-1 transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none data-[state=open]:bg-muted',
+            inAdmin && 'sm:pr-2.5',
+          )}
         >
           <UserAvatar firstName={me.firstName} lastName={me.lastName} size="sm" />
-          <span className="hidden max-w-44 text-left leading-tight sm:block">
-            <span className="block truncate text-sm font-medium">{fullName}</span>
-            <span className="block truncate text-xs text-muted-foreground">{ROLE_LABELS[me.role]}</span>
-          </span>
-          <ChevronDownIcon
-            className="hidden size-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-180 sm:block"
-            aria-hidden
-          />
+          {inAdmin ? (
+            <>
+              <span className="hidden max-w-44 text-left leading-tight sm:block">
+                <span className="block truncate text-sm font-medium">{fullName}</span>
+                <span className="block truncate text-xs text-muted-foreground">{ROLE_LABELS[me.role]}</span>
+              </span>
+              <ChevronDownIcon
+                className="hidden size-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-180 sm:block"
+                aria-hidden
+              />
+            </>
+          ) : (
+            <span className="sr-only">{fullName}</span>
+          )}
         </button>
       </DropdownMenuTrigger>
 
-      <DropdownMenuContent align="end" sideOffset={8} className="w-72 p-1.5">
+      <DropdownMenuContent
+        align="end"
+        sideOffset={inAdmin ? 8 : 12}
+        className="w-72 rounded-2xl p-1.5 shadow-xl duration-200"
+        {...hoverProps}
+        onInteractOutside={(e) => {
+          if (byHover.current && triggerRef.current?.contains(e.target as Node)) e.preventDefault()
+        }}
+        onCloseAutoFocus={(e) => byHover.current && e.preventDefault()}
+      >
         <DropdownMenuLabel className="flex items-center gap-3 px-2 py-2 font-normal">
-          <UserAvatar firstName={me.firstName} lastName={me.lastName} />
+          <UserAvatar firstName={me.firstName} lastName={me.lastName} className={cn(inAdmin && 'sm:hidden')} />
           <span className="min-w-0 leading-tight">
-            <span className="block truncate text-sm font-semibold text-foreground">{fullName}</span>
+            <span className={cn('block truncate text-sm font-semibold text-foreground', inAdmin && 'sm:hidden')}>{fullName}</span>
             <span className="block truncate text-xs text-muted-foreground">{me.email}</span>
-            <span className="mt-1.5 inline-flex rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
-              {ROLE_LABELS[me.role]}
-            </span>
+            {!inAdmin && isStaff(me.role) && (
+              <span className="mt-1.5 inline-flex rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+                {ROLE_LABELS[me.role]}
+              </span>
+            )}
           </span>
         </DropdownMenuLabel>
 
@@ -108,4 +142,36 @@ export function AccountMenu({ me, inAdmin = false }: { me: SessionUser; inAdmin?
       </DropdownMenuContent>
     </DropdownMenu>
   )
+}
+
+/** Menünün fareyle açılıp kapanması (dokunma ve klavye her zamanki gibi çalışır) */
+function useHoverMenu(enabled: boolean) {
+  const [open, setOpen] = useState(false)
+  const byHover = useRef(false)
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
+
+  const onOpenChange = useCallback((next: boolean) => {
+    clearTimeout(timer.current)
+    if (next) byHover.current = false
+    setOpen(next)
+  }, [])
+  const onPointerEnter = (e: React.PointerEvent) => {
+    if (!enabled || e.pointerType !== 'mouse') return
+    clearTimeout(timer.current)
+    if (open) return
+    timer.current = setTimeout(() => {
+      // Yazı yazan kişinin odağı alınmasın
+      if (document.activeElement?.matches('input, textarea, select')) return
+      byHover.current = true
+      setOpen(true)
+    }, HOVER_OPEN)
+  }
+  const onPointerLeave = (e: React.PointerEvent) => {
+    if (!enabled || e.pointerType !== 'mouse') return
+    clearTimeout(timer.current)
+    // Tıklayarak ya da klavyeyle açılan menü fare çıkınca kapanmaz
+    if (byHover.current) timer.current = setTimeout(() => setOpen(false), HOVER_CLOSE)
+  }
+  return { open, onOpenChange, byHover, hoverProps: { onPointerEnter, onPointerLeave } }
 }

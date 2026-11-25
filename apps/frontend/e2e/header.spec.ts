@@ -1,0 +1,380 @@
+import type { Page } from '@playwright/test'
+import { expect, test, uniq } from './support/fixtures.ts'
+import { expectNoHorizontalOverflow } from './support/layout.ts'
+import { runData, sessionFile } from './support/run-data.ts'
+
+/**
+ * Üst menü (karar #61): her hedefin tek yeri var; kategoriler fareyle, klavyeyle ve dokunarak açılır; arama odak modu ve
+ * önerileri; kaydırınca gizlenme. Telefon çekmecesi ve telefonda arama mobile.spec'te.
+ */
+const banner = (page: Page) => page.getByRole('banner')
+const bar = (page: Page) => page.getByRole('navigation', { name: 'Kategoriler' })
+const category = (page: Page) => bar(page).getByRole('link', { name: runData().category.parentName, exact: true })
+const child = (page: Page) => bar(page).getByRole('link', { name: runData().category.children.kitap.name, exact: true })
+const toggle = (page: Page) => bar(page).getByRole('button', { name: `${runData().category.parentName} alt kategorileri` })
+const account = (page: Page) => banner(page).getByRole('button', { name: /^Hesap menüsü/ })
+const searchBox = (page: Page) => banner(page).getByRole('searchbox', { name: 'İlanlarda ara' }).filter({ visible: true })
+const searchForm = (page: Page) => banner(page).getByRole('search').filter({ visible: true })
+const suggestions = (page: Page, name: string) => searchForm(page).getByRole('region', { name })
+const panel = (page: Page) => page.locator('.category-panel')
+/** Sayfanın boş bir yeri: fare menüden uzaklaşır */
+const moveAway = (page: Page) => page.mouse.move(640, 850)
+const headerBottom = (page: Page) => page.locator('header').evaluate((el) => Math.round(el.getBoundingClientRect().bottom))
+
+test.describe('üye', () => {
+  // Geniş ekran: test kategorisi (listede en son) satıra sığsın
+  test.use({ storageState: sessionFile('owner'), viewport: { width: 1800, height: 900 } })
+
+  for (const width of [1366, 820, 360]) {
+    test(`${width} px: aynı bağlantı iki yerde yok; İlanlarım ve Profilim yalnız hesap menüsünde`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 })
+      await page.goto('/ilanlar')
+      await expect(account(page)).toBeVisible()
+      await expect(banner(page).getByRole('link', { name: 'İlan Ver' })).toBeInViewport({ ratio: 1 })
+
+      const visible = await banner(page)
+        .getByRole('link')
+        .evaluateAll((links) =>
+          links.filter((a) => a.checkVisibility({ visibilityProperty: true })).map((a) => a.getAttribute('href')),
+        )
+      await account(page).click()
+      const items = page.getByRole('menuitem')
+      await expect(items.filter({ hasText: 'İlanlarım' })).toHaveCount(1)
+      const inMenu = await items.evaluateAll((links) => links.map((a) => a.getAttribute('href')).filter(Boolean))
+      expect(inMenu).toEqual(['/profilim', '/ilanlarim'])
+      await page.keyboard.press('Escape')
+      await expect(page.getByRole('menu')).toBeHidden()
+
+      let inDrawer: (string | null)[] = []
+      const menuButton = banner(page).getByRole('button', { name: 'Menüyü aç' })
+      if (await menuButton.isVisible()) {
+        await menuButton.click()
+        const drawer = page.getByRole('dialog', { name: 'Menü' })
+        await expect(drawer).toBeVisible()
+        inDrawer = await drawer.getByRole('link').evaluateAll((links) => links.map((a) => a.getAttribute('href')))
+        expect(inDrawer).toContain('/ilanlar')
+      }
+      // Logo ve çekmecedeki "Ana sayfa" dışında hiçbir adres tekrar etmez
+      const all = [...visible, ...inMenu, ...inDrawer].filter((href) => href !== '/')
+      expect(all.length, all.join(' ')).toBe(new Set(all).size)
+    })
+  }
+
+  test('favori, mesaj, bildirim ve sepet simgeleri görünür, "yakında" der, tıklayınca bir yere gitmez', async ({ page }) => {
+    await page.goto('/ilanlar')
+    for (const name of ['Favorilerim', 'Mesajlarım', 'Bildirimler', 'Sepetim']) {
+      const button = banner(page).getByRole('button', { name: `${name} (yakında)` })
+      await expect(button).toBeVisible()
+      await expect(button).toBeDisabled()
+      await button.click({ force: true })
+      await expect(page).toHaveURL('/ilanlar')
+    }
+  })
+
+  test('hesap: fareyle gelince açılır, tıklayınca kapanmaz, uzaklaşınca kapanır; ad menüde yazar', async ({ page }) => {
+    await page.goto('/ilanlar')
+    const { firstName, lastName } = runData().accounts.owner
+    await account(page).hover()
+    const menu = page.getByRole('menu')
+    await expect(menu).toContainText(`${firstName} ${lastName}`)
+    await account(page).click()
+    await expect(menu).toBeVisible()
+    await menu.getByRole('menuitem', { name: 'Profilim' }).hover()
+    await page.waitForTimeout(500) // kapanma beklemesinden uzun
+    await expect(menu).toBeVisible()
+    await moveAway(page)
+    await expect(menu).toBeHidden()
+
+    // Klavyeyle: açılır, Esc odağı geri verir
+    await account(page).focus()
+    await page.keyboard.press('Enter')
+    await expect(menu).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(menu).toBeHidden()
+    await expect(account(page)).toBeFocused()
+  })
+
+  test('hesap: kullanıcı yazı yazarken fare üstünden geçerse odak çalınmaz', async ({ page }) => {
+    await page.goto('/ilanlarim')
+    const box = page.getByRole('main').getByRole('textbox', { name: /İlanlarımda ara/ })
+    await box.fill('bis')
+    await account(page).hover()
+    await page.waitForTimeout(400)
+    await expect(page.getByRole('menu')).toHaveCount(0)
+    await expect(box).toBeFocused()
+  })
+
+  test('kategoriler: üzerine gelince açılır, uzaklaşınca kapanır; ad kategoriye, alt kategori kendi sayfasına gider', async ({ page }) => {
+    await page.goto('/ilanlar')
+    await expect(bar(page).getByRole('link', { name: 'Tüm ilanlar' })).toHaveAttribute('aria-current', 'page')
+
+    await category(page).hover()
+    await expect(child(page)).toBeVisible()
+    await expectNoHorizontalOverflow(page, 'açık kategori paneli')
+    await moveAway(page)
+    await expect(child(page)).toBeHidden()
+
+    const { parentName, children } = runData().category
+    await category(page).hover()
+    await child(page).click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${parentName} › ${children.kitap.name}`)
+    await expect(child(page)).toBeHidden()
+    await expect(category(page)).toHaveAttribute('aria-current', 'true')
+
+    await moveAway(page)
+    await category(page).click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${parentName} ilanları`)
+    await expect(category(page)).toHaveAttribute('aria-current', 'page')
+  })
+
+  test('panel yumuşak açılır ("animasyonları azalt" ayarında da); yandaki kategoriye geçince yeniden açılmaz', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto('/ilanlarim')
+    await category(page).hover()
+    await expect(panel(page)).toHaveAttribute('data-state', 'open')
+    const durations = await panel(page).evaluate((el) => getComputedStyle(el).transitionDuration)
+    expect(parseFloat(durations)).toBeGreaterThan(0.2)
+    await page.waitForTimeout(700) // açılış bitsin
+
+    // Geçiş sırasında panelin görünen yüzü hiç küçülmez (her karede ölçülür)
+    const clips = panel(page).evaluate(
+      (el) =>
+        new Promise<string[]>((resolve) => {
+          const seen = new Set<string>()
+          const start = performance.now()
+          const tick = () => {
+            seen.add(getComputedStyle(el).clipPath)
+            if (performance.now() - start < 600) requestAnimationFrame(tick)
+            else resolve([...seen])
+          }
+          tick()
+        }),
+    )
+    await bar(page).getByRole('link', { name: 'Elektronik', exact: true }).hover()
+    await expect(bar(page).getByRole('link', { name: 'Tüm Elektronik ilanları' })).toBeVisible()
+    expect(await clips).toHaveLength(1)
+  })
+
+  test('panelde kategorinin yayındaki son ilanları; onay bekleyen görünmez, ilan yoksa İlan Ver önerilir', async ({ page, createListing }) => {
+    const l = await createListing({ title: `Panel ilanı ${uniq()}`, price: 1750 })
+    const pending = await createListing({ title: `Bekleyen panel ilanı ${uniq()}`, to: 'PENDING_REVIEW' })
+    await page.goto('/ilanlarim')
+    await category(page).hover()
+    const card = bar(page).getByRole('link', { name: new RegExp(l.title) })
+    await expect(card).toContainText('1.750 TL')
+    await expect(bar(page).getByText(pending.title)).toHaveCount(0)
+    await card.click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(l.title)
+
+    await page.route('**/api/v1/listings?*', (route) => route.fulfill({ json: { items: [], total: 0, page: 1, pageSize: 24 } }))
+    await page.goto('/ilanlarim')
+    await moveAway(page)
+    await category(page).hover()
+    await expect(bar(page).getByText('henüz yayında ilan yok')).toBeVisible()
+    await bar(page).getByRole('link', { name: 'İlk ilanı sen ver' }).click()
+    await expect(page).toHaveURL('/ilan-ver')
+  })
+
+  test('hızlı seçim İlan Ara’yı hazır filtreyle açar', async ({ page }) => {
+    await page.goto('/ilanlarim')
+    await category(page).hover()
+    await bar(page).getByRole('link', { name: 'Son 7 günde eklenenler' }).click()
+    await expect(page).toHaveURL(/\/ilanlar\?kategori=[0-9a-f-]+&tarih=7$/)
+    await moveAway(page)
+    await category(page).hover()
+    await bar(page).getByRole('link', { name: 'Fiyatı en düşükten başla' }).click()
+    await expect(page).toHaveURL(/\/ilanlar\?kategori=[0-9a-f-]+&sirala=fiyat-artan$/)
+  })
+
+  test('kategoriler klavyeyle: ok düğmesi açar, odak panele girer, sonra sıradaki öğeye geçer; Esc odağı geri verir', async ({ page }) => {
+    await page.goto('/ilanlarim')
+    await moveAway(page)
+    const firstToggle = bar(page).locator('[data-category] button').first()
+    const panelLinks = panel(page).locator('a')
+    await bar(page).locator('[data-category] a').first().focus()
+    await page.keyboard.press('Tab')
+    await expect(firstToggle).toBeFocused()
+    await expect(firstToggle).toHaveAttribute('aria-expanded', 'false')
+    await page.keyboard.press('Enter')
+    await expect(firstToggle).toHaveAttribute('aria-expanded', 'true')
+    await expect(panelLinks.first()).toBeFocused()
+    await page.keyboard.press('Shift+Tab')
+    await expect(firstToggle).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(panelLinks.first()).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(firstToggle).toHaveAttribute('aria-expanded', 'false')
+    await expect(firstToggle).toBeFocused()
+
+    await page.keyboard.press('Enter')
+    await expect(panelLinks.first()).toBeFocused()
+    await panelLinks.last().focus()
+    await page.keyboard.press('Tab')
+    await expect(bar(page).locator('[data-category]').nth(1).locator('a')).toBeFocused()
+    await expect(firstToggle).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  test('satıra sığmayan kategoriler "Daha fazla" altında; panel taşmaz, alçak ekranda kendi içinde kayar', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 320 })
+    await page.goto('/ilanlarim')
+    await expect(bar(page).getByRole('button', { name: 'Daha fazla' })).toBeVisible()
+    await expect(category(page)).toBeHidden()
+    await bar(page).getByRole('button', { name: 'Daha fazla' }).hover()
+    await expect(panel(page)).toHaveAttribute('data-state', 'open')
+    await expectNoHorizontalOverflow(page, 'Daha fazla paneli @ 1024 px')
+    await page.mouse.move(400, 200)
+    await page.mouse.wheel(0, 2000)
+    // Başka kategoride de aynı adlı alt kategori olabilir; test kategorisi listede en sondadır
+    await expect(child(page).last()).toBeInViewport({ ratio: 1 })
+    await child(page).last().click()
+    const { parentName, children } = runData().category
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${parentName} › ${children.kitap.name}`)
+  })
+
+  test('arama: tıklayınca odak modu açılır, Esc ve dışarı tıklama kapatır; dışarı tıklama alttaki bağlantıyı açmaz', async ({ page }) => {
+    await page.goto('/')
+    const width = async () => (await searchForm(page).first().boundingBox())!.width
+    const closed = await width()
+    expect(closed, 'kutu açılışta küçük (tam genişlikten küçülerek gelmez)').toBeLessThan(260)
+    await searchBox(page).click()
+    await expect(suggestions(page, 'Kategorilerde gez').getByRole('link').first()).toBeVisible()
+    await expect(suggestions(page, 'Yeni eklenenler')).toBeVisible()
+    await expect(page.locator('header')).toHaveAttribute('data-searching')
+    // Kutu büyür ve sayfanın ortasına gelir
+    await expect.poll(width).toBeGreaterThan(closed * 2)
+    const centre = async () => {
+      const b = (await searchForm(page).first().boundingBox())!
+      return Math.abs(b.x + b.width / 2 - 900)
+    }
+    await expect.poll(centre).toBeLessThan(12)
+    await expectNoHorizontalOverflow(page, 'açık arama')
+
+    await searchBox(page).fill('yarım kalan')
+    await page.keyboard.press('Escape')
+    await expect(page.locator('header')).not.toHaveAttribute('data-searching')
+    await expect(searchBox(page)).toHaveValue('')
+    await expect(searchBox(page)).toBeFocused()
+
+    await searchBox(page).click()
+    await expect(page.locator('header')).toHaveAttribute('data-searching')
+    const link = page.getByRole('main').getByRole('link').first()
+    const target = (await link.boundingBox())!
+    await page.mouse.click(target.x + 4, target.y + target.height / 2)
+    await expect(page.locator('header')).not.toHaveAttribute('data-searching')
+    await expect(page).toHaveURL('/')
+  })
+
+  test('arama önerileri: yazılan kelimenin ilanları ve kategorileri; onay bekleyen ilan önerilmez', async ({ page, createListing }) => {
+    const tag = `oneri${uniq()}`
+    const l = await createListing({ title: `${tag} bisiklet`, price: 900 })
+    const pending = await createListing({ title: `${tag} bekleyen`, to: 'PENDING_REVIEW' })
+    await page.goto('/ilanlarim')
+    await searchBox(page).click()
+    await searchBox(page).fill(tag)
+    const row = suggestions(page, 'İlanlar').getByRole('link', { name: new RegExp(l.title) })
+    await expect(row).toContainText('900 TL')
+    await expect(searchForm(page).getByText(pending.title)).toHaveCount(0)
+
+    // Klavyeyle: aşağı ok öneriye, yukarı ok kutuya
+    await page.keyboard.press('ArrowDown')
+    await expect(row).toBeFocused()
+    await page.keyboard.press('ArrowUp')
+    await expect(searchBox(page)).toBeFocused()
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(l.title)
+    await expect(page.locator('header')).not.toHaveAttribute('data-searching')
+
+    const { parentName } = runData().category
+    await searchBox(page).click()
+    await searchBox(page).fill(parentName.toLocaleLowerCase('tr'))
+    await suggestions(page, 'Kategoriler').getByRole('link', { name: new RegExp(parentName) }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${parentName} ilanları`)
+
+    // Ortak bilgisayar: arama geçmişi tutulmaz (karar #55)
+    expect(await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }))).not.toContain(tag)
+  })
+
+  test('arama: "/" kısayolu, sonuç yok, Enter ve bağlantı hatası', async ({ page }) => {
+    await page.goto('/ilanlarim')
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await expect(searchBox(page)).toBeVisible()
+    await page.keyboard.press('/')
+    await expect(searchBox(page)).toBeFocused()
+    await expect(searchBox(page)).toHaveValue('')
+    const nothing = `yok${uniq()}`
+    await searchBox(page).fill(nothing)
+    await expect(suggestions(page, 'İlanlar')).toContainText('Bu kelimeyle eşleşen ilan yok.')
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(`/ilanlar?q=${nothing}`)
+    await expect(searchBox(page)).toHaveValue(nothing)
+
+    // Yazı alanındayken "/" yazı olarak kalır
+    await page.goto('/ilanlarim')
+    const box = page.getByRole('main').getByRole('textbox', { name: /İlanlarımda ara/ })
+    await box.pressSequentially('a/b')
+    await expect(box).toHaveValue('a/b')
+
+    await page.route('**/api/v1/listings?*', (route) => route.abort())
+    await searchBox(page).click()
+    await searchBox(page).fill('telefon')
+    await expect(suggestions(page, 'İlanlar')).toContainText('Öneriler yüklenemedi', { timeout: 15_000 })
+  })
+
+  test('aşağı kaydırınca gizlenir, yukarı kaydırınca ve klavyeyle gelince görünür', async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 500 })
+    await page.goto('/')
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await page.mouse.move(683, 350)
+    await page.mouse.wheel(0, 700)
+    await expect.poll(() => headerBottom(page)).toBeLessThanOrEqual(0)
+    await page.mouse.wheel(0, -150)
+    await expect.poll(() => headerBottom(page)).toBeGreaterThan(60)
+    await page.mouse.wheel(0, 300)
+    await expect.poll(() => headerBottom(page)).toBeLessThanOrEqual(0)
+    // preventScroll: tarayıcı odak için sayfayı kaydırınca menü zaten gelir; burada menünün kendi kuralı ölçülür
+    await account(page).evaluate((el) => (el as HTMLElement).focus({ preventScroll: true }))
+    await expect.poll(() => headerBottom(page)).toBeGreaterThan(60)
+  })
+})
+
+test.describe('dokunmatik geniş ekran', () => {
+  test.use({ storageState: sessionFile('owner'), hasTouch: true, isMobile: true, viewport: { width: 1800, height: 900 } })
+
+  test('ok düğmesine dokununca açılır, dışarı dokununca kapanır; ada dokununca kategori açılır', async ({ page }) => {
+    await page.goto('/ilanlarim')
+    await toggle(page).tap()
+    await expect(child(page)).toBeVisible()
+    await page.touchscreen.tap(900, 850)
+    await expect(child(page)).toBeHidden()
+    await category(page).tap()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${runData().category.parentName} ilanları`)
+  })
+})
+
+test.describe('yönetici', () => {
+  test.use({ storageState: sessionFile('admin') })
+
+  test('zil çalışır; 320 px ve %150 yazıda zil, hesap ve İlan Ver yan yana sığar', async ({ page }) => {
+    await page.goto('/ilanlar')
+    await banner(page).getByRole('button', { name: /^Bildirimler/ }).click()
+    await expect(page.getByRole('menuitem', { name: 'Yönetim paneline git' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    const cdp = await page.context().newCDPSession(page)
+    for (const standard of [16, 24]) {
+      await cdp.send('Page.setFontSizes', { fontSizes: { standard, fixed: 13 } })
+      for (const width of [320, 360, 768, 1024]) {
+        await page.setViewportSize({ width, height: 640 })
+        await page.reload()
+        for (const item of [
+          banner(page).getByRole('button', { name: /^Bildirimler/ }),
+          account(page),
+          banner(page).getByRole('link', { name: 'İlan Ver' }),
+        ]) {
+          await expect(item).toBeInViewport({ ratio: 1 })
+        }
+        await expectNoHorizontalOverflow(page, `üst menü @ ${width} px, yazı ${standard}`)
+      }
+    }
+  })
+})

@@ -79,7 +79,7 @@ function DetailView({ listing: l }: { listing: ListingDetail }) {
         </div>
 
         <aside aria-label="İlan özeti" className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-          <div className="space-y-4 lg:sticky lg:top-32">
+          <div className="space-y-4 lg:sticky lg:top-26">
             <div className="space-y-5 rounded-2xl border bg-card p-5 shadow-sm">
               <ListingSummary listing={l} />
               <ListingActions listing={l} />

@@ -558,7 +558,7 @@ export function ListingEditor({ formKey, initial, categories, limits, editRoute 
           </Section>
         </form>
 
-        <aside className="space-y-4 lg:sticky lg:top-32">
+        <aside className="space-y-4 lg:sticky lg:top-26">
           {/* Telefonda gizli: alttaki çubukta önizleme düğmesi var, form kısa kalsın */}
           <ListingCardPreview
             className="hidden lg:block"
