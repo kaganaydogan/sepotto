@@ -12,6 +12,7 @@ import { ServerUnavailable } from './server-unavailable'
  *
  * - Oturum yoksa → Giriş Yap (girişten sonra bu sayfaya geri dönülür)
  * - Rol yetmiyorsa → "erişim yetkiniz yok" ekranı (üye yönetim bağlantısını açamaz)
+ * - Aynı sekmede kullanıcı değişirse sayfa baştan kurulur (key): öncekinin yazıp kaydetmediği metin kalmaz (karar #55)
  */
 export function RequireAuth({ roles }: { roles?: Role[] }) {
   const { data: me, isPending, isError, isFetching, refetch } = useMe()
@@ -25,7 +26,7 @@ export function RequireAuth({ roles }: { roles?: Role[] }) {
     return <Navigate to="/giris" replace state={state} />
   }
   if (roles && !roles.includes(me.role)) return <Forbidden homePath={homePathFor(me.role)} />
-  return <Outlet />
+  return <Outlet key={me.id} />
 }
 
 export function Forbidden({ homePath }: { homePath: string }) {

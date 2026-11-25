@@ -250,6 +250,78 @@ test.describe('aynı sekmede kullanıcı değişince', () => {
     await expect(page.getByLabel('İlan başlığı')).toHaveValue('')
   })
 
+  /**
+   * Sayfanın verisi anında gelir (ağ beklemesi yok): "yükleniyor" ekranı hiç çizilmez. Form sıfırlanması o ekrana
+   * dayanıyordu; hızlı yanıtta öncekinin yazdıkları kalıyordu. Oturum sorgusu (/auth/me) gerçek sunucuya gider.
+   */
+  async function answerInstantly(page: Page) {
+    await page.evaluate(async () => {
+      const real = window.fetch.bind(window)
+      const urls = performance.getEntriesByType('resource').map((e) => new URL(e.name)).filter((u) => u.pathname.startsWith('/api/v1/') && !u.pathname.endsWith('/auth/me'))
+      const saved = new Map<string, string>()
+      for (const u of urls) {
+        const res = await real(u)
+        if (res.ok && res.headers.get('content-type')?.includes('json')) saved.set(u.pathname + u.search, await res.text())
+      }
+      window.fetch = (input, init) => {
+        const body = (init?.method ?? 'GET') === 'GET' ? saved.get(String(input)) : undefined
+        if (body === undefined) return real(input, init)
+        // Gerçek Response gövdeyi ayrı bir turda okur; bu sahte yanıt hiç bekletmez
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(JSON.parse(body) as unknown) } as Response)
+      }
+    })
+  }
+  /** Üst menüde yeni kullanıcı (pencere açıkken menü ekran okuyucuya kapalıdır, o yüzden rolüyle aranmaz) */
+  const expectUser = (page: Page, who: Who) => {
+    const { firstName, lastName } = runData().accounts[who]
+    return expect(page.locator('header').getByText(`${firstName} ${lastName}`).first()).toBeAttached()
+  }
+
+  for (const [where, path, field] of [
+    ['İlan Ver', '/ilan-ver', (page: Page) => page.getByLabel('İlan başlığı')],
+    ['ana sayfa araması', '/', (page: Page) => page.locator('main').getByRole('searchbox')],
+    ['üst menü araması', '/ilanlarim', (page: Page) => page.locator('header').getByRole('searchbox').filter({ visible: true })],
+  ] as const) {
+    test(`${where}: yanıt anında gelse de öncekinin yazdığı kalmaz`, async ({ page, context }) => {
+      await page.goto(path)
+      const input = field(page)
+      await input.fill('Öncekinin yazdığı')
+      await page.waitForLoadState('networkidle')
+      await answerInstantly(page)
+      await switchSession(context, page, 'other')
+      await expectUser(page, 'other')
+      await expect(input).toHaveValue('')
+    })
+  }
+
+  test('Profilim: yanıt anında gelse de öncekinin yazdığı telefon kalmaz', async ({ page, context }) => {
+    await page.goto('/profilim')
+    await page.getByRole('region', { name: 'İletişim bilgileri' }).getByRole('button', { name: 'Düzenle' }).click()
+    const phone = page.getByLabel('Telefon', { exact: true })
+    await phone.fill('0500 000 88 77')
+    await page.waitForLoadState('networkidle')
+    await answerInstantly(page)
+    await switchSession(context, page, 'other')
+    await expectUser(page, 'other')
+    await expect(phone).toHaveCount(0) // düzenleme kapanır
+  })
+
+  test.describe('yönetim', () => {
+    test.use({ storageState: sessionFile('moderator') })
+
+    test('karar penceresine yazılmış gerekçe başka yetkiliye geçilince kalmaz', async ({ page, context, createListing }) => {
+      const l = await createListing({ title: `Gerekçe denemesi ${uniq()}`, to: 'PENDING_REVIEW' })
+      await page.goto(`/yonetim/ilanlar/${l.id}`)
+      await page.getByRole('complementary', { name: 'İlan özeti ve karar' }).getByRole('button', { name: /^Reddet/ }).click()
+      await page.getByRole('dialog').getByRole('textbox').first().fill('Öncekinin yazdığı gerekçe metni')
+      await page.waitForLoadState('networkidle')
+      await answerInstantly(page)
+      await switchSession(context, page, 'admin')
+      await expectUser(page, 'admin')
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+    })
+  })
+
   test('oturum kapanıp başkası girince öncekinin taslağı bir an bile görünmez', async ({ page, context, createListing }) => {
     const draft = await createListing({ title: `Gizli taslak ${uniq()}`, to: 'DRAFT' })
     await page.goto('/ilanlarim')

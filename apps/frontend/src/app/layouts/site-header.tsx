@@ -30,8 +30,9 @@ import { MobileMenu } from './site-mobile-menu'
 export function SiteHeader() {
   const { data: me, isPending } = useMe()
   const [menuOpen, setMenuOpen] = useState(false)
-  // Adres değişince (ör. vitrinden arama) arama kutusu yeni kelimeyle baştan kurulsun
+  // Adres (ör. vitrinden arama) ya da kullanıcı değişince arama kutusu baştan kurulsun
   const { pathname, search } = useLocation()
+  const searchKey = `${me?.id}${search}`
 
   return (
     <header className="sticky top-0 z-40 border-b bg-card shadow-[0_1px_0_0_var(--border),0_4px_16px_-12px_oklch(0.25_0.07_266/0.25)]">
@@ -51,7 +52,7 @@ export function SiteHeader() {
           <BrandLogo className="[&>span]:hidden sm:[&>span]:flex" />
         </Link>
 
-        {me && <HeaderSearch key={search} className="hidden max-w-xl flex-1 md:flex" />}
+        {me && <HeaderSearch key={searchKey} className="hidden max-w-xl flex-1 md:flex" />}
 
         <div className="ml-auto flex items-center gap-1 sm:gap-1.5">
           {/* Oturum bilgisi gelene kadar boş: "Giriş Yap" bir an görünüp kaybolmasın */}
@@ -96,7 +97,7 @@ export function SiteHeader() {
           {/* Ana sayfada vitrinin arama alanı hemen altta: telefonda üst üste iki arama kutusu olmasın */}
           {pathname !== '/' && (
             <div className="px-4 pb-3 md:hidden">
-              <HeaderSearch key={search} />
+              <HeaderSearch key={searchKey} />
             </div>
           )}
           <CategoryBar />

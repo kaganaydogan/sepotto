@@ -29,7 +29,8 @@ export function HomePage() {
   if (isPending) return <div className="min-h-[60svh]" aria-busy />
   // Sunucuya ulaşılamadı: oturumu açık üyeye misafir ekranı gösterme
   if (isError && me === undefined) return <ServerUnavailable onRetry={() => void refetch()} retrying={isFetching} />
-  return me ? <MemberHome me={me} /> : <GuestHome />
+  // key: aynı sekmede kullanıcı değişirse yazılmış arama kalmaz (karar #55)
+  return me ? <MemberHome key={me.id} me={me} /> : <GuestHome />
 }
 
 // ───────────────────────── Giriş yapmış üye ─────────────────────────

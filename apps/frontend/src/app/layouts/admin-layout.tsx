@@ -122,7 +122,8 @@ export function AdminLayout() {
       </AppFrame>
     )
   }
-  return <AdminShell me={me} />
+  // key: aynı sekmede başka yetkiliye geçilirse açık pencere ve yazılmış gerekçe kalmaz (karar #55)
+  return <AdminShell key={me.id} me={me} />
 }
 
 function AdminShell({ me }: { me: SessionUser }) {
