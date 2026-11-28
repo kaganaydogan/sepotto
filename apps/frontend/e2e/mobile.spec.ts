@@ -6,7 +6,7 @@ import { photoFile, runData, sessionFile } from './support/run-data.ts'
 
 /**
  * Telefon (yalnız "telefon" projesinde: 360 px genişlik, dokunmatik ekran). Kritik ekranlarda yatay taşma olmaz ve
- * telefona özel düzenler (mobil menü, formun alt çubuğu, moderatörün alt karar çubuğu) çalışır.
+ * telefona özel düzenler (sitenin alt çubuğu, mobil menü, formun alt çubuğu, moderatörün alt karar çubuğu) çalışır.
  * Uzun başlık ve boşluksuz uzun kelime bilerek kullanılır: dar ekranda en çok bunlar taşar.
  */
 
@@ -20,6 +20,18 @@ async function visit(page: Page, path: string) {
   await page.locator('main').first().waitFor()
   await page.waitForLoadState('networkidle')
   await expectNoHorizontalOverflow(page, path)
+}
+
+/** Telefondaki alt çubuk (karar #68) */
+const bottomNav = (page: Page) => page.getByRole('navigation', { name: 'Alt menü' })
+
+/** Alt çubuktan kategori menüsünü aç, açılma animasyonu bitsin */
+async function openCategoryMenu(page: Page) {
+  await bottomNav(page).getByRole('button', { name: 'Kategoriler' }).tap()
+  const menu = page.getByRole('dialog', { name: 'Menü' })
+  await expect(menu).toBeVisible()
+  await menu.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+  return menu
 }
 
 /** Düğmeyle pencereyi aç, açılma animasyonu bitsin (ölçüm yarı yoldayken yapılırsa ekran dışında sayılır) */
@@ -217,6 +229,36 @@ test.describe('yatay taşma yok', () => {
   })
 })
 
+test('misafir, alt çubuk: Hesabım giriş ve kayıt sunar, İlan Ver girişe götürür, Favoriler yakında (karar #68)', async ({ page }) => {
+  await page.goto('/')
+  const nav = bottomNav(page)
+  // Beş öğe, sırasıyla
+  await expect(nav.getByRole('link').or(nav.getByRole('button'))).toHaveText(['Ana sayfa', 'Kategoriler', 'İlan Ver', 'Favoriler', /^Hesabım/])
+  await expectNoHorizontalOverflow(page, 'Ana sayfa › alt çubuk')
+  // Favoriler açılana kadar çalışmaz, dokununca nedeni söylenir
+  const favorites = nav.getByRole('button', { name: 'Favoriler (yakında)' })
+  await expect(favorites).toHaveAttribute('aria-disabled', 'true')
+  // "yakında" düğmesi aria-disabled: Playwright dokunmayı beklemesin, kullanıcı gibi dokunsun
+  await favorites.tap({ force: true })
+  await favorites.tap({ force: true })
+  // Art arda dokunuşta tek bildirim (üst üste yığılıp üst menüyü kapatmaz)
+  await expect(page.getByText('Favoriler çok yakında açılacak.')).toHaveCount(1)
+  await expect(page.getByText('Favoriler çok yakında açılacak.')).toBeVisible()
+  await expect(page).toHaveURL('/')
+  // Hesabım: menü çubuğun üstünde, ekranın içinde açılır
+  await nav.getByRole('button', { name: /^Hesabım/ }).tap()
+  const menu = page.getByRole('menu')
+  await expect(menu.getByRole('menuitem')).toHaveText(['Giriş Yap', 'Kayıt Ol'])
+  await expect(menu).toBeInViewport({ ratio: 1 })
+  const [menuBox, navBox] = await Promise.all([menu.boundingBox(), nav.boundingBox()])
+  expect(menuBox!.y + menuBox!.height).toBeLessThanOrEqual(navBox!.y)
+  await page.keyboard.press('Escape')
+  await expect(menu).toBeHidden()
+  // İlan Ver misafiri girişe götürür
+  await nav.getByRole('link', { name: 'İlan Ver' }).tap()
+  await expect(page).toHaveURL('/giris')
+})
+
 test.describe('üye, telefonda', () => {
   test.use({ storageState: sessionFile('owner') })
 
@@ -224,21 +266,22 @@ test.describe('üye, telefonda', () => {
     ['İlanlarım', '/ilanlarim'],
     ['Profilim', '/profilim'],
   ] as const) {
-    test(`hesap menüsünden ${name} açılır (karar #61)`, async ({ page }) => {
+    test(`alt çubuktaki Hesabım menüsünden ${name} açılır (karar #61, #68)`, async ({ page }) => {
       await page.goto('/')
-      await page.getByRole('button', { name: /^Hesap menüsü/ }).tap()
+      await bottomNav(page).getByRole('button', { name: /^Hesabım/ }).tap()
       await page.getByRole('menuitem', { name }).tap()
       await expect(page).toHaveURL(url)
       await expect(page.getByRole('menu')).toBeHidden()
       await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible()
+      // Hesaba ait sayfadayken çubukta Hesabım seçili görünür
+      await expect(bottomNav(page).getByRole('button', { name: /^Hesabım/ })).toHaveAttribute('data-active')
     })
   }
 
-  test('mobil menü: kategoriye dokununca alt kategoriler açılır, seçilen kategori sayfası gelir (karar #61)', async ({ page }) => {
+  test('mobil menü: kategoriye dokununca alt kategoriler açılır, seçilen kategori sayfası gelir (karar #61, #68)', async ({ page }) => {
     const { parentName, children } = runData().category
     await page.goto('/')
-    await page.getByRole('button', { name: 'Menüyü aç' }).tap()
-    const menu = page.getByRole('dialog', { name: 'Menü' })
+    const menu = await openCategoryMenu(page)
     const group = menu.getByRole('button', { name: parentName, exact: true })
     await expect(group).toHaveAttribute('aria-expanded', 'false')
     await group.tap()
@@ -248,8 +291,9 @@ test.describe('üye, telefonda', () => {
     await menu.getByRole('link', { name: children.kitap.name, exact: true }).tap()
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${parentName} › ${children.kitap.name}`)
     await expect(menu).toBeHidden()
-    // Yeniden açılınca kapalı başlar
-    await page.getByRole('button', { name: 'Menüyü aç' }).tap()
+    // Yeniden açılınca kapalı başlar; arama sayfasındayken çubukta Kategoriler seçili
+    await expect(bottomNav(page).getByRole('button', { name: 'Kategoriler' })).toHaveAttribute('data-active')
+    await openCategoryMenu(page)
     await expect(group).toHaveAttribute('aria-expanded', 'false')
   })
 
@@ -271,10 +315,68 @@ test.describe('üye, telefonda', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(l.title)
   })
 
-  test('İlan Ver üst menüde her zaman görünür', async ({ page }) => {
+  test('alt çubuk: İlan Ver her sayfada; formda site çubuğu yok, üst menüde hesap ve İlan Ver görünür (karar #68)', async ({ page }) => {
     await page.goto('/ilanlarim')
-    await page.getByRole('banner').getByRole('link', { name: 'İlan Ver' }).tap()
+    const banner = page.getByRole('banner')
+    // Telefonda hesap, İlan Ver ve hamburger üstte değil: her hedefin tek yeri (karar #61)
+    await expect(banner.getByRole('link', { name: 'İlan Ver' })).toBeHidden()
+    await expect(banner.getByRole('button', { name: /^Hesap menüsü/ })).toBeHidden()
+    await expect(banner.getByRole('button', { name: 'Menüyü aç' })).toBeHidden()
+    await bottomNav(page).getByRole('link', { name: 'İlan Ver' }).tap()
     await expect(page.getByRole('heading', { name: 'İlan Ver', level: 1 })).toBeVisible()
+    // Formun kendi alt çubuğu var: site çubuğu kurulmaz, çıkış yolu üst menüde
+    await expect(bottomNav(page)).toHaveCount(0)
+    await expect(banner.getByRole('button', { name: /^Hesap menüsü/ })).toBeVisible()
+    await expect(banner.getByRole('button', { name: 'Menüyü aç' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Onaya gönder' })).toBeInViewport()
+  })
+
+  test('alt çubuk ve kaybolan üst menü: çubuğa dokunmak üst menüyü geri getirmez, Hesabım açıkken üst menü gizlenmez (karar #61, #68)', async ({ page }) => {
+    await page.goto('/')
+    const header = page.locator('header')
+    const nav = bottomNav(page)
+    // Aşağı kayınca üst menü gizlenir; çubuktaki Hesabım'a dokunmak onu geri getirmez. Sayfa dolmadan kaydırılırsa
+    // kayacak yer olmaz: önce bölümler gelsin
+    await page.waitForLoadState('networkidle')
+    await expect(async () => {
+      await page.mouse.wheel(0, 900)
+      await expect(header).toHaveAttribute('data-hidden', { timeout: 1000 })
+    }).toPass()
+    await nav.getByRole('button', { name: /^Hesabım/ }).tap()
+    await expect(page.getByRole('menu')).toBeVisible()
+    await expect(header).toHaveAttribute('data-hidden')
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('menu')).toBeHidden()
+    // Üst menü görünürken Hesabım açılırsa kaydırınca gizlenmez (menü açıkken düzen oynamaz)
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await expect(header).not.toHaveAttribute('data-hidden')
+    await nav.getByRole('button', { name: /^Hesabım/ }).tap()
+    await expect(page.getByRole('menu')).toBeVisible()
+    await page.evaluate(() => window.scrollBy(0, 400))
+    await page.evaluate(() => window.scrollBy(0, 400))
+    await expect(header).not.toHaveAttribute('data-hidden')
+  })
+
+  test('alt çubuk sayfanın sonunu örtmez; yazı yazarken çekilir, bitince döner (karar #68)', async ({ page }) => {
+    await page.goto('/')
+    const nav = bottomNav(page)
+    await expect(nav).toBeInViewport({ ratio: 1 })
+    await expect(nav.getByRole('link', { name: 'Ana sayfa' })).toHaveAttribute('aria-current', 'page')
+    // En alta inince alt bilginin tamamı çubuğun üstünde biter (yuvarlama payı 1 px)
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    const footer = page.getByRole('contentinfo')
+    await expect(footer.getByText(/© \d{4}/)).toBeInViewport({ ratio: 1 })
+    const [footerBox, navBox] = await Promise.all([footer.boundingBox(), nav.boundingBox()])
+    expect(Math.abs(footerBox!.y + footerBox!.height - navBox!.y)).toBeLessThanOrEqual(1)
+    // Arama kutusuna yazarken (ekran klavyesi) çubuk aşağı çekilir
+    await page.evaluate(() => window.scrollTo(0, 0))
+    const box = page.getByRole('banner').getByRole('searchbox').filter({ visible: true })
+    await box.tap()
+    await expect(nav).toHaveAttribute('data-typing')
+    await expect(nav).not.toBeInViewport()
+    await page.keyboard.press('Escape')
+    await box.blur()
+    await expect(nav).toBeInViewport({ ratio: 1 })
   })
 
   test('ana sayfa: mobil menüde yasal metinler, alt bilgi bağlantıları çalışır', async ({ page }) => {
@@ -282,9 +384,7 @@ test.describe('üye, telefonda', () => {
     const footer = page.getByRole('contentinfo')
     const openMenu = async () => {
       await page.goto('/')
-      await page.getByRole('button', { name: 'Menüyü aç' }).tap()
-      await expect(menu).toBeVisible()
-      await menu.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+      await openCategoryMenu(page)
     }
     await openMenu()
     await expectNoHorizontalOverflow(page, 'Ana sayfa › mobil menü')

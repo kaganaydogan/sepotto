@@ -14,6 +14,10 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
+import { barItemClass, barLabelClass } from './bottom-nav-item'
+
+/** Menünün yeri: üst menü (site ya da yönetim) ya da telefondaki alt çubuk (karar #68) */
+type Placement = 'header' | 'bar'
 
 /** Fareyle üzerine gelince açılma / uzaklaşınca kapanma beklemesi (ms) */
 const HOVER_OPEN = 110
@@ -23,11 +27,23 @@ const HOVER_CLOSE = 260
  * Hesap menüsü. Sitede düğme yalnız simgedir (ad menüde yazar) ve fareyle üzerine gelince de açılır; yönetim alanında
  * düğmede "ad + rol" yazar, tıklayınca açılır. Ad düğmede yazıyorsa menüde tekrar edilmez.
  * Çıkış menünün içinde: yanlışlıkla tıklanma riski azalır, üst menü sade kalır.
- * Hem üye ekranlarının üst menüsünde hem yönetim alanında kullanılır.
+ * Hem üye ekranlarının üst menüsünde hem yönetim alanında kullanılır; telefonda sitedeki yeri alt çubuktur ("Hesabım",
+ * menü yukarı açılır). `active`: hesaba ait bir sayfadayız (Profilim, İlanlarım), çubukta seçili görünür.
  */
-export function AccountMenu({ me, inAdmin = false }: { me: SessionUser; inAdmin?: boolean }) {
+export function AccountMenu({
+  me,
+  inAdmin = false,
+  placement = 'header',
+  active = false,
+}: {
+  me: SessionUser
+  inAdmin?: boolean
+  placement?: Placement
+  active?: boolean
+}) {
   const logout = useLogout()
-  const { open, onOpenChange, byHover, hoverProps } = useHoverMenu(!inAdmin)
+  const inBar = placement === 'bar'
+  const { open, onOpenChange, byHover, hoverProps } = useHoverMenu(!inAdmin && !inBar)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const fullName = `${me.firstName} ${me.lastName}`
 
@@ -35,39 +51,49 @@ export function AccountMenu({ me, inAdmin = false }: { me: SessionUser; inAdmin?
     // Sitede modal değil: fare menüden çıkınca kapanabilsin, sayfa kilitlenmesin
     <DropdownMenu open={open} onOpenChange={onOpenChange} modal={inAdmin}>
       <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          aria-label={`Hesap menüsü: ${fullName}`}
-          ref={triggerRef}
-          {...hoverProps}
-          // Üzerine gelince açılmış menü tıklayınca kapanmasın
-          onPointerDown={(e) => byHover.current && e.preventDefault()}
-          className={cn(
-            'group flex items-center gap-2.5 rounded-full p-1 transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none data-[state=open]:bg-muted',
-            inAdmin && 'sm:pr-2.5',
-          )}
-        >
-          <UserAvatar firstName={me.firstName} lastName={me.lastName} size="sm" />
-          {inAdmin ? (
-            <>
-              <span className="hidden max-w-44 text-left leading-tight sm:block">
-                <span className="block truncate text-sm font-medium">{fullName}</span>
-                <span className="block truncate text-xs text-muted-foreground">{ROLE_LABELS[me.role]}</span>
-              </span>
-              <ChevronDownIcon
-                className="hidden size-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-180 sm:block"
-                aria-hidden
-              />
-            </>
-          ) : (
-            <span className="sr-only">{fullName}</span>
-          )}
-        </button>
+        {inBar ? (
+          <button type="button" ref={triggerRef} data-active={active || undefined} className={barItemClass}>
+            <UserIcon className="size-5.5" aria-hidden />
+            <span className={barLabelClass}>Hesabım</span>
+            <span className="sr-only">: {fullName}</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            aria-label={`Hesap menüsü: ${fullName}`}
+            ref={triggerRef}
+            {...hoverProps}
+            // Üzerine gelince açılmış menü tıklayınca kapanmasın
+            onPointerDown={(e) => byHover.current && e.preventDefault()}
+            className={cn(
+              'group flex items-center gap-2.5 rounded-full p-1 transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none data-[state=open]:bg-muted',
+              inAdmin && 'sm:pr-2.5',
+            )}
+          >
+            <UserAvatar firstName={me.firstName} lastName={me.lastName} size="sm" />
+            {inAdmin ? (
+              <>
+                <span className="hidden max-w-44 text-left leading-tight sm:block">
+                  <span className="block truncate text-sm font-medium">{fullName}</span>
+                  <span className="block truncate text-xs text-muted-foreground">{ROLE_LABELS[me.role]}</span>
+                </span>
+                <ChevronDownIcon
+                  className="hidden size-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-180 sm:block"
+                  aria-hidden
+                />
+              </>
+            ) : (
+              <span className="sr-only">{fullName}</span>
+            )}
+          </button>
+        )}
       </DropdownMenuTrigger>
 
       <DropdownMenuContent
+        side={inBar ? 'top' : 'bottom'}
         align="end"
-        sideOffset={inAdmin ? 8 : 12}
+        sideOffset={inAdmin || inBar ? 8 : 12}
+        collisionPadding={8}
         className="w-72 rounded-2xl p-1.5 shadow-xl duration-200"
         {...hoverProps}
         onInteractOutside={(e) => {
@@ -146,28 +172,39 @@ export function AccountMenu({ me, inAdmin = false }: { me: SessionUser; inAdmin?
 }
 
 /** Misafirin hesap menüsü (karar #67): profil simgesi; Giriş Yap ve Kayıt Ol içinde. Girişten sonra bulunulan sayfaya dönülür. */
-export function GuestMenu() {
-  const { open, onOpenChange, byHover, hoverProps } = useHoverMenu(true)
+export function GuestMenu({ placement = 'header' }: { placement?: Placement }) {
+  const inBar = placement === 'bar'
+  const { open, onOpenChange, byHover, hoverProps } = useHoverMenu(!inBar)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const { pathname, search } = useLocation()
 
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange} modal={false}>
       <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          aria-label="Giriş yap veya kayıt ol"
-          ref={triggerRef}
-          {...hoverProps}
-          onPointerDown={(e) => byHover.current && e.preventDefault()}
-          className="grid size-9 place-items-center rounded-full text-foreground/80 transition-colors hover:bg-muted hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none data-[state=open]:bg-muted data-[state=open]:text-primary"
-        >
-          <UserIcon className="size-5" aria-hidden />
-        </button>
+        {inBar ? (
+          <button type="button" ref={triggerRef} className={barItemClass}>
+            <UserIcon className="size-5.5" aria-hidden />
+            <span className={barLabelClass}>Hesabım</span>
+            <span className="sr-only">: giriş yap veya kayıt ol</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            aria-label="Giriş yap veya kayıt ol"
+            ref={triggerRef}
+            {...hoverProps}
+            onPointerDown={(e) => byHover.current && e.preventDefault()}
+            className="grid size-9 place-items-center rounded-full text-foreground/80 transition-colors hover:bg-muted hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none data-[state=open]:bg-muted data-[state=open]:text-primary"
+          >
+            <UserIcon className="size-5" aria-hidden />
+          </button>
+        )}
       </DropdownMenuTrigger>
       <DropdownMenuContent
+        side={inBar ? 'top' : 'bottom'}
         align="end"
-        sideOffset={12}
+        sideOffset={inBar ? 8 : 12}
+        collisionPadding={8}
         className="w-60 rounded-xl p-1.5 shadow-xl duration-200"
         {...hoverProps}
         onInteractOutside={(e) => {

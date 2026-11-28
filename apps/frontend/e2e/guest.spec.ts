@@ -13,6 +13,8 @@ test.use({ storageState: NO_SESSION })
 
 /** Misafirin profil simgesi (karar #67) */
 const guestMenu = (page: Page) => page.getByRole('banner').getByRole('button', { name: 'Giriş yap veya kayıt ol' })
+/** Telefon düzeninde (48em altı) hesap ve İlan Ver alt çubuktadır (karar #68) */
+const bottomNav = (page: Page) => page.getByRole('navigation', { name: 'Alt menü' })
 
 test('misafir üst menüsü: bildirim ve mesaj yok; profil simgesinde Giriş Yap (aynı sayfaya döner) ve Kayıt Ol', async ({ page }) => {
   await page.goto('/ilanlar?min=100')
@@ -185,17 +187,21 @@ test('misafir üst menüsü her ekran boyunda ve büyük yazıda sığar', async
       await page.waitForLoadState('networkidle')
       for (const width of [320, 360, 768, 1024, 1366, 1920]) {
         await page.setViewportSize({ width, height: 800 })
-        await expect(guestMenu(page)).toBeInViewport({ ratio: 1 })
-        await expect(page.getByRole('banner').getByRole('link', { name: 'İlan Ver' })).toBeInViewport({ ratio: 1 })
+        const phone = await bottomNav(page).isVisible()
+        // Telefon düzeni ekranın em genişliğine bağlı: %150 yazıda 768 ve 1024 px de telefon düzenidir
+        expect(phone, `${width} px, yazı ${standard}`).toBe(width < 48 * standard)
+        const place = phone ? bottomNav(page) : page.getByRole('banner')
+        await expect(phone ? bottomNav(page).getByRole('button', { name: /^Hesabım/ }) : guestMenu(page)).toBeInViewport({ ratio: 1 })
+        await expect(place.getByRole('link', { name: 'İlan Ver' })).toBeInViewport({ ratio: 1 })
         await expectNoHorizontalOverflow(page, `misafir ${path} @ ${width} px, yazı ${standard}`)
         if (standard === 16) await expectNoBrokenWords(page, `misafir ${path} @ ${width} px`)
       }
     }
   }
-  // Telefonda da profil simgesinden
+  // Telefonda alt çubuktaki Hesabım'dan (karar #68)
   await cdp.send('Page.setFontSizes', { fontSizes: { standard: 16, fixed: 13 } })
   await page.setViewportSize({ width: 360, height: 740 })
-  await guestMenu(page).click()
+  await bottomNav(page).getByRole('button', { name: /^Hesabım/ }).click()
   await page.getByRole('menuitem', { name: 'Kayıt Ol' }).click()
   await expect(page).toHaveURL('/kayit')
 })

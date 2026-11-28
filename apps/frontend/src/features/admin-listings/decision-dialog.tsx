@@ -64,7 +64,7 @@ const COPY: Record<ModerationAction, Copy> = {
     presets: [
       'Yasaklı ilan: ilaç ve tıbbi malzeme satışı yapılamaz.',
       'Yasaklı ilan: size ait olmayan ürün satılamaz.',
-      'İlan kişisel ya da gizli bilgi içeriyor.',
+      'İlan kişisel veya gizli bilgi içeriyor.',
       'Yasaklı ilan: silah veya tehlikeli ürün.',
     ],
     submitting: 'Kaldırılıyor…',

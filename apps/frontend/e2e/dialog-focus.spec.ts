@@ -41,13 +41,19 @@ test.describe('üye', () => {
     await closeAndExpectFocus(page, more)
   })
 
-  test('telefon menüsü (çekmece) menü düğmesine döner', async ({ page }) => {
-    await page.setViewportSize({ width: 360, height: 740 })
-    await page.goto('/ilanlarim')
-    const menu = page.getByRole('button', { name: 'Menüyü aç' })
-    await openWithKeyboard(page, menu)
-    await closeAndExpectFocus(page, menu)
-  })
+  // Telefonda alt çubuktaki Kategoriler (karar #68), tablette üstteki hamburger açar
+  for (const [width, name] of [
+    [360, 'Kategoriler'],
+    [820, 'Menüyü aç'],
+  ] as const) {
+    test(`${width} px: menü (çekmece) açan düğmeye döner (${name})`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 740 })
+      await page.goto('/ilanlarim')
+      const menu = page.getByRole('button', { name, exact: true })
+      await openWithKeyboard(page, menu)
+      await closeAndExpectFocus(page, menu)
+    })
+  }
 })
 
 test.describe('moderatör', () => {

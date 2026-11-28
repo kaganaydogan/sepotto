@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import { Link } from 'react-router'
-import { ChevronDownIcon, HomeIcon, LayoutGridIcon } from 'lucide-react'
+import { ChevronDownIcon, LayoutGridIcon } from 'lucide-react'
 import type { CategoryOption } from '@sepotto/shared'
 import { CategoryIcon } from '@/features/catalog/category-icon-view'
 import { searchHref, useCategoryOptions } from '@/features/catalog/queries'
@@ -13,8 +13,9 @@ const linkClass =
   'flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-medium transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none'
 
 /**
- * Telefon/tablet menüsü (karar #61): gezinme ve kategoriler (dokununca alt kategoriler açılır), yasal metinler.
- * Hesap sayfaları, Giriş Yap / Kayıt Ol ve İlan Ver burada YOK; hepsi üst menüde her ekranda görünür.
+ * Telefon/tablet menüsü (karar #61): tüm ilanlar ve kategoriler (dokununca alt kategoriler açılır), yasal metinler.
+ * Tablette üstteki hamburgerle, telefonda alt çubuktaki "Kategoriler" ile açılır (karar #68). Ana sayfa (logo, alt çubuk),
+ * hesap sayfaları, Giriş Yap / Kayıt Ol ve İlan Ver burada YOK: her hedefin tek yeri vardır.
  */
 export function MobileMenu({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
@@ -39,10 +40,6 @@ function MenuBody({ close }: { close: () => void }) {
   return (
     <div className="space-y-4 p-4">
       <nav aria-label="Sayfalar" className="space-y-0.5">
-        <Link to="/" onClick={close} className={linkClass}>
-          <HomeIcon className="size-4.5 text-muted-foreground" aria-hidden />
-          Ana sayfa
-        </Link>
         <Link to="/ilanlar" onClick={close} className={linkClass}>
           <LayoutGridIcon className="size-4.5 text-muted-foreground" aria-hidden />
           Tüm ilanlar

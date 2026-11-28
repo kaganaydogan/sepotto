@@ -19,6 +19,12 @@ const suggestions = (page: Page, name: string) => searchForm(page).getByRole('re
 const panel = (page: Page) => page.locator('.category-panel')
 /** Sayfanın boş bir yeri: fare menüden uzaklaşır */
 const moveAway = (page: Page) => page.mouse.move(640, 850)
+/** Telefon düzeninde (768 px ya da büyük yazıda 48em altı) hesap menüsü ve İlan Ver alt çubuktadır (karar #68) */
+const bottomNav = (page: Page) => page.getByRole('navigation', { name: 'Alt menü' })
+const accountAnywhere = async (page: Page) =>
+  (await bottomNav(page).isVisible()) ? bottomNav(page).getByRole('button', { name: /^Hesabım/ }) : account(page)
+const postAdAnywhere = async (page: Page) =>
+  ((await bottomNav(page).isVisible()) ? bottomNav(page) : banner(page)).getByRole('link', { name: 'İlan Ver' })
 const headerBottom = (page: Page) => page.locator('header').evaluate((el) => Math.round(el.getBoundingClientRect().bottom))
 
 test.describe('üye', () => {
@@ -29,15 +35,20 @@ test.describe('üye', () => {
     test(`${width} px: aynı bağlantı iki yerde yok; İlanlarım ve Profilim yalnız hesap menüsünde`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 })
       await page.goto('/ilanlar')
-      await expect(account(page)).toBeVisible()
-      await expect(banner(page).getByRole('link', { name: 'İlan Ver' })).toBeInViewport({ ratio: 1 })
+      const phone = width < 768
+      await expect(bottomNav(page)).toBeVisible({ visible: phone })
+      const accountButton = await accountAnywhere(page)
+      await expect(accountButton).toBeVisible()
+      await expect(await postAdAnywhere(page)).toBeInViewport({ ratio: 1 })
 
-      const visible = await banner(page)
+      // Üst menü ve (telefonda) alt çubuk birlikte: ikisinde aynı adres olmaz
+      const visible = await page
+        .locator('header, nav[aria-label="Alt menü"]')
         .getByRole('link')
         .evaluateAll((links) =>
           links.filter((a) => a.checkVisibility({ visibilityProperty: true })).map((a) => a.getAttribute('href')),
         )
-      await account(page).click()
+      await accountButton.click()
       const items = page.getByRole('menuitem')
       await expect(items.filter({ hasText: 'İlanlarım' })).toHaveCount(1)
       const inMenu = await items.evaluateAll((links) => links.map((a) => a.getAttribute('href')).filter(Boolean))
@@ -46,7 +57,11 @@ test.describe('üye', () => {
       await expect(page.getByRole('menu')).toBeHidden()
 
       let inDrawer: (string | null)[] = []
-      const menuButton = banner(page).getByRole('button', { name: 'Menüyü aç' })
+      // Tablette üstteki hamburger, telefonda alt çubuktaki Kategoriler açar; ikisi aynı anda görünmez
+      const menuButton = phone
+        ? bottomNav(page).getByRole('button', { name: 'Kategoriler' })
+        : banner(page).getByRole('button', { name: 'Menüyü aç' })
+      if (phone) await expect(banner(page).getByRole('button', { name: 'Menüyü aç' })).toBeHidden()
       if (await menuButton.isVisible()) {
         await menuButton.click()
         const drawer = page.getByRole('dialog', { name: 'Menü' })
@@ -54,20 +69,24 @@ test.describe('üye', () => {
         inDrawer = await drawer.getByRole('link').evaluateAll((links) => links.map((a) => a.getAttribute('href')))
         expect(inDrawer).toContain('/ilanlar')
       }
-      // Logo ve çekmecedeki "Ana sayfa" dışında hiçbir adres tekrar etmez
+      // Ana sayfa yalnız logoda (telefonda bir de alt çubukta); onun dışında hiçbir adres tekrar etmez
+      expect(inDrawer).not.toContain('/')
       const all = [...visible, ...inMenu, ...inDrawer].filter((href) => href !== '/')
       expect(all.length, all.join(' ')).toBe(new Set(all).size)
     })
   }
 
   test('favori, mesaj, bildirim ve sepet simgeleri görünür, "yakında" der, tıklayınca bir yere gitmez', async ({ page }) => {
-    await page.goto('/ilanlar')
     for (const name of ['Favorilerim', 'Mesajlarım', 'Bildirimler', 'Sepetim']) {
+      // Her simge temiz sayfada: önceki bildirim sağ üstte simgelerin üstünde durmasın
+      await page.goto('/ilanlar')
       const button = banner(page).getByRole('button', { name: `${name} (yakında)` })
       await expect(button).toBeVisible()
       await expect(button).toBeDisabled()
       await button.click({ force: true })
       await expect(page).toHaveURL('/ilanlar')
+      // Dokunmatik ekranda ipucu çıkmaz: tıklayınca kısa bildirim nedenini söyler
+      await expect(page.getByText(`${name} çok yakında açılacak.`)).toBeVisible()
     }
   })
 
@@ -356,7 +375,7 @@ test.describe('dokunmatik geniş ekran', () => {
 test.describe('yönetici', () => {
   test.use({ storageState: sessionFile('admin') })
 
-  test('zil çalışır; 320 px ve %150 yazıda zil, hesap ve İlan Ver yan yana sığar', async ({ page }) => {
+  test('zil çalışır; 320 px ve %150 yazıda zil, hesap ve İlan Ver ekrana sığar (telefonda hesap ve İlan Ver alt çubukta)', async ({ page }) => {
     await page.goto('/ilanlar')
     await banner(page).getByRole('button', { name: /^Bildirimler/ }).click()
     await expect(page.getByRole('menuitem', { name: 'Yönetim paneline git' })).toBeVisible()
@@ -367,10 +386,12 @@ test.describe('yönetici', () => {
       for (const width of [320, 360, 768, 1024]) {
         await page.setViewportSize({ width, height: 640 })
         await page.reload()
+        // Zil oturum bilgisiyle gelir: o göründüğünde alt çubuk da kurulmuştur (hangi düzende olduğumuz belli)
+        await expect(banner(page).getByRole('button', { name: /^Bildirimler/ })).toBeVisible()
         for (const item of [
           banner(page).getByRole('button', { name: /^Bildirimler/ }),
-          account(page),
-          banner(page).getByRole('link', { name: 'İlan Ver' }),
+          await accountAnywhere(page),
+          await postAdAnywhere(page),
         ]) {
           await expect(item).toBeInViewport({ ratio: 1 })
         }
