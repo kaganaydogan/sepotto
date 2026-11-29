@@ -1,16 +1,22 @@
-import { keepPreviousData, useQuery, type QueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useQuery, type QueryClient } from '@tanstack/react-query'
 import type { HomeShelvesResponse, ListingSearchResponse } from '@sepotto/shared'
 import { api } from '@/lib/api'
 import { apiQuery, readFilters, type SearchFilters } from './search-params'
 
 const KEY = 'listing-search'
 
-/** İlan Ara: GET /listings. Filtre/sayfa değişirken eski sonuçlar ekranda kalır (titreme olmaz). */
+/**
+ * İlan Ara (karar #71): GET /listings sayfa sayfa; sonraki sayfa listenin sonuna eklenir. Anahtar yalnız
+ * süzgeçlerdir: kaç sayfa yüklendiği adreste (`sayfa`) durur ama anahtarı değiştirmez. Seçenek sayıları (`facets`) yalnız
+ * 1. sayfada gelir. Süzgeç değişirken eski sonuçlar ekranda kalır (titreme olmaz).
+ */
 export function useListingSearch(filters: SearchFilters) {
-  const query = apiQuery(filters)
-  return useQuery({
-    queryKey: [KEY, query],
-    queryFn: () => api<ListingSearchResponse>(`/listings?${query}`),
+  const key = apiQuery({ ...filters, sayfa: 1 })
+  return useInfiniteQuery({
+    queryKey: [KEY, 'list', key],
+    queryFn: ({ pageParam }) => api<ListingSearchResponse>(`/listings?${apiQuery({ ...filters, sayfa: pageParam })}`),
+    initialPageParam: 1,
+    getNextPageParam: (last) => (last.page * last.pageSize < last.total ? last.page + 1 : undefined),
     placeholderData: keepPreviousData,
     // Geri tuşuyla dönülen sonuç sayfası hemen açılsın; 30 sn sonra arka planda tazelenir
     staleTime: 30_000,
@@ -21,8 +27,9 @@ export function useListingSearch(filters: SearchFilters) {
 const LATEST_QUERY = apiQuery(readFilters(new URLSearchParams()))
 
 /**
- * Ana Sayfa "Yeni eklenenler": İlan Ara'nın filtresiz ilk sayfası (karar #55). Görünürlük kuralı tek
- * yerde kalır, "Tümünü gör" bekletmeden açılır. Ana sayfa her açılışta sunucuya sorar (`staleTime: 0`): başkasının
+ * Ana Sayfa "Yeni eklenenler": İlan Ara ile aynı uç noktanın filtresiz ilk sayfası (karar #55): görünürlük kuralı
+ * tek yerde kalır. Önbellek İlan Ara ile paylaşılmaz (o sayfa sayfa yüklenir, karar #71; "Tümünü gör" kendi isteğini atar).
+ * Ana sayfa her açılışta sunucuya sorar (`staleTime: 0`): başkasının
  * kaldırılan ilanı önbellekten gelmesin; bellekteki kartlar o sırada ekranda kalır.
  */
 export function useLatestListings() {
@@ -46,8 +53,8 @@ export function useHomeShelves() {
 }
 
 /**
- * Üst menünün kısa listeleri (karar #61): arama önerileri ve kategori panelindeki son ilanlar. İlan Ara ile aynı sorgu ve
- * önbellek: görünürlük kuralı tek yerde kalır, arkasından İlan Ara açılınca sonuç hazırdır. Yalnız `enabled` iken istenir.
+ * Üst menünün kısa listeleri (karar #61): arama önerileri ve kategori panelindeki son ilanlar. İlan Ara ile aynı uç nokta:
+ * görünürlük kuralı tek yerde kalır (önbellek paylaşılmaz, İlan Ara sayfa sayfa yüklenir, karar #71). Yalnız `enabled` iken istenir.
  */
 export function useListingPreview(filters: Partial<SearchFilters>, enabled: boolean) {
   const query = apiQuery({ ...readFilters(new URLSearchParams()), ...filters })

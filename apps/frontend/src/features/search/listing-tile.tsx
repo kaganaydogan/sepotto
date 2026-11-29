@@ -1,19 +1,21 @@
 import { Link } from 'react-router'
 import { ImageIcon, UserRoundIcon } from 'lucide-react'
-import { formatPrice, type SearchListingItem } from '@sepotto/shared'
+import { ITEM_CONDITION_LABELS, formatPrice, type SearchListingItem } from '@sepotto/shared'
 import { cn } from '@/lib/utils'
-import { formatDateTime, formatRelative } from '@/features/admin-users/format'
 import { listingHref } from './search-params'
 
 /** Başlık telefonda (dar sütun) iki satırlık yer tutar: yan yana kartlar ve iskelet aynı boyda kalır */
-const TITLE_ROOM = 'min-h-[2.7em] lg:min-h-[1.35em]'
+const TITLE_ROOM = 'min-h-[2.7em]'
 
 /**
- * Herkese açık ilan kartı (karar #67): İlan Ara, Ana Sayfa ve benzer ilanlar. Çerçevesiz kare fotoğraf, altında fiyat,
- * başlık, kategori ve yayın tarihi. Bütün kart tıklanır: başlık bağlantısı kartın tamamını kaplar
- * (`after:absolute after:inset-0`); ekran okuyucuda tek bağlantı, adı ilan başlığı olur.
+ * Herkese açık ilan kartı (karar #67, #71): İlan Ara, Ana Sayfa ve benzer ilanlar. Çerçevesiz kare fotoğraf, altında
+ * fiyat, başlık ve "● İkinci el · İzmir" (alıcının ilk sorduğu iki şey). Sıfır ürünün fotoğrafında rozet; kendi ilanında
+ * "Sizin ilanınız" (o öncelikli). Durumu/şehri yazılmamış eski ilanda yerine kategori çıkar.
+ * Bütün kart tıklanır: başlık bağlantısı kartın tamamını kaplar (`after:absolute after:inset-0`); ekran okuyucuda tek
+ * bağlantı, adı ilan başlığı olur.
  */
 export function ListingTile({ listing: l }: { listing: SearchListingItem }) {
+  const meta = [l.condition && ITEM_CONDITION_LABELS[l.condition], l.city].filter(Boolean)
   return (
     <article className="group/tile relative flex w-full min-w-0 flex-col rounded-lg focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-4 focus-within:ring-offset-background">
       <div className="relative aspect-square overflow-hidden rounded-lg bg-muted ring-1 ring-foreground/4 ring-inset">
@@ -23,18 +25,25 @@ export function ListingTile({ listing: l }: { listing: SearchListingItem }) {
             alt=""
             loading="lazy"
             decoding="async"
-            className="size-full object-cover transition-transform duration-700 ease-out group-hover/tile:scale-[1.03]"
+            className="size-full object-cover transition-transform duration-900 ease-[cubic-bezier(.22,1,.36,1)] group-hover/tile:scale-[1.045]"
           />
         ) : (
           <span className="grid size-full place-items-center text-muted-foreground">
             <ImageIcon className="size-6" aria-hidden />
           </span>
         )}
-        {l.isOwn && (
-          <span className="absolute top-2 left-2 flex items-center gap-1 rounded-full bg-info-soft px-2 text-[11px] leading-5 font-medium text-info-strong ring-1 ring-info/20">
+        {l.isOwn ? (
+          <span className="absolute top-2 left-2 flex items-center gap-1 rounded-full bg-info-soft px-2 text-[0.6875rem] leading-5 font-medium text-info-strong ring-1 ring-info/20">
             <UserRoundIcon className="size-3 text-info" aria-hidden />
             Sizin ilanınız
           </span>
+        ) : (
+          l.condition === 'NEW' && (
+            // Ekran okuyucu durumu alttaki satırdan okur; rozet yalnız göz için
+            <span aria-hidden className="absolute top-2 left-2 rounded-sm bg-card px-2 text-[0.6875rem] leading-5 font-semibold shadow-xs">
+              {ITEM_CONDITION_LABELS.NEW}
+            </span>
+          )
         )}
       </div>
 
@@ -50,17 +59,25 @@ export function ListingTile({ listing: l }: { listing: SearchListingItem }) {
             {l.title}
           </Link>
         </h3>
-        {/* Yer darsa kategori kısalır, tarih hep okunur */}
-        <p className="mt-1 flex gap-x-1 text-[0.8rem] leading-5 text-muted-foreground">
-          {l.categoryPath && (
+        {/* Yer darsa şehir kısalır, durum hep okunur */}
+        <p className="mt-1 flex min-w-0 items-center gap-x-1.5 text-[0.8rem] leading-5 text-muted-foreground">
+          {meta.length > 0 ? (
             <>
-              <span className="min-w-0 truncate">{l.categoryPath.split(' › ').at(-1)}</span>
-              <span aria-hidden>·</span>
+              {l.condition && (
+                <span className="flex shrink-0 items-center gap-1.5 font-medium text-foreground/80">
+                  <span
+                    aria-hidden
+                    className={cn('size-1.5 rounded-full', l.condition === 'NEW' ? 'bg-primary' : 'bg-muted-foreground/50')}
+                  />
+                  {ITEM_CONDITION_LABELS[l.condition]}
+                </span>
+              )}
+              {l.condition && l.city && <span aria-hidden>·</span>}
+              {l.city && <span className="min-w-0 truncate">{l.city}</span>}
             </>
+          ) : (
+            l.categoryPath && <span className="min-w-0 truncate">{l.categoryPath.split(' › ').at(-1)}</span>
           )}
-          <time dateTime={l.publishedAt} title={formatDateTime(l.publishedAt)} className="shrink-0">
-            {formatRelative(l.publishedAt)}
-          </time>
         </p>
       </div>
     </article>

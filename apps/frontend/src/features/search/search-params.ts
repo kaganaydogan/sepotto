@@ -6,6 +6,8 @@ import {
   SEARCH_DAYS,
   brandKeyOf,
   cityByCode,
+  SEARCH_DAYS_LABELS,
+  type BrandFacet,
   type CategoryOption,
   type ItemCondition,
   type SearchDays,
@@ -151,6 +153,34 @@ export function priceLabel(f: SearchFilters): string {
 }
 
 export const conditionLabel = (c: ItemCondition) => ITEM_CONDITION_LABELS[c]
+
+/** Uygulanan süzgeçlerin her biri: ekrandaki adı ve kaldırılınca adres */
+export interface AppliedFilter {
+  key: string
+  label: string
+  without: Partial<SearchFilters>
+}
+
+export function appliedFilters(f: SearchFilters, categories: CategoryOption[] | undefined, brands: BrandFacet[] | undefined): AppliedFilter[] {
+  const list: AppliedFilter[] = []
+  if (f.q) list.push({ key: 'q', label: `"${f.q}"`, without: { q: '' } })
+  if (f.kategori) {
+    const cat = findCategory(categories, f.kategori)
+    list.push({ key: 'kategori', label: cat ? (cat.child?.name ?? cat.main.name) : 'Seçili kategori', without: { kategori: undefined } })
+  }
+  if (f.durum) list.push({ key: 'durum', label: ITEM_CONDITION_LABELS[f.durum], without: { durum: undefined } })
+  if (f.sehir !== undefined) list.push({ key: 'sehir', label: cityByCode(f.sehir)?.name ?? 'Seçili şehir', without: { sehir: undefined } })
+  for (const key of f.marka) {
+    list.push({
+      key: `marka:${key}`,
+      label: brands?.find((b) => b.key === key)?.label ?? key,
+      without: { marka: f.marka.filter((k) => k !== key) },
+    })
+  }
+  if (hasPrice(f)) list.push({ key: 'fiyat', label: priceLabel(f), without: { min: undefined, max: undefined } })
+  if (f.tarih) list.push({ key: 'tarih', label: SEARCH_DAYS_LABELS[f.tarih], without: { tarih: undefined } })
+  return list
+}
 
 /** İlan Detay adresi: ilan numarasıyla, kısa ve paylaşılabilir. */
 export const listingHref = (number: number) => `/ilan/${number}`

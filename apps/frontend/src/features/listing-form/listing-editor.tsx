@@ -21,6 +21,7 @@ import {
   type ListingLimits,
   type MyListing,
   type OwnerTabStatus,
+  type UpdateListingInput,
 } from '@sepotto/shared'
 import { FormNotice } from '@/components/form-notice'
 import { ApiRequestError } from '@/lib/api'
@@ -102,6 +103,8 @@ export function ListingEditor({ formKey, startTitle = '', initial, categories, l
   /** Süren fotoğraf yüklemesi sayısı: yükleme bitmeden gönderilirse fotoğraf ilana girmez */
   const uploadingRef = useRef(0)
   const allowLeave = useRef(false)
+  /** Sunucudaki son bilinen stok: form stoğu ondan farklıysa kullanıcı değiştirmiştir, ancak o zaman gönderilir */
+  const stockBase = useRef<number | null>(initial?.stock ?? null)
   // Ana sayfadaki satış kutusundan gelen ürün adı kategori aramasına da yazılır (bir kez)
   const [startQuery] = useState(startTitle)
 
@@ -317,17 +320,25 @@ export function ListingEditor({ formKey, startTitle = '', initial, categories, l
       if (!silent) showErrors(parseErrors)
       return null
     }
+    // Stok yalnız kullanıcı değiştirdiyse gider: değiştirmediyse sunucudaki (belki İlanlarım'dan değiştirilmiş) stok korunur
+    const stockChanged = payload.stock !== stockBase.current
+    const body: UpdateListingInput = { ...payload }
+    if (!stockChanged) delete body.stock
     try {
-      const saved = listing
-        ? await listingApi.save(listing.id, payload)
-        : await listingApi.create({ ...payload, createKey })
+      const saved = listing ? await listingApi.save(listing.id, body) : await listingApi.create({ ...payload, createKey })
       applyServer(saved)
       setSavedAt(new Date(saved.updatedAt))
-      setSavedKey(JSON.stringify(payload))
+      stockBase.current = saved.stock
+      // "Kaydedilmiş hâl" sunucunun stoğuyla: stok başka yerde değiştiyse ekran da ona eşitlenir (aşağıda)
+      setSavedKey(JSON.stringify({ ...payload, stock: saved.stock }))
       // Kayıt sürerken yazmaya devam edildiyse yazılanlar korunur (yalnız "kaydedilmiş hâl" güncellenir). Kendiliğinden
       // kayıtta kullanıcı yazıyor olabilir: alanlar hiç değiştirilmez, ekrandaki hata yazıları da kalır.
       const typedDuringSave = JSON.stringify(getValues()) !== JSON.stringify(sent)
       reset(toFormValues(saved, categories), typedDuringSave || silent ? { keepValues: true, keepErrors: silent } : undefined)
+      // Kullanıcı stoğa dokunmadıysa ekrandaki stok sunucununki olur (keepValues'ta eski değer kalırdı, yanlış görünürdü)
+      if (!stockChanged && getValues('stock') === sent.stock && sent.stock !== String(saved.stock)) {
+        setValue('stock', String(saved.stock), { shouldDirty: false })
+      }
       if (!typedDuringSave) dirtyRef.current = false
       if (!listing) {
         // Adres /ilan-ver/<id> olsun (adım korunur): sayfa yenilenince taslak açılır. Form yeniden kurulmaz (aynı formKey).

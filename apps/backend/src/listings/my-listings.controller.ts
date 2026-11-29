@@ -15,15 +15,16 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
   createListingSchema,
-  listingDraftSchema,
   listingIdSchema,
   myListingListQuerySchema,
   photoIdSchema,
   priceHintQuerySchema,
   publishedEditSchema,
   reorderPhotosSchema,
+  updateListingSchema,
   updateStockSchema,
   type ListingDraftData,
+  type UpdateListingData,
   type ListingLimits,
   type ListingPhotoView,
   type MyListing,
@@ -99,7 +100,7 @@ export class MyListingsController {
   update(
     @CurrentUser() user: AuthUser,
     @Param('id', { schema: listingIdSchema }) id: string,
-    @Body({ schema: listingDraftSchema }) body: ListingDraftData,
+    @Body({ schema: updateListingSchema }) body: UpdateListingData,
   ): Promise<MyListing> {
     return this.listings.update(user, id, body);
   }

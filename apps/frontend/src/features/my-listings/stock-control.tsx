@@ -19,7 +19,7 @@ export function StockControl({ listing: l }: { listing: MyListingListItem }) {
   const [open, setOpen] = useState(false)
   if (!EDITABLE.includes(l.status)) return null
   return (
-    <p className="mt-1 text-[13px] text-muted-foreground">
+    <p className="mt-1 text-[0.8125rem] text-muted-foreground">
       <span className={cn('tabular-nums', l.stock === 0 && 'font-semibold text-warning-strong')}>
         {l.stock === 0 ? 'Tükendi (stok 0)' : `Stok: ${l.stock}`}
       </span>

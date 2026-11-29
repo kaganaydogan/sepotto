@@ -7,7 +7,7 @@
  *   1. Onaya gönderilen ilanda ürün durumu ve şehir zorunlu; şehir listeden, fiyat yalnız TL ve en az 1 TL.
  *   2. Stok yeniden onaya düşürmez ve ilanın sürümünü değiştirmez; stoğu biten ilan listelerden çıkar, sayfası açılır.
  *   3. Kapatılan kategorideki ilan herkese kapanır (fotoğrafı dahil), kategori açılınca geri gelir; onaylanamaz.
- *   4. Arama süzgeçleri (durum, şehir, marka) ve marka seçenekleri sunucuda doğru hesaplanır.
+ *   4. Arama süzgeçleri (durum, şehir, marka), marka seçenekleri ve seçenek sayıları (karar #71) sunucuda doğru hesaplanır.
  *   5. Fiyat yardımcısı (İlan Ver): yalnız başka satıcıların listelenen ilanları; en az 5 ilan; durum yetmezse kategori.
  */
 import { INestApplication } from '@nestjs/common';
@@ -18,6 +18,7 @@ import { randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import path from 'node:path';
 import {
+  PRICE_BUCKET_EDGES,
   PRICE_HINT_MIN_LISTINGS,
   type PriceHintResponse,
   type AdminCategoryDetail,
@@ -250,6 +251,19 @@ describe('Ürün bilgisi (e2e)', () => {
     expect(last.reason).toBe('Ürün durumu, Marka, Şehir');
   });
 
+  it('2. taslak kaydı stok göndermezse stoğa dokunmaz: açık form İlanlarım\'dan değiştirilen stoğu ezmez', async () => {
+    const l = await listing(`${word('ezme')} telefon`, 'DRAFT', { stock: 3 });
+    // Başka sekmede İlanlarım'dan "tükendi" yapıldı
+    await me.patch(`${MY}/${l.id}/stock`, { stock: 0 }).expect(200);
+    // Açık formun kendiliğinden kaydı: içerik değişti, stok gönderilmedi → 0 kalır (eskiden varsayılan 1 yazılırdı)
+    const content = { categoryId: category.phone, title: l.title, ...CONTENT, description: `${CONTENT.description} Şarj aleti de var.` };
+    expect((await me.patch(`${MY}/${l.id}`, content).expect(200)).body).toMatchObject({ stock: 0, description: content.description });
+    // Kullanıcı stoğu formda değiştirdiyse gönderilir ve yazılır
+    expect((await me.patch(`${MY}/${l.id}`, { ...content, stock: 5 }).expect(200)).body).toMatchObject({ stock: 5 });
+    // Stok yine sınırlar içinde olmalı
+    await me.patch(`${MY}/${l.id}`, { ...content, stock: 1000 }).expect(400);
+  });
+
   it('2. stoğu biten ilan arama, ana sayfa ve benzer ilanlardan çıkar; ilan sayfası açılır ("Tükendi")', async () => {
     const w = word('tukendi');
     const l = await listing(`${w} saat`, 'PUBLISHED');
@@ -390,6 +404,52 @@ describe('Ürün bilgisi (e2e)', () => {
     const item = (await search({ q: w, brands: 'samsung' })).items[0];
     expect(item).toMatchObject({ condition: 'USED', city: 'Ankara' });
     expect(JSON.stringify(item)).not.toMatch(/brandKey|ownerId|stock/);
+  });
+
+  it('4. seçenek sayıları (karar #71): her süzgeç kendisi dışındakilere göre sayılır; yalnız listelenen ilanlar', async () => {
+    const w = word('sayi');
+    // Telefon (alt kategori) ve Bilgisayar; İstanbul / İzmir; 1. sayfada fiyat dilimleri: 450 → [250,500), 4500 → [3000,5000)
+    await listing(`${w} A`, 'PUBLISHED', { condition: 'NEW', city: 'İstanbul', price: 450 });
+    await listing(`${w} B`, 'PUBLISHED', { condition: 'USED', city: 'İstanbul', price: 4500 });
+    await listing(`${w} C`, 'PUBLISHED', { condition: 'USED', city: 'İzmir', price: 4500, categoryId: category.laptop });
+    // Sayılmamalı: onay bekleyen, taslak, stoğu biten
+    await listing(`${w} bekleyen`, 'PENDING_REVIEW', { city: 'İstanbul' });
+    await listing(`${w} taslak`, 'DRAFT', { city: 'İstanbul' });
+    const out = await listing(`${w} tükendi`, 'PUBLISHED', { city: 'İstanbul' });
+    await me.patch(`${MY}/${out.id}/stock`, { stock: 0 }).expect(200);
+
+    const res = await search({ q: w, city: 34, condition: 'USED' }); // İstanbul + İkinci el → yalnız B
+    expect(titles(res)).toEqual([`${w} B`]);
+    const f = res.facets!;
+    // Durum: şehir süzgeci duruyor, durum çıkarıldı → İstanbul'daki A (Sıfır) ve B (İkinci el)
+    expect(f.conditions).toEqual({ all: 2, NEW: 1, USED: 1 });
+    // Şehir: durum duruyor, şehir çıkarıldı → İkinci el olan B (İstanbul) ve C (İzmir); kodlarıyla
+    expect(f.cities).toEqual([
+      { code: 34, name: 'İstanbul', count: 1 },
+      { code: 35, name: 'İzmir', count: 1 },
+    ]);
+    // Kategori: ana kategori, alt kategorilerinin toplamı
+    expect(f.categories).toEqual({ [category.main]: 1, [category.phone]: 1 });
+    // Tarih: hepsi bugün yayına girdi
+    expect(f.days).toEqual({ all: 1, 1: 1, 7: 1, 30: 1 });
+    // Fiyat: fiyat süzgeci olmasa da dilimler yalnız öbür süzgeçlere uyanlar (B: 4500)
+    const bucket = (price: number) => PRICE_BUCKET_EDGES.findLastIndex((e) => price >= e);
+    expect(f.prices).toHaveLength(PRICE_BUCKET_EDGES.length);
+    expect(f.prices[bucket(4500)]).toBe(1);
+    expect(f.prices.reduce((a, b) => a + b, 0)).toBe(1);
+    // Fiyat süzgeci fiyat dilimlerini değiştirmez (kendi süzgeci çıkarılır); öbür sayıları daraltır
+    const cheap = (await search({ q: w, maxPrice: 1000 })).facets!;
+    expect(cheap.prices[bucket(450)]).toBe(1);
+    expect(cheap.prices[bucket(4500)]).toBe(2);
+    expect(cheap.conditions).toEqual({ all: 1, NEW: 1, USED: 0 });
+
+    // Seçili il öbür süzgeçlerle hiç ilan getirmese de listede kalır (kullanıcı kaldırabilsin)
+    const ankara = (await search({ q: w, city: 6 })).facets!; // 6 = Ankara
+    expect(ankara.cities).toContainEqual({ code: 6, name: 'Ankara', count: 0 });
+    // Sonraki sayfalar sayıları yeniden hesaplamaz (kendiliğinden yükleme aynı süzgeçle gelir)
+    const page2 = await search({ q: w, page: 2 });
+    expect(page2.facets).toBeNull();
+    expect(page2.brands).toEqual([]);
   });
 
   it('4. misafir de aynı süzgeçleri kullanır; sonuçlar giriş yapmış üyeyle aynıdır (karar #63)', async () => {

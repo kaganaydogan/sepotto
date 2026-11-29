@@ -31,7 +31,7 @@ function SheetContent({
   side = 'left',
   closeClassName,
   ...props
-}: React.ComponentProps<typeof SheetPrimitive.Content> & { side?: 'left' | 'right'; closeClassName?: string }) {
+}: React.ComponentProps<typeof SheetPrimitive.Content> & { side?: 'left' | 'right' | 'bottom'; closeClassName?: string }) {
   return (
     <SheetPrimitive.Portal>
       <SheetPrimitive.Overlay
@@ -40,12 +40,16 @@ function SheetContent({
       />
       <SheetSurface
         className={cn(
-          'fixed inset-y-0 z-50 flex h-full w-72 max-w-[85vw] flex-col shadow-2xl transition ease-in-out',
+          'fixed z-50 flex flex-col shadow-2xl transition ease-in-out',
+          side !== 'bottom' && 'inset-y-0 h-full w-72 max-w-[85vw]',
           'data-[state=closed]:animate-out data-[state=closed]:duration-200 data-[state=open]:animate-in data-[state=open]:duration-300 motion-reduce:animate-none',
           side === 'left' &&
             'left-0 data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left',
           side === 'right' &&
             'right-0 data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right',
+          // Telefonda alttan açılan çekmece (İlan Ara süzgeçleri): başparmakla ulaşılır, ekranın en çok %88'i
+          side === 'bottom' &&
+            'inset-x-0 bottom-0 max-h-[88dvh] rounded-t-2xl data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom',
           className,
         )}
         {...props}

@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import type {
   CreateListingInput,
-  ListingDraftInput,
+  UpdateListingInput,
   ListingLimits,
   ItemCondition,
   ListingPhotoView,
@@ -57,7 +57,7 @@ export function usePriceHint(categoryId: string | null, condition: ItemCondition
 /** İlan formu istekleri. Her biri ilanın güncel hâlini döndürür. */
 export const listingApi = {
   create: (body: CreateListingInput) => api<MyListing>('/my/listings', { method: 'POST', body }),
-  save: (id: string, body: ListingDraftInput) => api<MyListing>(`/my/listings/${id}`, { method: 'PATCH', body }),
+  save: (id: string, body: UpdateListingInput) => api<MyListing>(`/my/listings/${id}`, { method: 'PATCH', body }),
   submit: (id: string) => api<MyListing>(`/my/listings/${id}/submit`, { method: 'POST' }),
   addPhoto: (id: string, file: File) => {
     const form = new FormData()

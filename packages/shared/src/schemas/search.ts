@@ -141,12 +141,51 @@ export interface BrandFacet {
   count: number;
 }
 
+/** Şehir süzgecinde gösterilen il sayısı (en çok ilanı olanlar; seçili il her zaman listede kalır). Öbür iller aranarak seçilir. */
+export const CITY_FACET_LIMIT = 6;
+
+/**
+ * Fiyat dağılımı dilimlerinin alt sınırları (TL, karar #71). Dilim `i` = [sınır[i], sınır[i+1]); son dilimin üstü açıktır.
+ * Yuvarlak sayılar: arama sayfasındaki kaydırıcı bu değerlere oturur ("3.300 TL" gibi garip sınır çıkmaz).
+ */
+export const PRICE_BUCKET_EDGES = [0, 100, 250, 500, 1000, 1500, 2000, 3000, 5000, 7500, 10000, 15000, 20000, 30000, 50000, 75000, 100000] as const;
+
+/** Şehir süzgecindeki bir seçenek: plaka kodu (adreste), il adı ve süzgeçlere uyan ilan sayısı */
+export interface CityFacet {
+  code: number;
+  name: string;
+  count: number;
+}
+
+/**
+ * İlan Ara'daki seçeneklerin yanındaki sayılar (karar #71). Her biri KENDİ süzgeci dışındaki süzgeçlere uyan ilanlardan
+ * sayılır: "İstanbul 5" = öbür seçimler dururken İstanbul seçilirse 5 ilan. Yalnız listelenen ilanlar sayılır (`LISTED_WHERE`).
+ */
+export interface SearchFacets {
+  /** `all`: durum seçilmeden (durumu yazılmamış eski ilanlar dahil); öbürleri Sıfır / İkinci el */
+  conditions: Record<'all' | ItemCondition, number>;
+  /** En çok ilanı olan `CITY_FACET_LIMIT` il (ilanı olmayan il yazılmaz); seçili il sayısı 0 da olsa listededir */
+  cities: CityFacet[];
+  /** Ana ve alt kategori kimliği → ilan sayısı (ana = kendisi + alt kategorileri); ilanı olmayan yazılmaz */
+  categories: Record<string, number>;
+  /** Yayın tarihi: `all` süresiz, öbürleri son 1 / 7 / 30 gün */
+  days: Record<'all' | SearchDays, number>;
+  /** `PRICE_BUCKET_EDGES` dilimlerindeki ilan sayıları (aynı uzunlukta) */
+  prices: number[];
+}
+
 export interface ListingSearchResponse extends Paginated<SearchListingItem> {
   /**
    * Marka süzgecinin seçenekleri: marka DIŞINDAKİ süzgeçlere uyan ilanların markaları, en çok ilanı olan
    * `BRAND_FACET_LIMIT` tanesi. Seçili markalar sayısı ne olursa olsun listede kalır (kullanıcı kaldırabilsin).
+   * `facets` gibi yalnız 1. sayfada hesaplanır; sonraki sayfalarda boş liste.
    */
   brands: BrandFacet[];
+  /**
+   * Öbür seçeneklerin sayıları; YALNIZ 1. sayfada hesaplanır (sonraki sayfalar arka arkaya yüklenir, süzgeç aynıdır):
+   * 2. sayfa ve sonrasında `null`.
+   */
+  facets: SearchFacets | null;
 }
 
 /** Ana sayfada bir kategoriden gösterilen ilan sayısı: geniş ekranda tek dolu satır (karar #67) */

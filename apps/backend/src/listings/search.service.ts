@@ -1,14 +1,21 @@
 import { Injectable } from '@nestjs/common';
 import {
   BRAND_FACET_LIMIT,
+  CITY_FACET_LIMIT,
   HOME_SHELF_SIZE,
+  ITEM_CONDITIONS,
+  PRICE_BUCKET_EDGES,
+  SEARCH_DAYS,
   SEARCH_PAGE_SIZE,
   cityByCode,
+  cityByName,
   type BrandFacet,
+  type CityFacet,
   type Currency,
   type HomeShelvesResponse,
   type ListingSearchQuery,
   type ListingSearchResponse,
+  type SearchFacets,
   type SearchListingItem,
   type SearchSort,
 } from '@sepotto/shared';
@@ -57,14 +64,87 @@ export class SearchService {
   constructor(private readonly prisma: PrismaService) {}
 
   async search(viewer: AuthUser | undefined, query: ListingSearchQuery): Promise<ListingSearchResponse> {
-    const where = buildWhere(query);
+    // Tek an: sonuç ve bütün sayılar (marka dahil) aynı "son 7 gün" sınırıyla hesaplanır
+    const now = Date.now();
+    const where = buildWhere(query, now);
     const skip = (query.page - 1) * SEARCH_PAGE_SIZE;
-    const [total, rows, brands] = await Promise.all([
+    // Seçenek sayıları yalnız 1. sayfada: sonraki sayfalar aynı süzgeçle arka arkaya yüklenir, sayılar değişmez
+    const first = query.page === 1;
+    const [total, rows, brands, facets] = await Promise.all([
       this.prisma.listing.count({ where }),
       this.prisma.listing.findMany({ where, select: SEARCH_ITEM_SELECT, orderBy: ORDER[query.sort], skip, take: SEARCH_PAGE_SIZE }),
-      this.brandFacets(query),
+      first ? this.brandFacets(query, now) : [],
+      first ? this.facets(query, now) : null,
     ]);
-    return { items: rows.map((r) => toSearchItem(r, viewer)), total, page: query.page, pageSize: SEARCH_PAGE_SIZE, brands };
+    return { items: rows.map((r) => toSearchItem(r, viewer)), total, page: query.page, pageSize: SEARCH_PAGE_SIZE, brands, facets };
+  }
+
+  /**
+   * Seçeneklerin yanındaki sayılar (karar #71). Her süzgecin sayısı o süzgeç çıkarılarak hesaplanır; bütün sorgular
+   * veritabanında toplanır (satır taşınmaz) ve aynı anda çalışır. Kendi ilanı da sayılır: arama sonucuyla tutarlı.
+   */
+  private async facets(query: ListingSearchQuery, now: number): Promise<SearchFacets> {
+    const without = (change: Partial<ListingSearchQuery>) => buildWhere({ ...query, ...change }, now);
+    const daysWhere = without({ days: undefined });
+    const cityWhere = without({ city: undefined });
+    const selectedCity = query.city === undefined ? undefined : cityByCode(query.city)?.name;
+
+    const [conditions, cities, selectedCityCount, categories, tree, dayCounts, prices] = await Promise.all([
+      this.prisma.listing.groupBy({ by: ['condition'], where: without({ condition: undefined }), _count: { _all: true } }),
+      this.prisma.listing.groupBy({
+        by: ['city'],
+        where: { AND: [cityWhere, { city: { not: null } }] },
+        _count: { _all: true },
+        orderBy: [{ _count: { city: 'desc' } }, { city: 'asc' }],
+        take: CITY_FACET_LIMIT,
+      }),
+      selectedCity ? this.prisma.listing.count({ where: { AND: [cityWhere, { city: selectedCity }] } }) : 0,
+      this.prisma.listing.groupBy({ by: ['categoryId'], where: without({ categoryId: undefined }), _count: { _all: true } }),
+      this.prisma.category.findMany({ select: { id: true, parentId: true } }),
+      Promise.all([
+        this.prisma.listing.count({ where: daysWhere }),
+        ...SEARCH_DAYS.map((d) => this.prisma.listing.count({ where: { AND: [daysWhere, { publishedAt: { gte: new Date(now - d * DAY_MS) } }] } })),
+      ]),
+      // Aynı fiyattaki ilanlar tek satırda gelir; dilimlere burada bölünür
+      this.prisma.listing.groupBy({ by: ['price'], where: without({ minPrice: undefined, maxPrice: undefined }), _count: { _all: true } }),
+    ]);
+
+    const cityFacets: CityFacet[] = cities.flatMap((g) => {
+      const city = cityByName(g.city as string);
+      return city ? [{ code: city.code, name: city.name, count: g._count._all }] : [];
+    });
+    // Seçili il en kalabalıklar arasında değilse (ya da öbür süzgeçlerle 0 kaldıysa) yine listede: kaldırılabilsin
+    if (selectedCity && !cityFacets.some((c) => c.name === selectedCity)) {
+      cityFacets.push({ code: query.city as number, name: selectedCity, count: selectedCityCount });
+    }
+
+    // Alt kategorinin sayısı ana kategoriye de eklenir (ana kategori seçilince alt kategorileri de gelir)
+    const parentOf = new Map(tree.map((c) => [c.id, c.parentId]));
+    const categoryCounts: Record<string, number> = {};
+    for (const g of categories) {
+      if (!g.categoryId) continue;
+      const parent = parentOf.get(g.categoryId);
+      for (const id of parent ? [g.categoryId, parent] : [g.categoryId]) categoryCounts[id] = (categoryCounts[id] ?? 0) + g._count._all;
+    }
+
+    const buckets = PRICE_BUCKET_EDGES.map(() => 0);
+    for (const g of prices) {
+      if (g.price === null) continue;
+      const p = g.price.toNumber();
+      buckets[PRICE_BUCKET_EDGES.findLastIndex((edge) => p >= edge)] += g._count._all;
+    }
+
+    const [all, ...last] = dayCounts;
+    return {
+      conditions: {
+        all: conditions.reduce((sum, g) => sum + g._count._all, 0),
+        ...Object.fromEntries(ITEM_CONDITIONS.map((c) => [c, conditions.find((g) => g.condition === c)?._count._all ?? 0])),
+      } as SearchFacets['conditions'],
+      cities: cityFacets,
+      categories: categoryCounts,
+      days: { all, ...Object.fromEntries(SEARCH_DAYS.map((d, i) => [d, last[i]])) } as SearchFacets['days'],
+      prices: buckets,
+    };
   }
 
   /**
@@ -72,8 +152,8 @@ export class SearchService {
    * kaç ilanı olduğu da görünsün (birden fazla marka seçilebilir). Sorgular sınırlıdır: en çok ilanı olan
    * `BRAND_FACET_LIMIT` marka + seçili olup o listede olmayanlar (en fazla `SEARCH_BRANDS_MAX`) + yazılış.
    */
-  private async brandFacets(query: ListingSearchQuery): Promise<BrandFacet[]> {
-    const facetWhere = buildWhere({ ...query, brands: undefined });
+  private async brandFacets(query: ListingSearchQuery, now: number): Promise<BrandFacet[]> {
+    const facetWhere = buildWhere({ ...query, brands: undefined }, now);
     const selected = query.brands ?? [];
 
     const top = await this.prisma.listing.groupBy({
@@ -164,7 +244,8 @@ export class SearchService {
   }
 }
 
-function buildWhere(q: ListingSearchQuery): Prisma.ListingWhereInput {
+/** `now`: "son N gün" süzgecinin başlangıcı için tek bir an (sonuç ve sayılar aynı sınırı kullansın) */
+function buildWhere(q: ListingSearchQuery, now = Date.now()): Prisma.ListingWhereInput {
   const and: Prisma.ListingWhereInput[] = [LISTED_WHERE, listingTextWhere(q.q)];
   // Ana kategori seçildiyse alt kategorilerinin ilanları; alt kategori seçildiyse yalnız onun ilanları
   if (q.categoryId) and.push({ OR: [{ categoryId: q.categoryId }, { category: { parentId: q.categoryId } }] });
@@ -175,7 +256,7 @@ function buildWhere(q: ListingSearchQuery): Prisma.ListingWhereInput {
   if (q.condition) and.push({ condition: q.condition });
   if (q.city !== undefined) and.push({ city: cityByCode(q.city)?.name ?? '' });
   if (q.brands) and.push({ brandKey: { in: q.brands } });
-  if (q.days !== undefined) and.push({ publishedAt: { gte: new Date(Date.now() - q.days * DAY_MS) } });
+  if (q.days !== undefined) and.push({ publishedAt: { gte: new Date(now - q.days * DAY_MS) } });
   return { AND: and };
 }
 

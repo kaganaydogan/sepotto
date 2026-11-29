@@ -288,7 +288,9 @@ test.describe('üye, telefonda', () => {
     await expect(menu.getByRole('link', { name: `Tüm ${parentName} ilanları` })).toBeVisible()
     await expectNoHorizontalOverflow(page, 'Mobil menü › açık kategori')
     await menu.getByRole('link', { name: children.kitap.name, exact: true }).tap()
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${parentName} › ${children.kitap.name}`)
+    // Başlık alt kategorinin adı (karar #71); telefonda ana kategori bandın kısa yolunda seçili durur
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(children.kitap.name)
+    await expect(page.getByRole('navigation', { name: 'Kategori kısa yolu' }).getByRole('link', { name: new RegExp(`^${children.kitap.name}`) })).toHaveAttribute('aria-current', 'true')
     await expect(menu).toBeHidden()
     // Yeniden açılınca kapalı başlar; arama sayfasındayken çubukta Kategoriler seçili
     await expect(bottomNav(page).getByRole('button', { name: 'Kategoriler' })).toHaveAttribute('data-active')

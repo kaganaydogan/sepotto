@@ -135,13 +135,13 @@ test.describe('üye', () => {
     const { parentName, children } = runData().category
     await category(page).hover()
     await child(page).click()
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${parentName} › ${children.kitap.name}`)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(children.kitap.name) // başlık alt kategori, ana kategori konum yolunda (karar #71)
     await expect(child(page)).toBeHidden()
     await expect(category(page)).toHaveAttribute('aria-current', 'true')
 
     await moveAway(page)
     await category(page).click()
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${parentName} ilanları`)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(parentName)
     await expect(category(page)).toHaveAttribute('aria-current', 'page')
   })
 
@@ -264,7 +264,8 @@ test.describe('üye', () => {
     }).toPass({ timeout: 10_000 })
     await target.click()
     const { parentName, children } = runData().category
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${parentName} › ${children.kitap.name}`)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(children.kitap.name) // başlık alt kategori, ana kategori konum yolunda (karar #71)
+    await expect(page.getByRole('navigation', { name: 'Konum' })).toContainText(parentName)
   })
 
   test('arama: tıklayınca odak modu açılır, Esc ve dışarı tıklama kapatır; dışarı tıklama alttaki bağlantıyı açmaz', async ({ page }) => {
@@ -326,7 +327,7 @@ test.describe('üye', () => {
     await searchBox(page).click()
     await searchBox(page).fill(parentName.toLocaleLowerCase('tr'))
     await suggestions(page, 'Kategoriler').getByRole('link', { name: new RegExp(parentName) }).click()
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${parentName} ilanları`)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(parentName)
 
     // Ortak bilgisayar: arama geçmişi tutulmaz (karar #55)
     expect(await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }))).not.toContain(tag)
@@ -389,7 +390,7 @@ test.describe('dokunmatik geniş ekran', () => {
     await page.touchscreen.tap(900, 850)
     await expect(firstChild).toBeHidden()
     await first.getByRole('link', { name, exact: true }).tap()
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${name} ilanları`)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(name)
   })
 })
 

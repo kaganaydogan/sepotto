@@ -141,6 +141,15 @@ export const createListingSchema = listingDraftSchema.extend({
 export type CreateListingInput = z.input<typeof createListingSchema>;
 
 /**
+ * PATCH /my/listings/:id — taslak kaydı. Stok İSTEĞE BAĞLIDIR ve varsayılanı yoktur: gönderilmezse sunucu stoğa dokunmaz.
+ * Form stoğu yalnız kullanıcı değiştirdiyse gönderir; açık formun kendiliğinden kaydı, bu arada İlanlarım'dan
+ * (`PATCH /my/listings/:id/stock`) değiştirilmiş stoğu eski değerle ezmesin (ör. "tükendi" yapılan ilan geri satışa çıkmasın).
+ */
+export const updateListingSchema = listingDraftSchema.extend({ stock: stockField.optional() });
+export type UpdateListingInput = z.input<typeof updateListingSchema>;
+export type UpdateListingData = z.output<typeof updateListingSchema>;
+
+/**
  * PUT /my/listings/:id/photos/order — fotoğrafların yeni sırası. İlk sıradaki fotoğraf KAPAKTIR (karar #39):
  * kapak ayrıca seçilmez, "Kapak yap" fotoğrafı başa taşır.
  */

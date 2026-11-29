@@ -97,6 +97,8 @@ export const router = createBrowserRouter([
           {
             // İlan Ara (?q=&kategori=&min=&max=&durum=&sehir=&marka=&tarih=&sirala=&sayfa=, karar #36, #52, #69)
             path: '/ilanlar',
+            // Vitrin bandı kenardan kenara (karar #71); içerik sayfanın kendi `max-w-7xl` kapsayıcısında
+            handle: { fullBleed: true, plain: true },
             lazy: () => import('@/features/search/search-page').then((m) => ({ Component: m.SearchPage })),
           },
           {

@@ -14,6 +14,7 @@ import {
   type Currency,
   type FieldErrors,
   type ListingDraftData,
+  type UpdateListingData,
   type ListingPhotoView,
   type ListingStatus,
   type MyListing,
@@ -115,8 +116,11 @@ export class ListingsService {
     }
   }
 
-  /** Taslak kaydet (eksik alan serbest). Yalnız düzenlenebilir durumdaki kendi ilanı. */
-  async update(user: AuthUser, id: string, input: ListingDraftData): Promise<MyListing> {
+  /**
+   * Taslak kaydet (eksik alan serbest). Yalnız düzenlenebilir durumdaki kendi ilanı. Stok gönderilmediyse yazılmaz
+   * (Prisma `undefined`ı atlar): açık formun kaydı başka yerden değiştirilmiş stoğu ezmez.
+   */
+  async update(user: AuthUser, id: string, input: UpdateListingData): Promise<MyListing> {
     const data = await this.prepareContent(input);
     const { count } = await this.prisma.listing.updateMany({
       where: { id, ownerId: user.id, status: { in: [...OWNER_EDITABLE_STATUSES] } },

@@ -60,7 +60,9 @@ test('ana sayfa → kategori → arama → ilan: misafir giriş yapmadan gezer',
   const bar = page.getByRole('navigation', { name: 'Kategoriler' })
   await bar.getByRole('link', { name: parentName, exact: true }).hover()
   await bar.getByRole('link', { name: children.kitap.name, exact: true }).click()
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${parentName} › ${children.kitap.name}`)
+  // Başlık alt kategorinin adı, ana kategori üstteki konum yolunda (karar #71)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(children.kitap.name)
+  await expect(page.getByRole('navigation', { name: 'Konum' })).toContainText(parentName)
 
   const box = page.getByRole('banner').getByRole('searchbox', { name: 'İlanlarda ara' }).filter({ visible: true })
   await box.click()

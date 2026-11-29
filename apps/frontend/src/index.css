@@ -88,6 +88,11 @@
     --brand-green: oklch(0.321 0.049 192.9);
     /* Alt bilgi (#151B1A): nötr koyu, vitrinin yeşiliyle yarışmaz */
     --footer: oklch(0.216 0.009 184.3);
+    /* Vitrin bandı (karar #71, İlan Ara; ana sayfa vitrini sonra): koyu yerine huzur veren açık nane yeşilinden
+       sıcak kreme. Üstünde koyu yazı, sayı ve nokta petrol (primary), hareketli parıltı markanın sarısı (cta). */
+    --showcase-from: oklch(0.951 0.019 172.4);
+    --showcase-mid: oklch(0.970 0.017 128.5);
+    --showcase-to: oklch(0.973 0.037 84.6);
     --secondary: oklch(0.962 0.012 192);
     --secondary-foreground: oklch(0.437 0.072 193.5);
     --muted: oklch(0.973 0.004 192);
