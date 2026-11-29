@@ -1,17 +1,23 @@
 import type { Page } from '@playwright/test'
 import { REJECT_REASON, expect, test, uniq } from './support/fixtures.ts'
 import { readFileSync } from 'node:fs'
-import { photoInput, photoTile, pickCategory, sidePanel } from './support/listing-form.ts'
+import { actionBar, photoInput, photoTile, pickCategory } from './support/listing-form.ts'
 import { photoFile, sessionFile } from './support/run-data.ts'
 
 /**
  * İlan Düzenle: temel akış + kategori değişince eski alanların atılması ve
- * kaydetmeden ayrılma uyarısı. Sunucu kuralları (sürüm denetimi, tek transaction, bekleyen fotoğraflar) backend
+ * kaydetmeden ayrılma uyarısı. Yeni tasarım: kayıtlı ilan 2. adımdan (İlan detayları) açılır; gönderme 3. adımda
+ * (Önizleme ve onay), düğmeler alttaki çubukta. Sunucu kuralları (sürüm denetimi, tek transaction, bekleyen fotoğraflar) backend
  * e2e testlerinde; burada formun doğru dolması, kaydedilenin sunucuda gerçekten değişmesi ve kullanıcının dönüşü.
  */
 test.use({ storageState: sessionFile('owner') })
 
 const editUrl = (id: string) => `/ilanlarim/${id}/duzenle`
+/** 2. adımdan önizlemeye (3. adım) geç; gönderme düğmesi orada */
+const toPreview = async (page: Page) => {
+  await actionBar(page).getByRole('button', { name: 'Önizle' }).click()
+  await expect(page).toHaveURL(/\?adim=3$/)
+}
 /** İlanlarım'daki sonuç şeridi (kapatılana kadar durur) */
 const resultBanner = (page: Page) =>
   page.getByRole('status').filter({ has: page.getByRole('button', { name: 'Bilgiyi kapat' }) })
@@ -30,10 +36,10 @@ test('kendi ilanı düzenlemede mevcut alan ve fotoğraflarıyla dolu açılır'
   await page.getByRole('article').filter({ hasText: l.title }).getByRole('link', { name: 'Düzenle', exact: true }).click()
   await expect(page).toHaveURL(editUrl(l.id))
 
-  await expect(page.getByRole('heading', { name: 'İlanı düzenle', level: 1 })).toBeVisible()
-  await expect(page.getByText(`İlan no ${l.number}`)).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('İlanı düzenleyin.')
+  await expect(page.getByText(`İlan no ${l.number} · Adım 2 / 3`)).toBeVisible()
   await expect(page.getByText('Bu ilan şu an yayında')).toBeVisible()
-  await expect(page.locator('#kategori')).toContainText('Telefon')
+  await expect(page.locator('#kategori-ozet')).toContainText('Telefon')
   await expect(page.getByLabel('İlan başlığı')).toHaveValue(l.title)
   await expect(page.getByLabel('Açıklama')).toHaveValue(saved.description)
   await expect(page.getByLabel('Fiyat', { exact: true })).toHaveValue(/^8\.?500$/)
@@ -44,7 +50,7 @@ test('kendi ilanı düzenlemede mevcut alan ve fotoğraflarıyla dolu açılır'
   )
   await expect(photoTile(page, 1)).toHaveAttribute('src', new RegExp(saved.photos[0].id))
   await expect(photoTile(page, 2)).toHaveAttribute('src', new RegExp(saved.photos[1].id))
-  await expect(page.getByText('İlan yayında · değişiklik yok')).toBeVisible()
+  await expect(actionBar(page)).toContainText('İlan yayında · değişiklik yok')
 })
 
 test('yayındaki ilanın fiyatı ve kapağı değişir: ilan no aynı kalır, ilan onay kuyruğuna girer', async ({ page, api, createListing, myListing }) => {
@@ -59,9 +65,10 @@ test('yayındaki ilanın fiyatı ve kapağı değişir: ilan no aynı kalır, il
   const meanwhile = await myListing(l.id)
   expect(meanwhile.price).toBe(1500)
   expect(meanwhile.photos.map((p) => p.id)).toEqual(before.photos.map((p) => p.id))
-  await expect(sidePanel(page).getByText(/^Değişenler: /)).toBeVisible()
+  await toPreview(page)
+  await expect(actionBar(page).getByText(/^Değişenler: /)).toBeVisible()
 
-  await sidePanel(page).getByRole('button', { name: 'Kaydet ve onaya gönder' }).click()
+  await actionBar(page).getByRole('button', { name: 'Kaydet ve onaya gönder' }).click()
   const dialog = page.getByRole('dialog', { name: 'Değişiklikler onaya gönderilsin mi?' })
   await expect(dialog.getByRole('list', { name: 'Değişenler' })).toContainText('1.500 TL → 1.200 TL')
   await expect(dialog.getByText('İlan numarası ve ilk yayın tarihi değişmez.')).toBeVisible()
@@ -91,12 +98,13 @@ test('reddedilen ilan düzeltilip yeniden onaya gönderilir', async ({ page, cre
 
   await page.goto('/ilanlarim?durum=reddedilen')
   await page.getByRole('article').filter({ hasText: l.title }).getByRole('link', { name: 'Düzenle ve gönder', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'İlanı düzelt', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('İlanı düzeltin.')
   await expect(page.getByText('Bu ilan moderatör tarafından reddedildi')).toBeVisible()
   await expect(page.getByText(`Gerekçe: ${REJECT_REASON}`)).toBeVisible()
 
   await page.getByLabel('İlan başlığı').fill(fixedTitle)
-  await sidePanel(page).getByRole('button', { name: 'Yeniden onaya gönder' }).click()
+  await toPreview(page)
+  await actionBar(page).getByRole('button', { name: 'Yeniden onaya gönder' }).click()
 
   await expect(page).toHaveURL('/ilanlarim?durum=onay-bekleyen')
   await expect(resultBanner(page)).toContainText(`İlan No ${l.number} yeniden onaya gönderildi`)
@@ -110,7 +118,8 @@ test('pasif ilan düzenlenip yeniden yayına gönderilir', async ({ page, create
   await page.getByRole('article').filter({ hasText: l.title }).getByRole('link', { name: 'Düzenle', exact: true }).click()
   await expect(page.getByText('Bu ilan pasif', { exact: true })).toBeVisible()
   await page.getByLabel('Fiyat', { exact: true }).fill('250')
-  await sidePanel(page).getByRole('button', { name: 'Kaydet ve yayına gönder' }).click()
+  await toPreview(page)
+  await actionBar(page).getByRole('button', { name: 'Kaydet ve yayına gönder' }).click()
 
   await expect(page).toHaveURL('/ilanlarim?durum=onay-bekleyen')
   await expect(resultBanner(page)).toContainText(`İlan No ${l.number} onaya gönderildi`)
@@ -133,7 +142,7 @@ test('kategori değişince eski kategorinin özel alanları formdan da sunucudan
   await page.getByLabel('Oda sayısı').fill('3')
 
   // Reddedilen ilanda "Kaydet": gönderilmeden kaydedilir, İlanlarım'a dönülür
-  await sidePanel(page).getByRole('button', { name: 'Kaydet', exact: true }).click()
+  await actionBar(page).getByRole('button', { name: 'Kaydet', exact: true }).click()
   await expect(page).toHaveURL('/ilanlarim?durum=reddedilen')
   await expect(resultBanner(page)).toContainText(`İlan No ${l.number}: değişiklikler kaydedildi`)
 
@@ -156,7 +165,7 @@ test('kaydetmeden ayrılırken uyarı çıkar; değişiklikler atılınca ilan o
   const stagedSrc = (await staged.getAttribute('src'))!
   const owner = await api('owner')
   expect((await owner.get(stagedSrc)).status()).toBe(200)
-  const leave = () => page.getByRole('navigation', { name: 'Konum' }).getByRole('link', { name: 'İlanlarım' }).click()
+  const leave = () => page.getByRole('link', { name: /^İlanlarım/ }).click()
   const dialog = page.getByRole('dialog', { name: 'Kaydedilmemiş değişiklikler var' })
 
   await leave()

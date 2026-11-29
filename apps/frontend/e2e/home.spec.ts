@@ -3,6 +3,7 @@ import type { BrowserContext, Page } from '@playwright/test'
 import type { AdminListingDetail, HomeShelvesResponse, ListingSearchResponse } from '@sepotto/shared'
 import { REMOVE_REASON, expect, test, uniq } from './support/fixtures.ts'
 import { NO_SESSION, runData, sessionFile, type Who } from './support/run-data.ts'
+import { pickCategory } from './support/listing-form.ts'
 
 /**
  * Ana Sayfa — temel akış kullanıcının gördüğü hâliyle (karar #55). Dördüncü madde (telefonda menü ve
@@ -231,14 +232,15 @@ test.describe('vitrin ve bölümler', () => {
     await page.getByLabel('Şifre', { exact: true }).fill(password)
     await page.getByRole('button', { name: 'Giriş Yap', exact: true }).click()
     await expect(page).toHaveURL('/ilan-ver')
-    const title = page.getByLabel('İlan başlığı')
+    // Yazılan ürün adı kategori aramasına (öneri için) ve ilan başlığına gelir
+    const title = page.getByRole('searchbox', { name: 'Ürününüzün adını yazın, kategoriyi önerelim' })
     await expect(title).toHaveValue(name)
-    // Kaydedilmemiş sayılır: ayrılırken uyarır
-    await page.getByRole('contentinfo').getByRole('link', { name: 'İlan Ara' }).click()
+    // Kaydedilmemiş sayılır: ayrılırken uyarır (İlan Ver odak ekranıdır: üst şeritteki "İlanlarıma dön")
+    await page.getByRole('link', { name: /^İlanlarım/ }).click()
     const leave = page.getByRole('alertdialog').or(page.getByRole('dialog'))
     await expect(leave).toBeVisible()
-    await leave.getByRole('button').last().click()
-    if (!page.url().endsWith('/ilanlar')) await page.goto('/ilanlar')
+    await leave.getByRole('button', { name: 'Kaydetmeden çık' }).click()
+    await expect(page).toHaveURL('/ilanlarim')
     await page.getByRole('banner').getByRole('link', { name: 'İlan Ver' }).click()
     await expect(title).toHaveValue('')
   })
@@ -455,6 +457,7 @@ test.describe('aynı sekmede kullanıcı değişince', () => {
 
   test('İlan Ver’e yazılmış, kaydedilmemiş metin başka hesaba geçilince kalmaz', async ({ page, context }) => {
     await page.goto('/ilan-ver')
+    await pickCategory(page, 'kitap')
     await page.getByLabel('İlan başlığı').fill('Kaydedilmemiş başlık')
     // Aynı kullanıcı sekmeye dönünce yazdıkları durur
     const asked = page.waitForResponse('**/api/v1/auth/me')
@@ -463,9 +466,12 @@ test.describe('aynı sekmede kullanıcı değişince', () => {
     await expect(page.getByLabel('İlan başlığı')).toHaveValue('Kaydedilmemiş başlık')
 
     await switchSession(context, page, 'other')
+    // İlan Ver odak ekranıdır (üst menü yok): form baştan kurulur, 1. adımdan ve boş açılır
+    await expect(page.locator('#kategori')).toBeVisible()
+    await expect(page.getByLabel('İlan başlığı')).toHaveCount(0)
     const { firstName, lastName } = runData().accounts.other
+    await page.goto('/ilanlarim')
     await expect(page.getByRole('banner').getByRole('button', { name: /^Hesap menüsü/ })).toContainText(`${firstName} ${lastName}`)
-    await expect(page.getByLabel('İlan başlığı')).toHaveValue('')
   })
 
   /**
@@ -496,7 +502,7 @@ test.describe('aynı sekmede kullanıcı değişince', () => {
   }
 
   for (const [where, path, field] of [
-    ['İlan Ver', '/ilan-ver', (page: Page) => page.getByLabel('İlan başlığı')],
+    ['İlan Ver', '/ilan-ver', (page: Page) => page.getByRole('searchbox', { name: 'Ürününüzün adını yazın, kategoriyi önerelim' })],
     ['ana sayfa satış alanı', '/', (page: Page) => page.getByLabel('Ne satmak istiyorsun?')],
     ['üst menü araması', '/ilanlarim', (page: Page) => page.locator('header').getByRole('searchbox').filter({ visible: true })],
   ] as const) {
@@ -507,7 +513,8 @@ test.describe('aynı sekmede kullanıcı değişince', () => {
       await page.waitForLoadState('networkidle')
       await answerInstantly(page)
       await switchSession(context, page, 'other')
-      await expectUser(page, 'other')
+      // İlan Ver odak ekranıdır, üst menüde kullanıcı adı yok: kutunun boşalması yeterli kanıt
+      if (path !== '/ilan-ver') await expectUser(page, 'other')
       await expect(input).toHaveValue('')
     })
   }

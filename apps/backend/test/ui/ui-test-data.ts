@@ -3,7 +3,7 @@
  *
  *   tsx test/ui/ui-test-data.ts setup <klasör>   → eski artıkları siler, bu tur için hesap + kategori kurar,
  *                                                  <klasör>/run.json (hesaplar, şifre, kategoriler) ve deneme
- *                                                  fotoğraflarını (foto.jpg, foto-2.jpg, sahte.jpg) yazar
+ *                                                  fotoğraflarını (foto.jpg, foto-2.jpg, karanlik.jpg, sahte.jpg) yazar
  *   tsx test/ui/ui-test-data.ts cleanup          → arayüz testlerinin kurduğu her şeyi siler
  *   tsx test/ui/ui-test-data.ts expire-reset <e-posta>
  *                                                → o test hesabının şifre yenileme bağlantılarının süresini
@@ -241,6 +241,11 @@ async function setup(dir: string) {
   await writeFile(
     path.join(dir, 'foto-2.jpg'),
     await photo('#065f46', '#34d399'),
+  );
+  // Fotoğraf kalite uyarısı: hem karanlık hem küçük (420×320)
+  await writeFile(
+    path.join(dir, 'karanlik.jpg'),
+    await sharp({ create: { width: 420, height: 320, channels: 3, background: '#141414' } }).jpeg({ quality: 80 }).toBuffer(),
   );
   await writeFile(
     path.join(dir, 'sahte.jpg'),

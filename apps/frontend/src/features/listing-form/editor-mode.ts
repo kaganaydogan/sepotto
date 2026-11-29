@@ -27,70 +27,54 @@ export function editorModeOf(listing: MyListing | null): EditorMode {
 }
 
 interface ModeText {
-  title: string
+  /** Üst alandaki kısa açıklama (2. adımda; yeni ilanda adıma göre kendi metni var: listing-editor.tsx › headingFor) */
   intro: string
-  /** Ana düğme (masaüstü / telefon) */
+  /** Ana düğme (3. adımda, alttaki çubukta) */
   submit: string
-  submitShort: string
   /** Ara kayıt düğmesi; yayındaki ilanda yok */
   save: string | null
   /** Kayıt rozetindeki "kaydedildi" yazısı */
   saved: string
   /** Kaydedilmemiş değişiklik penceresindeki kaydet düğmesi */
   saveAndLeave: string | null
-  /** Yeni ilan onaya gönderilince (durum ekranında gösterilen kısa bildirim) */
-  success: string
 }
 
 const DRAFT_TEXT = {
   submit: 'Onaya gönder',
-  submitShort: 'Onaya gönder',
   save: 'Taslak kaydet',
   saved: 'Taslak kaydedildi',
   saveAndLeave: 'Taslağı kaydet ve çık',
-  success: 'İlanınız onaya gönderildi',
 }
 
 export const MODE_TEXT: Record<EditorMode, ModeText> = {
   new: {
     ...DRAFT_TEXT,
-    title: 'İlan Ver',
-    intro: 'Dört adımda tamamlayın; istediğiniz an taslak olarak kaydedip sonra devam edebilirsiniz.',
+    intro: 'Üç adımda tamamlayın; kayıtlı taslak yazdıkça kendiliğinden kaydedilir, istediğiniz an sonra devam edebilirsiniz.',
   },
   draft: {
     ...DRAFT_TEXT,
-    title: 'Taslağı tamamla',
-    intro: 'Dört adımda tamamlayın; istediğiniz an taslak olarak kaydedip sonra devam edebilirsiniz.',
+    intro: 'Üç adımda tamamlayın; kayıtlı taslak yazdıkça kendiliğinden kaydedilir, istediğiniz an sonra devam edebilirsiniz.',
   },
   rejected: {
-    title: 'İlanı düzelt',
     intro: 'Moderatörün gerekçesine göre düzeltip yeniden onaya gönderin.',
     submit: 'Yeniden onaya gönder',
-    submitShort: 'Gönder',
     save: 'Kaydet',
     saved: 'Kaydedildi',
     saveAndLeave: 'Kaydet ve çık',
-    success: 'İlan yeniden onaya gönderildi',
   },
   inactive: {
-    title: 'İlanı düzenle',
     intro: 'İlan pasif: kimse görmüyor. Değişiklikleri kaydedin, hazır olunca yeniden yayına gönderin.',
     submit: 'Kaydet ve yayına gönder',
-    submitShort: 'Yayına gönder',
     save: 'Kaydet',
     saved: 'Kaydedildi',
     saveAndLeave: 'Kaydet ve çık',
-    success: 'İlan onaya gönderildi',
   },
   published: {
-    title: 'İlanı düzenle',
     intro: 'Değişiklikleri kaydettiğinizde ilan yeniden moderatör onayına gider.',
     submit: 'Kaydet ve onaya gönder',
-    submitShort: 'Kaydet ve gönder',
     save: null,
     saved: 'Yayındaki hâli',
     saveAndLeave: null,
-    success: 'Değişiklikler onaya gönderildi',
   },
 }
 
@@ -131,4 +115,35 @@ export function resultNoticeFor(mode: EditorMode, listing: MyListing, sent: bool
         text: 'Moderatör inceleyince sonucu bu sayfadan takip edebilirsiniz.',
       }
   }
+}
+
+/**
+ * Kayıt durumu yazısı (alt çubukta): kaydedilmemiş değişiklik / son kayıt saati / henüz kaydedilmedi.
+ * `published`: yayındaki ilanın düzenlemesi; değişiklik yoksa "ilan yayında, değişiklik yok".
+ */
+export function saveStatusText({
+  dirty,
+  savedAt,
+  saving,
+  savedLabel,
+  published,
+}: {
+  dirty: boolean
+  savedAt: Date | null
+  saving: boolean
+  savedLabel: string
+  published: boolean
+}): string {
+  if (saving) return 'Kaydediliyor…'
+  if (dirty) return 'Kaydedilmemiş değişiklikler var'
+  if (published) return 'İlan yayında · değişiklik yok'
+  if (savedAt) return `${savedLabel} · ${formatSavedAt(savedAt)}`
+  return 'Henüz kaydedilmedi'
+}
+
+/** Bugün kaydedildiyse yalnız saat ("14:30"), daha önce kaydedildiyse tarih de ("11 Kas 23:26"). */
+function formatSavedAt(d: Date): string {
+  const time = d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })
+  const today = new Date().toDateString() === d.toDateString()
+  return today ? time : `${d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' })} ${time}`
 }

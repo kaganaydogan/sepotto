@@ -1,155 +1,132 @@
 import { Link } from 'react-router'
-import { CheckIcon, ClockIcon, HomeIcon, ImageIcon, ListIcon, PlusIcon } from 'lucide-react'
-import { LISTING_STATUS_LABELS, formatPrice, type MyListing } from '@sepotto/shared'
+import { ListIcon } from 'lucide-react'
+import { ITEM_CONDITION_LABELS, LISTING_STATUS_LABELS, type MyListing } from '@sepotto/shared'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { AnimatedHeading, EditorTopBar } from './editor-shell'
+import { ListingCardFace, type CardContent } from './live-card'
 
 /**
- * Onaya gönderilmiş (veya bu sayfadan artık düzenlenemeyen) ilan. Onay bekleyen ilanda ilanın yolculuğu
- * adım adım gösterilir: kullanıcı neyin olduğunu ve sırada ne olduğunu bilir.
+ * Bu sayfadan düzenlenemeyen ilan. Onay bekleyen ilanda (az önce gönderildi ya da sonradan açıldı) tek ekranlık,
+ * kaydırmasız bitiş sahnesi: onay işareti çizilir, ilanın kartı süzülür, sırada ne olduğu yazar (yeni tasarım).
+ * Diğer durumlarda (tamamlanan, kaldırılan) kısa açıklama ve İlanlarım bağlantısı.
  */
 export function StatusView({ listing }: { listing: MyListing }) {
-  const cover = listing.photos[0]
-  const pending = listing.status === 'PENDING_REVIEW'
+  return listing.status === 'PENDING_REVIEW' ? <SubmittedScene listing={listing} /> : <LockedView listing={listing} />
+}
 
+function cardOf(l: MyListing): CardContent {
+  return {
+    coverUrl: l.photos[0]?.thumbUrl ?? null,
+    rootName: l.category?.parentName ?? null,
+    categoryName: l.category?.name ?? null,
+    price: l.price,
+    title: l.title,
+    conditionLabel: l.condition ? ITEM_CONDITION_LABELS[l.condition] : null,
+    meta: [l.city, l.brand].filter(Boolean).join(' · '),
+  }
+}
+
+const JOURNEY = [
+  { title: 'Moderatör incelemesi', text: 'Şu an burada · genellikle 1 gün' },
+  { title: 'Yayında', text: 'Aramada ve kategoride görünür' },
+  { title: 'Size bildirim', text: 'Sonucu İlanlarım sayfasında görürsünüz' },
+]
+
+function SubmittedScene({ listing }: { listing: MyListing }) {
   return (
-    // Tek bakışta görülsün: dizüstü (≈650 px) ve telefonda kart kaydırmadan sığar
-    <div className="mx-auto max-w-2xl sm:-mt-2">
-      <div className="overflow-hidden rounded-2xl bg-card shadow-xs ring-1 ring-border">
-        <div className={cn('px-5 pt-5 pb-4 text-center sm:px-10', pending && 'bg-gradient-to-b from-emerald-50 to-card')}>
-          <span
-            className={cn(
-              'mx-auto grid size-12 place-items-center rounded-full ring-6',
-              pending ? 'bg-emerald-600 text-white ring-emerald-100' : 'bg-muted text-muted-foreground ring-muted/50',
-            )}
-          >
-            {pending ? <CheckIcon className="size-6" strokeWidth={2.5} aria-hidden /> : <ListIcon className="size-6" aria-hidden />}
-          </span>
-          <h1 className="mt-4 text-xl font-bold tracking-tight sm:text-2xl">
-            {pending ? 'İlanınız onaya gönderildi' : `Bu ilan "${LISTING_STATUS_LABELS[listing.status]}" durumunda`}
-          </h1>
-          <p className="mx-auto mt-1.5 max-w-xl text-sm text-balance text-muted-foreground sm:text-base">
-            {pending
-              ? 'Moderatör ilanınızı inceleyip yayına alacak. İnceleme sürerken ilan değiştirilemez.'
-              : 'Bu durumdaki ilan bu sayfadan düzenlenemez. İlanlarım sayfasından işlem yapabilirsiniz.'}
-          </p>
-        </div>
-
-        <div className="space-y-4 px-5 pb-5 sm:px-10">
-          {/* İlan özeti */}
-          <div className="flex items-center gap-3 rounded-xl p-2.5 ring-1 ring-border">
-            <div className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-lg bg-muted">
-              {cover ? (
-                <img src={cover.thumbUrl} alt="" className="size-full object-cover" />
-              ) : (
-                <ImageIcon className="size-6 text-muted-foreground" aria-hidden />
-              )}
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-xs text-muted-foreground">
-                {listing.category ? `${listing.category.parentName} › ${listing.category.name}` : 'Kategori yok'}
-                {' · '}İlan no {listing.number}
-              </p>
-              <p className="truncate font-semibold">{listing.title}</p>
-              <p className="font-bold text-primary">{formatPrice(listing.price, listing.currency)}</p>
+    <section className="lf-band flex flex-1 flex-col">
+      <div className="lf-glow" aria-hidden />
+      <div className="lf-glow lf-glow-b" aria-hidden />
+      <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col px-4 sm:px-6">
+        <EditorTopBar />
+        <div className="grid flex-1 grid-cols-1 items-center gap-8 py-[clamp(1rem,4vh,3.5rem)] lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-14">
+          <div className="min-w-0">
+            <svg viewBox="0 0 72 72" className="lf-draw size-11 fill-none stroke-cta sm:size-14" aria-hidden>
+              <circle cx="36" cy="36" r="34" strokeWidth="3" />
+              <path d="m23 37 9 9 17-19" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            <p className="mt-[clamp(0.75rem,2.5vh,1.25rem)] inline-flex items-center gap-2 text-[0.72rem] font-semibold tracking-[0.14em] text-white/70 uppercase">
+              <i className="lf-pulse size-[0.45rem] rounded-full bg-cta" aria-hidden />
+              İlan ver · Tamamlandı
+            </p>
+            <AnimatedHeading heading={[['İlanınız', 'onaya'], ['gönderildi.*']]} delayMs={250} />
+            <p className="lf-in mt-3 text-[0.95rem] text-white/70 [--lf-delay:500ms]">
+              İlan no <b className="font-semibold text-white">{listing.number}</b> · <span className="break-words">{listing.title}</span>
+            </p>
+            <ol aria-label="İlanın durumu" className="mt-[clamp(1.25rem,4.5vh,2.25rem)] grid max-w-[40rem] grid-cols-3">
+              {JOURNEY.map((s, i) => (
+                <li key={s.title} style={{ '--lf-n': i, '--lf-delay': '1000ms' } as React.CSSProperties} className="lf-in relative pt-7 pr-2 sm:pr-4" aria-current={i === 0 ? 'step' : undefined}>
+                  {i < JOURNEY.length - 1 && <span aria-hidden className="absolute top-[0.55rem] right-1 left-6 h-0.5 bg-white/16" />}
+                  <i
+                    aria-hidden
+                    className={cn('absolute top-0 left-0 size-[1.15rem] rounded-full border-2', i === 0 ? 'lf-pulse border-cta bg-cta' : 'border-white/35')}
+                  />
+                  <b className="block text-[0.78rem] leading-tight font-semibold sm:text-[0.9rem]">{s.title}</b>
+                  <span className="mt-0.5 block text-[0.78rem] text-white/60 max-sm:hidden">{s.text}</span>
+                  <span className="sr-only">{i === 0 ? ' (şu an burada)' : ' (sırada)'}</span>
+                </li>
+              ))}
+            </ol>
+            <p className="lf-in mt-4 text-[0.8rem] text-white/55 [--lf-delay:1700ms]">
+              Düzeltme istenirse nedeni İlanlarım'da yazar; düzeltip yeniden gönderebilirsiniz.
+            </p>
+            <div className="lf-in mt-[clamp(1.25rem,4vh,2rem)] flex gap-2.5 [--lf-delay:1200ms] max-sm:[&>*]:flex-1">
+              <Button asChild variant="cta" size="lg" className="h-11 rounded-full px-6">
+                <Link to="/ilanlarim?durum=onay-bekleyen">İlanlarıma git</Link>
+              </Button>
+              <Button asChild size="lg" variant="ghost" className="h-11 rounded-full border border-white/30 px-6 text-white hover:border-white hover:bg-white/8 hover:text-white">
+                <Link to="/ilan-ver">Yeni ilan ver</Link>
+              </Button>
             </div>
           </div>
+          {/* Gönderilen ilanın kartı süzülerek gelir; telefonda yer kaplamasın diye yok (başlık yukarıda yazar) */}
+          <div className="lf-arrive [perspective:1400px] max-lg:hidden" aria-hidden>
+            <div className="lf-float" style={{ transform: 'rotateY(-10deg) rotateX(6deg)' }}>
+              <ListingCardFace card={cardOf(listing)} badge="Onay bekliyor" label={null} />
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  )
+}
 
+function LockedView({ listing }: { listing: MyListing }) {
+  return (
+    <div className="flex flex-1 flex-col">
+      <section className="lf-band pb-28">
+        <div className="mx-auto w-full max-w-7xl px-4 sm:px-6">
+          <EditorTopBar />
+        </div>
+      </section>
+      <div className="mx-auto -mt-20 w-full max-w-2xl px-4 pb-12 sm:px-6">
+        <div className="lf-in rounded-lg bg-card p-5 lf-soft ring-1 ring-border sm:p-8">
+          <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Bu ilan “{LISTING_STATUS_LABELS[listing.status]}” durumunda</h1>
+          <p className="mt-1.5 text-muted-foreground">Bu durumdaki ilan bu sayfadan düzenlenemez. İlanlarım sayfasından işlem yapabilirsiniz.</p>
+          <div className="mt-5 max-w-sm">
+            <ListingCardFace card={cardOf(listing)} label={`İlan no ${listing.number}`} />
+          </div>
           {listing.status === 'REMOVED' && listing.statusReason && (
-            <div className="rounded-xl border border-red-200 bg-red-50/70 px-4 py-3 text-sm text-red-950">
-              <p className="font-medium">Yayından kaldırılma gerekçesi</p>
+            <div className="mt-5 rounded-md bg-destructive-soft px-4 py-3 text-sm text-destructive-strong ring-1 ring-destructive/20">
+              <p className="font-semibold">Yayından kaldırılma gerekçesi</p>
               <p className="mt-1 break-words whitespace-pre-line">{listing.statusReason}</p>
-              <p className="mt-2 text-xs text-red-900/80">Kaldırılan ilan yeniden onaya gönderilemez.</p>
+              <p className="mt-2 text-xs">Kaldırılan ilan yeniden onaya gönderilemez.</p>
             </div>
           )}
-
-          {pending && <Journey />}
-
-          {/* Telefonda: ana eylem tam genişlik, diğer ikisi yan yana */}
-          <div className="grid grid-cols-2 gap-2.5 sm:flex sm:justify-center">
-            <Button asChild variant="cta" size="lg" className="col-span-2 h-11 px-5">
-              <Link to="/ilan-ver">
-                <PlusIcon aria-hidden />
-                Yeni ilan ver
-              </Link>
-            </Button>
-            <Button asChild variant="outline" size="lg" className="h-11 px-5">
+          <div className="mt-6 flex flex-wrap gap-2.5">
+            <Button asChild size="lg" className="h-11 rounded-full px-5">
               <Link to="/ilanlarim">
                 <ListIcon aria-hidden />
                 İlanlarım
               </Link>
             </Button>
-            <Button asChild variant="ghost" size="lg" className="h-11 px-5">
-              <Link to="/">
-                <HomeIcon aria-hidden />
-                Ana sayfa
-              </Link>
+            <Button asChild variant="outline" size="lg" className="h-11 rounded-full px-5">
+              <Link to="/ilan-ver">Yeni ilan ver</Link>
             </Button>
           </div>
         </div>
       </div>
-    </div>
-  )
-}
-
-const STEPS = [
-  { label: 'Taslak', state: 'done' },
-  { label: 'Onaya gönderildi', state: 'done' },
-  { label: 'Moderatör incelemesi', state: 'current' },
-  { label: 'Yayında', state: 'next' },
-] as const
-
-/** İlanın yolculuğu: yatay adım çizgisi (dikey liste ekranı uzatıyordu) + şu anki adımın açıklaması. */
-function Journey() {
-  return (
-    <div className="rounded-xl bg-muted/40 px-3 pt-4 pb-3 sm:px-5">
-      <ol aria-label="İlanın durumu" className="grid grid-cols-4">
-        {STEPS.map((s, i) => (
-          <li key={s.label} className="relative flex flex-col items-center gap-1.5 px-1 text-center">
-            {/* Adımları birleştiren çizgi: bu adımın ortasından sonrakinin ortasına */}
-            {i < STEPS.length - 1 && (
-              <span
-                aria-hidden
-                className={cn(
-                  'absolute top-3 left-1/2 h-0.5 w-full',
-                  s.state === 'done' ? 'bg-emerald-400' : 'bg-border',
-                )}
-              />
-            )}
-            <span
-              className={cn(
-                'relative grid size-6 shrink-0 place-items-center rounded-full',
-                s.state === 'done' && 'bg-emerald-600 text-white',
-                s.state === 'current' && 'bg-amber-100 text-amber-700 ring-2 ring-amber-300',
-                s.state === 'next' && 'bg-card text-muted-foreground ring-1 ring-border',
-              )}
-            >
-              {s.state === 'done' ? (
-                <CheckIcon className="size-3.5" strokeWidth={3} aria-hidden />
-              ) : s.state === 'current' ? (
-                <ClockIcon className="size-3.5" aria-hidden />
-              ) : (
-                <span className="size-1.5 rounded-full bg-current" aria-hidden />
-              )}
-            </span>
-            <span
-              className={cn(
-                'text-xs leading-tight font-medium',
-                s.state === 'next' && 'text-muted-foreground',
-                s.state === 'current' && 'text-amber-800',
-              )}
-            >
-              {s.label}
-              <span className="sr-only">
-                {s.state === 'done' ? ' (tamamlandı)' : s.state === 'current' ? ' (şu an burada)' : ' (sırada)'}
-              </span>
-            </span>
-          </li>
-        ))}
-      </ol>
-      <p className="mt-3 border-t pt-2.5 text-center text-xs text-muted-foreground">
-        Onaylanınca herkes görebilir. Sonucu İlanlarım sayfasından takip edebilirsiniz.
-      </p>
     </div>
   )
 }

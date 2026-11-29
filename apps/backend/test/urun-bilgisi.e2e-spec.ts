@@ -8,6 +8,7 @@
  *   2. Stok yeniden onaya düşürmez ve ilanın sürümünü değiştirmez; stoğu biten ilan listelerden çıkar, sayfası açılır.
  *   3. Kapatılan kategorideki ilan herkese kapanır (fotoğrafı dahil), kategori açılınca geri gelir; onaylanamaz.
  *   4. Arama süzgeçleri (durum, şehir, marka) ve marka seçenekleri sunucuda doğru hesaplanır.
+ *   5. Fiyat yardımcısı (İlan Ver): yalnız başka satıcıların listelenen ilanları; en az 5 ilan; durum yetmezse kategori.
  */
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -16,14 +17,16 @@ import sharp from 'sharp';
 import { randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import path from 'node:path';
-import type {
-  AdminCategoryDetail,
-  AdminListingDetail,
-  HomeShelvesResponse,
-  ListingDetail,
-  ListingSearchResponse,
-  MyListing,
-  MyListingListResponse,
+import {
+  PRICE_HINT_MIN_LISTINGS,
+  type PriceHintResponse,
+  type AdminCategoryDetail,
+  type AdminListingDetail,
+  type HomeShelvesResponse,
+  type ListingDetail,
+  type ListingSearchResponse,
+  type MyListing,
+  type MyListingListResponse,
 } from '@sepotto/shared';
 import { loadEnv } from '../src/env.js';
 import { AppModule } from '../src/app.module.js';
@@ -398,5 +401,52 @@ describe('Ürün bilgisi (e2e)', () => {
     expect(member.items.map((i) => i.id)).toEqual(guest.items.map((i) => i.id));
     expect(guest.brands).toEqual([{ key: 'canon', label: 'Canon', count: 1 }]);
     expect(member.brands).toEqual(guest.brands);
+  });
+
+  // ── Kontrol 5 ──────────────────────────────────────────────────────────────
+  it('5. fiyat yardımcısı: başka satıcıların listelenen ilanları; en az 5 ilan; durum yetmezse kategorinin tamamı', async () => {
+    const other = as('baska');
+    const hint = async (query: string) => ((await me.get(`${MY}/price-hint?${query}`).expect(200)).body as PriceHintResponse).hint;
+    /** Başka satıcının ilanı; yayına alma adımları bu testin konusu değil, doğrudan yayına alınır */
+    const publishOther = async (price: number, condition: 'NEW' | 'USED', extra: Record<string, unknown> = {}) => {
+      const l = (await other.post(MY, { createKey: randomUUID(), categoryId: category.laptop, title: `${word('fiyat')} dizüstü`, ...CONTENT, price, condition }).expect(201))
+        .body as MyListing;
+      await prisma.listing.update({ where: { id: l.id }, data: { status: 'PUBLISHED', publishedAt: new Date(), ...extra } });
+      return l;
+    };
+    const q = `categoryId=${category.laptop}`;
+
+    for (const price of [1000, 2000, 3000, 4000]) await publishOther(price, 'USED');
+    expect(PRICE_HINT_MIN_LISTINGS).toBe(5);
+    expect(await hint(q)).toBeNull(); // 4 ilan: az
+
+    // Sayılmayanlar: satıcının kendi yayındaki ilanı, başkasının taslağı ve stoğu bitmiş ilanı
+    const own = await listing(`${word('fiyat')} kendi`, 'PUBLISHED', { categoryId: category.laptop, price: 900_000 });
+    expect(own.status).toBe('PUBLISHED');
+    await other.post(MY, { createKey: randomUUID(), categoryId: category.laptop, title: `${word('fiyat')} taslak`, ...CONTENT, price: 5 }).expect(201);
+    await publishOther(800_000, 'USED', { stock: 0 });
+    expect(await hint(q)).toBeNull();
+
+    await publishOther(5000, 'NEW');
+    await publishOther(6000, 'NEW');
+    // 6 ilan (1.000–6.000): alt ve üst çeyrek, okunur yuvarlanmış
+    expect(await hint(q)).toEqual({ count: 6, low: 2250, high: 4750, condition: null });
+    // İkinci el yalnız 4 ilan: kategorinin tamamına düşülür (condition: null)
+    expect(await hint(`${q}&condition=USED`)).toEqual({ count: 6, low: 2250, high: 4750, condition: null });
+    await publishOther(4500, 'USED');
+    expect(await hint(`${q}&condition=USED`)).toEqual({ count: 5, low: 2000, high: 4000, condition: 'USED' });
+
+    // Kategori kapanınca ilanları listelenmez, aralık da çıkmaz
+    await prisma.category.update({ where: { id: category.laptop }, data: { isActive: false } });
+    try {
+      expect(await hint(q)).toBeNull();
+    } finally {
+      await prisma.category.update({ where: { id: category.laptop }, data: { isActive: true } });
+    }
+
+    // Oturum ister; kimlik ve durum doğrulanır
+    await http().get(`${MY}/price-hint?${q}`).expect(401);
+    expect((await me.get(`${MY}/price-hint?categoryId=bozuk`).expect(400)).body.fieldErrors.categoryId).toBeDefined();
+    expect((await me.get(`${MY}/price-hint?${q}&condition=BROKEN`).expect(400)).body.fieldErrors.condition).toBeDefined();
   });
 });

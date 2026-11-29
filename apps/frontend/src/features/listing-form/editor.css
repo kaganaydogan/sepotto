@@ -1,0 +1,265 @@
+/*
+ * İlan Ver / İlan Düzenle (yeni tasarım, tasarım kararı 2026-11-29).
+ * Koyu üst alan, canlı kart ve geçişler. Renkler site değişkenlerinden türetilir (karar #36).
+ * Yalnız transform ve opacity canlandırılır (akıcı). Hareketler reduced-motion ayarına bakmaz (karar #60).
+ */
+
+.lf-band {
+  --lf-deep: color-mix(in oklch, var(--brand-deep) 72%, black);
+  --lf-glow: color-mix(in oklch, var(--primary), white 22%);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  color: #fff;
+  background: radial-gradient(120% 140% at 85% -10%, var(--brand-green) 0%, var(--lf-deep) 55%);
+}
+/* İnce ızgara: sağ üstte belirgin, kenarlara doğru kaybolur */
+.lf-band::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image:
+    linear-gradient(rgb(255 255 255 / 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(255 255 255 / 0.045) 1px, transparent 1px);
+  background-size: 3.5rem 3.5rem;
+  mask-image: radial-gradient(80% 90% at 70% 10%, #000 30%, transparent 75%);
+}
+/* Yavaş kayan ışık */
+.lf-glow {
+  position: absolute;
+  z-index: -1;
+  width: 46rem;
+  height: 46rem;
+  right: -10rem;
+  top: -22rem;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in oklch, var(--lf-glow) 38%, transparent), transparent 62%);
+  animation: lf-drift 14s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+.lf-glow-b {
+  width: 30rem;
+  height: 30rem;
+  left: -8rem;
+  right: auto;
+  top: 6rem;
+  background: radial-gradient(circle, color-mix(in oklch, var(--cta) 10%, transparent), transparent 65%);
+  animation-duration: 18s;
+}
+@keyframes lf-drift {
+  to {
+    transform: translate(-6rem, 4rem) scale(1.08);
+  }
+}
+
+/* Başlık kelime kelime aşağıdan yükselir */
+.lf-word {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: bottom;
+  padding: 0.16em 0.02em 0.06em 0;
+  margin-top: -0.16em;
+}
+.lf-word > span {
+  display: inline-block;
+  transform: translateY(105%);
+  animation: lf-rise 0.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation-delay: calc(var(--lf-n, 0) * 70ms + var(--lf-delay, 0ms));
+}
+@keyframes lf-rise {
+  to {
+    transform: none;
+  }
+}
+
+/* Belirme (yazı, ekran, liste öğesi); gecikme --lf-n ile sıralanır */
+.lf-in {
+  animation: lf-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--lf-n, 0) * 60ms + var(--lf-delay, 0ms));
+}
+@keyframes lf-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+/* "Şu an burada" noktası */
+.lf-pulse {
+  animation: lf-pulse 2.2s infinite;
+}
+@keyframes lf-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in oklch, var(--cta) 60%, transparent);
+  }
+  70% {
+    box-shadow: 0 0 0 0.55rem transparent;
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+/* Canlı kart: geniş ekranda hafif eğik durur, fareyi takip eder (--lf-ry / --lf-rx betikten); telefonda düz */
+@media (min-width: 64rem) {
+  .lf-tilt {
+    transform: rotateY(var(--lf-ry, -9deg)) rotateX(var(--lf-rx, 5deg));
+    transition: transform 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+.lf-float {
+  animation: lf-float 6s 1.3s ease-in-out infinite alternate;
+}
+@keyframes lf-float {
+  to {
+    translate: 0 -8px;
+  }
+}
+
+/* Henüz yazılmamış bilginin yerinde parlayan iskelet */
+.lf-shimmer {
+  background: linear-gradient(100deg, var(--muted) 30%, var(--background) 50%, var(--muted) 70%);
+  background-size: 250% 100%;
+  animation: lf-shimmer 1.6s linear infinite;
+}
+@keyframes lf-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -150% 0;
+  }
+}
+
+/* Eksik alan kısaca titrer */
+.lf-shake {
+  animation: lf-shake 0.4s;
+}
+@keyframes lf-shake {
+  20%,
+  60% {
+    transform: translateX(-6px);
+  }
+  40%,
+  80% {
+    transform: translateX(6px);
+  }
+}
+
+/* Fotoğraf bırakma alanı: üzerine gelince kesik çerçeve yürür */
+.lf-drop rect {
+  fill: none;
+  width: calc(100% - 1.5px);
+  height: calc(100% - 1.5px);
+  rx: var(--radius);
+  stroke: var(--input);
+  stroke-width: 1.5;
+  stroke-dasharray: 7 6;
+  transition: stroke 0.2s;
+}
+.lf-drop:hover rect,
+.lf-drop[data-over='true'] rect {
+  stroke: var(--primary);
+  animation: lf-march 0.8s linear infinite;
+}
+.lf-drop[data-invalid='true'] rect {
+  stroke: var(--destructive);
+}
+@keyframes lf-march {
+  to {
+    stroke-dashoffset: -26;
+  }
+}
+
+/* Yeni eklenen fotoğraf ve rozetler */
+.lf-pop {
+  animation: lf-pop 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes lf-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+}
+
+/* Kapak fotoğrafı değişince yumuşakça gelir */
+.lf-photo-in {
+  animation: lf-photo-in 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes lf-photo-in {
+  from {
+    opacity: 0;
+    transform: scale(1.06);
+  }
+}
+
+/* Bitiş sahnesi: onay işareti çizilir, kart süzülür */
+.lf-draw circle {
+  stroke-dasharray: 214;
+  stroke-dashoffset: 214;
+  transform: rotate(-90deg);
+  transform-origin: center;
+  animation: lf-draw 0.8s 0.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.lf-draw path {
+  stroke-dasharray: 50;
+  stroke-dashoffset: 50;
+  animation: lf-draw 0.5s 0.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes lf-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.lf-arrive {
+  opacity: 0;
+  animation: lf-arrive 1s 0.3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes lf-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(40px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Biten adımın tiki çizilerek gelir */
+.lf-check path {
+  stroke-dasharray: 20;
+  stroke-dashoffset: 20;
+  animation: lf-draw 0.5s 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Canlı kart kaydırırken yanında kalır; ama ekran kısaysa (dizüstü ≈650 px) kartın altı alt çubuğun arkasına girmesin diye
+   yapışmaz, sayfayla birlikte kayar */
+@media (min-width: 64rem) and (min-height: 46rem) {
+  .lf-aside {
+    position: sticky;
+  }
+}
+
+/* Gölgeler: yazı rengi (--foreground) ve koyu marka renginden türer; renk sabit yazılmaz (karar #36) */
+.lf-panel {
+  box-shadow:
+    0 1px 2px color-mix(in oklch, var(--foreground) 4%, transparent),
+    0 12px 32px -18px color-mix(in oklch, var(--foreground) 18%, transparent);
+}
+.lf-soft {
+  box-shadow: 0 12px 32px -20px color-mix(in oklch, var(--foreground) 25%, transparent);
+}
+.lf-card {
+  box-shadow: 0 30px 60px -20px color-mix(in oklch, var(--brand-deep) 60%, transparent);
+}
+.lf-tile:hover,
+.lf-tile:focus-visible {
+  box-shadow: 0 18px 30px -14px color-mix(in oklch, var(--brand-deep) 55%, transparent);
+}
+.lf-tile[aria-pressed='true'] {
+  box-shadow:
+    0 0 0 3px var(--primary),
+    0 18px 30px -14px color-mix(in oklch, var(--brand-deep) 55%, transparent);
+}

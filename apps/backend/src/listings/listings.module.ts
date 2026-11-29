@@ -6,6 +6,7 @@ import { ListingPhotosController } from './listing-photos.controller.js';
 import { ListingsService } from './listings.service.js';
 import { MyListingsController } from './my-listings.controller.js';
 import { MyListingsService } from './my-listings.service.js';
+import { PriceHintService } from './price-hint.js';
 import { PhotoStorage } from './photo-storage.js';
 import { PublishedEditService } from './published-edit.service.js';
 import { SearchController } from './search.controller.js';
@@ -16,7 +17,7 @@ import { SearchService } from './search.service.js';
 @Module({
   imports: [CategoriesModule, SettingsModule],
   controllers: [MyListingsController, ListingPhotosController, SearchController],
-  providers: [ListingsService, MyListingsService, PublishedEditService, SearchService, ListingDetailService, PhotoStorage],
+  providers: [ListingsService, MyListingsService, PublishedEditService, PriceHintService, SearchService, ListingDetailService, PhotoStorage],
   exports: [ListingsService],
 })
 export class ListingsModule {}

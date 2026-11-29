@@ -3,6 +3,7 @@ import { AlertTriangleIcon, SearchXIcon } from 'lucide-react'
 import { LISTING_TITLE_MAX, canOwnerEdit } from '@sepotto/shared'
 import { useCategoryOptions } from '@/features/catalog/queries'
 import { Button } from '@/components/ui/button'
+import { EditorTopBar } from './editor-shell'
 import { ApiRequestError } from '@/lib/api'
 import { ListingEditor } from './listing-editor'
 import { useListingLimits, useMyListing } from './queries'
@@ -16,9 +17,12 @@ import { StatusView } from './status-view'
  *   /ilanlarim/<id>/duzenle    reddedilen, pasif veya yayındaki ilanı düzenle; başarıda İlanlarım'a dönülür
  * Düzenlenemeyen ilanda (onay bekleyen, tamamlanan, kaldırılan) form yerine durum ekranı gösterilir.
  *
- * Dosyalar: listing-editor.tsx (form ve akış), editor-mode.ts (moda göre metinler), editor-parts.tsx (görsel parçalar),
- * category-picker.tsx, attribute-fields.tsx, photo-manager.tsx, listing-preview.tsx, status-view.tsx,
- * form-model.ts (kurallar), queries.ts.
+ * Sayfa "odak ekranı"dır (rota handle.focus): site menüsü yok; üstte koyu şerit (editor-shell.tsx), altta formun çubuğu.
+ *
+ * Dosyalar: listing-editor.tsx (form ve akış), editor-mode.ts (moda göre metinler), editor-shell.tsx (üst alan, kurallar),
+ * category-step.tsx + category-suggest.ts (1. adım), detail-fields.tsx + attribute-fields.tsx + photo-manager.tsx +
+ * photo-quality.ts (2. adım), listing-preview.tsx (3. adım), live-card.tsx (canlı kart), editor-bar.tsx (alt çubuk),
+ * editor-parts.tsx (pencereler), status-view.tsx (bitiş sahnesi), editor.css (hareketler), form-model.ts (kurallar), queries.ts.
  */
 export function CreateListingPage() {
   return <ListingFormPage editRoute={false} />
@@ -81,45 +85,52 @@ function ListingFormPage({ editRoute }: { editRoute: boolean }) {
 
 function Problem({ icon, title, text }: { icon: React.ReactNode; title: string; text: string }) {
   return (
-    <div className="mx-auto flex max-w-md flex-col items-center py-16 text-center sm:py-24">
-      <span className="grid size-16 place-items-center rounded-2xl bg-card text-primary shadow-sm ring-1 ring-border">
-        {icon}
-      </span>
-      <h1 className="mt-6 text-2xl font-bold tracking-tight">{title}</h1>
-      <p className="mt-2 text-muted-foreground">{text}</p>
-      <div className="mt-8 flex flex-wrap justify-center gap-3">
-        <Button asChild variant="cta" size="lg" className="h-10 px-5">
-          <Link to="/ilan-ver">Yeni ilan ver</Link>
-        </Button>
-        <Button asChild variant="outline" size="lg" className="h-10 px-5">
-          <Link to="/ilanlarim">İlanlarım</Link>
-        </Button>
+    <div className="flex flex-1 flex-col">
+      <section className="lf-band pb-28">
+        <div className="mx-auto w-full max-w-7xl px-4 sm:px-6">
+          <EditorTopBar />
+        </div>
+      </section>
+      <div className="mx-auto -mt-20 w-full max-w-md px-4 pb-12">
+        <div className="lf-in flex flex-col items-center rounded-lg bg-card px-6 py-10 text-center lf-soft ring-1 ring-border">
+          <span className="grid size-14 place-items-center rounded-full bg-muted text-primary">{icon}</span>
+          <h1 className="mt-5 text-2xl font-semibold tracking-tight">{title}</h1>
+          <p className="mt-2 text-muted-foreground">{text}</p>
+          <div className="mt-7 flex flex-wrap justify-center gap-2.5">
+            <Button asChild variant="cta" size="lg" className="h-11 rounded-full px-5">
+              <Link to="/ilan-ver">Yeni ilan ver</Link>
+            </Button>
+            <Button asChild variant="outline" size="lg" className="h-11 rounded-full px-5">
+              <Link to="/ilanlarim">İlanlarım</Link>
+            </Button>
+          </div>
+        </div>
       </div>
     </div>
   )
 }
 
-/** Yüklenirken formun iskeleti: sayfa zıplamaz, kullanıcı neyin geleceğini görür. */
+/** Yüklenirken formun iskeleti: üst alan hemen görünür, kutular parlayan iskelet (sayfa zıplamaz). */
 function FormSkeleton() {
-  const block = 'rounded-2xl bg-card ring-1 ring-border'
+  const block = 'lf-shimmer rounded-lg ring-1 ring-border'
   return (
-    <div className="mx-auto max-w-6xl animate-pulse" role="status">
+    <div className="flex flex-1 flex-col" role="status">
       <span className="sr-only">Form hazırlanıyor…</span>
-      <div className="mb-6 space-y-2" aria-hidden>
-        <div className="h-4 w-32 rounded bg-muted" />
-        <div className="h-8 w-48 rounded bg-muted" />
-        <div className="h-4 w-80 max-w-full rounded bg-muted" />
-      </div>
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_21rem]" aria-hidden>
-        <div className="space-y-6">
+      <section className="lf-band pb-28" aria-hidden>
+        <div className="mx-auto w-full max-w-7xl px-4 sm:px-6">
+          <EditorTopBar />
+          <div className="space-y-3 pt-10">
+            <div className="h-3 w-40 rounded bg-white/15" />
+            <div className="h-12 w-80 max-w-full rounded bg-white/10" />
+          </div>
+        </div>
+      </section>
+      <div className="mx-auto -mt-16 grid w-full max-w-7xl grid-cols-1 gap-6 px-4 sm:px-6 lg:grid-cols-[minmax(0,1fr)_21rem]" aria-hidden>
+        <div className="space-y-4">
           <div className={`${block} h-56`} />
           <div className={`${block} h-96`} />
-          <div className={`${block} h-56`} />
         </div>
-        <div className="space-y-4">
-          <div className={`${block} h-80`} />
-          <div className={`${block} h-64`} />
-        </div>
+        <div className={`${block} h-80 max-lg:hidden`} />
       </div>
     </div>
   )

@@ -8,7 +8,9 @@ import { SiteHeader } from './site-header'
  * `wide: true`: beyaz zemin ve geniş alan (ana sayfa, karar #67); alt bilgi de aynı hizaya gelir.
  * `compactFooter: true`: ince alt bilgi; sayfa ekran yüksekliğine kilitlenir (kaydırmasız yasal metinler).
  * `bottomNav: false`: telefondaki alt çubuk (karar #68) kurulmaz; sayfanın kendi alt çubuğu var (İlan Ver formu).
- * `plain: true`: zemin ana sayfadaki gibi beyaz (genişlik değişmez); ana sayfanın diliyle yenilenen sayfalar (İlan Ver).
+ * `plain: true`: zemin ana sayfadaki gibi beyaz (genişlik değişmez); ana sayfanın diliyle yenilenen sayfalar.
+ * `focus: true`: odak ekranı (İlan Ver): üst menü, alt bilgi ve alt çubuk yok; sayfa kendi sade şeridini çizer
+ *   (logo, kurallar, geri dönüş). Ödeme sayfalarındaki gibi kullanıcının dikkati yalnız işte kalır.
  */
 interface RouteHandle {
   fullBleed?: boolean
@@ -16,12 +18,14 @@ interface RouteHandle {
   compactFooter?: boolean
   bottomNav?: boolean
   plain?: boolean
+  focus?: boolean
 }
 
 /** Sitenin ortak iskeleti: üst menü (kategoriler ve arama içinde) + içerik + alt bilgi.
  * Parçalar ayrı dosyalarda: site-header.tsx, site-mobile-menu.tsx, site-footer.tsx. */
 export function AppLayout() {
   const handles = useMatches().map((m) => m.handle as RouteHandle | undefined)
+  if (handles.some((h) => h?.focus)) return <FocusFrame />
   return (
     <AppFrame
       fullBleed={handles.some((h) => h?.fullBleed)}
@@ -75,6 +79,23 @@ export function AppFrame({
         {children}
       </main>
       {compactFooter ? <CompactFooter /> : <SiteFooter wide={wide} />}
+    </div>
+  )
+}
+
+/** Odak ekranı: yalnız içerik. Sayfa kendi üst şeridini ve alt çubuğunu çizer. */
+function FocusFrame() {
+  return (
+    <div className="flex min-h-svh flex-col bg-muted/60">
+      <a
+        href="#icerik"
+        className="sr-only z-50 rounded-md bg-card px-3 py-2 text-sm font-medium shadow focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
+      >
+        İçeriğe geç
+      </a>
+      <main id="icerik" tabIndex={-1} className="flex flex-1 flex-col outline-none">
+        <Outlet />
+      </main>
     </div>
   )
 }

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { Paginated } from '../api.js';
 import { OWNER_TABS, canTransition, type ListingAction, type ListingStatus } from '../listing-status.js';
-import type { Currency } from './listings.js';
+import { ITEM_CONDITIONS, type Currency, type ItemCondition } from './listings.js';
 
 /**
  * İlanlarım — sahibinin kendi ilanları ve ilan üzerindeki işlemleri (karar #45–#48).
@@ -69,4 +69,31 @@ export interface MyListingListItem {
 export interface MyListingListResponse extends Paginated<MyListingListItem> {
   /** Sahibinin aramaya uyan ilanlarının duruma göre sayısı (sekmelerdeki rakamlar) */
   counts: Record<OwnerTabStatus, number>;
+}
+
+/**
+ * Fiyat yardımcısı: İlan Ver'de fiyat alanının altında "Benzer ilanlar: 18.000 – 27.500 TL".
+ * GET /my/listings/price-hint?categoryId=…&condition=USED — aynı alt kategoride listelenen (herkese açık, stoklu, TL)
+ * başka satıcıların ilanlarının fiyat aralığı (alt ve üst çeyrek: en ucuz ve en pahalı uç değerler aralığı bozmasın).
+ * Az ilanla yanıltmasın diye en az `PRICE_HINT_MIN_LISTINGS` ilan yoksa `hint: null`. Durum verildiyse önce o durumdaki
+ * ilanlara bakılır; yetmezse kategorinin tamamına (`condition: null`).
+ */
+export const PRICE_HINT_MIN_LISTINGS = 5;
+
+export const priceHintQuerySchema = z.object({
+  categoryId: z.uuid({ error: 'Geçersiz kategori' }),
+  condition: z.enum(ITEM_CONDITIONS, { error: 'Geçersiz ürün durumu' }).optional(),
+});
+export type PriceHintQuery = z.infer<typeof priceHintQuerySchema>;
+
+export interface PriceHint {
+  /** Aralığın hesaplandığı ilan sayısı */
+  count: number;
+  low: number;
+  high: number;
+  /** Aralık yalnız bu durumdaki ilanlardan mı (null: kategorinin tamamı) */
+  condition: ItemCondition | null;
+}
+export interface PriceHintResponse {
+  hint: PriceHint | null;
 }

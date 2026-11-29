@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { expect, test, uniq } from './support/fixtures.ts'
 import { expectNoBrokenWords, expectNoHorizontalOverflow } from './support/layout.ts'
-import { photoInput, pickCategory } from './support/listing-form.ts'
+import { actionBar, photoInput, pickCategory } from './support/listing-form.ts'
 import { photoFile, runData, sessionFile } from './support/run-data.ts'
 
 /**
@@ -159,12 +159,11 @@ test.describe('yatay taşma yok', () => {
       await page.getByRole('button', { name: 'Ret gerekçesini gör' }).first().tap()
       await expectNoHorizontalOverflow(page, 'İlanlarım › açık ret gerekçesi')
 
-      // Yayındaki ilanın düzenleme formu ve önizleme penceresi (formun alt çubuğundaki göz simgesi)
+      // Yayındaki ilanın düzenleme formu ve önizleme adımı (formun alt çubuğundaki "Önizle")
       await visit(page, `/ilanlarim/${published.id}/duzenle`)
       await page.getByRole('button', { name: 'Önizle', exact: true }).tap()
-      await expect(page.getByRole('dialog', { name: 'Önizleme' })).toBeVisible()
-      await expectNoHorizontalOverflow(page, 'İlan formu › Önizleme penceresi')
-      await page.keyboard.press('Escape')
+      await expect(page.getByRole('region', { name: 'İlan sayfası' })).toBeVisible()
+      await expectNoHorizontalOverflow(page, 'İlan formu › Önizleme adımı')
 
       // İşlem penceresi
       await page.goto('/ilanlarim?durum=yayinda')
@@ -315,7 +314,7 @@ test.describe('üye, telefonda', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(l.title)
   })
 
-  test('alt çubuk: İlan Ver her sayfada; formda site çubuğu yok, üst menüde hesap ve İlan Ver görünür (karar #68)', async ({ page }) => {
+  test('alt çubuk: İlan Ver her sayfada; form odak ekranı: site menüsü ve çubuğu yok, çıkış yolu kendi şeridinde (karar #68, #70)', async ({ page }) => {
     await page.goto('/ilanlarim')
     const banner = page.getByRole('banner')
     // Telefonda hesap, İlan Ver ve hamburger üstte değil: her hedefin tek yeri (karar #61)
@@ -323,12 +322,13 @@ test.describe('üye, telefonda', () => {
     await expect(banner.getByRole('button', { name: /^Hesap menüsü/ })).toBeHidden()
     await expect(banner.getByRole('button', { name: 'Menüyü aç' })).toBeHidden()
     await bottomNav(page).getByRole('link', { name: 'İlan Ver' }).tap()
-    await expect(page.getByRole('heading', { name: 'İlan Ver', level: 1 })).toBeVisible()
-    // Formun kendi alt çubuğu var: site çubuğu kurulmaz, çıkış yolu üst menüde
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Ürününüz hangi kategoride?')
+    // Odak ekranı (karar #70): site menüsü ve çubuğu kurulmaz; formun kendi şeridi ve alt çubuğu var
     await expect(bottomNav(page)).toHaveCount(0)
-    await expect(banner.getByRole('button', { name: /^Hesap menüsü/ })).toBeVisible()
-    await expect(banner.getByRole('button', { name: 'Menüyü aç' })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Onaya gönder' })).toBeInViewport()
+    await expect(banner).toHaveCount(0)
+    await expect(page.getByRole('link', { name: /^İlanlarım/ })).toBeInViewport()
+    await expect(page.getByRole('link', { name: 'Sepotto ana sayfa' })).toBeInViewport()
+    await expect(page.getByRole('region', { name: 'İlan işlemleri' }).getByRole('button', { name: 'Devam et' })).toBeInViewport()
   })
 
   test('alt çubuk ve kaybolan üst menü: çubuğa dokunmak üst menüyü geri getirmez, Hesabım açıkken üst menü gizlenmez (karar #61, #68)', async ({ page }) => {
@@ -404,7 +404,7 @@ test.describe('üye, telefonda', () => {
 
     await page.goto('/')
     await expect(footer).toContainText('site yönetimine başvurabilirsiniz')
-    for (const [link, url, heading] of [...targets, ['İlan Ver', '/ilan-ver', 'İlan Ver'], ['İlan Ara', '/ilanlar', 'Tüm ilanlar'], ['İlanlarım', '/ilanlarim', 'İlanlarım']]) {
+    for (const [link, url, heading] of [...targets, ['İlan Ver', '/ilan-ver', 'Ürününüz hangi kategoride?'], ['İlan Ara', '/ilanlar', 'Tüm ilanlar'], ['İlanlarım', '/ilanlarim', 'İlanlarım']]) {
       await page.goto('/')
       await footer.getByRole('link', { name: link, exact: true }).tap()
       await expect(page).toHaveURL(url)
@@ -424,26 +424,32 @@ test.describe('üye, telefonda', () => {
   test('ilan formu alttaki sabit çubukla kaydedilir ve onaya gönderilir', async ({ page, api }) => {
     const title = `Telefondan verilen ilan ${uniq()}`
     await page.goto('/ilan-ver')
-    // Masaüstündeki yan panel düğmeleri telefonda gizli; düğmeler ekranın altındaki sabit çubukta
-    const save = page.getByRole('button', { name: 'Kaydet', exact: true })
-    const submit = page.getByRole('button', { name: 'Onaya gönder' })
-    await expect(submit).toBeInViewport() // kaydırmadan ulaşılır
+    // Düğmeler ekranın altındaki sabit çubukta: kaydırmadan ulaşılır
+    await expect(actionBar(page).getByRole('button', { name: 'Devam et' })).toBeInViewport()
 
     await pickCategory(page, 'kitap')
+    const save = actionBar(page).getByRole('button', { name: 'Taslak kaydet' })
     await page.getByLabel('İlan başlığı').fill(title)
     await page.getByLabel('Açıklama').fill('Telefondan dolduruldu; yazılar ve fotoğraf eksiksiz.')
     await page.getByLabel('Fiyat', { exact: true }).fill('90')
-    await page.getByRole('radio', { name: /^İkinci el/ }).tap()
+    await page.getByRole('radio', { name: 'İkinci el' }).tap()
     await page.getByLabel('Şehir', { exact: true }).selectOption('Ankara')
-    await expect(submit).toBeInViewport() // form uzayınca da çubuk yerinde
+    await expect(save).toBeInViewport() // form uzayınca da çubuk yerinde
+    // Telefonda canlı kart en altta: çubuktaki küçük şerit fiyatı ve doluluğu gösterir
+    await expect(actionBar(page)).toContainText('90 TL')
     await save.tap()
     await expect(page.getByText('Taslak kaydedildi', { exact: true })).toBeVisible()
 
     await photoInput(page).setInputFiles(photoFile('foto.jpg'))
     await expect(page.getByText('Fotoğraf eklendi')).toBeVisible()
-    await submit.tap()
-    await expect(page.getByRole('heading', { name: 'İlanınız onaya gönderildi' })).toBeVisible()
+    await actionBar(page).getByRole('button', { name: 'Önizle' }).tap()
+    await expect(page.getByRole('region', { name: 'İlan sayfası' })).toBeVisible()
+    await expectNoHorizontalOverflow(page, 'İlan Ver › önizleme adımı')
+    await actionBar(page).getByRole('button', { name: 'Onaya gönder' }).tap()
+    await expect(page.getByRole('heading', { name: 'İlanınız onaya gönderildi.' })).toBeVisible()
     await expectNoHorizontalOverflow(page, 'İlan Ver › gönderildi ekranı')
+    // Bitiş ekranı tek ekran: kaydırma yok
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0)
 
     const list = await (await (await api('owner')).get(`/api/v1/my/listings?q=${encodeURIComponent(title)}`)).json()
     expect(list.items).toMatchObject([{ title, status: 'PENDING_REVIEW' }])

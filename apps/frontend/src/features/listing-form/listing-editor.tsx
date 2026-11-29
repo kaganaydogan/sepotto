@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useBlocker, useNavigate } from 'react-router'
+import { useBlocker, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { useForm, useWatch, type Path } from 'react-hook-form'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { AlertTriangleIcon, InfoIcon, PauseCircleIcon } from 'lucide-react'
+import { AlertCircleIcon, AlertTriangleIcon, InfoIcon, PauseCircleIcon } from 'lucide-react'
 import {
   BRAND_MAX,
+  ITEM_CONDITION_LABELS,
   LISTING_DESCRIPTION_MIN,
+  LISTING_PRICE_MIN,
   LISTING_TITLE_MAX,
   LISTING_TITLE_MIN,
   STOCK_MAX,
@@ -20,38 +22,28 @@ import {
   type MyListing,
   type OwnerTabStatus,
 } from '@sepotto/shared'
-import { FormField } from '@/components/form-field'
 import { FormNotice } from '@/components/form-notice'
-import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
 import { ApiRequestError } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { tabOf } from '@/features/my-listings/tabs'
 import { refreshPublicListings } from '@/features/search/queries'
 import { AttributeFields } from './attribute-fields'
-import { CategoryPicker } from './category-picker'
-import {
-  LeaveDialog,
-  ListingCardPreview,
-  MobileActionBar,
-  PriceField,
-  PublishEditDialog,
-  ReadinessCard,
-  RulesNote,
-  SaveState,
-  Section,
-  type Busy,
-} from './editor-parts'
-import { CityField, ConditionField, StepIndex, StockField } from './product-fields'
-import { MODE_TEXT, editorModeOf, resultNoticeFor } from './editor-mode'
-import { checkBeforeSubmit, findSubcategory, readiness, toFormValues, toPayload, type ListingFormValues } from './form-model'
-import { ListingPreview } from './listing-preview'
+import { CategoryStep } from './category-step'
+import { CityField, ConditionField, FloatField, Panel, PriceField, PriceHintNote, StockField } from './detail-fields'
+import { EditorBar } from './editor-bar'
+import { FLOAT_INPUT } from './field-styles'
+import { LeaveDialog, PublishEditDialog, type Busy } from './editor-parts'
+import { EditorBand, type Heading } from './editor-shell'
+import { MODE_TEXT, editorModeOf, resultNoticeFor, saveStatusText, type EditorMode } from './editor-mode'
+import { checkBeforeSubmit, findSubcategory, parseLocaleNumber, readiness, toFormValues, toPayload, type ListingFormValues } from './form-model'
+import { PreviewStep } from './listing-preview'
+import { LiveCard, type CardContent } from './live-card'
 import { PhotoManager, type PhotoActions, type PhotoItem } from './photo-manager'
 import { listingApi, myListingKey } from './queries'
 
 interface Props {
   formKey: string
-  /** Yeni ilanda hazır gelen başlık (ana sayfadaki satış alanı) */
+  /** Yeni ilanda hazır gelen ürün adı (ana sayfadaki satış alanı): başlığa ve kategori aramasına yazılır */
   startTitle?: string
   initial: MyListing | null
   categories: CategoryOption[]
@@ -60,13 +52,25 @@ interface Props {
   editRoute?: boolean
 }
 
+type Step = 1 | 2 | 3
+
+/**
+ * Kendiliğinden kayıt: sunucuda kaydı olan taslak / reddedilen / pasif ilanda, yazmayı bıraktıktan bu kadar sonra
+ * değişiklikler sessizce kaydedilir. Yeni ilan ilk kez elle kaydedilene (ya da fotoğraf eklenene) kadar sunucuda boş
+ * taslak açılmaz; yayındaki ilanda kaydetmek onaya göndermek demektir, orada yapılmaz. Tarayıcıya hiçbir şey yazılmaz
+ * (ortak bilgisayar: GELISTIRME-KURALLARI.md › Önbellek).
+ */
+const AUTOSAVE_MS = 4000
+
 /**
  * İlan formu (İlan Ver, İlan Düzenle). Mod ilanın durumundan gelir (editor-mode.ts).
+ * Yeni tasarım: üç adım (1 Kategori, 2 İlan detayları, 3 Önizleme ve onay). Adım adreste durur (`?adim=2`):
+ * tarayıcının geri tuşu önceki adıma döner, sayfa yenilenince aynı adım açılır. Sağda canlı ilan kartı.
  *
  * Taslak / reddedilen / pasif ilan:
  * - "Taslak kaydet / Kaydet" ilk seferde sunucuda taslak açar (tek seferlik `createKey` ile) ve adres /ilan-ver/<id> olur.
  * - Fotoğraf eklemek için taslak gerekir; yoksa önce otomatik kaydedilir. Fotoğraf işlemleri hemen sunucuya yazılır.
- * - "Onaya gönder" önce formda denetler (eksikler alanların altına yazılır), sonra kaydeder ve gönderir.
+ * - "Önizle" eksikleri denetler (eksikler alanların altına ve üstteki özete yazılır); "Onaya gönder" kaydedip gönderir.
  *
  * Yayındaki ilan (karar #6, #49): yazılar da fotoğraf kaldırma/sıralama da yalnız ekranda tutulur; yeni fotoğraf
  * "bekleyen fotoğraf" olarak yüklenir (kimse görmez). "Kaydet ve onaya gönder" hepsini tek istekte kaydeder,
@@ -76,20 +80,30 @@ interface Props {
  */
 export function ListingEditor({ formKey, startTitle = '', initial, categories, limits, editRoute = false }: Props) {
   const navigate = useNavigate()
+  const location = useLocation()
   const queryClient = useQueryClient()
+  const [params, setParams] = useSearchParams()
   const [listing, setListing] = useState<MyListing | null>(initial)
   // Formun tek seferlik anahtarı: çift tıklama veya yeniden denemede ikinci taslak açılmaz (sunucu da denetler)
   const [createKey] = useState(() => crypto.randomUUID())
   const [busy, setBusy] = useState<Busy>(null)
   const busyRef = useRef(false)
+  /** Süren kendiliğinden kayıt: elle kaydet/gönder önce onun bitmesini bekler (iki kayıt aynı anda gitmez) */
+  const autoSaveRef = useRef<Promise<unknown> | null>(null)
+  const [autoSaving, setAutoSaving] = useState(false)
+  /** Kendiliğinden kayıt zamanı geldiğinde başka işlem sürüyorsa artar: zamanlayıcı yeniden kurulur (kayıt unutulmasın) */
+  const [autoRetry, setAutoRetry] = useState(0)
   const [savedAt, setSavedAt] = useState<Date | null>(() => (initial ? new Date(initial.updatedAt) : null))
   const [photoError, setPhotoError] = useState<string | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
-  const [previewOpen, setPreviewOpen] = useState(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
+  /** "Önizle"ye basıldı ve eksik vardı: formun üstünde eksikler özeti görünür */
+  const [tried, setTried] = useState(false)
   /** Süren fotoğraf yüklemesi sayısı: yükleme bitmeden gönderilirse fotoğraf ilana girmez */
   const uploadingRef = useRef(0)
   const allowLeave = useRef(false)
+  // Ana sayfadaki satış kutusundan gelen ürün adı kategori aramasına da yazılır (bir kez)
+  const [startQuery] = useState(startTitle)
 
   const mode = editorModeOf(listing)
   const text = MODE_TEXT[mode]
@@ -103,7 +117,7 @@ export function ListingEditor({ formKey, startTitle = '', initial, categories, l
   const form = useForm<ListingFormValues>({ defaultValues: toFormValues(initial, categories) })
   const { register, control, setValue, setError, clearErrors, getValues, reset, setFocus, formState } = form
   const { errors, isDirty } = formState
-  // Formun güncel değerleri (önizleme, sayaçlar, hazırlık listesi her tuşta güncellenir)
+  // Formun güncel değerleri (canlı kart, sayaçlar, hazırlık her tuşta güncellenir)
   const values = useWatch({ control }) as ListingFormValues
   const selected = findSubcategory(categories, values.categoryId)
   const fields = selected?.child.fields ?? []
@@ -111,6 +125,27 @@ export function ListingEditor({ formKey, startTitle = '', initial, categories, l
   const submitFields = values.categoryId && !selected ? null : fields
   const photos: PhotoItem[] = published ? editPhotos : (listing?.photos ?? [])
   const ready = readiness(values, submitFields, photos.length, limits, published)
+
+  // ── Adım: adreste (?adim=). Kategori seçilmeden 2. ve 3. adım açılmaz. ──
+  // Adreste adım yoksa: kategorisi seçili kayıtlı ilan 2. adımdan, yeni ilan 1. adımdan açılır (açılıştaki duruma göre;
+  // kategori seçilince kendiliğinden geçilmez, "Devam et" beklenir)
+  const [firstStep] = useState<Step>(() => (findSubcategory(categories, initial?.category?.id ?? null) ? 2 : 1))
+  const requested = Number(params.get('adim'))
+  const step: Step = !selected ? 1 : requested === 1 || requested === 2 || requested === 3 ? requested : firstStep
+  function goStep(n: Step, replace = false) {
+    setParams(
+      (p) => {
+        const next = new URLSearchParams(p)
+        next.set('adim', String(n))
+        return next
+      },
+      // formKey taşınmazsa adres değişince form yeniden kurulur ve yazılanlar kaybolur (create-listing-page.tsx)
+      { replace, state: { ...(location.state as object | null), formKey } },
+    )
+  }
+  useEffect(() => {
+    window.scrollTo({ top: 0 })
+  }, [step])
 
   // Yayındaki ilanda "değişiklik var mı" yazıp silmeye göre değil, gerçek farka göre: moderatörün göreceği liste
   const changeLabels =
@@ -121,7 +156,13 @@ export function ListingEditor({ formKey, startTitle = '', initial, categories, l
           fields.map((f) => f.key),
         )
       : []
-  const dirty = published ? changeLabels.length > 0 : isDirty
+  // Kayıtlı ilanda "değişiklik var mı" sunucuya gidecek içeriğe göre (yazarken sondaki boşluk ya da "6400" ↔ "6.400"
+  // gibi biçim farkı değişiklik sayılmaz; kendiliğinden kayıt da aynı içeriği yeniden göndermez)
+  const payloadKey = JSON.stringify(toPayload(values, fields).payload)
+  const [savedKey, setSavedKey] = useState<string | null>(() =>
+    initial ? JSON.stringify(toPayload(toFormValues(initial, categories), findSubcategory(categories, initial.category?.id ?? null)?.child.fields ?? []).payload) : null,
+  )
+  const dirty = published ? changeLabels.length > 0 : listing ? isDirty && payloadKey !== savedKey : isDirty
 
   // ── Kaydedilmemiş değişiklik uyarısı ──
   const dirtyRef = useRef(dirty)
@@ -191,30 +232,51 @@ export function ListingEditor({ formKey, startTitle = '', initial, categories, l
     navigate(slug ? `/ilanlarim?durum=${slug}` : '/ilanlarim', { state: { notice: resultNoticeFor(mode, saved, sent) } })
   }
 
-  /** Eksik maddeye git: bölüme kaydır, alanı varsa odakla. */
+  /** Eksik maddeye git: gerekirse adımı değiştir, bölüme kaydır, alanı odakla ve kısaca titret. */
   function jumpTo(target: string) {
-    const el = document.getElementById(target)
-    el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    if (target === 'title' || target === 'description' || target === 'price' || target === 'stock' || target === 'city') setFocus(target)
-    if (target === 'condition') el?.querySelector<HTMLElement>('[role=radio][tabindex="0"]')?.focus({ preventScroll: true })
+    if (target === 'kategori') {
+      goStep(1)
+      return
+    }
+    const go = () => {
+      const el = document.getElementById(`${target}-alan`) ?? document.getElementById(target)
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      if (target === 'title' || target === 'description' || target === 'price' || target === 'stock' || target === 'city') setFocus(target)
+      if (target === 'condition') el?.querySelector<HTMLElement>('[role=radio][tabindex="0"]')?.focus({ preventScroll: true })
+      el?.classList.remove('lf-shake')
+      void el?.offsetWidth
+      el?.classList.add('lf-shake')
+    }
+    if (step !== 2) {
+      goStep(2)
+      setTimeout(go, 80)
+    } else go()
   }
 
+  /** Alan hatalarını yazar. Hata başka adımdaysa önce o adıma geçer (alanlar görünür olsun, odak gidebilsin). */
   function showErrors(fieldErrors: FieldErrors) {
-    let first = true
-    for (const [key, messages] of Object.entries(fieldErrors)) {
-      if (key === 'photos') {
-        setPhotoError(messages[0])
-        if (first) jumpTo('fotograflar')
-      } else {
-        setError(key as Path<ListingFormValues>, { type: 'server', message: messages[0] }, { shouldFocus: first })
-        if (key === 'categoryId' && first) jumpTo('kategori')
+    const target: Step = 'categoryId' in fieldErrors ? 1 : 2
+    const write = () => {
+      let first = true
+      for (const [key, messages] of Object.entries(fieldErrors)) {
+        if (key === 'photos') {
+          setPhotoError(messages[0])
+          if (first) jumpTo('fotograflar')
+        } else {
+          setError(key as Path<ListingFormValues>, { type: 'server', message: messages[0] }, { shouldFocus: first })
+        }
+        first = false
       }
-      first = false
     }
+    if (step !== target) {
+      goStep(target)
+      setTimeout(write, 80)
+    } else write()
   }
 
   function handleError(e: unknown) {
     if (e instanceof ApiRequestError && e.fieldErrors && Object.keys(e.fieldErrors).length > 0) {
+      setTried(true)
       showErrors(e.fieldErrors)
       toast.error(e.message)
     } else if (e instanceof ApiRequestError && e.code === 'NO_CHANGES') {
@@ -238,15 +300,21 @@ export function ListingEditor({ formKey, startTitle = '', initial, categories, l
     }
   }
 
-  /** Formu sunucuya kaydeder (ilk kayıtta taslak oluşturur). Hata olursa alanlara yazar ve null döner. */
-  async function persist(): Promise<MyListing | null> {
-    clearErrors()
-    setPhotoError(null)
-    setFormError(null)
+  /**
+   * Formu sunucuya kaydeder (ilk kayıtta taslak oluşturur). Hata olursa alanlara yazar ve null döner.
+   * `silent` (kendiliğinden kayıt): ekrandaki hatalara, odağa ve yazılan metne dokunmaz; okunamayan alan varsa hiç
+   * göndermez. Yalnız kullanıcının bilmesi gereken hatayı (oturum bitti, ilan başka yerde değişti) gösterir.
+   */
+  async function persist({ silent = false } = {}): Promise<MyListing | null> {
+    if (!silent) {
+      clearErrors()
+      setPhotoError(null)
+      setFormError(null)
+    }
     const sent = getValues()
     const { payload, errors: parseErrors } = toPayload(sent, fields)
     if (Object.keys(parseErrors).length > 0) {
-      showErrors(parseErrors)
+      if (!silent) showErrors(parseErrors)
       return null
     }
     try {
@@ -255,19 +323,24 @@ export function ListingEditor({ formKey, startTitle = '', initial, categories, l
         : await listingApi.create({ ...payload, createKey })
       applyServer(saved)
       setSavedAt(new Date(saved.updatedAt))
-      // Kayıt sürerken yazmaya devam edildiyse yazılanlar korunur (yalnız "kaydedilmiş hâl" güncellenir)
+      setSavedKey(JSON.stringify(payload))
+      // Kayıt sürerken yazmaya devam edildiyse yazılanlar korunur (yalnız "kaydedilmiş hâl" güncellenir). Kendiliğinden
+      // kayıtta kullanıcı yazıyor olabilir: alanlar hiç değiştirilmez, ekrandaki hata yazıları da kalır.
       const typedDuringSave = JSON.stringify(getValues()) !== JSON.stringify(sent)
-      reset(toFormValues(saved, categories), typedDuringSave ? { keepValues: true } : undefined)
+      reset(toFormValues(saved, categories), typedDuringSave || silent ? { keepValues: true, keepErrors: silent } : undefined)
       if (!typedDuringSave) dirtyRef.current = false
       if (!listing) {
-        // Adres /ilan-ver/<id> olsun: sayfa yenilenince taslak açılır. Form yeniden kurulmaz (aynı formKey).
+        // Adres /ilan-ver/<id> olsun (adım korunur): sayfa yenilenince taslak açılır. Form yeniden kurulmaz (aynı formKey).
         allowLeave.current = true
-        navigate(`/ilan-ver/${saved.id}`, { replace: true, state: { formKey } })
+        navigate(`/ilan-ver/${saved.id}${window.location.search}`, { replace: true, state: { formKey } })
         setTimeout(() => (allowLeave.current = false), 0)
       }
       return saved
     } catch (e) {
-      handleError(e)
+      // Kendiliğinden kayıtta geçici hata (bağlantı, doğrulama) sessiz kalır: durum "kaydedilmemiş" görünür, elle kayıtta yazar
+      const mustTell =
+        e instanceof ApiRequestError && (e.status === 401 || ['LISTING_CHANGED', 'PHOTOS_CHANGED', 'LISTING_STATE_CONFLICT'].includes(e.code))
+      if (!silent || mustTell) handleError(e)
       return null
     }
   }
@@ -278,12 +351,38 @@ export function ListingEditor({ formKey, startTitle = '', initial, categories, l
     busyRef.current = true
     setBusy(kind)
     try {
+      // Kendiliğinden kayıt sürüyorsa bitmesini bekle (yoksa iki kayıt aynı anda gider, sonuncusu eskisinin üstüne yazabilir)
+      await autoSaveRef.current
       await work()
     } finally {
       busyRef.current = false
       setBusy(null)
     }
   }
+
+  // Kendiliğinden kayıt: kayıtlı (yayında olmayan) ilanda içerik değişince, yazma durduktan AUTOSAVE_MS sonra.
+  // Elle bir işlem sürerken ya da fotoğraf yüklenirken beklenir; içerik değişmediyse istek gitmez.
+  const autoSaveTarget = listing && !published && listing.status !== 'PENDING_REVIEW' ? listing.id : null
+  const persistRef = useRef(persist)
+  useEffect(() => {
+    persistRef.current = persist
+  })
+  useEffect(() => {
+    if (!autoSaveTarget || !dirty) return
+    const timer = setTimeout(() => {
+      // Elle kayıt / gönderme ya da fotoğraf yüklemesi sürüyor: atlanmaz, bir süre sonra yeniden denenir
+      if (busyRef.current || autoSaveRef.current || uploadingRef.current > 0) {
+        setAutoRetry((n) => n + 1)
+        return
+      }
+      setAutoSaving(true)
+      autoSaveRef.current = persistRef.current({ silent: true }).finally(() => {
+        autoSaveRef.current = null
+        setAutoSaving(false)
+      })
+    }, AUTOSAVE_MS)
+    return () => clearTimeout(timer)
+  }, [autoSaveTarget, dirty, payloadKey, autoRetry])
 
   const onSave = () =>
     void locked('save', async () => {
@@ -299,9 +398,23 @@ export function ListingEditor({ formKey, startTitle = '', initial, categories, l
     setPhotoError(null)
     const problems = checkBeforeSubmit(getValues(), submitFields, photos.length, limits, published)
     if (Object.keys(problems).length === 0) return true
+    setTried(true)
     showErrors(problems)
-    toast.error('Göndermeden önce eksik alanları tamamlayın')
     return false
+  }
+
+  /** 2. adım → 3. adım: önce eksikleri denetle; eksik varsa özet ve alan hataları görünür. */
+  const onPreview = () => {
+    if (uploadingRef.current > 0) {
+      toast.info('Fotoğraflar yükleniyor. Yükleme bitince yeniden deneyin.')
+      return
+    }
+    if (checkComplete()) {
+      setTried(false)
+      goStep(3)
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    }
   }
 
   const onSubmit = () => {
@@ -326,14 +439,15 @@ export function ListingEditor({ formKey, startTitle = '', initial, categories, l
       if (!saved) return
       try {
         const result = await listingApi.submit(saved.id)
-        applyServer(result)
         if (editRoute) {
+          applyServer(result)
           finish(result, true)
           return
         }
-        allowLeave.current = true // durum "Onay bekliyor" → sayfa durum ekranını gösterir
-        window.scrollTo({ top: 0 })
-        toast.success(text.success)
+        // Durum "Onay bekliyor" → sayfa tek ekranlık bitiş sahnesini gösterir (status-view.tsx)
+        allowLeave.current = true
+        void queryClient.invalidateQueries({ queryKey: ['my-listings', 'list'] })
+        applyServer(result)
       } catch (e) {
         handleError(e)
       }
@@ -411,263 +525,279 @@ export function ListingEditor({ formKey, startTitle = '', initial, categories, l
   const categoryPath = selected ? `${selected.root.name} › ${selected.child.name}` : null
   const titleLength = values.title.trim().length
   const descriptionLength = values.description.trim().length
-
-  const steps = [
-    { id: 'kategori', label: 'Kategori', done: ready.sections.kategori },
-    { id: 'urun', label: 'Ürün', done: ready.sections.urun },
-    { id: 'satis', label: 'Fiyat, stok ve şehir', done: ready.sections.satis },
-    { id: 'fotograflar', label: 'Fotoğraflar', done: ready.sections.fotograflar },
-  ]
   const stepStock = (delta: 1 | -1) => {
     const n = Math.min(STOCK_MAX, Math.max(1, (Number(getValues('stock')) || 0) + delta))
     setValue('stock', String(n), { shouldDirty: true })
   }
 
+  // ── Canlı kart, alt çubuk ──
+  const price = parseLocaleNumber(values.price)
+  const card: CardContent = {
+    // Aramadaki kartın kullandığı küçük boy (480 px): kart da o kadar, büyük boy gereksiz yere inmez
+    coverUrl: photos[0]?.thumbUrl ?? null,
+    rootName: selected?.root.name ?? null,
+    categoryName: selected?.child.name ?? null,
+    price: typeof price === 'number' && price >= LISTING_PRICE_MIN ? price : null,
+    title: values.title.trim(),
+    conditionLabel: values.condition ? ITEM_CONDITION_LABELS[values.condition] : null,
+    meta: [values.city, values.brand.trim()].filter(Boolean).join(' · '),
+  }
+  const total = ready.items.length
+  const ratio = selected ? ready.done / total : 0
+  const missing = ready.items.filter((i) => !i.ok)
+  const saveText = saveStatusText({
+    dirty,
+    savedAt: listing && !published ? savedAt : null,
+    saving: busy === 'save' || autoSaving,
+    savedLabel: text.saved,
+    published,
+  })
+  const status =
+    step === 1 ? (
+      selected ? (
+        <>
+          Seçilen: <b className="font-semibold text-foreground">{categoryPath}</b>
+        </>
+      ) : (
+        'Kategori seçilmedi'
+      )
+    ) : step === 2 ? (
+      <>
+        <b className="font-semibold text-foreground tabular-nums">
+          {ready.done} / {total}
+        </b>{' '}
+        zorunlu bilgi tamam · {saveText}
+      </>
+    ) : published ? (
+      changeLabels.length > 0 ? `Değişenler: ${changeLabels.join(', ')}` : 'Henüz değişiklik yapmadınız.'
+    ) : (
+      <>
+        <b className="font-semibold text-foreground">{card.title}</b>
+        {card.price !== null && ` · ${formatPrice(card.price, 'TRY')}`} · {saveText}
+      </>
+    )
+  const progress = step === 1 ? (selected ? 0.15 : 0) : step === 2 ? 0.15 + ratio * 0.7 : 1
+  const heading = headingFor(mode, step)
+
   return (
-    // Ana sayfanın dili (karar #67): düz bölümler, ince çizgiler, büyük başlık; ürün bilgisi düzeni 4 adım (karar #69)
-    <div className="mx-auto max-w-[78rem]">
-      <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3 pt-2">
-        <div>
-          <nav aria-label="Konum" className="text-sm text-muted-foreground">
-            <Link to="/" className="hover:text-foreground hover:underline">
-              Ana sayfa
-            </Link>
-            <span aria-hidden> › </span>
-            {editRoute ? (
-              <>
-                <Link to="/ilanlarim" className="hover:text-foreground hover:underline">
-                  İlanlarım
-                </Link>
-                <span aria-hidden> › </span>
-                <span>{text.title}</span>
-              </>
-            ) : (
-              <span>İlan Ver</span>
-            )}
-          </nav>
-          <h1 className="mt-2 text-[2rem] leading-[1.06] font-semibold tracking-[-0.03em] sm:text-[2.6rem]">{text.title}</h1>
-          <p className="mt-2.5 max-w-[56ch] text-muted-foreground">
-            {listing && <span className="font-medium text-foreground">İlan no {listing.number} · </span>}
-            {text.intro}
-          </p>
-        </div>
-        <SaveState
-          dirty={dirty}
-          savedAt={listing && !published ? savedAt : null}
-          saving={busy === 'save'}
-          savedLabel={text.saved}
-          published={published}
-        />
-      </header>
+    <div className="flex flex-1 flex-col">
+      <EditorBand
+        eyebrow={`${listing ? `İlan no ${listing.number}` : 'İlan ver'} · Adım ${step} / 3`}
+        heading={heading.title}
+        intro={heading.intro ?? text.intro}
+        steps={[
+          { label: 'Kategori', done: !!selected },
+          { label: 'İlan detayları', done: step === 3 },
+          { label: 'Önizleme ve onay', done: false },
+        ]}
+        current={step}
+        onStep={(n) => goStep(n as Step)}
+      />
 
-      <div className="mt-6">
-        <ModeNotice mode={mode} listing={listing} />
-      </div>
+      <div className="relative z-10 mx-auto -mt-[4.5rem] grid w-full max-w-7xl flex-1 grid-cols-1 items-start gap-6 px-4 pb-10 sm:px-6 lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-8">
+        <div key={step} className="lf-in min-w-0 space-y-4">
+          {formError && <FormNotice notice={{ tone: 'error', message: formError }} />}
+          <ModeNotice mode={mode} listing={listing} />
 
-      <div className="mt-4">
-        <StepIndex steps={steps} />
-      </div>
-
-      <div className="grid grid-cols-1 items-start gap-x-16 lg:grid-cols-[minmax(0,1fr)_20rem] xl:gap-x-20">
-        <form noValidate onSubmit={(e) => e.preventDefault()}>
-          {formError && (
-            <div className="pt-6">
-              <FormNotice notice={{ tone: 'error', message: formError }} />
-            </div>
-          )}
-
-          <Section id="kategori" step={1} total={4} title="Kategori" done={ready.sections.kategori}>
-            <CategoryPicker
+          {step === 1 && (
+            <CategoryStep
               categories={categories}
               value={values.categoryId}
               saved={listing?.category ?? null}
               error={errors.categoryId?.message}
+              startQuery={startQuery}
               onChange={(cid) => {
                 setValue('categoryId', cid, { shouldDirty: true })
                 clearErrors('categoryId')
               }}
             />
-            {errors.categoryId && (
-              <p role="alert" className="mt-3 text-sm font-medium text-destructive-strong">
-                {errors.categoryId.message}
-              </p>
-            )}
-          </Section>
+          )}
 
-          <Section
-            id="urun"
-            step={2}
-            total={4}
-            title="Ürün"
-            description="Alıcının ilk okuyacağı bilgiler. Açık ve dürüst yazın; isteğe bağlı olanlar belirtilmiştir."
-            done={ready.sections.urun}
-          >
-            <div className="space-y-7">
-              <FormField
-                id="title"
-                label="İlan başlığı"
-                error={errors.title}
-                aside={`${titleLength}/${LISTING_TITLE_MAX}`}
-                hint={`Marka, model ve en önemli özellik. En az ${LISTING_TITLE_MIN} karakter.`}
-              >
-                {(a11y) => (
-                  <Input {...a11y} {...register('title')} maxLength={LISTING_TITLE_MAX} autoComplete="off" placeholder="Örn. iPhone 13, 128 GB, kutulu ve faturalı" className="h-12 text-base" />
-                )}
-              </FormField>
-
-              <ConditionField
-                value={values.condition}
-                error={errors.condition?.message}
-                onChange={(c) => {
-                  setValue('condition', c, { shouldDirty: true })
-                  clearErrors('condition')
-                }}
-              />
-
-              <FormField id="brand" label="Marka" error={errors.brand} aside="İsteğe bağlı" hint="Markasız ya da el yapımı üründe boş bırakın.">
-                {(a11y) => (
-                  <Input {...a11y} {...register('brand')} maxLength={BRAND_MAX} autoComplete="off" placeholder="Örn. Apple, Arçelik, IKEA" className="h-12 text-base" />
-                )}
-              </FormField>
-
-              {selected && fields.length > 0 && (
-                <div id="ozellikler" className="scroll-mt-40 space-y-6">
-                  <AttributeFields fields={fields} control={control} register={register} errors={errors} />
+          {step === 2 && (
+            <form noValidate onSubmit={(e) => e.preventDefault()} className="space-y-4">
+              {tried && missing.length > 0 && (
+                <div role="alert" className="lf-in flex gap-3 rounded-lg bg-destructive-soft px-4 py-3.5 text-sm ring-1 ring-destructive/25">
+                  <AlertCircleIcon className="mt-0.5 size-4.5 shrink-0 text-destructive" aria-hidden />
+                  <div>
+                    <p className="font-semibold text-destructive-strong">Önizlemeden önce {missing.length} bilgiyi tamamlayın</p>
+                    <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+                      {missing.map((m) => (
+                        <li key={m.target}>
+                          <button type="button" onClick={() => jumpTo(m.target)} className="font-medium text-destructive-strong underline underline-offset-[.2em] hover:no-underline">
+                            {m.label}
+                            <span className="sr-only"> (eksik, alana git)</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 </div>
               )}
 
-              <FormField
-                id="description"
-                label="Açıklama"
-                error={errors.description}
-                aside={
-                  <span className={cn(descriptionLength > 0 && descriptionLength < LISTING_DESCRIPTION_MIN && 'text-warning-strong')}>
-                    {descriptionLength}/{limits.maxDescriptionLength}
-                  </span>
-                }
-                hint={`En az ${LISTING_DESCRIPTION_MIN} karakter. Kusurları yazmak iadeyi ve şikâyeti önler.`}
-              >
-                {(a11y) => (
-                  <Textarea
-                    {...a11y}
-                    {...register('description')}
-                    maxLength={limits.maxDescriptionLength}
-                    placeholder="Ne zaman alındı, ne kadar kullanıldı, kutusu ve faturası var mı, varsa kusurları…"
-                    className="min-h-40 text-base leading-relaxed"
-                  />
-                )}
-              </FormField>
-            </div>
-          </Section>
+              <p id="kategori-ozet" className="lf-in flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg bg-card px-4 py-3 text-sm lf-soft ring-1 ring-border sm:px-6">
+                <span>
+                  <span className="text-muted-foreground">Kategori: </span>
+                  <b className="font-semibold">{categoryPath}</b>
+                </span>
+                <button type="button" onClick={() => goStep(1)} className="font-semibold text-primary underline-offset-[.25em] hover:underline">
+                  Değiştir
+                </button>
+              </p>
 
-          <Section
-            id="satis"
-            step={3}
-            total={4}
-            title="Fiyat, stok ve şehir"
-            description={
-              published
-                ? 'Sepette ve siparişte kullanılan bilgiler. Stok bu düzenlemede değişmez; İlanlarım\'dan, onaya gerek kalmadan değiştirilir.'
-                : "Sepette ve siparişte kullanılan bilgiler. Stoğu sonra İlanlarım'dan, yeniden onaya gerek kalmadan değiştirebilirsiniz."
-            }
-            done={ready.sections.satis}
-          >
-            <div className="space-y-7">
-              {initial && initial.currency !== 'TRY' && initial.price !== null && (
-                <p role="note" className="rounded-md bg-warning-soft px-4 py-3 text-sm text-warning-strong ring-1 ring-warning/20">
-                  Bu ilanın fiyatı {formatPrice(initial.price, initial.currency)} olarak verilmişti. Sitede artık yalnız Türk lirası
-                  kullanılıyor; fiyatı TL olarak yeniden girin.
-                </p>
-              )}
-              <div className={cn('grid grid-cols-1 gap-x-5 gap-y-7', !published && 'min-[22rem]:grid-cols-[minmax(0,1fr)_9.5rem] sm:grid-cols-[minmax(0,1fr)_12.5rem]')}>
-                <PriceField register={register} price={values.price} error={errors.price} />
-                {!published && <StockField register={register} value={values.stock} error={errors.stock} onStep={stepStock} />}
-              </div>
-              <CityField register={register} error={errors.city} />
-            </div>
-          </Section>
-
-          <Section
-            id="fotograflar"
-            step={4}
-            total={4}
-            title="Fotoğraflar"
-            description={`İlk fotoğraf kapak olur; aramada ve ana sayfada o görünür. En az 1, en fazla ${limits.maxPhotos} fotoğraf.`}
-            done={ready.sections.fotograflar}
-          >
-            <PhotoManager
-              photos={photos}
-              limits={limits}
-              actions={{
-                ...photoActions,
-                // Fotoğraf değişince "en az bir fotoğraf" hatası kalksın
-                upload: async (id, file) => {
-                  uploadingRef.current++
-                  try {
-                    await photoActions.upload(id, file)
-                    setPhotoError(null)
-                  } finally {
-                    uploadingRef.current--
+              <Panel id="fotograflar" no="01" title="Fotoğraflar" aside={`${photos.length} / ${limits.maxPhotos}`} order={1}>
+                <PhotoManager
+                  photos={photos}
+                  limits={limits}
+                  actions={{
+                    ...photoActions,
+                    // Fotoğraf değişince "en az bir fotoğraf" hatası kalksın
+                    upload: async (id, file) => {
+                      uploadingRef.current++
+                      try {
+                        await photoActions.upload(id, file)
+                        setPhotoError(null)
+                      } finally {
+                        uploadingRef.current--
+                      }
+                    },
+                  }}
+                  error={photoError}
+                  disabled={busy !== null || !stagingReady}
+                  note={
+                    published && (
+                      <p className="flex gap-1.5 text-xs text-muted-foreground">
+                        <InfoIcon className="mt-px size-3.5 shrink-0" aria-hidden />
+                        Fotoğraf değişiklikleri "{text.submit}" ile birlikte uygulanır; o zamana kadar ilan eski fotoğraflarıyla yayında kalır.
+                      </p>
+                    )
                   }
-                },
-              }}
-              error={photoError}
-              disabled={busy !== null || !stagingReady}
-              note={
-                published && (
-                  <p className="flex gap-1.5 text-xs text-muted-foreground">
-                    <InfoIcon className="mt-px size-3.5 shrink-0" aria-hidden />
-                    Fotoğraf değişiklikleri "{text.submit}" ile birlikte uygulanır; o zamana kadar ilan eski fotoğraflarıyla
-                    yayında kalır.
-                  </p>
-                )
-              }
-            />
-          </Section>
-        </form>
+                />
+              </Panel>
 
-        <aside aria-label="İlanın önizlemesi ve gönderme" className="space-y-6 border-t pt-9 lg:sticky lg:top-16 lg:border-t-0 lg:pt-9">
-          <ListingCardPreview
-            className="max-w-60 lg:max-w-none"
-            values={values}
-            categoryPath={categoryPath}
-            cover={photos[0]}
-            onOpenPreview={() => setPreviewOpen(true)}
-          />
-          <ReadinessCard
-            items={ready.items}
-            done={ready.done}
-            steps={steps}
-            busy={busy}
-            submitLabel={text.submit}
-            saveLabel={text.save}
-            note={published ? (changeLabels.length > 0 ? `Değişenler: ${changeLabels.join(', ')}` : 'Henüz değişiklik yapmadınız.') : undefined}
-            onSubmit={onSubmit}
-            onSave={onSave}
-            onPreview={() => setPreviewOpen(true)}
-            onJump={jumpTo}
-          />
-          <RulesNote />
+              <Panel id="urun" no="02" title="Ürün bilgileri" aside={<span><span className="text-destructive">*</span> zorunlu</span>} order={2}>
+                <div className="space-y-3">
+                  <FloatField
+                    id="title"
+                    label="İlan başlığı"
+                    required
+                    error={errors.title}
+                    hint={`Marka, model ve en önemli özellik. En az ${LISTING_TITLE_MIN} karakter.`}
+                    aside={`${titleLength} / ${LISTING_TITLE_MAX}`}
+                  >
+                    {(a11y) => <input {...a11y} {...register('title')} maxLength={LISTING_TITLE_MAX} autoComplete="off" className={cn(FLOAT_INPUT, 'h-14')} />}
+                  </FloatField>
+
+                  <ConditionField
+                    value={values.condition}
+                    error={errors.condition?.message}
+                    onChange={(c) => {
+                      setValue('condition', c, { shouldDirty: true })
+                      clearErrors('condition')
+                    }}
+                  />
+
+                  <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
+                    <FloatField id="brand" label="Marka (isteğe bağlı)" error={errors.brand} hint="Markasız ya da el yapımıysa boş bırakın.">
+                      {(a11y) => <input {...a11y} {...register('brand')} maxLength={BRAND_MAX} autoComplete="off" className={cn(FLOAT_INPUT, 'h-14')} />}
+                    </FloatField>
+                  </div>
+
+                  {fields.length > 0 && (
+                    <div id="ozellikler" className="scroll-mt-28">
+                      <AttributeFields fields={fields} control={control} register={register} errors={errors} />
+                    </div>
+                  )}
+
+                  <FloatField
+                    id="description"
+                    label="Açıklama"
+                    required
+                    error={errors.description}
+                    hint={`Kullanım süresi, kutu ve fatura durumu, varsa kusurlar. En az ${LISTING_DESCRIPTION_MIN} karakter.`}
+                    aside={
+                      <span className={cn(descriptionLength > 0 && descriptionLength < LISTING_DESCRIPTION_MIN && 'text-warning-strong')}>
+                        {descriptionLength} / {limits.maxDescriptionLength}
+                      </span>
+                    }
+                  >
+                    {(a11y) => (
+                      <textarea {...a11y} {...register('description')} maxLength={limits.maxDescriptionLength} className={cn(FLOAT_INPUT, 'min-h-40 resize-y pt-7 pb-3 leading-relaxed')} />
+                    )}
+                  </FloatField>
+                </div>
+              </Panel>
+
+              <Panel id="satis" no="03" title={published ? 'Fiyat ve konum' : 'Fiyat, stok ve konum'} order={3}>
+                <div className="space-y-3">
+                  {initial && initial.currency !== 'TRY' && initial.price !== null && (
+                    <p role="note" className="rounded-md bg-warning-soft px-4 py-3 text-sm text-warning-strong ring-1 ring-warning/20">
+                      Bu ilanın fiyatı {formatPrice(initial.price, initial.currency)} olarak verilmişti. Sitede artık yalnız Türk lirası kullanılıyor; fiyatı TL
+                      olarak yeniden girin.
+                    </p>
+                  )}
+                  <div className={cn('grid grid-cols-1 gap-x-4 gap-y-3', !published && 'sm:grid-cols-[minmax(0,1fr)_14rem]')}>
+                    <PriceField
+                      register={register}
+                      price={values.price}
+                      error={errors.price}
+                      onFormat={(t) => t !== getValues('price') && setValue('price', t, { shouldDirty: true })}
+                    />
+                    {!published && <StockField register={register} value={values.stock} error={errors.stock} onStep={stepStock} />}
+                  </div>
+                  <PriceHintNote categoryId={selected?.child.id ?? null} condition={values.condition} categoryName={selected?.child.name ?? null} />
+                  {published && <p className="text-[0.8rem] text-muted-foreground">Stok bu düzenlemede değişmez; İlanlarım'dan, onaya gerek kalmadan değiştirilir.</p>}
+                  <CityField register={register} error={errors.city} />
+                </div>
+              </Panel>
+            </form>
+          )}
+
+          {step === 3 && (
+            <>
+              <PreviewStep
+                values={values}
+                fields={fields}
+                categoryPath={categoryPath}
+                photos={photos}
+                listingNumber={listing?.number ?? null}
+                showStock={!published}
+              />
+              <p className="text-[0.8rem] leading-relaxed text-muted-foreground">
+                {published
+                  ? 'Kaydettiğinizde ilan yeniden moderatör onayına gider ve onaylanana kadar listelerde görünmez. '
+                  : 'İlanınız moderatör onayından sonra yayımlanır, genellikle 1 gün içinde. İlan vermek ücretsizdir. '}
+                “{text.submit}” düğmesine basarak İlan kurallarını ve{' '}
+                <a href="/kullanim-kosullari" target="_blank" rel="noreferrer" className="font-semibold text-foreground underline underline-offset-[.25em] hover:text-primary">
+                  Kullanım Koşulları
+                </a>
+                'nı kabul etmiş olursunuz.
+              </p>
+            </>
+          )}
+        </div>
+
+        <aside id="canli-kart" aria-label="İlanın aramadaki görünümü" className={cn('lf-aside scroll-mt-6 space-y-3 lg:top-5 lg:-mt-[15.5rem]', step === 1 && 'max-lg:hidden')}>
+          <LiveCard card={card} done={selected ? ready.done : 0} total={total} />
+          <Tip step={step} values={values} photoCount={photos.length} categoryName={selected?.child.name ?? null} />
         </aside>
       </div>
 
-      <MobileActionBar
+      <EditorBar
+        step={step}
+        status={status}
+        progress={progress}
         busy={busy}
-        submitLabel={text.submitShort}
+        canContinue={!!selected}
         saveLabel={text.save}
-        onSubmit={onSubmit}
+        submitLabel={text.submit}
+        mini={card}
+        saveStatus={saveText}
+        readyPercent={Math.round(ratio * 100)}
+        onContinue={() => goStep(2)}
+        onPreview={onPreview}
+        onBack={() => goStep(2)}
         onSave={onSave}
-        onPreview={() => setPreviewOpen(true)}
-      />
-
-      <ListingPreview
-        open={previewOpen}
-        onOpenChange={setPreviewOpen}
-        values={values}
-        fields={fields}
-        categoryPath={categoryPath}
-        photos={photos}
-        listingNumber={listing?.number ?? null}
+        onSubmit={onSubmit}
       />
 
       <PublishEditDialog
@@ -700,15 +830,75 @@ export function ListingEditor({ formKey, startTitle = '', initial, categories, l
   )
 }
 
+/** Üst alandaki başlık ve kısa açıklama: moda ve adıma göre. `intro` yoksa modun kendi açıklaması (editor-mode.ts). */
+function headingFor(mode: EditorMode, step: Step): { title: Heading; intro?: string } {
+  const fresh = mode === 'new' || mode === 'draft'
+  if (step === 1)
+    return fresh
+      ? { title: [['Ürününüz', 'hangi'], ['kategoride?*']], intro: 'Doğru kategori ilanı doğru alıcıya götürür. Ürünün adını yazın ya da aşağıdan seçin.' }
+      : { title: [['Kategoriyi'], ['değiştirin.*']], intro: 'Kategori değişince eski kategorinin özel alanları silinir.' }
+  if (step === 2)
+    return fresh
+      ? { title: [['Ürününüzü'], ['tanıtın.*']], intro: 'Yazdıkça ilanınızın aramada nasıl görüneceğini kartta canlı olarak görürsünüz.' }
+      : { title: [['İlanı'], [mode === 'rejected' ? 'düzeltin.*' : 'düzenleyin.*']] }
+  return fresh
+    ? { title: [['Yayına'], ['hazır', 'mı?*']], intro: 'İlanınız yayımlandığında böyle görünecek. Son bir kez kontrol edin.' }
+    : { title: [['Değişiklikleri'], ['gözden', 'geçirin.*']], intro: 'İlan sayfası kaydettiğinizde böyle görünecek.' }
+}
+
+/** Kartın altındaki tek satırlık ipucu: sıradaki eksik öneri (zorunlu değil). Hepsi tamamsa kısa bir onay. */
+function Tip({ step, values, photoCount, categoryName }: { step: Step; values: ListingFormValues; photoCount: number; categoryName: string | null }) {
+  let tip: React.ReactNode
+  if (step === 1) {
+    tip = categoryName ? (
+      <>
+        <b className="text-foreground">{categoryName}</b> seçildi. Devam ettiğinizde bu kategorinin alanları gelir.
+      </>
+    ) : (
+      <>
+        <b className="text-foreground">İpucu:</b> Ürünün adını yazmak en hızlı yoldur; kategoriyi biz öneririz.
+      </>
+    )
+  } else if (step === 3) {
+    tip = (
+      <>
+        <b className="text-foreground">Son kontrol:</b> Kategori ve fiyat doğru mu? Onaydan sonra değişirse ilan yeniden incelemeye girer.
+      </>
+    )
+  } else {
+    const next = [
+      [photoCount < 3, 'Farklı açılardan en az 3 fotoğraf ekleyin; alıcı ürünü daha iyi görür.'],
+      [values.title.trim().length < 20, 'Başlığa model ve önemli özelliği (hafıza, beden, renk) ekleyin.'],
+      [!values.brand.trim(), 'Marka yazarsanız ilan marka süzgecinde de çıkar.'],
+      [values.description.trim().length < 100, 'Açıklamaya kullanım süresini ve varsa kusurları yazın.'],
+    ].find(([missing]) => missing)
+    tip = next ? (
+      <>
+        <b className="text-foreground">İpucu:</b> {next[1]}
+      </>
+    ) : (
+      <>
+        <b className="text-foreground">Harika.</b> İlanınız aramada öne çıkacak kadar dolu.
+      </>
+    )
+  }
+  return (
+    <p aria-live="polite" className="rounded-lg bg-card px-4 py-3 text-[0.8rem] leading-relaxed text-muted-foreground lf-soft ring-1 ring-border">
+      {tip}
+    </p>
+  )
+}
+
 /** Formun üstündeki durum notu: neden buradasınız, kaydedince ne olacak. */
-function ModeNotice({ mode, listing }: { mode: ReturnType<typeof editorModeOf>; listing: MyListing | null }) {
+function ModeNotice({ mode, listing }: { mode: EditorMode; listing: MyListing | null }) {
+  const box = 'flex gap-3 rounded-lg bg-card p-4 text-sm ring-1 lf-soft'
   if (mode === 'rejected' && listing) {
     return (
-      <div className="mb-6 flex gap-3 rounded-2xl bg-destructive/[0.06] p-4 text-sm ring-1 ring-destructive/20" role="status">
+      <div className={cn(box, 'ring-destructive/25')} role="status">
         <AlertTriangleIcon className="mt-0.5 size-5 shrink-0 text-destructive" aria-hidden />
         <div>
-          <p className="font-semibold text-destructive">Bu ilan moderatör tarafından reddedildi</p>
-          {listing.statusReason && <p className="mt-1">Gerekçe: {listing.statusReason}</p>}
+          <p className="font-semibold text-destructive-strong">Bu ilan moderatör tarafından reddedildi</p>
+          {listing.statusReason && <p className="mt-1 break-words">Gerekçe: {listing.statusReason}</p>}
           <p className="mt-1 text-muted-foreground">Gerekli düzeltmeleri yapıp yeniden onaya gönderebilirsiniz.</p>
         </div>
       </div>
@@ -716,13 +906,13 @@ function ModeNotice({ mode, listing }: { mode: ReturnType<typeof editorModeOf>; 
   }
   if (mode === 'published') {
     return (
-      <div className="mb-6 flex gap-3 rounded-2xl bg-primary/[0.05] p-4 text-sm ring-1 ring-primary/15" role="status">
+      <div className={cn(box, 'ring-border')} role="status">
         <InfoIcon className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden />
         <div>
           <p className="font-semibold">Bu ilan şu an yayında</p>
           <p className="mt-1 text-muted-foreground">
-            Kaydedene kadar ilan olduğu gibi yayında kalır. Kaydettiğinizde ilan yeniden moderatör onayına gider ve
-            onaylanana kadar listelerde görünmez. Vazgeçerseniz hiçbir şey değişmez.
+            Kaydedene kadar ilan olduğu gibi yayında kalır. Kaydettiğinizde ilan yeniden moderatör onayına gider ve onaylanana kadar listelerde
+            görünmez. Vazgeçerseniz hiçbir şey değişmez.
           </p>
         </div>
       </div>
@@ -730,13 +920,12 @@ function ModeNotice({ mode, listing }: { mode: ReturnType<typeof editorModeOf>; 
   }
   if (mode === 'inactive') {
     return (
-      <div className="mb-6 flex gap-3 rounded-2xl bg-muted/60 p-4 text-sm ring-1 ring-border" role="status">
+      <div className={cn(box, 'ring-border')} role="status">
         <PauseCircleIcon className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden />
         <div>
           <p className="font-semibold">Bu ilan pasif</p>
           <p className="mt-1 text-muted-foreground">
-            Pasif ilanı kimse görmez. Değişiklikleri kaydedebilir, hazır olunca yeniden yayına gönderebilirsiniz; ilan
-            yeniden moderatör onayından geçer.
+            Pasif ilanı kimse görmez. Değişiklikleri kaydedebilir, hazır olunca yeniden yayına gönderebilirsiniz; ilan yeniden moderatör onayından geçer.
           </p>
         </div>
       </div>

@@ -19,6 +19,7 @@ import {
   listingIdSchema,
   myListingListQuerySchema,
   photoIdSchema,
+  priceHintQuerySchema,
   publishedEditSchema,
   reorderPhotosSchema,
   updateStockSchema,
@@ -28,6 +29,8 @@ import {
   type MyListing,
   type MyListingListQuery,
   type MyListingListResponse,
+  type PriceHintQuery,
+  type PriceHintResponse,
   type PublishedEditData,
   type ReorderPhotosInput,
   type UpdateStockInput,
@@ -37,6 +40,7 @@ import { PHOTO_SIZE_HARD_LIMIT_MB, SettingsService } from '../settings/settings.
 import { ListingsService, type UploadedPhoto } from './listings.service.js';
 import { MyListingsService } from './my-listings.service.js';
 import { PublishedEditService } from './published-edit.service.js';
+import { PriceHintService } from './price-hint.js';
 
 /**
  * Oturumdaki kullanıcının KENDİ ilanları: İlan Ver, İlanlarım, İlan Düzenle. Her uç ilan sahipliğini
@@ -49,6 +53,7 @@ export class MyListingsController {
     private readonly settings: SettingsService,
     private readonly myListings: MyListingsService,
     private readonly publishedEdit: PublishedEditService,
+    private readonly priceHints: PriceHintService,
   ) {}
 
   /** İlanlarım: GET /my/listings?status=PUBLISHED&page=1 (status yoksa silinmiş dışındaki hepsi) */
@@ -64,6 +69,15 @@ export class MyListingsController {
   @Get('limits')
   limits(): Promise<ListingLimits> {
     return this.settings.listingLimits();
+  }
+
+  /**
+   * Fiyat yardımcısı: aynı alt kategorideki başka satıcıların listelenen ilanlarının fiyat aralığı.
+   * `:id` uçlarından önce durmalı (yoksa "price-hint" ilan kimliği sanılır).
+   */
+  @Get('price-hint')
+  priceHint(@CurrentUser() user: AuthUser, @Query({ schema: priceHintQuerySchema }) query: PriceHintQuery): Promise<PriceHintResponse> {
+    return this.priceHints.hint(user, query);
   }
 
   /** Yeni taslak. Gövdede `createKey` (formun tek seferlik anahtarı) zorunlu. */

@@ -61,7 +61,7 @@ export function toFormValues(l: MyListing | null, categories: readonly CategoryO
     description: l?.description ?? '',
     // Karar #69'dan önce dolar/euro ile verilmiş fiyat TL'ye çevrilmez (kur yok): kutu boş açılır, sahibi TL olarak yeniden girer
     // (karar #69). Aynı sayı TL diye kaydedilseydi fiyat sessizce değişirdi.
-    price: l?.price === null || l?.price === undefined || l.currency !== 'TRY' ? '' : numberToText(l.price),
+    price: l?.price === null || l?.price === undefined || l.currency !== 'TRY' ? '' : priceToText(l.price),
     condition: l?.condition ?? null,
     brand: l?.brand ?? '',
     city: (l?.city as CityName | null | undefined) ?? null,
@@ -71,6 +71,9 @@ export function toFormValues(l: MyListing | null, categories: readonly CategoryO
 }
 
 const numberToText = (n: number) => String(n).replace('.', ',')
+/** Fiyat binlik ayırıcıyla ("6.400", "1.250,5"): fiyat alanı da alandan çıkınca bu biçime geçer, ikisi aynı olmalı
+ * (yoksa kayıtlı taslak açılınca biçim farkı "kaydedilmemiş değişiklik" sayılır). Yıl gibi özel alanlarda kullanılmaz. */
+export const priceToText = (n: number) => n.toLocaleString('tr-TR', { maximumFractionDigits: 2 })
 
 /**
  * Türkçe yazılmış sayıyı çevirir. Boş → null, okunamayan → 'invalid'.
@@ -184,7 +187,7 @@ export interface ReadinessItem {
 }
 
 /**
- * Sağdaki "hazırlık durumu" listesi ve bölüm başlıklarındaki tikler. Onaya gönderme kontrolüyle
+ * Hazırlık: canlı karttaki doluluk halkası, alt çubuktaki "x / y zorunlu bilgi" ve "Önizle"deki eksikler özeti. Onaya gönderme kontrolüyle
  * (checkBeforeSubmit) aynı kurallardan hesaplanır; ikisi asla birbirinden farklı sonuç vermez.
  */
 export function readiness(
@@ -197,7 +200,7 @@ export function readiness(
   const problems = checkBeforeSubmit(values, fields, photoCount, limits, published)
   const ok = (key: string) => !(key in problems)
   const attributesOk = !Object.keys(problems).some((k) => k.startsWith('attributes.'))
-  // Formdaki sırayla (düzen: Kategori, Ürün, Fiyat-stok-şehir, Fotoğraflar)
+  // Eksikler özetindeki sıra (karar #70): kategori 1. adımda; ötekiler 2. adımdaki alanların sırasına yakın
   const items: ReadinessItem[] = [
     { label: 'Kategori', ok: ok('categoryId'), target: 'kategori' },
     { label: 'Başlık', ok: ok('title'), target: 'title' },
@@ -214,12 +217,5 @@ export function readiness(
   return {
     items,
     done: items.filter((i) => i.ok).length,
-    sections: {
-      kategori: ok('categoryId'),
-      // Marka isteğe bağlı ama yanlış yazılmışsa (izin verilmeyen işaret) ürün adımı tamam sayılmaz
-      urun: ok('title') && ok('condition') && ok('description') && ok('brand') && attributesOk,
-      satis: ok('price') && ok('stock') && ok('city'),
-      fotograflar: ok('photos'),
-    },
   }
 }

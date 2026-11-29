@@ -53,7 +53,7 @@ export const sessionFile = (who: Who) => path.join(CACHE_DIR, `oturum-${who}.jso
 export type CategoryKey = 'kitap' | 'telefon' | 'daire'
 
 /** Deneme dosyaları: iki farklı gerçek JPEG ve içi fotoğraf olmayan bir ".jpg" */
-export const photoFile = (name: 'foto.jpg' | 'foto-2.jpg' | 'sahte.jpg' = 'foto.jpg') => path.join(CACHE_DIR, name)
+export const photoFile = (name: 'foto.jpg' | 'foto-2.jpg' | 'karanlik.jpg' | 'sahte.jpg' = 'foto.jpg') => path.join(CACHE_DIR, name)
 
 export const fullName = (a: Account) => `${a.firstName} ${a.lastName}`
 

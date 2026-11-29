@@ -1,110 +1,135 @@
 import { useState } from 'react'
 import { ImageIcon } from 'lucide-react'
 import { ITEM_CONDITION_LABELS, formatPrice, type CategoryFieldOption, type ListingPhotoView } from '@sepotto/shared'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
 import { formatAttribute, parseLocaleNumber, type ListingFormValues } from './form-model'
 
 interface Props {
-  open: boolean
-  onOpenChange: (open: boolean) => void
   values: ListingFormValues
   fields: CategoryFieldOption[]
   categoryPath: string | null
   photos: ListingPhotoView[]
   listingNumber: number | null
+  /** Telefonda stok (yayındaki ilanın düzenlemesinde yok) */
+  showStock: boolean
 }
 
 /**
- * Önizleme: ilan yayımlanınca üyelerin göreceği hâline yakın. Başlık, fiyat, açıklama, galeri,
- * kategori ve özel alanlar. Gerçek ilan detay sayfası sonra; bu pencere formdaki güncel (kaydedilmemiş olsa da)
- * değerleri gösterir.
+ * 3. adım · Önizleme ve onay (yeni tasarım): ilan yayımlanınca herkesin göreceği hâline yakın. Galeri, başlık, fiyat,
+ * özellikler ve açıklama formdaki güncel (kaydedilmemiş olsa da) değerlerle gösterilir. "Masaüstü / Telefon" ile ilan
+ * sayfasının telefonda nasıl görüneceği de görülür.
  */
-export function ListingPreview({ open, onOpenChange, values, fields, categoryPath, photos, listingNumber }: Props) {
-  const ordered = [...photos].sort((a, b) => Number(b.isCover) - Number(a.isCover)) // kapak önde
+export function PreviewStep({ values, fields, categoryPath, photos, listingNumber, showStock }: Props) {
+  const [device, setDevice] = useState<'desktop' | 'phone'>('desktop')
   const [index, setIndex] = useState(0)
-  const current = ordered[Math.min(index, ordered.length - 1)]
+  const current = photos[Math.min(index, photos.length - 1)]
   const price = parseLocaleNumber(values.price)
+  const phone = device === 'phone'
   // Ürün bilgisi (karar #69) önce, sonra kategoriye özel alanlar
-  const product = [
+  const details = [
+    { label: 'Kategori', value: categoryPath?.split(' › ').at(-1) ?? null },
     { label: 'Ürün durumu', value: values.condition ? ITEM_CONDITION_LABELS[values.condition] : null },
     { label: 'Marka', value: values.brand.trim() || null },
+    ...fields.map((f) => ({ label: f.label, value: formatAttribute(f, values.attributes[f.key] ?? null) })),
     { label: 'Şehir', value: values.city },
-  ]
-  const details = [...product, ...fields.map((f) => ({ label: f.label, value: formatAttribute(f, values.attributes[f.key] ?? null) }))].filter(
-    (d): d is { label: string; value: string } => d.value !== null,
-  )
+    ...(showStock ? [{ label: 'Stok', value: values.stock.trim() ? `${values.stock.trim()} adet` : null }] : []),
+  ].filter((d): d is { label: string; value: string } => d.value !== null)
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-4xl gap-0 p-0 sm:max-w-4xl">
-        <DialogHeader className="border-b px-5 py-4">
-          <DialogTitle>Önizleme</DialogTitle>
-          <DialogDescription>İlanınız onaylandığında herkes böyle görecek.</DialogDescription>
-        </DialogHeader>
-
-        <div className="grid gap-6 p-5 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
-          {/* Galeri */}
-          <div className="space-y-2">
-            <div className="grid aspect-[4/3] place-items-center overflow-hidden rounded-xl bg-muted">
-              {current ? (
-                <img src={current.url} alt="Seçili fotoğraf" className="size-full object-contain" />
-              ) : (
-                <span className="flex flex-col items-center gap-2 text-sm text-muted-foreground">
-                  <ImageIcon className="size-8" aria-hidden />
-                  Fotoğraf eklenmedi
-                </span>
-              )}
-            </div>
-            {ordered.length > 1 && (
-              <div className="flex gap-2 overflow-x-auto pb-1">
-                {ordered.map((p, i) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => setIndex(i)}
-                    aria-label={`${i + 1}. fotoğrafı göster`}
-                    aria-pressed={p === current}
-                    className={cn(
-                      'size-16 shrink-0 overflow-hidden rounded-lg ring-2 transition',
-                      p === current ? 'ring-primary' : 'ring-transparent opacity-70 hover:opacity-100',
-                    )}
-                  >
-                    <img src={p.thumbUrl} alt="" className="size-full object-cover" />
-                  </button>
-                ))}
-              </div>
+    <section
+      aria-labelledby="onizleme-baslik"
+      className="lf-in rounded-lg bg-card lf-panel ring-1 ring-border"
+    >
+      <header className="flex items-center justify-between gap-4 px-4 pt-4 sm:px-6 sm:pt-5">
+        <h2 id="onizleme-baslik" className="text-[1.05rem] font-semibold tracking-[-0.015em]">
+          İlan sayfası
+        </h2>
+        {/* Telefonda zaten telefon görünümü var: seçim yalnız geniş ekranda */}
+        <div role="radiogroup" aria-label="Görünüm" className="relative grid grid-cols-2 rounded-full border bg-muted p-1 text-[0.8rem] font-semibold max-md:hidden">
+          <i
+            aria-hidden
+            className={cn(
+              'absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-full bg-foreground transition-transform duration-450 ease-[cubic-bezier(.22,1,.36,1)]',
+              phone && 'translate-x-full',
             )}
-          </div>
+          />
+          {(['desktop', 'phone'] as const).map((d) => (
+            <button
+              key={d}
+              type="button"
+              role="radio"
+              aria-checked={device === d}
+              onClick={() => setDevice(d)}
+              className={cn('relative rounded-full px-4 py-1.5 transition-colors duration-300 outline-none focus-visible:ring-2 focus-visible:ring-ring/50', device === d ? 'text-background' : 'text-foreground/70')}
+            >
+              {d === 'desktop' ? 'Masaüstü' : 'Telefon'}
+            </button>
+          ))}
+        </div>
+      </header>
 
-          {/* Bilgiler */}
-          <div className="space-y-4">
-            {categoryPath && <p className="text-xs text-muted-foreground">{categoryPath}</p>}
-            <h2 className="text-xl leading-snug font-bold break-words">{values.title.trim() || 'Başlık yazılmadı'}</h2>
-            <p className="text-2xl font-bold text-primary">
-              {typeof price === 'number' ? formatPrice(price, 'TRY') : 'Fiyat belirtilmedi'}
-            </p>
-            {details.length > 0 && (
-              <dl className="divide-y rounded-xl border text-sm">
-                {details.map((d) => (
-                  <div key={d.label} className="flex justify-between gap-4 px-3 py-2">
-                    <dt className="text-muted-foreground">{d.label}</dt>
-                    <dd className="text-right font-medium">{d.value}</dd>
+      <div className="px-4 pt-4 pb-5 sm:px-6 sm:pb-6">
+        <div className={cn('mx-auto transition-[max-width] duration-700 ease-[cubic-bezier(.22,1,.36,1)]', phone ? 'max-w-[23rem]' : 'max-w-full')}>
+          <div className={cn('overflow-hidden transition-[border-radius,border-width] duration-500', phone ? 'rounded-[1.6rem] border-8 border-foreground' : 'rounded-lg border')}>
+            <div className={cn('grid gap-6', phone ? 'grid-cols-1 gap-4 pb-4' : 'p-4 sm:p-5 md:grid-cols-2')}>
+              {/* Galeri */}
+              <div className="min-w-0 space-y-2">
+                <div className={cn('grid aspect-[4/3] place-items-center overflow-hidden bg-muted', !phone && 'rounded-md')}>
+                  {current ? (
+                    <img key={current.id} src={current.url} alt="Seçili fotoğraf" className="lf-photo-in size-full object-cover" />
+                  ) : (
+                    <span className="flex flex-col items-center gap-2 text-sm text-muted-foreground">
+                      <ImageIcon className="size-8" aria-hidden />
+                      Fotoğraf eklenmedi
+                    </span>
+                  )}
+                </div>
+                {photos.length > 1 && (
+                  <div className={cn('flex gap-2 overflow-x-auto pb-1', phone && 'px-4')}>
+                    {photos.map((p, i) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => setIndex(i)}
+                        aria-label={`${i + 1}. fotoğrafı göster`}
+                        aria-pressed={p === current}
+                        className={cn('size-14 shrink-0 overflow-hidden rounded-md ring-2 transition', p === current ? 'ring-primary' : 'opacity-60 ring-transparent hover:opacity-100')}
+                      >
+                        <img src={p.thumbUrl} alt="" className="size-full object-cover" />
+                      </button>
+                    ))}
                   </div>
-                ))}
-              </dl>
-            )}
-            {listingNumber && <p className="text-xs text-muted-foreground">İlan no: {listingNumber}</p>}
+                )}
+              </div>
+
+              {/* Bilgiler */}
+              <div className={cn('min-w-0', phone && 'px-4')}>
+                {categoryPath && <p className="text-[0.78rem] text-muted-foreground">{categoryPath}</p>}
+                <h3 className="mt-1 text-xl leading-snug font-semibold tracking-[-0.015em] break-words">{values.title.trim() || 'Başlık yazılmadı'}</h3>
+                <p className="mt-2 text-2xl font-bold tracking-[-0.02em]">{typeof price === 'number' ? formatPrice(price, 'TRY') : 'Fiyat belirtilmedi'}</p>
+                {details.length > 0 && (
+                  <dl className="mt-4 border-t text-sm">
+                    {details.map((d) => (
+                      <div key={d.label} className="grid grid-cols-[8.5rem_minmax(0,1fr)] gap-3 border-b py-2.5">
+                        <dt className="text-muted-foreground">{d.label}</dt>
+                        <dd className="font-medium break-words">{d.value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
+                {listingNumber && <p className="mt-3 text-xs text-muted-foreground">İlan no {listingNumber}</p>}
+              </div>
+            </div>
+
+            <div className={cn('border-t', phone ? 'px-4 py-4' : 'px-4 py-4 sm:px-5')}>
+              <h3 className="text-[0.95rem] font-semibold">Açıklama</h3>
+              <p className="mt-1.5 text-sm leading-relaxed break-words whitespace-pre-line text-foreground/85">
+                {values.description.trim() || 'Açıklama yazılmadı.'}
+              </p>
+            </div>
           </div>
         </div>
-
-        <div className="border-t px-5 py-4">
-          <h3 className="mb-2 text-sm font-semibold">Açıklama</h3>
-          <p className="text-sm leading-relaxed break-words whitespace-pre-line text-foreground/90">
-            {values.description.trim() || 'Açıklama yazılmadı.'}
-          </p>
-        </div>
-      </DialogContent>
-    </Dialog>
+      </div>
+    </section>
   )
 }

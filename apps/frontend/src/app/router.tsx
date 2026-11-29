@@ -111,15 +111,15 @@ export const router = createBrowserRouter([
               {
                 // İlan Ver. :id = kayıtlı taslak (isteğe bağlı): ilk kayıtta adres değişir, sayfa yeniden kurulmaz
                 path: '/ilan-ver/:id?',
-                // Formun kendi alt çubuğu var (Kaydet, Onaya gönder): telefondaki site çubuğu kurulmaz (karar #68)
-                handle: { bottomNav: false, plain: true },
+                // Odak ekranı: site menüsü ve alt çubuğu yok; form kendi şeridini ve alt çubuğunu çizer
+                handle: { focus: true },
                 lazy: () =>
                   import('@/features/listing-form/create-listing-page').then((m) => ({ Component: m.CreateListingPage })),
               },
               {
                 // İlan Düzenle: reddedilen, pasif, yayındaki (ve taslak) ilan. Başarıda İlanlarım'a dönülür.
                 path: '/ilanlarim/:id/duzenle',
-                handle: { bottomNav: false, plain: true },
+                handle: { focus: true },
                 lazy: () =>
                   import('@/features/listing-form/create-listing-page').then((m) => ({ Component: m.EditListingPage })),
               },

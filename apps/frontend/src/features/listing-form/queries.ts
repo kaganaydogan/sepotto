@@ -3,8 +3,10 @@ import type {
   CreateListingInput,
   ListingDraftInput,
   ListingLimits,
+  ItemCondition,
   ListingPhotoView,
   MyListing,
+  PriceHintResponse,
   PublishedEditInput,
   ReorderPhotosInput,
 } from '@sepotto/shared'
@@ -30,6 +32,25 @@ export function useMyListing(id: string | undefined) {
     retry: (count, error) => !(error instanceof ApiRequestError && error.status < 500) && count < 2,
     // Form açıkken sekmeye dönünce sunucudan yeniden çekilip yazılanların üstüne yazılmasın
     refetchOnWindowFocus: false,
+  })
+}
+
+/**
+ * Fiyat yardımcısı: seçili alt kategoride (ve durumda) başka satıcıların fiyat aralığı. Kategori ya da durum
+ * değişince bir istek; sonuç 5 dakika önbellekte (yazarken her tuşta istek gitmez).
+ */
+export function usePriceHint(categoryId: string | null, condition: ItemCondition | null) {
+  return useQuery({
+    queryKey: ['price-hint', categoryId, condition],
+    queryFn: () => {
+      const q = new URLSearchParams({ categoryId: categoryId ?? '' })
+      if (condition) q.set('condition', condition)
+      return api<PriceHintResponse>(`/my/listings/price-hint?${q}`)
+    },
+    enabled: !!categoryId,
+    staleTime: 5 * 60_000,
+    // Yardımcı bilgidir: hata olursa sessizce gösterilmez
+    retry: false,
   })
 }
 
