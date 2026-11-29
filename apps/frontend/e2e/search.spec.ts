@@ -249,6 +249,98 @@ test('5. durum, şehir ve marka: yanlarında kalacak ilan sayısı; sonuç yoksa
   ])
 })
 
+// ── Girdi doğrulama, süzgeç sınırları ve hata yanıtları ─────────────────────────
+test('7. fiyat kutusu: "19,99" 1999 olmaz, kuruşlu yazım hata verir; "1.500" 1500 olarak uygulanır', async ({ page, createListing }) => {
+  const tag = newTag()
+  await createListing({ title: `${tag} ucuz`, price: 20 })
+  const dear = await createListing({ title: `${tag} pahalı`, price: 2500 })
+  await page.goto(`/ilanlar?q=${tag}`)
+  await expect(tiles(page)).toHaveCount(2)
+
+  const min = filters(page).getByLabel('En düşük fiyat', { exact: true })
+  const sent: string[] = []
+  page.on('request', (r) => r.url().includes('/api/v1/listings?') && sent.push(r.url()))
+  await min.fill('19,99')
+  await filters(page).getByRole('button', { name: 'Uygula' }).click()
+  await expect(min).toHaveValue('19,99') // yazılan değişmez (eskiden virgül silinip 1999 oluyordu)
+  await expect(min).toHaveAttribute('aria-invalid', 'true')
+  await expect(min).toHaveAccessibleDescription(/tam TL olarak yazın/)
+  await expect(page).not.toHaveURL(/min=/)
+  expect(sent.filter((u) => u.includes('minPrice'))).toEqual([])
+
+  await min.fill('1.500')
+  await filters(page).getByRole('button', { name: 'Uygula' }).click()
+  await expect(page).toHaveURL(/min=1500(&|$)/)
+  await expect(tileTitles(page)).toHaveText([dear.title])
+  await expect(min).not.toHaveAttribute('aria-invalid', 'true')
+})
+
+test('8. marka sınırı: 10 marka seçiliyken diğerleri kapanır ve nedeni yazar; adresteki 11. marka ne sorguya ne adrese girer', async ({
+  page,
+  createListing,
+}) => {
+  const tag = newTag()
+  const canon = await createListing({ title: `${tag} Canon`, brand: 'Canon' })
+  await createListing({ title: `${tag} Nikon`, brand: 'Nikon' })
+  const others = Array.from({ length: 9 }, (_, i) => `yok${tag}${i}`) // sonuçta olmayan ama seçilmiş markalar
+  const nikon = filters(page).getByRole('checkbox', { name: startsWith('Nikon') })
+  const limit = filters(page).getByText('En fazla 10 marka seçilebilir', { exact: false })
+
+  const showAll = () => filters(page).getByRole('button', { name: /^Tümünü göster/ }).click() // kısa listede seçililer önde
+
+  // 10 marka seçili: seçilmemiş Nikon kapanır, sınır yazar
+  await page.goto(`/ilanlar?q=${tag}&marka=${['canon', ...others].join(',')}`)
+  await expect(tileTitles(page)).toHaveText([canon.title])
+  await showAll()
+  await expect(nikon).toBeDisabled()
+  await expect(limit).toBeVisible()
+  await expect(nikon).toHaveAccessibleDescription(/En fazla 10 marka/)
+  // Biri kaldırılınca yeniden seçilebilir
+  await filters(page).getByRole('checkbox', { name: startsWith(others[0]) }).click()
+  await expect(nikon).toBeEnabled()
+  await expect(limit).toHaveCount(0)
+
+  // Adreste 11 marka: sorguya ilk 10'u girer, adres de ona göre düzelir (ekran, adres ve sorgu aynı)
+  const queries: string[] = []
+  page.on('request', (r) => r.url().includes('/api/v1/listings?') && queries.push(new URL(r.url()).searchParams.get('brands') ?? ''))
+  const ten = ['canon', ...others]
+  await page.goto(`/ilanlar?q=${tag}&marka=${[...ten, 'nikon'].join(',')}`)
+  await expect(page).toHaveURL(new RegExp(`marka=${ten.join('%2C')}(&|$)`))
+  await expect(tileTitles(page)).toHaveText([canon.title])
+  await showAll()
+  await expect(nikon).not.toBeChecked()
+  await expect(nikon).toBeDisabled()
+  expect(queries.length).toBeGreaterThan(0)
+  for (const q of queries) expect(q.split(',')).toEqual(ten)
+})
+
+test.describe('API yanıtı bozuk ya da beklenmeyen', () => {
+  // Sahte 502 bu testin kendisinin: otomatik 5xx bekçisi bunu hata saymasın
+  test.use({ expectedApiErrors: ['/api/v1/listings'] })
+
+  test('9. bozuk 200 gövdesi ve ters proxy\'nin 502 gövdesi: sonuç yerine anlaşılır hata ve "Tekrar dene"', async ({ page }) => {
+    const tag = newTag()
+    const listings = '**/api/v1/listings?*'
+    await page.route(listings, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"items": [' }))
+    await page.goto(`/ilanlar?q=${tag}`)
+    const error = results(page).getByRole('alert')
+    await expect(error).toContainText('Sunucudan gelen yanıt okunamadı')
+
+    await page.unroute(listings)
+    await page.route(listings, (route) =>
+      route.fulfill({ status: 502, contentType: 'application/json', body: '{"error":"Bad Gateway"}' }),
+    )
+    await error.getByRole('button', { name: 'Tekrar dene' }).click()
+    await expect(error).toContainText('Sunucuya şu an ulaşılamıyor')
+    await expect(error).not.toContainText('undefined')
+
+    // Gerçek yanıt: sonuçsuz arama boş durumu gösterir (hata kalkar)
+    await page.unroute(listings)
+    await error.getByRole('button', { name: 'Tekrar dene' }).click()
+    await expect(page.getByText('Aramanıza uygun ilan bulunamadı')).toBeVisible()
+  })
+})
+
 test('6. telefon: filtreler alttan açılan çekmecede, düğme kalan ilanı sayar', async ({ page, createListing }) => {
   const tag = newTag()
   const { parentName } = runData().category

@@ -20,7 +20,7 @@
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
     "test:ui-data": "tsx test/ui/ui-test-data.ts",
-    "test:ui-server": "tsc -p tsconfig.build.json --outDir dist-ui-test --tsBuildInfoFile dist-ui-test/.tsbuildinfo && node dist-ui-test/main.js",
+    "test:ui-server": "tsc -p tsconfig.build.json --outDir dist-ui-test --tsBuildInfoFile dist-ui-test/.tsbuildinfo && tsx test/ui/test-server.ts",
     "dev": "nest start --watch",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "db:generate": "prisma generate",
@@ -49,7 +49,6 @@
   },
   "devDependencies": {
     "@nestjs/cli": "^12.0.0",
-    "@nestjs/mau": "^0.2.6",
     "@nestjs/schematics": "^12.0.0",
     "@nestjs/testing": "^12.0.1",
     "@types/cookie-parser": "^1.4.10",

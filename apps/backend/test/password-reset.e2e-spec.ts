@@ -15,6 +15,7 @@ import { Mailer } from '../src/mail/mailer.js';
 import { hashPassword } from '../src/auth/password.js';
 import { hashToken, SESSION_COOKIE } from '../src/auth/session.js';
 import { PasswordResetService } from '../src/auth/password-reset.service.js';
+import { AuthService } from '../src/auth/auth.service.js';
 import { FORGOT_THROTTLE } from '../src/auth/auth.controller.js';
 import { LOGIN_LOCK } from '../src/auth/login-attempts.js';
 import { TestMailbox } from './test-mailbox.js';
@@ -55,6 +56,8 @@ describe('Şifremi Unuttum ve Yeni Şifre (e2e)', () => {
     ['askiya-alinacak', 'ACTIVE'],
     ['bildirim', 'ACTIVE'],
     ['es-istek', 'ACTIVE'],
+    ['giris-yarisi', 'ACTIVE'],
+    ['oturum-denetimi', 'ACTIVE'],
   ];
 
   /**
@@ -384,6 +387,38 @@ describe('Şifremi Unuttum ve Yeni Şifre (e2e)', () => {
       await fresh.get(PasswordResetService).whenIdle();
       await fresh.close();
     }
+  });
+
+  // ── Oturum açma ile şifre yenileme arasında yarış ──────────────────────────
+  it('şifre yenileme ile aynı anda eski şifreyle giriş: yenilemeden sonra eski şifreyle açılmış oturum kalmaz', async () => {
+    const name = 'giris-yarisi';
+    const oldHash = await passwordHashOf(name);
+    const { id } = await prisma.user.findUniqueOrThrow({ where: { email: testEmail(name) } });
+    for (let round = 0; round < 4; round++) {
+      const token = round === 0 ? await requestLink(name) : await requestLinkAfterCooldown(name);
+      const [signIn, renewed] = await Promise.all([login(testEmail(name), OLD_PASSWORD), reset(token)]);
+      expect(renewed.status).toBe(204);
+      // Giriş ya yenilemeden önce bitti (oturumu yenileme sildi) ya da sonra geldi (401): her iki hâlde açık oturum yok
+      expect([200, 401]).toContain(signIn.status);
+      expect(await prisma.session.count({ where: { userId: id } })).toBe(0);
+      if (signIn.status === 200) await http().get('/api/v1/auth/me').set('Cookie', `sid=${sidFrom(signIn)}`).expect(401);
+      // Sonraki tur için eski şifreye dön
+      await prisma.user.update({ where: { id }, data: { passwordHash: oldHash } });
+    }
+  });
+
+  it("oturum açılırken hesap ve şifre aynı transaction'da yeniden denetlenir (şifre değişti / askıya alındı → oturum yok)", async () => {
+    const auth = app.get(AuthService);
+    const user = await prisma.user.findUniqueOrThrow({ where: { email: testEmail('oturum-denetimi') } });
+    // Doğrulanan şifre artık hesabın şifresi değil (bu arada yenilendi): oturum açılmaz
+    expect(await auth.openSession(user.id, {}, await hashPassword('Baska1234'))).toBeNull();
+    expect(await prisma.session.count({ where: { userId: user.id } })).toBe(0);
+    // Aynı şifre ve etkin hesap: açılır
+    expect(await auth.openSession(user.id, {}, user.passwordHash)).not.toBeNull();
+    // Askıya alınmış hesap: doğru şifreyle de açılmaz
+    await prisma.user.update({ where: { id: user.id }, data: { status: 'SUSPENDED' } });
+    expect(await auth.openSession(user.id, {}, user.passwordHash)).toBeNull();
+    expect(await prisma.session.count({ where: { userId: user.id } })).toBe(1);
   });
 
   /** Hesap başına 60 saniye sınırını beklememek için önceki bağlantıyı 2 dakika öncesine çeker. */

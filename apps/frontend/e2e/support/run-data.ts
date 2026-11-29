@@ -1,12 +1,23 @@
+import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 /**
- * Bu turun test verisi. `global-setup.ts` backend betiğiyle (`apps/backend/test/ui/ui-test-data.ts`) kurar ve
- * `e2e/.cache/run.json`'a yazar. Klasör git'e girmez: içinde bu tura özel şifre ve oturum dosyaları var.
+ * Bu turun kimliği: Playwright yapılandırmayı ilk yüklediğinde üretilir, test süreçleri (worker) ortamdan devralır. Her turun
+ * kendi klasörü, hesapları ve temizliği vardır: yarıda kalan ya da aynı anda çalışan başka tur bu turun verisine dokunmaz.
  */
-export const CACHE_DIR = fileURLToPath(new URL('../.cache', import.meta.url))
+process.env.UI_TEST_RUN_ID ??= randomBytes(4).toString('hex')
+export const RUN_ID = process.env.UI_TEST_RUN_ID
+
+/** Bütün turların klasörü (git'e girmez: içinde tura özel şifre ve oturum dosyaları var) */
+export const RUNS_DIR = fileURLToPath(new URL('../.cache/runs', import.meta.url))
+
+/**
+ * Bu turun klasörü. `global-setup.ts` backend betiğiyle (`apps/backend/test/ui/ui-test-data.ts`) kurar: `run.json` (hesaplar,
+ * şifre, kategori), `manifest.json` (temizliğin sileceği kimlikler), deneme fotoğrafları, oturumlar, posta kutusu.
+ */
+export const CACHE_DIR = path.join(RUNS_DIR, RUN_ID)
 
 export type Who = 'owner' | 'other' | 'moderator' | 'admin'
 

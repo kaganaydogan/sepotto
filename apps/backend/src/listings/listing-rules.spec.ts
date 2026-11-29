@@ -189,7 +189,7 @@ describe('stok ve yayındaki ilanın düzenlemesi (karar #69)', () => {
   });
 
   it('yayındaki ilanın düzenlemesi stoğu taşımaz (stok yeniden onaya bağlı değildir)', () => {
-    const parsed = publishedEditSchema.parse({ version: new Date().toISOString(), photoOrder: [crypto.randomUUID()], stock: 50 });
+    const parsed = publishedEditSchema.parse({ version: new Date().toISOString(), photoOrder: [crypto.randomUUID()], editSession: crypto.randomUUID(), stock: 50 });
     expect(parsed).not.toHaveProperty('stock');
   });
 });

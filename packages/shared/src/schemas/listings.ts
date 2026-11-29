@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { hasAtMostTwoDecimals } from '../locale-number.js';
 import { canTransition, type ListingStatus } from '../listing-status.js';
 import { CITY_NAMES } from '../cities.js';
 import { foldForSearch } from '../search-text.js';
@@ -90,9 +91,11 @@ export function canOwnerEdit(status: ListingStatus): boolean {
 
 export const listingIdSchema = z.uuid({ error: 'Geçersiz ilan' });
 export const photoIdSchema = z.uuid({ error: 'Geçersiz fotoğraf' });
-
-/** En fazla iki ondalık hane (kuruş). 10.5 ve 10.55 geçerli, 10.555 değil. */
-const hasAtMostTwoDecimals = (n: number) => Math.abs(Math.round(n * 100) - n * 100) < 1e-6;
+/**
+ * Yayındaki ilanın düzenleme ekranı (sekme) açılınca üretilen kimlik. Bekleyen fotoğraflar
+ * buna bağlıdır: iki sekmede aynı ilan düzenlenirse biri öbürünün fotoğrafını silemez.
+ */
+export const editSessionSchema = z.uuid({ error: 'Geçersiz düzenleme oturumu' });
 
 /** Özel alan değeri: metin, sayı veya evet/hayır. Boş değer `null`. Türün alana uygunluğu ayrıca kontrol edilir. */
 const attributeValue = z.union([z.string().max(LISTING_TEXT_FIELD_MAX), z.number(), z.boolean(), z.null()], {
@@ -144,8 +147,15 @@ export type CreateListingInput = z.input<typeof createListingSchema>;
  * PATCH /my/listings/:id — taslak kaydı. Stok İSTEĞE BAĞLIDIR ve varsayılanı yoktur: gönderilmezse sunucu stoğa dokunmaz.
  * Form stoğu yalnız kullanıcı değiştirdiyse gönderir; açık formun kendiliğinden kaydı, bu arada İlanlarım'dan
  * (`PATCH /my/listings/:id/stock`) değiştirilmiş stoğu eski değerle ezmesin (ör. "tükendi" yapılan ilan geri satışa çıkmasın).
+ *
+ * `version` (iyimser eşzamanlılık denetimi): formun bildiği son `updatedAt`. Gönderilirse ilan bu arada değiştiyse (başka sekmede
+ * kaydedildi, fotoğrafı değişti) kayıt yapılmaz, 409 `LISTING_CHANGED`: iki sekme birbirinin başlık/açıklama değişikliğini
+ * sessizce ezemez. İlan formu her zaman gönderir; stok değişikliği sürümü değiştirmez (ayrı uç).
  */
-export const updateListingSchema = listingDraftSchema.extend({ stock: stockField.optional() });
+export const updateListingSchema = listingDraftSchema.extend({
+  stock: stockField.optional(),
+  version: z.iso.datetime({ error: 'Geçersiz sürüm' }).optional(),
+});
 export type UpdateListingInput = z.input<typeof updateListingSchema>;
 export type UpdateListingData = z.output<typeof updateListingSchema>;
 
@@ -171,6 +181,8 @@ export type ReorderPhotosInput = z.infer<typeof reorderPhotosSchema>;
 export const publishedEditSchema = listingDraftSchema.omit({ stock: true }).extend({
   version: z.iso.datetime({ error: 'Geçersiz sürüm' }),
   photoOrder: z.array(photoIdSchema).min(1, 'En az bir fotoğraf ekleyin').max(50),
+  /** Düzenleme ekranının oturumu: yalnız bu oturumda yüklenen bekleyen fotoğraflar ilana girer (`editSessionSchema`) */
+  editSession: editSessionSchema,
 });
 export type PublishedEditInput = z.input<typeof publishedEditSchema>;
 export type PublishedEditData = z.output<typeof publishedEditSchema>;

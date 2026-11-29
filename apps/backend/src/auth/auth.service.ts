@@ -92,31 +92,42 @@ export class AuthService {
     }
 
     const { id, email, firstName, lastName, role } = user;
-    const session = await this.openSession(id, meta);
+    const session = await this.openSession(id, meta, user.passwordHash);
+    // Parola doğrulandıktan sonra şifre yenilendi ya da hesap askıya alındı: eski şifreyle oturum açılmaz
+    if (!session) throw new ApiException(401, 'INVALID_CREDENTIALS', 'E-posta veya şifre hatalı');
     return { ...session, user: { id, email, firstName, lastName, role } };
   }
 
-  /** Yeni oturum: giriş ve e-posta doğrulama kullanır. Çağıran, kimliği ve hesabın etkin olduğunu doğrulamış olmalıdır. */
+  /**
+   * Yeni oturum: giriş ve e-posta doğrulama kullanır. `verifiedPasswordHash`: çağıranın doğruladığı parolanın özeti.
+   * Hesap hâlâ ETKİN ve parola hâlâ AYNI mı, oturumla aynı transaction'da, hesap satırı kilitlenerek denetlenir
+   * (kontrol ile oturum kaydı arasında yarış penceresi kalmaz). Şifre yenileme ve askı aynı satırı güncelleyip bütün oturumları siler: ya onlardan önce açılan oturum onlarca
+   * silinir, ya da onlardan sonra gelen bu denetim tutmaz ve oturum hiç açılmaz (null). Eski şifreyle açık oturum kalmaz.
+   */
   async openSession(
     userId: string,
     meta: { userAgent?: string; previousToken?: string },
-  ): Promise<{ token: string; expiresAt: Date }> {
+    verifiedPasswordHash: string,
+  ): Promise<{ token: string; expiresAt: Date } | null> {
     // Her girişte YENİ token: önceden ele geçirilmiş bir token girişle geçerli hâle gelemez.
     const token = newToken();
     const expiresAt = sessionExpiry();
-    await this.prisma.$transaction([
+    const opened = await this.prisma.$transaction(async (tx) => {
+      const current = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM "User"
+        WHERE id = ${userId}::uuid AND status = 'ACTIVE' AND "passwordHash" = ${verifiedPasswordHash}
+        FOR UPDATE`;
+      if (current.length === 0) return false;
       // Bu tarayıcının önceki oturumu (başka hesapla açılmış olsa bile) kapanır: tarayıcı başına tek oturum
-      ...(meta.previousToken
-        ? [this.prisma.session.deleteMany({ where: { tokenHash: hashToken(meta.previousToken) } })]
-        : []),
+      if (meta.previousToken) await tx.session.deleteMany({ where: { tokenHash: hashToken(meta.previousToken) } });
       // Süresi dolmuş eski oturumları temizle (tablo şişmesin)
-      this.prisma.session.deleteMany({ where: { userId, expiresAt: { lt: new Date() } } }),
-      this.prisma.session.create({
+      await tx.session.deleteMany({ where: { userId, expiresAt: { lt: new Date() } } });
+      await tx.session.create({
         data: { userId, tokenHash: hashToken(token), expiresAt, userAgent: meta.userAgent?.slice(0, 255) },
-      }),
-    ]);
-
-    return { token, expiresAt };
+      });
+      return true;
+    });
+    return opened ? { token, expiresAt } : null;
   }
 
   /** Çıkış Yap: oturum kaydı silinir; aynı token bir daha kullanılamaz. Oturum yoksa sessizce geçer. */

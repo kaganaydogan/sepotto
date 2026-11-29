@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ImageIcon } from 'lucide-react'
 import { ITEM_CONDITION_LABELS, formatPrice, type CategoryFieldOption, type ListingPhotoView } from '@sepotto/shared'
 import { cn } from '@/lib/utils'
-import { formatAttribute, parseLocaleNumber, type ListingFormValues } from './form-model'
+import { formatAttribute, parsePrice, type ListingFormValues } from './form-model'
 
 interface Props {
   values: ListingFormValues
@@ -23,7 +23,7 @@ export function PreviewStep({ values, fields, categoryPath, photos, listingNumbe
   const [device, setDevice] = useState<'desktop' | 'phone'>('desktop')
   const [index, setIndex] = useState(0)
   const current = photos[Math.min(index, photos.length - 1)]
-  const price = parseLocaleNumber(values.price)
+  const price = parsePrice(values.price)
   const phone = device === 'phone'
   // Ürün bilgisi (karar #69) önce, sonra kategoriye özel alanlar
   const details = [

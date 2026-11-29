@@ -44,16 +44,57 @@ export async function api<T = unknown>(
   }
 
   if (res.status === 204) return undefined as T
-  const data = await res.json().catch(() => null)
+  // Gövde önce metin olarak okunur: "boş gövde", "geçerli JSON (null dahil)" ve "bozuk JSON" birbirinden ayrılır
+  // (bozuk JSON sessizce null dönerse çağıran eksik veriyi geçerli sanar)
+  const text = await res.text().catch(() => null)
+  const body = parseBody(text)
+
   if (!res.ok) {
-    // 502/503/504: istek API'ye hiç ulaşmadı (backend başlıyor, yeniden derleniyor veya kapalı)
-    if (!data && UNAVAILABLE_STATUSES.includes(res.status)) {
+    // API'nin kendi hata biçimi ({ code, message, fieldErrors? }) aynen korunur: alan hataları forma yazılır
+    if (isApiError(body)) throw new ApiRequestError(res.status, body)
+    // 502/503/504 ve gövde API'nin değil (boş, HTML, ters proxy'nin JSON'u): istek API'ye hiç ulaşmadı
+    // (backend başlıyor, yeniden derleniyor veya kapalı)
+    if (UNAVAILABLE_STATUSES.includes(res.status)) {
       throw new ApiRequestError(res.status, {
         code: 'SERVER_UNAVAILABLE',
         message: 'Sunucuya şu an ulaşılamıyor. Birkaç saniye sonra tekrar deneyin.',
       })
     }
-    throw new ApiRequestError(res.status, data ?? { code: 'HTTP_ERROR', message: 'Sunucu beklenmeyen bir yanıt verdi' })
+    throw new ApiRequestError(res.status, { code: 'HTTP_ERROR', message: 'Sunucu beklenmeyen bir yanıt verdi' })
   }
-  return data as T
+  // Başarılı yanıt ama gövde okunamadı: yarım/bozuk veri kullanılmaz, çağıran hata olarak görür
+  if (body === BROKEN) {
+    throw new ApiRequestError(res.status, {
+      code: 'INVALID_RESPONSE',
+      message: 'Sunucudan gelen yanıt okunamadı. Sayfayı yenileyip tekrar deneyin.',
+    })
+  }
+  // Boş gövde (ör. 200 ile dönen işlem) eskisi gibi null
+  return (body === EMPTY ? null : body) as T
+}
+
+const EMPTY = Symbol('boş gövde')
+const BROKEN = Symbol('bozuk gövde')
+
+function parseBody(text: string | null): unknown {
+  if (text === null) return BROKEN
+  if (text.trim() === '') return EMPTY
+  try {
+    return JSON.parse(text) as unknown
+  } catch {
+    return BROKEN
+  }
+}
+
+/** API'nin hata gövdesi mi? (kod ve mesaj metin; alan hataları varsa alan → mesaj listesi) */
+function isApiError(body: unknown): body is ApiError {
+  if (typeof body !== 'object' || body === null) return false
+  const b = body as Record<string, unknown>
+  if (typeof b.code !== 'string' || !b.code || typeof b.message !== 'string' || !b.message) return false
+  if (b.fieldErrors === undefined) return true
+  return (
+    typeof b.fieldErrors === 'object' &&
+    b.fieldErrors !== null &&
+    Object.values(b.fieldErrors).every((v) => Array.isArray(v) && v.every((m) => typeof m === 'string'))
+  )
 }

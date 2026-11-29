@@ -119,14 +119,24 @@ export class ListingsService {
   /**
    * Taslak kaydet (eksik alan serbest). Yalnız düzenlenebilir durumdaki kendi ilanı. Stok gönderilmediyse yazılmaz
    * (Prisma `undefined`ı atlar): açık formun kaydı başka yerden değiştirilmiş stoğu ezmez.
+   * `version` geldiyse sürüm aynı UPDATE'in koşuludur (yarış olmaz): ilan bu arada değiştiyse hiçbir alan yazılmaz, 409.
    */
   async update(user: AuthUser, id: string, input: UpdateListingData): Promise<MyListing> {
     const data = await this.prepareContent(input);
+    const version = input.version === undefined ? undefined : new Date(input.version);
     const { count } = await this.prisma.listing.updateMany({
-      where: { id, ownerId: user.id, status: { in: [...OWNER_EDITABLE_STATUSES] } },
+      where: { id, ownerId: user.id, status: { in: [...OWNER_EDITABLE_STATUSES] }, ...(version && { updatedAt: version }) },
       data: { ...data, stock: input.stock },
     });
-    if (count === 0) await this.throwNotEditable(user, id);
+    if (count === 0) {
+      await this.throwNotEditable(user, id, OWNER_EDITABLE_STATUSES);
+      // Sahibin, düzenlenebilir ilanı: kalan tek sebep sürüm
+      throw new ApiException(
+        409,
+        'LISTING_CHANGED',
+        'Bu ilan başka bir sekmede ya da cihazda değişti. Sayfayı yenileyip güncel hâli üzerinden devam edin.',
+      );
+    }
     return this.mine(user, id);
   }
 
@@ -174,6 +184,10 @@ export class ListingsService {
     await this.prisma.$transaction(async (tx) => {
       // Gönderim sürerken yönetici kategoriyi pasife alamasın (kategori yazmaları bu kilidi özel alır)
       await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock_shared(${CATEGORY_WRITE_LOCK})`;
+      // Satır kilidi DOĞRULAMADAN ÖNCE (okunan hâl ile yazılan hâl aynı kalsın): aynı anda gelen taslak kaydı (başka sekme) ya da
+      // fotoğraf silme bu işlem bitene kadar bekler. Yoksa okunan tam hâl onaylanırken ilan eksik hâliyle kuyruğa girebilirdi.
+      // Çift gönderimde ikinci istek burada bekler, sonra durumu değişmiş bulur: geçmişe tek kayıt yazılır.
+      await tx.$queryRaw`SELECT 1 AS locked FROM "Listing" WHERE id = ${id}::uuid AND "ownerId" = ${user.id}::uuid FOR UPDATE`;
 
       const l = await tx.listing.findFirst({
         where: { id, ownerId: user.id, status: { not: 'DELETED' } },
@@ -394,10 +408,14 @@ export class ListingsService {
     };
   }
 
-  private async throwNotEditable(user: AuthUser, id: string): Promise<never> {
+  /**
+   * Güncelleme hiçbir satıra uymadıysa sebebi: başkasının/silinmiş ilan 404, durum uygun değil 409. `editable` verildiyse ve
+   * durum ona uyuyorsa hata atılmaz (çağıran başka sebebi, ör. sürüm farkını bildirir).
+   */
+  private async throwNotEditable(user: AuthUser, id: string, editable?: readonly ListingStatus[]): Promise<void> {
     const row = await this.prisma.listing.findFirst({ where: { id, ownerId: user.id }, select: { status: true } });
     if (!row || row.status === 'DELETED') throw listingNotFound();
-    throw stateConflict(row.status);
+    if (!editable?.includes(row.status)) throw stateConflict(row.status);
   }
 
   private async findByCreateKey(ownerId: string, createKey: string): Promise<string | null> {

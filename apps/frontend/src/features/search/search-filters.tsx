@@ -7,11 +7,12 @@ import { ChevronLeftIcon, MapPinIcon, SearchIcon, XIcon } from 'lucide-react'
 import {
   CITIES_BY_NAME,
   PRICE_BUCKET_EDGES,
+  SEARCH_BRANDS_MAX,
   SEARCH_DAYS,
   SEARCH_DAYS_LABELS,
   cityByCode,
   foldForSearch,
-  priceRangeSchema,
+  priceRangeTextSchema,
   type BrandFacet,
   type CategoryOption,
   type SearchFacets,
@@ -314,9 +315,15 @@ function BrandFilter({ filters, brands }: { filters: SearchFilters; brands: Bran
   const apply = useApply(filters)
   const [all, setAll] = useState(false)
   const [text, setText] = useState('')
+  const brandLimitId = useId()
   if (!brands) return null
-  const toggle = (key: string, on: boolean) =>
+  // Üst sınır seçim anında görünür: 10 marka seçiliyken seçilmemiş kutular kapanır, nedeni yazar.
+  // Yoksa 11. seçim adreste görünür ama sorguya girmez (adres, ekran ve sonuç birbirini tutmaz).
+  const full = filters.marka.length >= SEARCH_BRANDS_MAX
+  const toggle = (key: string, on: boolean) => {
+    if (on && full) return
     apply({ marka: on ? [...filters.marka, key] : filters.marka.filter((k) => k !== key) })
+  }
   const typed = foldForSearch(text.trim())
   let list = typed ? brands.filter((b) => foldForSearch(b.label).includes(typed)) : brands
   // Seçili markalar başta kalır: kısa listede de görünür, kaldırılabilir
@@ -350,12 +357,25 @@ function BrandFilter({ filters, brands }: { filters: SearchFilters; brands: Bran
             {list.length === 0 && <p className="px-2 text-sm text-muted-foreground">Eşleşen marka yok.</p>}
             {list.map((b) => {
               const on = filters.marka.includes(b.key)
+              const locked = full && !on
               return (
                 <label
                   key={b.key}
-                  className={cn(ROW, 'relative cursor-pointer hover:bg-muted', b.count === 0 && !on ? 'text-muted-foreground/60' : 'text-foreground/85')}
+                  className={cn(
+                    ROW,
+                    'relative',
+                    locked ? 'cursor-not-allowed opacity-50' : 'cursor-pointer hover:bg-muted',
+                    b.count === 0 && !on ? 'text-muted-foreground/60' : 'text-foreground/85',
+                  )}
                 >
-                  <input type="checkbox" checked={on} onChange={(e) => toggle(b.key, e.target.checked)} className="peer absolute top-1/2 left-2 size-4 -translate-y-1/2 cursor-pointer opacity-0" />
+                  <input
+                    type="checkbox"
+                    checked={on}
+                    disabled={locked}
+                    aria-describedby={locked ? brandLimitId : undefined}
+                    onChange={(e) => toggle(b.key, e.target.checked)}
+                    className="peer absolute top-1/2 left-2 size-4 -translate-y-1/2 cursor-pointer opacity-0 disabled:cursor-not-allowed"
+                  />
                   <span
                     aria-hidden
                     className="grid size-4 shrink-0 place-items-center rounded-[4px] ring-[1.5px] ring-muted-foreground/50 ring-inset transition-colors peer-checked:bg-primary peer-checked:ring-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring"
@@ -370,6 +390,11 @@ function BrandFilter({ filters, brands }: { filters: SearchFilters; brands: Bran
               )
             })}
           </div>
+          {full && (
+            <p id={brandLimitId} role="status" className="text-xs text-warning-strong">
+              En fazla {SEARCH_BRANDS_MAX} marka seçilebilir. Başka marka için seçilenlerden birini kaldırın.
+            </p>
+          )}
           {brands.length > BRANDS_SHOWN && !typed && (
             <button type="button" onClick={() => setAll((v) => !v)} className="text-sm font-semibold text-primary hover:underline">
               {all ? 'Daha az göster' : `Tümünü göster (${brands.length})`}
@@ -413,13 +438,14 @@ function PriceFilter({ filters, buckets }: { filters: SearchFilters; buckets: nu
     setValue,
     formState: { errors },
   } = useForm({
-    resolver: zodResolver(priceRangeSchema),
+    // Türkçe yazımla okunur, tam TL ister ("19,99" hata, "1.500" = 1500); aralık kuralları arama uç noktasıyla aynı
+    resolver: zodResolver(priceRangeTextSchema),
     defaultValues: { minPrice: filters.min?.toString() ?? '', maxPrice: filters.max?.toString() ?? '' },
   })
-  // Yalnız rakam: "1.500" yazan kullanıcıda nokta silinir (Number("1.500") 1,5 olurdu)
-  const digitsOnly = (name: 'minPrice' | 'maxPrice') => ({
+  // Rakam ve ayırıcılar kalır, yazılan sessizce başka sayıya dönmez ("19,99" eskiden virgülü silinip 1999 oluyordu)
+  const amountField = (name: 'minPrice' | 'maxPrice') => ({
     ...register(name),
-    onChange: (e: React.ChangeEvent<HTMLInputElement>) => setValue(name, e.target.value.replace(/\D/g, '').slice(0, 8)),
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => setValue(name, e.target.value.replace(/[^\d.,]/g, '').slice(0, 14)),
   })
   const error = errors.minPrice?.message ?? errors.maxPrice?.message
   const errorId = `${id}-error`
@@ -505,8 +531,8 @@ function PriceFilter({ filters, buckets }: { filters: SearchFilters; buckets: nu
           {(['minPrice', 'maxPrice'] as const).map((name, i) => (
             <Input
               key={name}
-              {...digitsOnly(name)}
-              inputMode="numeric"
+              {...amountField(name)}
+              inputMode="decimal"
               autoComplete="off"
               placeholder={i === 0 ? 'En az' : 'En çok'}
               aria-label={i === 0 ? 'En düşük fiyat' : 'En yüksek fiyat'}

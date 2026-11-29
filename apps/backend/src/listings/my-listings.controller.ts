@@ -15,6 +15,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
   createListingSchema,
+  editSessionSchema,
   listingIdSchema,
   myListingListQuerySchema,
   photoIdSchema,
@@ -136,36 +137,52 @@ export class MyListingsController {
     return this.publishedEdit.save(user, id, body);
   }
 
-  /** Yayındaki ilanın düzenlemesinde fotoğraf yükle: kaydedilene kadar ilana eklenmez, yalnız sahibi görür. */
-  @Post(':id/edit-photos')
+  /**
+   * Yayındaki ilanın düzenlemesinde fotoğraf yükle: kaydedilene kadar ilana eklenmez, yalnız sahibi görür.
+   * `:session`: düzenleme ekranının (sekmenin) oturumu; fotoğraf ona bağlanır, başka sekme silemez.
+   */
+  @Post(':id/edit-photos/:session')
   @UseInterceptors(FileInterceptor('photo', { limits: { fileSize: PHOTO_SIZE_HARD_LIMIT_MB * 1024 * 1024, files: 1 } }))
   addStagedPhoto(
     @CurrentUser() user: AuthUser,
     @Param('id', { schema: listingIdSchema }) id: string,
+    @Param('session', { schema: editSessionSchema }) session: string,
     @UploadedFile() file: UploadedPhoto | undefined,
   ): Promise<ListingPhotoView> {
-    return this.publishedEdit.addStagedPhoto(user, id, file);
+    return this.publishedEdit.addStagedPhoto(user, id, session, file);
   }
 
-  /** Kaydedilmemiş (bekleyen) fotoğrafları at: düzenleme açılırken ve "Kaydetmeden çık"ta. */
+  /** Düzenleme ekranı açılırken: bırakılmış (eski) düzenlemelerin bekleyen fotoğraflarını at; süren başka sekmeninkine dokunmaz. */
   @Delete(':id/edit-photos')
+  @HttpCode(204)
+  async discardAbandonedStagedPhotos(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: listingIdSchema }) id: string,
+  ): Promise<void> {
+    await this.publishedEdit.discardAbandonedStagedPhotos(user, id);
+  }
+
+  /** "Kaydetmeden çık": bu düzenleme oturumunun bekleyen fotoğraflarını at */
+  @Delete(':id/edit-photos/:session')
   @HttpCode(204)
   async discardStagedPhotos(
     @CurrentUser() user: AuthUser,
     @Param('id', { schema: listingIdSchema }) id: string,
+    @Param('session', { schema: editSessionSchema }) session: string,
   ): Promise<void> {
-    await this.publishedEdit.discardStagedPhotos(user, id);
+    await this.publishedEdit.discardStagedPhotos(user, id, session);
   }
 
-  /** Formda yeni eklenen (henüz kaydedilmemiş) bir fotoğrafı kaldır */
-  @Delete(':id/edit-photos/:photoId')
+  /** Formda yeni eklenen (henüz kaydedilmemiş) bir fotoğrafı kaldır: yalnız bu oturumunsa */
+  @Delete(':id/edit-photos/:session/:photoId')
   @HttpCode(204)
   async discardStagedPhoto(
     @CurrentUser() user: AuthUser,
     @Param('id', { schema: listingIdSchema }) id: string,
+    @Param('session', { schema: editSessionSchema }) session: string,
     @Param('photoId', { schema: photoIdSchema }) photoId: string,
   ): Promise<void> {
-    await this.publishedEdit.discardStagedPhotos(user, id, photoId);
+    await this.publishedEdit.discardStagedPhotos(user, id, session, photoId);
   }
 
   /** Pasife Al: yayındaki ilan listelerden çıkar; yeniden yayına almak onaydan geçer (karar #46). */

@@ -126,6 +126,52 @@ test('eksik form taslak olarak kaydedilir, sonra kendiliğinden kaydedilir; sayf
   expect(saved).toMatchObject({ status: 'DRAFT', title: final, price: 1250, attributes: { hafiza: '128 GB', garanti: true } })
 })
 
+test('iki sekmede aynı taslak: birinin başlık değişikliği öbürünün eski hâliyle ezilmez; ikinci sekme uyarı gösterir', async ({ page, createListing, myListing }) => {
+  // Gerileme testi: kendiliğinden kayıt sürüm göndermediğinde son kaydeden öbürünün değişikliğini sessizce siliyordu
+  const draft = await createListing({ title: `İki sekmeli taslak ${uniq()}`, to: 'DRAFT' })
+  const second = await page.context().newPage()
+  await page.goto(`/ilan-ver/${draft.id}?adim=2`)
+  await second.goto(`/ilan-ver/${draft.id}?adim=2`)
+  await expect(second.getByLabel('İlan başlığı')).toHaveValue(draft.title)
+
+  // A sekmesi başlığı değiştirir: kendiliğinden kaydedilir
+  const titleA = `${draft.title} (A sekmesi)`
+  await page.getByLabel('İlan başlığı').fill(titleA)
+  await expect.poll(async () => (await myListing(draft.id)).title, { timeout: 15_000 }).toBe(titleA)
+
+  // B sekmesi (eski hâli açık) açıklamayı değiştirir: kayıt yapılmaz, uyarı çıkar, A'nın başlığı yerinde
+  await second.getByLabel('Açıklama').fill('B sekmesinde yazılan açıklama, A sekmesinin başlığını silmemeli.')
+  await expect(second.getByText('Bu ilan başka bir sekmede ya da cihazda değişti', { exact: false })).toBeVisible({ timeout: 15_000 })
+  const saved = await myListing(draft.id)
+  expect(saved.title).toBe(titleA)
+  expect(saved.description).not.toContain('B sekmesinde')
+  // Yazılanlar ekranda kalır (kaybolmaz)
+  await expect(second.getByLabel('Açıklama')).toHaveValue(/B sekmesinde yazılan/)
+  await second.close()
+})
+
+test('kendiliğinden kayıt yoldayken eklenen fotoğraf kaydı "başka sekmede değişti" diye düşürmez', async ({ page, createListing, myListing }) => {
+  // Fotoğraf eklemek ilanın sürümünü değiştirir. Kayıt eski sürümle yoldayken fotoğraf önce biterse kayıt 409 alıyordu.
+  const draft = await createListing({ title: `Kayıt ve fotoğraf yarışı ${uniq()}`, to: 'DRAFT' })
+  const photosBefore = (await myListing(draft.id)).photos.length
+  await page.goto(`/ilan-ver/${draft.id}?adim=2`)
+  // Kaydı tarayıcıda bekletelim: fotoğraf isteği onu geçebilsin
+  const save = `**/api/v1/my/listings/${draft.id}`
+  await page.route(save, async (route) => {
+    if (route.request().method() === 'PATCH') await new Promise((resolve) => setTimeout(resolve, 3000))
+    await route.continue()
+  })
+  const title = `${draft.title} (yeni)`
+  await page.getByLabel('İlan başlığı').fill(title)
+  await page.waitForRequest((r) => r.method() === 'PATCH' && r.url().endsWith(`/my/listings/${draft.id}`), { timeout: 15_000 })
+  await photoInput(page).setInputFiles(photoFile('foto-2.jpg'))
+  await expect(page.getByText('Fotoğraf eklendi')).toBeVisible({ timeout: 15_000 })
+  await expect.poll(async () => (await myListing(draft.id)).title, { timeout: 15_000 }).toBe(title)
+  expect((await myListing(draft.id)).photos).toHaveLength(photosBefore + 1)
+  await expect(page.getByText('Bu ilan başka bir sekmede ya da cihazda değişti', { exact: false })).toHaveCount(0)
+  await page.unroute(save)
+})
+
 test('iki fotoğrafla sıra ve kapak değişir; geçersiz dosya reddedilir; karanlık ve küçük fotoğrafa uyarı çıkar', async ({ page, api, myListing }) => {
   const limits = (await (await (await api('owner')).get('/api/v1/my/listings/limits')).json()) as ListingLimits
   await page.goto('/ilan-ver')
@@ -248,6 +294,45 @@ test('eksikler özette ve alanlarında gösterilir; tamamlanan ilan önizlenir v
   const list = (await res.json()) as { total: number; items: { status: string; title: string }[] }
   expect(list.total).toBe(1)
   expect(list.items[0]).toMatchObject({ title, status: 'PENDING_REVIEW' })
+})
+
+test('fiyat Türkçe yazımla okunur: karışık ya da bozuk yazım sessizce başka tutara dönmez, kayda gitmez; doğru yazım önizlemede ve kayıtta aynı', async ({ page, myListing }) => {
+  // Gerileme testi: "1,250.50" eskiden 1,25 TL, "12.34,56" 1.234,56 TL olarak kaydediliyordu
+  const title = `Fiyat yazımı denemesi ${uniq()}`
+  await page.goto('/ilan-ver')
+  await pickCategory(page, 'kitap')
+  await page.getByLabel('İlan başlığı').fill(title)
+  await actionBar(page).getByRole('button', { name: 'Taslak kaydet' }).click()
+  await expect(page.getByText('Taslak kaydedildi', { exact: true })).toBeVisible()
+  const id = listingIdFrom(page.url())
+
+  const price = page.getByLabel('Fiyat', { exact: true })
+  const patches: string[] = []
+  page.on('request', (r) => r.method() === 'PATCH' && r.url().endsWith(`/my/listings/${id}`) && patches.push(r.postData() ?? ''))
+  for (const wrong of ['1,250.50', '12.34,56', '1.250,555']) {
+    await price.fill(wrong)
+    await price.blur()
+    await expect(price).toHaveValue(wrong) // alandan çıkınca dokunulmaz (yuvarlanmaz, başka biçime çevrilmez)
+    await expect(page.locator('#price-alan')).not.toContainText('İlanda:') // okunmuş bir tutar gösterilmez
+    await actionBar(page).getByRole('button', { name: 'Taslak kaydet' }).click()
+    await expect(price).toHaveAccessibleDescription(/Türkçe yazımla girin/)
+  }
+  expect(patches).toEqual([]) // hatalı fiyatla hiçbir kayıt gitmedi (elle de, kendiliğinden de)
+  expect((await myListing(id)).price).toBeNull()
+
+  await price.fill('1.250,50')
+  await price.blur()
+  await expect(price).toHaveValue('1.250,5')
+  await expect(page.locator('#price-alan')).toContainText('İlanda: 1.250,50 TL')
+  await page.getByLabel('Açıklama').fill('Okunmuş, sayfaları temiz. Kapakta küçük bir iz var.')
+  await page.getByRole('radio', { name: 'İkinci el' }).click()
+  await page.getByLabel('Şehir', { exact: true }).selectOption('Bursa')
+  await photoInput(page).setInputFiles(photoFile('foto.jpg'))
+  await expect(page.getByText('Fotoğraf eklendi')).toBeVisible()
+  await actionBar(page).getByRole('button', { name: 'Önizle' }).click()
+  await expect(page).toHaveURL(/\?adim=3$/)
+  await expect(page.getByRole('region', { name: 'İlan sayfası' }).getByText('1.250,50 TL')).toBeVisible()
+  await expect.poll(async () => (await myListing(id)).price, { timeout: 15_000 }).toBe(1250.5)
 })
 
 test('fiyat yardımcısı: kategoride yeterli ilan varsa benzer ilanların fiyat aralığı görünür', async ({ page, createListing }) => {

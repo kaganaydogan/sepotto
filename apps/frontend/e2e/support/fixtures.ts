@@ -47,6 +47,11 @@ interface Fixtures {
   }) => Promise<CreatedListing>
   /** İlanın sunucudaki hâli (sahibinin gözünden): ekranda görünenin gerçekten kaydedildiğini doğrulamak için */
   myListing: (id: string, who?: Who) => Promise<MyListing>
+  /**
+   * Testin `page.route` ile BİLEREK ürettiği 5xx yanıtların API yolları (ör. `['/api/v1/listings']`): bekçi bunları hata
+   * saymaz. Yalnız sahte yanıtla hata ekranını deneyen testte `test.use({ expectedApiErrors: [...] })`.
+   */
+  expectedApiErrors: string[]
   apiErrorGuard: void
 }
 
@@ -123,8 +128,9 @@ export const test = base.extend<Fixtures>({
     })
   },
 
+  expectedApiErrors: [[], { option: true }],
   apiErrorGuard: [
-    async ({ page }, provide) => {
+    async ({ page, expectedApiErrors }, provide) => {
       // Veritabanındaki deneme ilanlarının fotoğrafları istenmez: kaç deneme ilanı olursa olsun tur, fotoğraf istek
       // sınırına (karar #51) takılmasın. `page.route` değil CDP: tarayıcının önbelleği açık kalır.
       const cdp = await page.context().newCDPSession(page)
@@ -132,7 +138,8 @@ export const test = base.extend<Fixtures>({
       await cdp.send('Network.setBlockedURLs', { urls: runData().otherPhotos.map((id) => `*/listing-photos/${id}/*`) })
       const problems: string[] = []
       page.on('response', (res) => {
-        if (res.url().includes('/api/') && (res.status() >= 500 || res.status() === 429)) {
+        const expected = expectedApiErrors.includes(new URL(res.url()).pathname)
+        if (res.url().includes('/api/') && !expected && (res.status() >= 500 || res.status() === 429)) {
           problems.push(`${res.status()} ${res.request().method()} ${new URL(res.url()).pathname}`)
         }
       })

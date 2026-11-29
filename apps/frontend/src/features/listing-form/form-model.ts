@@ -1,6 +1,8 @@
 import {
   checkListingForSubmit,
+  hasAtMostTwoDecimals,
   listingDraftSchema,
+  parseLocaleNumber,
   type AttributeValue,
   type CategoryFieldOption,
   type CategoryOption,
@@ -75,17 +77,16 @@ const numberToText = (n: number) => String(n).replace('.', ',')
  * (yoksa kayıtlı taslak açılınca biçim farkı "kaydedilmemiş değişiklik" sayılır). Yıl gibi özel alanlarda kullanılmaz. */
 export const priceToText = (n: number) => n.toLocaleString('tr-TR', { maximumFractionDigits: 2 })
 
+/** Türkçe sayı okuma ortak pakette (`@sepotto/shared` › locale-number.ts): karışık yazım ("1,250.50") 'invalid' olur. */
+export { parseLocaleNumber }
+
 /**
- * Türkçe yazılmış sayıyı çevirir. Boş → null, okunamayan → 'invalid'.
- *   "12500" · "12.500" (binlik) · "1.250,50" · "1250,5" · "12.5" (nokta ile ondalık da kabul)
+ * Fiyat metni: okunamayan ya da ikiden fazla kuruş hanesi olan yazım 'invalid' (alandan çıkınca yuvarlanıp sessizce
+ * başka tutara dönmesin; formda hata çıkar, kayda gitmez). Canlı kart, fiyat ipucu, önizleme ve gönderilen tutar bundan.
  */
-export function parseLocaleNumber(text: string): number | null | 'invalid' {
-  let t = text.trim().replace(/\s/g, '')
-  if (!t) return null
-  if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.')
-  else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '')
-  if (!/^\d+(\.\d+)?$/.test(t)) return 'invalid'
-  return Number(t)
+export function parsePrice(text: string): number | null | 'invalid' {
+  const n = parseLocaleNumber(text)
+  return typeof n === 'number' && !hasAtMostTwoDecimals(n) ? 'invalid' : n
 }
 
 /** Seçili alt kategoriyi ve ana kategorisini bulur (seçilebilir listede yoksa null). */
@@ -107,8 +108,8 @@ export function toPayload(
   fields: readonly CategoryFieldOption[],
 ): { payload: ListingPayload; errors: FieldErrors } {
   const errors: FieldErrors = {}
-  const price = parseLocaleNumber(v.price)
-  if (price === 'invalid') errors.price = ['Fiyatı sayı olarak yazın. Örn. 12.500 veya 12500,50']
+  const price = parsePrice(v.price)
+  if (price === 'invalid') errors.price = ['Fiyatı Türkçe yazımla girin. Örn. 12.500 veya 1.250,50 (en fazla iki kuruş hanesi)']
   const stockText = v.stock.trim()
   const stock = /^\d{1,3}$/.test(stockText) ? Number(stockText) : null
   if (stock === null) errors.stock = ['Stoğu 0 ile 999 arasında tam sayı olarak yazın']

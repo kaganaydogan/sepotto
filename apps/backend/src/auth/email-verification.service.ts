@@ -47,9 +47,11 @@ export class EmailVerificationService {
 
   /**
    * Bağlantı + şifre doğruysa hesabı etkinleştirir ve kullanıcıyı döner (oturumu controller açar).
+   * `verifiedPasswordHash`: doğrulanan şifrenin özeti; oturum açılırken hâlâ aynı mı diye bakılır (`AuthService.openSession`).
+   * YANITA YAZILMAZ: yalnız sunucu içinde kalır.
    * Yanlış şifre giriş denemesi sayılır: bağlantıyı ele geçiren, şifreyi sınırsız deneyemez (#17).
    */
-  async confirm(input: VerifyEmailInput): Promise<SessionUser> {
+  async confirm(input: VerifyEmailInput): Promise<{ user: SessionUser; verifiedPasswordHash: string }> {
     const link = await this.findUsableLink(input.token);
     const { user } = link;
 
@@ -80,7 +82,7 @@ export class EmailVerificationService {
     });
 
     const { id, email, firstName, lastName, role } = user;
-    return { id, email, firstName, lastName, role };
+    return { user: { id, email, firstName, lastName, role }, verifiedPasswordHash: user.passwordHash };
   }
 
   private async sendLink(email: string): Promise<void> {

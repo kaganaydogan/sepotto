@@ -4,6 +4,7 @@ import {
   LISTING_PRICE_MAX,
   SEARCH_BRANDS_MAX,
   SEARCH_DAYS,
+  SEARCH_PAGE_MAX,
   brandKeyOf,
   cityByCode,
   SEARCH_DAYS_LABELS,
@@ -82,7 +83,7 @@ export function readFilters(params: URLSearchParams): SearchFilters {
     marka: brands(params.get('marka')),
     tarih: (SEARCH_DAYS as readonly number[]).includes(tarih) ? (tarih as SearchDays) : undefined,
     sirala: sirala ?? 'newest',
-    sayfa: Number.isInteger(sayfa) && sayfa >= 1 && sayfa <= 1000 ? sayfa : 1,
+    sayfa: Number.isInteger(sayfa) && sayfa >= 1 && sayfa <= SEARCH_PAGE_MAX ? sayfa : 1,
   }
 }
 

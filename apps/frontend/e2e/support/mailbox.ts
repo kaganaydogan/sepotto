@@ -2,7 +2,7 @@ import { execSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { expect } from '@playwright/test'
-import { OUTBOX_DIR } from './run-data.ts'
+import { CACHE_DIR, OUTBOX_DIR } from './run-data.ts'
 
 /**
  * Test sunucusunun posta kutusu (karar #54). Backend e-postaları göndermez, `OUTBOX_DIR`'e JSON dosyası olarak
@@ -61,7 +61,7 @@ export function verifyLinkIn(mail: SentMail): string {
   return link
 }
 
-/** Hesabın kullanılmamış bağlantılarının süresini geçirir (30 dakika beklemeden "süresi doldu" denemesi). */
+/** Hesabın kullanılmamış bağlantılarının süresini geçirir (30 dakika beklemeden "süresi doldu" denemesi). Yalnız bu turun hesabı. */
 export function expireResetLinks(email: string) {
-  execSync(`pnpm --filter @sepotto/backend -s test:ui-data expire-reset "${email}"`, { stdio: 'inherit' })
+  execSync(`pnpm --filter @sepotto/backend -s test:ui-data expire-reset "${CACHE_DIR}" "${email}"`, { stdio: 'inherit' })
 }

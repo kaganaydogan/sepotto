@@ -10,6 +10,7 @@ import {
   type MyListing,
   type PublishedEditData,
 } from '@sepotto/shared';
+import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ApiException } from '../common/api-exception.js';
 import type { AuthUser } from '../auth/decorators.js';
@@ -31,13 +32,23 @@ const PUBLISHED_ONLY: readonly ListingStatus[] = ['PUBLISHED'];
 const NOT_DELETED: readonly ListingStatus[] = LISTING_STATUSES.filter((s) => s !== 'DELETED');
 
 /**
+ * Bırakılmış düzenleme (sekme kapatıldı, "Kaydetmeden çık" denmedi): bu kadar saattir yeni fotoğraf yüklenmemiş oturumun
+ * bekleyen fotoğrafları, ilanın düzenleme ekranı yeniden açılınca silinir. Açık duran başka bir sekmenin fotoğrafı bu
+ * sürede silinmez. Disk sınırı olarak kodda sabit.
+ */
+export const STAGED_PHOTO_ABANDONED_HOURS = 24;
+/** Bir ilanın bütün oturumlarındaki bekleyen fotoğraf üst sınırı (oturum başına sınırın katı): yeni sekme açarak disk doldurulamaz */
+const STAGED_SESSIONS_FACTOR = 3;
+
+/**
  * Yayındaki ilanı düzenleme (karar #6, #49).
  *
  * Sorun: yayındaki ilanı herkes görüyor. Düzenleme yarıda bırakılırsa ilan değişmemeli; kaydedilince her içerik
  * değişikliği (fiyat dahil) yeniden onaya gitmeli. Bu yüzden:
  * - Formdaki yazılar tarayıcıda durur; fotoğraf kaldırma/sıralama/kapak da tarayıcıda tutulur.
  * - Yeni fotoğraf "bekleyen fotoğraf" olarak yüklenir (`StagedListingPhoto`): ilana ait değildir, ilanı gösteren
- *   hiçbir yerde çıkmaz, yalnız sahibi açabilir.
+ *   hiçbir yerde çıkmaz, yalnız sahibi açabilir. Düzenleme ekranının oturumuna (`editSession`, sekme başına) bağlıdır:
+ *   bir sekmenin açılışı, kaydı ya da vazgeçmesi başka sekmenin bekleyen fotoğrafını silemez.
  * - "Kaydet ve onaya gönder" HEPSİNİ tek transaction'da uygular: içerik + fotoğraflar + durum (Yayında → Onay
  *   bekliyor) + durum geçmişi (neyin değiştiği yazılır, moderatör görür). Ya hepsi olur ya hiçbiri.
  */
@@ -82,7 +93,11 @@ export class PublishedEditService {
           city: true,
           attributes: true,
           photos: { orderBy: PHOTO_ORDER, select: { id: true, storageKey: true, thumbKey: true } },
-          stagedPhotos: { select: { id: true, storageKey: true, thumbKey: true, width: true, height: true } },
+          // Yalnız BU düzenleme oturumunun bekleyen fotoğrafları: başka sekmenin yüklediği bu kayda giremez, silinmez de
+          stagedPhotos: {
+            where: { editSession: input.editSession },
+            select: { id: true, storageKey: true, thumbKey: true, width: true, height: true },
+          },
         },
       });
       // Form açıldıktan sonra ilan değiştiyse (ör. başka sekmede pasife alınıp düzenlenip yeniden onaylandı)
@@ -146,7 +161,7 @@ export class PublishedEditService {
           await tx.listingPhoto.update({ where: { id: photoId }, data: position });
         }
       }
-      await tx.stagedListingPhoto.deleteMany({ where: { listingId: id } });
+      await tx.stagedListingPhoto.deleteMany({ where: { listingId: id, editSession: input.editSession } });
 
       // Durum: Yayında → Onay bekliyor. İlk yayın tarihi (publishedAt) korunur; kuyrukta en sona girer (updatedAt).
       await tx.listing.update({ where: { id }, data: { ...data, status: 'PENDING_REVIEW' }, select: { id: true } });
@@ -167,6 +182,9 @@ export class PublishedEditService {
 
     // Dosyalar veritabanı işlemi başarıyla bittikten SONRA silinir: işlem geri alınırsa fotoğraflar yerinde kalır
     await this.storage.remove(filesToRemove);
+    // İlan artık yayından çıktı: bırakılmış (24 saatten eski) başka oturumların artıkları da gider. Süren başka sekmeninkine
+    // dokunulmaz; o sekme kayıtta durum hatası alır ve kapanınca kendi fotoğraflarını atar.
+    await this.discardAbandonedStagedPhotos(user, id);
     return this.listings.mine(user, id);
   }
 
@@ -174,7 +192,12 @@ export class PublishedEditService {
    * Bekleyen fotoğraf yükle (yalnız yayındaki ilan). İçerik doğrulama ve yeniden kodlama ilan fotoğraflarıyla
    * aynıdır (karar #39). Bekleyen fotoğraf sayısı da fotoğraf sınırını aşamaz: disk kötüye kullanılamaz.
    */
-  async addStagedPhoto(user: AuthUser, id: string, file: UploadedPhoto | undefined): Promise<ListingPhotoView> {
+  async addStagedPhoto(
+    user: AuthUser,
+    id: string,
+    editSession: string,
+    file: UploadedPhoto | undefined,
+  ): Promise<ListingPhotoView> {
     if (!file || file.size === 0) throw new ApiException(400, 'PHOTO_REQUIRED', 'Bir fotoğraf seçin');
     const limits = await this.settings.listingLimits();
     if (file.size > limits.maxPhotoSizeMb * 1024 * 1024) {
@@ -189,12 +212,28 @@ export class PublishedEditService {
     try {
       await this.prisma.$transaction(async (tx) => {
         await lockOwnListing(tx, user, id, true, PUBLISHED_ONLY);
-        const count = await tx.stagedListingPhoto.count({ where: { listingId: id } });
-        if (count >= limits.maxPhotos) {
+        const mine = await tx.stagedListingPhoto.count({ where: { listingId: id, editSession } });
+        if (mine >= limits.maxPhotos) {
           throw new ApiException(400, 'PHOTO_LIMIT', `En fazla ${limits.maxPhotos} fotoğraf eklenebilir`);
         }
+        const all = await tx.stagedListingPhoto.count({ where: { listingId: id } });
+        if (all >= limits.maxPhotos * STAGED_SESSIONS_FACTOR) {
+          throw new ApiException(
+            400,
+            'PHOTO_LIMIT',
+            'Bu ilan başka sekmelerde de düzenleniyor. Onları kaydedin ya da "Kaydetmeden çık" ile kapatın, sonra yeniden deneyin.',
+          );
+        }
         await tx.stagedListingPhoto.create({
-          data: { id: photoId, listingId: id, storageKey: keys.lg, thumbKey: keys.sm, width: photo.width, height: photo.height },
+          data: {
+            id: photoId,
+            listingId: id,
+            editSession,
+            storageKey: keys.lg,
+            thumbKey: keys.sm,
+            width: photo.width,
+            height: photo.height,
+          },
         });
       });
     } catch (e) {
@@ -205,18 +244,49 @@ export class PublishedEditService {
   }
 
   /**
-   * Bekleyen fotoğrafları at: düzenleme ekranı açılırken (önceki yarım kalmış düzenlemenin artıkları) ve
-   * "Kaydetmeden çık"ta hepsi; formda yeni eklenen bir fotoğraf kaldırılınca yalnız o (`photoId`).
-   * İlanın kendisine dokunmaz. Durumu ne olursa olsun sahibi temizleyebilir.
+   * Bir düzenleme oturumunun bekleyen fotoğraflarını at: "Kaydetmeden çık"ta hepsi; formda yeni eklenen bir fotoğraf
+   * kaldırılınca yalnız o (`photoId`). Başka oturumun fotoğrafına dokunmaz. İlanın kendisine dokunmaz.
+   * Durumu ne olursa olsun sahibi temizleyebilir.
    */
-  async discardStagedPhotos(user: AuthUser, id: string, photoId?: string): Promise<void> {
+  async discardStagedPhotos(user: AuthUser, id: string, editSession: string, photoId?: string): Promise<void> {
+    await this.removeStaged(user, id, { editSession, ...(photoId && { id: photoId }) });
+  }
+
+  /**
+   * Düzenleme ekranı açılırken: BIRAKILMIŞ oturumların bekleyen fotoğrafları (son yüklemesi `STAGED_PHOTO_ABANDONED_HOURS`
+   * saatten eski oturumlar ve oturumu yazılmamış eski kayıtlar). Açık duran başka sekmenin fotoğrafları kalır.
+   */
+  async discardAbandonedStagedPhotos(user: AuthUser, id: string): Promise<void> {
+    const cutoff = new Date(Date.now() - STAGED_PHOTO_ABANDONED_HOURS * 60 * 60 * 1000);
+    await this.removeStaged(user, id, { OR: [{ editSession: null }, { createdAt: { lt: cutoff } }] }, cutoff);
+  }
+
+  /**
+   * `activeSince`: bu andan sonra fotoğraf yüklemiş oturumların HİÇBİR fotoğrafı silinmez (oturumun eski fotoğrafı da):
+   * sürmekte olan düzenleme yarım kalmasın. Satır kilidinin içinde hesaplanır (aynı anda gelen yüklemeyle yarışmaz).
+   */
+  private async removeStaged(
+    user: AuthUser,
+    id: string,
+    where: Prisma.StagedListingPhotoWhereInput,
+    activeSince?: Date,
+  ): Promise<void> {
     const removed = await this.prisma.$transaction(async (tx) => {
-      // Satır kilidi: aynı anda süren "Kaydet ve onaya gönder" ile sıraya girer. Yoksa kayıt bekleyen fotoğrafı
-      // ilana taşırken bu istek dosyasını silebilirdi (ilanda dosyası olmayan fotoğraf kalırdı).
+      // Satır kilidi: aynı anda süren "Kaydet ve onaya gönder" ve yüklemelerle sıraya girer. Yoksa kayıt bekleyen
+      // fotoğrafı ilana taşırken bu istek dosyasını silebilirdi (ilanda dosyası olmayan fotoğraf kalırdı).
       await lockOwnListing(tx, user, id, true, NOT_DELETED);
-      const where = { listingId: id, ...(photoId && { id: photoId }) };
-      const rows = await tx.stagedListingPhoto.findMany({ where, select: { storageKey: true, thumbKey: true } });
-      await tx.stagedListingPhoto.deleteMany({ where });
+      let scoped: Prisma.StagedListingPhotoWhereInput = { ...where, listingId: id };
+      if (activeSince) {
+        const active = await tx.stagedListingPhoto.findMany({
+          where: { listingId: id, editSession: { not: null }, createdAt: { gte: activeSince } },
+          distinct: ['editSession'],
+          select: { editSession: true },
+        });
+        const keep = active.map((a) => a.editSession).filter((s): s is string => s !== null);
+        if (keep.length > 0) scoped = { AND: [scoped, { OR: [{ editSession: null }, { editSession: { notIn: keep } }] }] };
+      }
+      const rows = await tx.stagedListingPhoto.findMany({ where: scoped, select: { storageKey: true, thumbKey: true } });
+      await tx.stagedListingPhoto.deleteMany({ where: scoped });
       return rows;
     });
     await this.storage.remove(removed.flatMap((p) => [p.storageKey, p.thumbKey]));

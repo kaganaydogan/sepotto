@@ -244,6 +244,7 @@ describe('Ürün bilgisi (e2e)', () => {
       stock: 99, // şemada yok: atılır
       version: l.updatedAt,
       photoOrder: l.photos.map((p) => p.id),
+      editSession: randomUUID(),
     };
     const saved = (await me.post(`${MY}/${l.id}/edit`, body).expect(200)).body as MyListing;
     expect(saved).toMatchObject({ status: 'PENDING_REVIEW', stock: 4, condition: 'NEW', city: 'Ankara', brand: 'Samsung' });

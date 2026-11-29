@@ -9,9 +9,11 @@ import { OUTBOX_DIR } from './e2e/support/run-data.ts'
  *   - backend 3100'de, `dist-ui-test/` klasörüne derlenmiş hâliyle. Her turda yeni süreç: giriş/kayıt istek
  *     sınırları (IP başına 15 dk'da 30 giriş) sıfırdan başlar, testler birbirinin sınırını tüketmez.
  *   - frontend 5180'de, derlenmiş (production) hâliyle `vite preview`: kullanıcının göreceği paket test edilir.
- * Veri: `e2e/global-setup.ts` bu tur için hesap ve kategori kurar; ilanları testler gerçek API'den açar;
- * e-postalar `e2e/.cache/posta/` klasörüne yazılır (`support/mailbox.ts` okur);
- * `e2e/global-teardown.ts` hepsini siler. Seed hesapları ve deneme ilanlarına dokunulmaz.
+ * Veri: geliştirme veritabanına ve `storage/` klasörüne HİÇ dokunulmaz. Test sunucusu, veri kurulumu ve temizlik aynı test
+ * hedefini kullanır (`apps/backend/test/test-target.ts`: `<veritabanı>_test` + `storage-test/`; sunucu açılırken hazırlanır
+ * ve doğrulanır). Her turun kendi klasörü var (`e2e/.cache/runs/<tur>/`, kimlik `support/run-data.ts`): `e2e/global-setup.ts`
+ * bu tur için hesap ve kategori kurar; ilanları testler gerçek API'den açar; e-postalar turun `posta/` klasörüne yazılır
+ * (`support/mailbox.ts` okur); `e2e/global-teardown.ts` yalnız bu turun kimliklerini siler.
  *
  * Tarayıcı: bilgisayarda kurulu Google Chrome (`channel: 'chrome'`); ayrıca tarayıcı indirilmez.
  */

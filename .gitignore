@@ -6,6 +6,8 @@ coverage/
 *.log
 storage/*
 !storage/.gitkeep
+# Testlerin fotoğraf klasörü (apps/backend/test/test-target.ts)
+storage-test/
 apps/backend/src/generated/
 .vite/
 playwright-report/

@@ -22,6 +22,7 @@ import {
   type VerifyTokenInfo,
   type VerifyTokenInput,
 } from '@sepotto/shared';
+import { ApiException } from '../common/api-exception.js';
 import { AuthService } from './auth.service.js';
 import { EmailVerificationService } from './email-verification.service.js';
 import { PasswordResetService } from './password-reset.service.js';
@@ -104,12 +105,21 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<SessionUser> {
-    const user = await this.verification.confirm(body);
-    const { token, expiresAt } = await this.auth.openSession(user.id, {
-      userAgent: req.headers['user-agent'],
-      previousToken: req.cookies?.[SESSION_COOKIE],
-    });
-    res.cookie(SESSION_COOKIE, token, { ...sessionCookieOptions(), expires: expiresAt });
+    const { user, verifiedPasswordHash } = await this.verification.confirm(body);
+    const session = await this.auth.openSession(
+      user.id,
+      { userAgent: req.headers['user-agent'], previousToken: req.cookies?.[SESSION_COOKIE] },
+      verifiedPasswordHash,
+    );
+    // Hesap etkinleşti ama bu arada şifre yenilendi / hesap askıya alındı: eski şifreyle oturum açılmaz
+    if (!session) {
+      throw new ApiException(
+        400,
+        'VERIFY_LINK_USED',
+        'Hesabınız doğrulandı ama şifreniz bu arada değişti. Yeni şifrenizle giriş yapın.',
+      );
+    }
+    res.cookie(SESSION_COOKIE, session.token, { ...sessionCookieOptions(), expires: session.expiresAt });
     return user;
   }
 

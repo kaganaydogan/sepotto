@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { REJECT_REASON, expect, test, uniq } from './support/fixtures.ts'
+import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { actionBar, photoInput, photoTile, pickCategory } from './support/listing-form.ts'
 import { photoFile, sessionFile } from './support/run-data.ts'
@@ -185,6 +186,29 @@ test('kaydetmeden ayrılırken uyarı çıkar; değişiklikler atılınca ilan o
   await expect.poll(async () => (await owner.get(stagedSrc)).status()).toBe(404)
 })
 
+test('sayfa yenilenince bu ekranın bekleyen fotoğrafı atılır; yeniden açılan form temiz ve fotoğraf eklenebilir', async ({ page, api, createListing, myListing }) => {
+  const l = await createListing({ title: `Yenilenen düzenleme ${uniq()}` })
+  const before = await myListing(l.id)
+  await page.goto(editUrl(l.id))
+  await photoInput(page).setInputFiles(photoFile('foto-2.jpg'))
+  const staged = photoTile(page, 2)
+  await expect(staged).toHaveAccessibleName('2. fotoğraf (yeni eklendi, henüz kaydedilmedi)')
+  const stagedSrc = (await staged.getAttribute('src'))!
+  const owner = await api('owner')
+  expect((await owner.get(stagedSrc)).status()).toBe(200)
+
+  // Yenileme (kaydetmeden): yeni ekran o fotoğrafı göstermez, sunucuda da kalmaz (diskte ve sınırda yer tutmaz)
+  page.on('dialog', (d) => void d.accept())
+  await page.reload()
+  await expect(page.getByLabel('İlan başlığı')).toHaveValue(l.title)
+  await expect(photoTile(page, 2)).toHaveCount(0)
+  await expect.poll(async () => (await owner.get(stagedSrc)).status()).toBe(404)
+  // Yeni ekranda yükleme yine çalışır; ilan değişmedi
+  await photoInput(page).setInputFiles(photoFile('foto-2.jpg'))
+  await expect(photoTile(page, 2)).toHaveAccessibleName('2. fotoğraf (yeni eklendi, henüz kaydedilmedi)')
+  expect(await myListing(l.id)).toMatchObject({ status: 'PUBLISHED', updatedAt: before.updatedAt })
+})
+
 test('başka kullanıcının ilanı doğrudan bağlantıyla düzenlenemez; kayıt değişmez', async ({ page, api, createListing, myListing }) => {
   const tag = uniq()
   const theirs = await createListing({ title: `Başkasının ilanı ${tag}`, owner: 'other' })
@@ -221,9 +245,12 @@ test('başka kullanıcının ilanı doğrudan bağlantıyla düzenlenemez; kayı
     attributes: before.attributes,
     version: before.updatedAt,
     photoOrder: before.photos.map((p) => p.id),
+    editSession: randomUUID(),
   }
   expect((await me.post(`${base}/edit`, { data: validEdit })).status()).toBe(404)
-  expect((await me.post(`${base}/edit-photos`, { multipart: jpeg })).status()).toBe(404)
+  // Bekleyen fotoğraf uçları (düzenleme oturumuyla): yükleme, oturumu atma, bırakılmışları temizleme
+  expect((await me.post(`${base}/edit-photos/${validEdit.editSession}`, { multipart: jpeg })).status()).toBe(404)
+  expect((await me.delete(`${base}/edit-photos/${validEdit.editSession}`)).status()).toBe(404)
   expect((await me.delete(`${base}/edit-photos`)).status()).toBe(404)
   expect((await me.post(`${base}/photos`, { multipart: jpeg })).status()).toBe(404)
 

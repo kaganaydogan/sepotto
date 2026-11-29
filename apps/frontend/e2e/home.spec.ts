@@ -493,8 +493,14 @@ test.describe('aynı sekmede kullanıcı değişince', () => {
       window.fetch = (input, init) => {
         const body = (init?.method ?? 'GET') === 'GET' ? saved.get(String(input)) : undefined
         if (body === undefined) return real(input, init)
-        // Gerçek Response gövdeyi ayrı bir turda okur; bu sahte yanıt hiç bekletmez
-        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(JSON.parse(body) as unknown) } as Response)
+        // Gerçek Response gövdeyi ayrı bir turda okur; bu sahte yanıt hiç bekletmez. API istemcisi gövdeyi metin olarak
+        // okuyup kendisi ayrıştırır (bozuk JSON'u boş/null gövdeden ayırmak için): `text` de verilir
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          text: () => Promise.resolve(body),
+          json: () => Promise.resolve(JSON.parse(body) as unknown),
+        } as Response)
       }
     })
   }

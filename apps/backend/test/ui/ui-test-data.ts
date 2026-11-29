@@ -1,40 +1,42 @@
 /**
  * Arayüz testlerinin (Playwright, `apps/frontend/e2e/`) veritabanı hazırlığı. Playwright bunu kendisi çalıştırır:
  *
- *   tsx test/ui/ui-test-data.ts setup <klasör>   → eski artıkları siler, bu tur için hesap + kategori kurar,
- *                                                  <klasör>/run.json (hesaplar, şifre, kategoriler) ve deneme
- *                                                  fotoğraflarını (foto.jpg, foto-2.jpg, karanlik.jpg, sahte.jpg) yazar
- *   tsx test/ui/ui-test-data.ts cleanup          → arayüz testlerinin kurduğu her şeyi siler
- *   tsx test/ui/ui-test-data.ts expire-reset <e-posta>
- *                                                → o test hesabının şifre yenileme bağlantılarının süresini
- *                                                  geçirir (30 dakika beklemeden "süresi doldu" denemesi)
+ *   tsx test/ui/ui-test-data.ts setup <tur klasörü> <sahip süreç>
+ *        → yarıda kalmış ESKİ turların artıklarını siler (yalnız sahibi kapanmış turlar), bu tur için hesap + kategori kurar,
+ *          <klasör>/run.json (hesaplar, şifre, kategoriler) ve deneme fotoğraflarını (foto.jpg, foto-2.jpg, karanlik.jpg,
+ *          sahte.jpg) yazar
+ *   tsx test/ui/ui-test-data.ts cleanup <tur klasörü>
+ *        → YALNIZ bu turun kurduğu ve bu turun hesaplarının açtığı kayıtları siler
+ *   tsx test/ui/ui-test-data.ts expire-reset <tur klasörü> <e-posta>
+ *        → bu turun o hesabının şifre yenileme bağlantılarının süresini geçirir (30 dakika beklemeden "süresi doldu" denemesi)
  *
- * Neden ayrı betik: Hesap açmak gerçek akışta yönetici onayı ister ve parola özeti backend'in işidir; testler bu
+ * Neden ayrı betik: Hesap açmak gerçek akışta e-posta doğrulaması ister ve parola özeti backend'in işidir; testler bu
  * yüzden hesaplarını doğrudan veritabanına yazar. İlanlar ise testlerin içinde gerçek API'den kurulur.
  *
  * Güvenlik:
- *  - Yalnız `ui-test-` ile başlayan e-postalara ve `UI Test ` ile başlayan kategorilere dokunur; seed hesapları ve
- *    deneme ilanları (pnpm db:demo) etkilenmez.
- *  - Veritabanı bu bilgisayarda değilse (localhost dışı) çalışmayı reddeder: yanlışlıkla sunucuda çalıştırılamaz.
- *  - Şifre her turda rastgele üretilir; run.json git'e girmez (.gitignore) ve hesaplar tur sonunda silinir.
+ *  - Yalnız TEST veritabanına ve `storage-test/` klasörüne yazar (`../test-target.ts`); ilk yazmadan önce bağlanılan
+ *    veritabanının gerçekten test veritabanı olduğu sunucuya sorulur. Geliştirme verisi ve deneme ilanları etkilenmez.
+ *  - Önekle toplu silme YOK. Her tur kendi kayıt dosyasını (`manifest.json`) daha HİÇBİR ŞEY yazmadan açar: bu turun
+ *    e-postaları (tam adres), kurduğu hesap ve kategori kimlikleri. Temizlik yalnız bunlara ve bu hesapların açtığı ilan /
+ *    kategorilere (işlem geçmişinden) dokunur. Benzer adlı başka kayıt ve aynı anda süren başka tur etkilenmez.
+ *  - Yarıda kalmış tur (bilgisayar kapandı, süreç öldürüldü): sonraki tur, sahip süreci artık çalışmayan kayıt dosyalarını
+ *    bulup onların kimlikleriyle temizler.
+ *  - Şifre her turda rastgele üretilir; tur klasörü git'e girmez (.gitignore) ve tur sonunda silinir.
  */
 import { PrismaPg } from '@prisma/adapter-pg';
 import sharp from 'sharp';
-import { randomBytes, randomUUID } from 'node:crypto';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
+import { existsSync, statSync } from 'node:fs';
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Prisma, PrismaClient } from '../../src/generated/prisma/client.js';
 import { hashPassword } from '../../src/auth/password.js';
+import { CATEGORY_AUDIT } from '../../src/categories/categories.service.js';
 import { PhotoStorage } from '../../src/listings/photo-storage.js';
+import { assertTestTarget, useTestTarget } from '../test-target.js';
 
-try {
-  process.loadEnvFile(new URL('../../.env', import.meta.url));
-} catch {
-  // ortam değişkenleri kullanılır
-}
-
-const EMAIL_PREFIX = 'ui-test-';
-const CATEGORY_PREFIX = 'UI Test ';
+/** Bu kadar eski kayıt dosyasının turu, sahibi çalışıyor görünse de bitmiş sayılır (süreç numarası yeniden kullanılmış olabilir) */
+const STALE_AFTER_MS = 6 * 60 * 60 * 1000;
 
 /**
  * Hesaplar. İlk dördü oturumla testlerde kullanılır; geri kalanların her biri TEK bir testin hesabıdır
@@ -76,33 +78,69 @@ interface UiTestRun {
   otherPhotos: string[];
 }
 
-assertLocalDatabase(process.env.DATABASE_URL);
+/**
+ * Turun sahip olduğu kayıtlar (`manifest.json`). Temizlik yalnız bunlara bakar.
+ *   emails: bu turun BÜTÜN e-postaları, tam adres (kurulan hesaplar + testlerin kayıt formunda kullandıkları)
+ *   userIds / categoryIds: kurulumda açılanlar, açılır açılmaz yazılır
+ */
+interface Manifest {
+  runId: string;
+  ownerPid: number;
+  startedAt: string;
+  emails: string[];
+  userIds: string[];
+  categoryIds: string[];
+}
+
+const target = useTestTarget();
 const prisma = new PrismaClient({
-  adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
+  adapter: new PrismaPg({ connectionString: target.databaseUrl }),
 });
 
-const [command, arg] = process.argv.slice(2);
+const [command, dirArg, extra] = process.argv.slice(2);
 try {
-  if (command === 'setup' && arg) await setup(path.resolve(arg));
-  else if (command === 'cleanup') await cleanup();
-  else if (command === 'expire-reset' && arg) await expireResetLinks(arg);
-  else
-    throw new Error(
-      'Kullanım: ui-test-data.ts setup <klasör> | cleanup | expire-reset <e-posta>',
-    );
+  if (!dirArg) throw usage();
+  const dir = path.resolve(dirArg);
+  await assertTestTarget(prisma, target); // ilk yazmadan önce
+  if (command === 'setup' && extra) await setup(dir, Number(extra));
+  else if (command === 'cleanup') await cleanupRunDir(dir);
+  else if (command === 'expire-reset' && extra) await expireResetLinks(dir, extra);
+  else throw usage();
 } finally {
   await prisma.$disconnect();
 }
 
-async function setup(dir: string) {
-  await cleanup(); // önceki tur yarıda kaldıysa artıkları
+function usage() {
+  return new Error(
+    'Kullanım: ui-test-data.ts setup <tur klasörü> <sahip süreç> | cleanup <tur klasörü> | expire-reset <tur klasörü> <e-posta>',
+  );
+}
 
-  const runId = randomUUID().slice(0, 8);
-  const email = (name: string) =>
-    `${EMAIL_PREFIX}${runId}-${name}@sepotto.test`;
+// Fonksiyon bildirimi (const değil): yukarıdaki ana kod dosya yüklenirken çalışır, bunlar o anda hazır olmalı
+function manifestPath(dir: string) {
+  return path.join(dir, 'manifest.json');
+}
+function saveManifest(dir: string, m: Manifest) {
+  return writeFile(manifestPath(dir), JSON.stringify(m, null, 2));
+}
+
+async function readManifest(dir: string): Promise<Manifest | null> {
+  try {
+    return JSON.parse(await readFile(manifestPath(dir), 'utf8')) as Manifest;
+  } catch {
+    return null;
+  }
+}
+
+async function setup(dir: string, ownerPid: number) {
+  if (!Number.isInteger(ownerPid) || ownerPid <= 0) throw usage();
+  await cleanupStaleRuns(dir);
+
+  const runId = path.basename(dir);
+  if (!/^[a-z0-9]{8}$/.test(runId)) throw new Error(`Tur klasörünün adı tur kimliği olmalı (bulunan: "${runId}")`);
+  const email = (name: string) => `ui-test-${runId}-${name}@sepotto.test`;
   // En az 8 karakter, harf ve rakam (kayıt kuralı); her turda farklı
   const password = `Ui${randomBytes(9).toString('base64url')}7`;
-  const passwordHash = await hashPassword(password);
 
   const accounts: UiTestRun['accounts'] = {
     owner: { email: email('sahip'), firstName: 'Ayla', lastName: 'Sınar' },
@@ -136,6 +174,26 @@ async function setup(dir: string) {
       lastName: 'Erdem',
     },
   };
+  // Kayıt testleri bu adresleri formdan açar (auth.spec.ts: kayıt + "şifreler uyuşmuyor"); temizlik onları da tam adresle bulur
+  const registerEmail = email('kayit');
+  const formEmails = [registerEmail, email('uyusmaz')];
+
+  const manifest: Manifest = {
+    runId,
+    ownerPid,
+    startedAt: new Date().toISOString(),
+    emails: [...Object.values(accounts).map((a) => a.email), ...formEmails],
+    userIds: [],
+    categoryIds: [],
+  };
+  // Bu adresler bu turundur: önceden var olan bir hesap (ne kadar olası olmasa da) turun sanılıp silinmesin
+  const taken = await prisma.user.count({ where: { email: { in: manifest.emails } } });
+  if (taken > 0) throw new Error(`Tur ${runId}: e-postalardan biri zaten kayıtlı; tur kimliği çakıştı, yeniden çalıştırın.`);
+  // Kayıt dosyası İLK yazmadan önce: kurulum yarıda kalsa da sonraki tur neyi sileceğini bilir
+  await mkdir(dir, { recursive: true });
+  await saveManifest(dir, manifest);
+
+  const passwordHash = await hashPassword(password);
   const roles: Record<AccountKey, 'MEMBER' | 'MODERATOR' | 'ADMIN'> = {
     owner: 'MEMBER',
     other: 'MEMBER',
@@ -153,27 +211,32 @@ async function setup(dir: string) {
     AccountKey,
     (typeof accounts)['owner'],
   ][]) {
-    await prisma.user.create({
+    const user = await prisma.user.create({
       data: {
         ...a,
         passwordHash,
         role: roles[key],
         status: pending.includes(key) ? 'PENDING' : 'ACTIVE',
       },
+      select: { id: true },
     });
+    manifest.userIds.push(user.id);
   }
+  await saveManifest(dir, manifest);
 
   // Kendi kategorisi: seed kategorileri yöneticinin elinde değişebilir, testler onlara bağlı kalmasın
   // Alanlar seed'deki gerçek kategorilere benzer: seçim (zorunlu), sayı (zorunlu), evet/hayır (isteğe bağlı)
   const parent = await prisma.category.create({
-    data: { name: `${CATEGORY_PREFIX}${runId}`, sortOrder: 999 },
+    data: { name: `UI Test ${runId}`, sortOrder: 999 },
   });
-  const child = (
+  manifest.categoryIds.push(parent.id);
+  await saveManifest(dir, manifest);
+  const child = async (
     name: string,
     sortOrder: number,
     fields: Prisma.CategoryFieldCreateWithoutCategoryInput[] = [],
-  ) =>
-    prisma.category.create({
+  ) => {
+    const c = await prisma.category.create({
       data: {
         name,
         sortOrder,
@@ -181,6 +244,10 @@ async function setup(dir: string) {
         fields: { create: fields },
       },
     });
+    manifest.categoryIds.push(c.id);
+    await saveManifest(dir, manifest);
+    return c;
+  };
   const kitap = await child('Kitap', 0);
   const telefon = await child('Telefon', 1, [
     // Telefona özel zorunlu seçenek alanı. (karar #69'dan önce "Ürün durumu" idi; o artık her ilanın ortak alanı, karar #69)
@@ -217,10 +284,9 @@ async function setup(dir: string) {
         daire: { id: daire.id, name: daire.name },
       },
     },
-    registerEmail: email('kayit'),
+    registerEmail,
     otherPhotos: (await prisma.listingPhoto.findMany({ where: { listing: { status: 'PUBLISHED' } }, select: { id: true } })).map((p) => p.id),
   };
-  await mkdir(dir, { recursive: true });
   await writeFile(path.join(dir, 'run.json'), JSON.stringify(run, null, 2));
 
   // İlan fotoğrafları: iki farklı gerçek JPEG (sıra/kapak testinde ayırt edilsin) ve içi fotoğraf olmayan bir
@@ -251,20 +317,61 @@ async function setup(dir: string) {
     path.join(dir, 'sahte.jpg'),
     'Bu bir fotoğraf değil, yalnız uzantısı .jpg olan bir metin dosyası.',
   );
-  console.log(`Arayüz testi verisi hazır (tur ${runId}).`);
+  console.log(`Arayüz testi verisi hazır (tur ${runId}, veritabanı ${target.databaseName}).`);
 }
 
-async function cleanup() {
-  const users = await prisma.user.findMany({
-    where: { email: { startsWith: EMAIL_PREFIX } },
+/** Sahibi artık çalışmayan (ya da çok eski) turların artıkları. Çalışan başka bir tura dokunulmaz. */
+async function cleanupStaleRuns(currentDir: string) {
+  const root = path.dirname(currentDir);
+  if (!existsSync(root)) return;
+  for (const name of await readdir(root)) {
+    const dir = path.join(root, name);
+    if (dir === currentDir || !statSync(dir).isDirectory()) continue;
+    const m = await readManifest(dir);
+    const age = Date.now() - (m ? Date.parse(m.startedAt) : statSync(dir).mtimeMs);
+    // Kayıt dosyası olmayan klasör: tur daha kurulmadı (başka tur şu an başlıyor olabilir) ya da çok eski
+    if (!m ? age < STALE_AFTER_MS : isAlive(m.ownerPid) && age < STALE_AFTER_MS) continue;
+    if (m) await cleanupRun(m);
+    await rm(dir, { recursive: true, force: true });
+    console.log(`Yarıda kalmış tur temizlendi: ${name}`);
+  }
+}
+
+function isAlive(pid: number) {
+  try {
+    process.kill(pid, 0); // sinyal göndermez, yalnız sürecin varlığına bakar
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
+async function cleanupRunDir(dir: string) {
+  const m = await readManifest(dir);
+  if (!m) return; // kurulum hiç başlamadı
+  await cleanupRun(m);
+  await rm(manifestPath(dir), { force: true });
+}
+
+/** Yalnız turun kimlikleri: kayıt dosyasındaki hesaplar ve kategoriler, bu hesapların ilanları ve açtıkları kategoriler. */
+async function cleanupRun(m: Manifest) {
+  // Kimliği yazılamadan kalmış hesap da TAM e-posta adresiyle bulunur (önek değil)
+  const byEmail = await prisma.user.findMany({
+    where: { email: { in: m.emails } },
     select: { id: true },
   });
-  const userIds = users.map((u) => u.id);
+  const userIds = [...new Set([...m.userIds, ...byEmail.map((u) => u.id)])];
   const listings = await prisma.listing.findMany({
     where: { ownerId: { in: userIds } },
     select: { id: true },
   });
   const listingIds = listings.map((l) => l.id);
+  // Testlerde yöneticinin arayüzden açtığı kategoriler: işlem geçmişinde bu turun yöneticisi "açtı" diye yazar
+  const created = await prisma.auditLog.findMany({
+    where: { actorId: { in: userIds }, action: CATEGORY_AUDIT.CREATE },
+    select: { targetId: true },
+  });
+  const categoryIds = [...new Set([...m.categoryIds, ...created.map((a) => a.targetId)])];
 
   // Kendiliğinden silinmeyen bağlar önce (konuşma/şikâyet sonra dolacak; şimdiden temizlenir)
   await prisma.message.deleteMany({ where: { senderId: { in: userIds } } });
@@ -286,7 +393,7 @@ async function cleanup() {
     where: {
       OR: [
         { actorId: { in: userIds } },
-        { targetId: { in: [...listingIds, ...userIds] } },
+        { targetId: { in: [...listingIds, ...userIds, ...categoryIds] } },
       ],
     },
   });
@@ -301,41 +408,29 @@ async function cleanup() {
   // Oturum, hesap başvurusu ve bildirimler kullanıcıyla birlikte silinir (cascade)
   await prisma.user.deleteMany({ where: { id: { in: userIds } } });
 
-  const categories = await prisma.category.findMany({
-    where: { parentId: null, name: { startsWith: CATEGORY_PREFIX } },
-    select: { id: true },
-  });
-  const parentIds = categories.map((c) => c.id);
-  await prisma.category.deleteMany({ where: { parentId: { in: parentIds } } });
-  await prisma.category.deleteMany({ where: { id: { in: parentIds } } });
+  // Önce alt kategoriler (turun kategorisinin altında açılanlar dahil), sonra ana kategoriler; özel alanlar cascade
+  await prisma.category.deleteMany({ where: { parentId: { in: categoryIds } } });
+  await prisma.category.deleteMany({ where: { id: { in: categoryIds } } });
 
-  if (userIds.length || parentIds.length) {
+  if (userIds.length || categoryIds.length) {
     console.log(
-      `Arayüz testi verisi silindi: ${userIds.length} hesap, ${listingIds.length} ilan, ${parentIds.length} kategori (alt kategorileri ve özel alanlarıyla).`,
+      `Arayüz testi verisi silindi (tur ${m.runId}): ${userIds.length} hesap, ${listingIds.length} ilan, ${categoryIds.length} kategori.`,
     );
   }
 }
 
 /**
  * Bağlantının süresi doldu denemesi: test hesabının kullanılmamış bağlantılarının bitiş zamanı bir dakika öncesine
- * çekilir. Yalnız arayüz testi hesaplarına (`ui-test-` öneki) dokunur.
+ * çekilir. Yalnız BU turun hesaplarına dokunur.
  */
-async function expireResetLinks(email: string) {
-  if (!email.startsWith(EMAIL_PREFIX)) {
-    throw new Error(`Yalnız arayüz testi hesapları (${EMAIL_PREFIX}…) kullanılabilir.`);
+async function expireResetLinks(dir: string, email: string) {
+  const m = await readManifest(dir);
+  if (!m?.emails.includes(email)) {
+    throw new Error(`Yalnız bu turun hesapları kullanılabilir (${email} turun kayıt dosyasında yok).`);
   }
   const { count } = await prisma.passwordResetToken.updateMany({
     where: { user: { email }, usedAt: null },
     data: { expiresAt: new Date(Date.now() - 60_000) },
   });
   if (count === 0) throw new Error(`${email} için kullanılmamış bağlantı yok.`);
-}
-
-function assertLocalDatabase(url: string | undefined) {
-  const host = url ? new URL(url).hostname : '';
-  if (!['localhost', '127.0.0.1', '::1', '[::1]'].includes(host)) {
-    throw new Error(
-      `Arayüz testi verisi yalnız bu bilgisayardaki veritabanında kurulur (bulunan: "${host || 'yok'}").`,
-    );
-  }
 }

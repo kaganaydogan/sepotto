@@ -252,18 +252,22 @@ model ListingPhoto {
 /// Yayındaki ilan düzenlenirken yüklenen, henüz KAYDEDİLMEMİŞ fotoğraf (karar #49).
 /// İlanın fotoğraflarından ayrı tablodadır: ilanı gösteren hiçbir sorgu (arama, detay, yönetim) bunu göremez;
 /// yalnız ilan sahibi açabilir. "Kaydet ve onaya gönder"de aynı kimlikle ListingPhoto'ya taşınır, vazgeçilirse silinir.
+/// `editSession`: fotoğrafı yükleyen düzenleme ekranı (sekme). Açma / kaydetme / vazgeçme yalnız KENDİ oturumunun
+/// fotoğraflarına dokunur; başka sekmede süren düzenlemenin fotoğrafı silinmez. Kapatılıp
+/// bırakılan oturumun fotoğrafları süresi geçince temizlenir (STAGED_PHOTO_ABANDONED_HOURS). Eski kayıtlarda boş.
 model StagedListingPhoto {
-  id         String   @id @db.Uuid
-  listingId  String   @db.Uuid
-  storageKey String
-  thumbKey   String
-  width      Int
-  height     Int
-  createdAt  DateTime @default(now())
+  id          String   @id @db.Uuid
+  listingId   String   @db.Uuid
+  editSession String?  @db.Uuid
+  storageKey  String
+  thumbKey    String
+  width       Int
+  height      Int
+  createdAt   DateTime @default(now())
 
   listing Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
 
-  @@index([listingId])
+  @@index([listingId, editSession])
 }
 
 model ListingStatusHistory {

@@ -56,6 +56,7 @@ erDiagram
     StagedListingPhoto {
         uuid listingId
         string storageKey "kaydedilince aynı kimlikle ListingPhoto olur"
+        uuid editSession "düzenleme ekranının oturumu (#72)"
     }
 ```
 
@@ -78,6 +79,7 @@ ilişkileri yoktur; kim ve hangi kayıt bilgisi kimlik olarak saklanır.
 | Stok eksiye düşmez, 999'u aşmaz (#69) | `Listing_stock_range` CHECK kısıtı (migration `urun_bilgisi`; Prisma CHECK'i yönetmez, şemada yorumla yazılı) |
 | Marka ve şehir süzgeci hızlı (#69) | `(status, brandKey)` ve `(status, city)` indeksleri |
 | Yayındaki ilanın kaydedilmemiş düzenlemesi ilana sızmaz (#49) | Yeni fotoğraflar ayrı tabloda (`StagedListingPhoto`); ilanı gösteren sorgular yalnız `ListingPhoto`'yu okur |
+| İki sekmedeki düzenleme birbirinin bekleyen fotoğrafını silmez (#72) | `StagedListingPhoto.editSession` (indeks `listingId, editSession`); kayıt ve vazgeçme yalnız kendi oturumuna dokunur |
 
 ## İlan durumları
 

@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { PackageOpenIcon, PlusIcon, SlidersHorizontalIcon } from 'lucide-react'
 import {
   ITEM_CONDITIONS,
   ITEM_CONDITION_LABELS,
+  SEARCH_PAGE_MAX,
   SEARCH_SORTS,
   SEARCH_SORT_LABELS,
   type CategoryOption,
@@ -95,6 +96,18 @@ export function SearchPage() {
       navigate(searchPageHref({ ...filters, sayfa: r.data.pages.length }), { replace: true, preventScrollReset: true })
     })
   }
+  // Adres, ekran ve sorgu aynı şeyi söylesin: adresteki geçersiz ya da sınırı aşan değer
+  // (11. marka, ters fiyat aralığı, bilinmeyen parametre, olmayan sayfa) sorguya girmez; adres de ondan arındırılır.
+  // `sayfa`: yükleme bitince ekranda gerçekten kaç sayfa varsa o (ör. `sayfa=50` → geri yüklenen 10). Sonraki sayfa hata
+  // verdiyse kısaltılmaz: "Tekrar dene" kalan sayfaları geri yükleyebilsin.
+  const location = useLocation()
+  const settled = loadedPages > 0 && !isFetching && !isFetchNextPageError && !(loadedPages < wantPages && hasNextPage)
+  const canonical = searchPageHref({ ...filters, sayfa: settled ? Math.min(filters.sayfa, loadedPages) : filters.sayfa })
+  const here = `${location.pathname}${location.search}`
+  useEffect(() => {
+    if (here !== canonical) navigate(canonical, { replace: true, preventScrollReset: true })
+  }, [here, canonical, navigate])
+
   const loadMoreRef = useRef(loadMore)
   useLayoutEffect(() => {
     loadMoreRef.current = loadMore
@@ -219,7 +232,14 @@ export function SearchPage() {
                 </TileGrid>
                 <div ref={sentinel} aria-hidden />
                 {total !== undefined && total > (first?.pageSize ?? Infinity) && (
-                  <MoreBar shown={items.length} total={total} button={showButton} busy={isFetchingNextPage} onMore={() => loadMore(false)} />
+                  <MoreBar
+                    shown={items.length}
+                    total={total}
+                    button={showButton}
+                    busy={isFetchingNextPage}
+                    limited={!hasNextPage && loadedPages >= SEARCH_PAGE_MAX && items.length < total}
+                    onMore={() => loadMore(false)}
+                  />
                 )}
                 {results.isFetchNextPageError && (
                   <p role="alert" className="mt-4 text-center text-sm text-destructive-strong">
@@ -342,8 +362,25 @@ function ConditionSwitch({
   )
 }
 
-/** "120 ilanın 48 tanesini görüyorsunuz" + dolan çizgi; kendiliğinden yükleme bitince düğme */
-function MoreBar({ shown, total, button, busy, onMore }: { shown: number; total: number; button: boolean; busy: boolean; onMore: () => void }) {
+/**
+ * "120 ilanın 48 tanesini görüyorsunuz" + dolan çizgi; kendiliğinden yükleme bitince düğme. `limited`: en derin sayfaya
+ * (`SEARCH_PAGE_MAX`) gelindi, sonrası istenmez: aramayı daraltmak önerilir.
+ */
+function MoreBar({
+  shown,
+  total,
+  button,
+  busy,
+  limited,
+  onMore,
+}: {
+  shown: number
+  total: number
+  button: boolean
+  busy: boolean
+  limited: boolean
+  onMore: () => void
+}) {
   const all = shown >= total
   return (
     <div className="mt-12 grid justify-items-center gap-3 text-center text-sm text-muted-foreground">
@@ -354,6 +391,7 @@ function MoreBar({ shown, total, button, busy, onMore }: { shown: number; total:
           style={{ transform: `scaleX(${Math.min(1, shown / total)})` }}
         />
       </span>
+      {limited && <p>Daha fazlası için aramayı daraltın: kategori, fiyat ya da şehir seçin.</p>}
       {button && !all && (
         <Button size="lg" className="h-11 min-w-56" onClick={onMore} disabled={busy}>
           {busy ? 'Yükleniyor…' : 'Daha fazla göster'}

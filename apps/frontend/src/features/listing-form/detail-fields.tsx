@@ -4,7 +4,7 @@ import { CITIES_BY_NAME, ITEM_CONDITION_LABELS, LISTING_PRICE_MIN, STOCK_MAX, fo
 import { TrendingUpIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { FLOAT_INPUT, FLOAT_SELECT, SELECT_CHEVRON } from './field-styles'
-import { parseLocaleNumber, priceToText, type ListingFormValues } from './form-model'
+import { parsePrice, priceToText, type ListingFormValues } from './form-model'
 import { usePriceHint } from './queries'
 
 /*
@@ -227,7 +227,7 @@ export function PriceField({
   /** Alandan çıkınca okunabilir biçime çevrilmiş metin ("6400" → "6.400") */
   onFormat: (text: string) => void
 }) {
-  const parsed = parseLocaleNumber(price)
+  const parsed = parsePrice(price)
   const hint =
     // 1 TL altı "Ücretsiz" diye gösterilmez: karar #69'dan beri en az 1 TL
     typeof parsed === 'number' && parsed >= LISTING_PRICE_MIN ? (
@@ -244,8 +244,12 @@ export function PriceField({
           <input
             {...a11y}
             {...register('price', {
-              // Alandan çıkınca binlik ayırıcıyla yazılır; okunamayan metne dokunulmaz (hata mesajı çıkar)
-              onBlur: () => typeof parsed === 'number' && onFormat(priceToText(parsed)),
+              // Alandan çıkınca binlik ayırıcıyla yazılır. Okunamayan ya da kuruşu iki haneden uzun metne dokunulmaz (hata
+              // mesajı çıkar): yuvarlanıp başka tutara dönmez. Değer olaydan okunur (çizimdeki değer bir tuş geride olabilir).
+              onBlur: (e) => {
+                const n = parsePrice(e.target.value)
+                if (typeof n === 'number') onFormat(priceToText(n))
+              },
             })}
             inputMode="decimal" autoComplete="off" className={cn(FLOAT_INPUT, 'h-14 pr-12 text-[1.1rem] font-semibold tracking-tight')} />
           <span className="pointer-events-none absolute top-1/2 right-4 -translate-y-1/2 font-semibold text-muted-foreground" aria-hidden>

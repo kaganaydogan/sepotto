@@ -1,5 +1,5 @@
 import { keepPreviousData, useInfiniteQuery, useQuery, type QueryClient } from '@tanstack/react-query'
-import type { HomeShelvesResponse, ListingSearchResponse } from '@sepotto/shared'
+import { nextSearchPage, type HomeShelvesResponse, type ListingSearchResponse } from '@sepotto/shared'
 import { api } from '@/lib/api'
 import { apiQuery, readFilters, type SearchFilters } from './search-params'
 
@@ -16,7 +16,8 @@ export function useListingSearch(filters: SearchFilters) {
     queryKey: [KEY, 'list', key],
     queryFn: ({ pageParam }) => api<ListingSearchResponse>(`/listings?${apiQuery({ ...filters, sayfa: pageParam })}`),
     initialPageParam: 1,
-    getNextPageParam: (last) => (last.page * last.pageSize < last.total ? last.page + 1 : undefined),
+    // Ortak sayfa sınırının ötesi istenmez (sunucu o sayfayı 400 ile reddeder)
+    getNextPageParam: nextSearchPage,
     placeholderData: keepPreviousData,
     // Geri tuşuyla dönülen sonuç sayfası hemen açılsın; 30 sn sonra arka planda tazelenir
     staleTime: 30_000,

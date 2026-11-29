@@ -73,13 +73,20 @@ export const listingApi = {
   /** Yeni hâli kaydeder, ilan yeniden onaya gider */
   editPublished: (id: string, body: PublishedEditInput) =>
     api<MyListing>(`/my/listings/${id}/edit`, { method: 'POST', body }),
-  /** Bekleyen fotoğraf: yalnız sahibi görür, kaydedilince ilana eklenir */
-  addStagedPhoto: (id: string, file: File) => {
+  /**
+   * Bekleyen fotoğraf: yalnız sahibi görür, kaydedilince ilana eklenir. `session`: bu düzenleme ekranının (sekmenin) oturumu;
+   * başka sekmenin açılışı, kaydı ya da vazgeçmesi bu fotoğrafları silemez.
+   */
+  addStagedPhoto: (id: string, session: string, file: File) => {
     const form = new FormData()
     form.append('photo', file)
-    return api<ListingPhotoView>(`/my/listings/${id}/edit-photos`, { method: 'POST', body: form })
+    return api<ListingPhotoView>(`/my/listings/${id}/edit-photos/${session}`, { method: 'POST', body: form })
   },
-  discardStagedPhotos: (id: string) => api<void>(`/my/listings/${id}/edit-photos`, { method: 'DELETE' }),
-  discardStagedPhoto: (id: string, photoId: string) =>
-    api<void>(`/my/listings/${id}/edit-photos/${photoId}`, { method: 'DELETE' }),
+  /** Ekran açılırken: bırakılmış (eski) düzenlemelerin bekleyen fotoğrafları */
+  discardAbandonedStagedPhotos: (id: string) => api<void>(`/my/listings/${id}/edit-photos`, { method: 'DELETE' }),
+  /** "Kaydetmeden çık": bu oturumun bekleyen fotoğrafları */
+  discardStagedPhotos: (id: string, session: string) =>
+    api<void>(`/my/listings/${id}/edit-photos/${session}`, { method: 'DELETE' }),
+  discardStagedPhoto: (id: string, session: string, photoId: string) =>
+    api<void>(`/my/listings/${id}/edit-photos/${session}/${photoId}`, { method: 'DELETE' }),
 }

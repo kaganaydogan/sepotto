@@ -8,6 +8,7 @@ import {
   type Currency,
   type ItemCondition,
 } from './listings.js';
+import { parseLocaleNumber } from '../locale-number.js';
 
 /*
  * İlan Ara (karar #52), ürün bilgisi süzgeçleriyle (karar #69). Listelerde yalnız Yayında, sahibi aktif, kategorisi
@@ -16,6 +17,17 @@ import {
  */
 
 export const SEARCH_PAGE_SIZE = 24;
+/** En derin sayfa (çok derin sayfa veritabanını yorar): 1000 × 24 = 24.000 sonuç gezilebilir. Sunucu da arayüz de buna uyar. */
+export const SEARCH_PAGE_MAX = 1000;
+
+/**
+ * Sonraki sayfa numarası, yoksa undefined: sonuçlar bittiyse ya da sonraki sayfa ortak sınırın (`SEARCH_PAGE_MAX`) ötesindeyse.
+ * Sınırın ötesine istek atılmaz (sunucu 400 verirdi): 24.000 sonuçta 1000. sayfa son sayfadır, 24.001'de de öyle.
+ */
+export function nextSearchPage(last: { page: number; pageSize: number; total: number }): number | undefined {
+  const next = last.page + 1;
+  return last.page * last.pageSize < last.total && next <= SEARCH_PAGE_MAX ? next : undefined;
+}
 
 /** Sıralama: yayın tarihi ilk onay anıdır (karar #43); düzenlenip yeniden onaylanan ilan öne çıkamaz. */
 export const SEARCH_SORTS = ['newest', 'oldest', 'price_asc', 'price_desc'] as const;
@@ -57,6 +69,29 @@ const MIN_ABOVE_MAX = { path: ['maxPrice'], message: 'En yüksek fiyat, en düş
 export const priceRangeSchema = z.object(priceRangeFields).refine(minNotAboveMax, MIN_ABOVE_MAX);
 export type PriceRangeInput = z.input<typeof priceRangeSchema>;
 export type PriceRange = z.output<typeof priceRangeSchema>;
+
+/**
+ * Arama sayfasındaki fiyat kutuları (yazıldığı gibi metin). Türkçe yazımla okunur ("1.500" = 1500); süzgeç ve adres tam TL
+ * ile çalıştığı için kuruşlu ("19,99") ya da bozuk yazım hata verir: yazılan sessizce başka sayıya dönmez. Sonrası arama
+ * uç noktasıyla aynı kurallar (eksi olamaz, üst sınır, en yüksek ≥ en düşük).
+ */
+const priceTextBound = (label: string) =>
+  z
+    .string()
+    .transform((text, ctx) => {
+      const n = parseLocaleNumber(text);
+      if (n === null) return undefined;
+      if (n === 'invalid' || !Number.isInteger(n)) {
+        ctx.addIssue({ code: 'custom', message: 'Fiyatı tam TL olarak yazın. Örn. 1.500 ya da 20 (kuruş yazılmaz)' });
+        return z.NEVER;
+      }
+      return n;
+    })
+    .pipe(z.number().max(LISTING_PRICE_MAX, `${label} çok yüksek`).optional());
+
+export const priceRangeTextSchema = z
+  .object({ minPrice: priceTextBound('En düşük fiyat'), maxPrice: priceTextBound('En yüksek fiyat') })
+  .refine(minNotAboveMax, MIN_ABOVE_MAX);
 
 /** Marka süzgecinde aynı anda seçilebilecek en çok marka: uzun liste sorguyu ağırlaştırmasın */
 export const SEARCH_BRANDS_MAX = 10;
@@ -108,7 +143,12 @@ export const listingSearchQuerySchema = z
     ),
     sort: z.enum(SEARCH_SORTS, { error: 'Geçersiz sıralama' }).default('newest'),
     // Çok derin sayfa veritabanını yorar; 1000 sayfa × 24 ilan fazlasıyla yeter
-    page: z.coerce.number({ error: 'Geçersiz sayfa' }).int('Geçersiz sayfa').min(1, 'Geçersiz sayfa').max(1000, 'Geçersiz sayfa').default(1),
+    page: z.coerce
+      .number({ error: 'Geçersiz sayfa' })
+      .int('Geçersiz sayfa')
+      .min(1, 'Geçersiz sayfa')
+      .max(SEARCH_PAGE_MAX, 'Geçersiz sayfa')
+      .default(1),
   })
   .refine(minNotAboveMax, MIN_ABOVE_MAX);
 export type ListingSearchQuery = z.output<typeof listingSearchQuerySchema>;

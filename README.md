@@ -76,8 +76,8 @@ sitede yoktur). Bu hesaplar ve şifre yalnız yerel denemeler içindir, canlıda
 |---|---|
 | `pnpm dev` | Backend (3000) + frontend (5173) izleme modunda |
 | `pnpm test` | Birim testleri |
-| `pnpm test:e2e` | Backend uçtan uca testleri (veritabanı çalışıyor olmalı) |
-| `pnpm test:ui` | Arayüz testleri (Playwright, kurulu Google Chrome ile). Kendi sunucularını 3100/5180'de açar, açık `pnpm dev`'e dokunmaz; kendi hesap ve ilanlarını kurup sonunda siler. Hata raporu: `pnpm --filter @sepotto/frontend exec playwright show-report` |
+| `pnpm test:e2e` | Backend uçtan uca testleri (PostgreSQL çalışıyor olmalı). Geliştirme verisine dokunmaz: ayrı test veritabanı (`<ad>_test`, ilk turda kendiliğinden açılır) ve `storage-test/` kullanır |
+| `pnpm test:ui` | Arayüz testleri (Playwright, kurulu Google Chrome ile). Kendi sunucularını 3100/5180'de açar, açık `pnpm dev`'e dokunmaz; aynı test veritabanını kullanır, kendi hesap ve ilanlarını kurup sonunda yalnız onları siler. Hata raporu: `pnpm --filter @sepotto/frontend exec playwright show-report` |
 | `pnpm typecheck` | Tip kontrolü |
 | `pnpm lint` | Kod kontrolü (oxlint) |
 | `pnpm db:migrate` | Şema değişikliğinden migration üretir ve uygular |
