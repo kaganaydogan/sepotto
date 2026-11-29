@@ -1,10 +1,11 @@
 import { z } from 'zod';
-import type { AttributeValue, Currency, ListingPhotoView } from './listings.js';
+import type { AttributeValue, Currency, ItemCondition, ListingPhotoView } from './listings.js';
 import type { SearchListingItem } from './search.js';
 
 /*
  * İlan Detay (karar #53). Adres `/ilan/<ilan no>`; API `GET /listings/<ilan no>`.
- * Yalnız Yayında ve sahibi aktif ilan açılır (karar #23, #52: `PUBLIC_LISTING_WHERE`); diğer her durumda 404.
+ * Yalnız Yayında, sahibi aktif ve kategorisi açık ilan açılır (karar #23, #52, #69: `PUBLIC_LISTING_WHERE`); diğer her
+ * durumda 404. Stoğu biten ilan açılır ("Tükendi"): paylaşılmış bağlantı ölmesin.
  */
 
 /**
@@ -47,11 +48,17 @@ export interface ListingDetail {
   description: string;
   price: number | null;
   currency: Currency;
+  /** Ürün bilgisi (karar #69). Karar #69'dan önce yayımlanan ilanda durum ve şehir boş olabilir. */
+  condition: ItemCondition | null;
+  brand: string | null;
+  city: string | null;
+  /** Satılabilir adet; 0 = tükendi (ilan sayfası açılır, listelerde çıkmaz) */
+  stock: number;
   /**
-   * Alt kategori ve ana kategorisi (arama bağlantıları için kimlikleriyle). `searchable`: kategori ve ana kategorisi
-   * aktif; pasife alınan kategoride ilan yayında kalır (karar #32) ama aramaya bağlantı verilmez.
+   * Alt kategori ve ana kategorisi (arama bağlantıları için kimlikleriyle). İkisi de her zaman aktiftir: kategorisi
+   * kapatılan ilan herkese kapanır (karar #69), bu sayfa açılmaz.
    */
-  category: { id: string; name: string; parent: { id: string; name: string } | null; searchable: boolean } | null;
+  category: { id: string; name: string; parent: { id: string; name: string } | null } | null;
   /** Özel alanlar etiketleriyle, kategorideki sırayla; yalnız aktif alanlar ve dolu değerler */
   attributes: { key: string; label: string; value: AttributeValue }[];
   /** İlk fotoğraf kapaktır (karar #39) */

@@ -25,7 +25,6 @@ export function AttributeFields({ fields, control, register, errors }: Props) {
             key={f.key}
             id={id}
             label={f.label}
-            required={f.required}
             aside={f.required ? undefined : 'İsteğe bağlı'}
             error={error}
           >

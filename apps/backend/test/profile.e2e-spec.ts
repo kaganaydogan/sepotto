@@ -108,6 +108,8 @@ describe('Profilim (e2e)', () => {
           title: `${runId} ${title}`,
           description: 'Kutusu ve faturası duruyor, ekranında çizik yok.',
           price: 4500,
+          condition: 'USED',
+          city: 'İstanbul',
         })
         .expect(201)
     ).body as MyListing;

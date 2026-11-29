@@ -55,12 +55,12 @@ export const MODE_TEXT: Record<EditorMode, ModeText> = {
   new: {
     ...DRAFT_TEXT,
     title: 'İlan Ver',
-    intro: 'Üç adımda ilanınızı hazırlayın; istediğiniz an taslak olarak kaydedebilirsiniz.',
+    intro: 'Dört adımda tamamlayın; istediğiniz an taslak olarak kaydedip sonra devam edebilirsiniz.',
   },
   draft: {
     ...DRAFT_TEXT,
     title: 'Taslağı tamamla',
-    intro: 'Üç adımda ilanınızı hazırlayın; istediğiniz an taslak olarak kaydedebilirsiniz.',
+    intro: 'Dört adımda tamamlayın; istediğiniz an taslak olarak kaydedip sonra devam edebilirsiniz.',
   },
   rejected: {
     title: 'İlanı düzelt',

@@ -30,49 +30,30 @@ const pendingUsers = [
 ];
 
 type FieldSeed = { key: string; label: string; type: FieldType; required?: boolean; options?: string[] };
+
+const SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
+
+/**
+ * Pazaryeri kategori ağacı (karar #69). Ürün durumu (Sıfır / İkinci el), marka, şehir ve stok her ilanda ortak
+ * alandır: kategoriye özel alan olarak tanımlanmaz. Vasıta ve Emlak sepetli satışa uymadığı için yoktur (karar #64);
+ * eski kurulumlarda pasife alınmış olarak durur (silinmez, karar #32).
+ */
 const categories: { name: string; children: { name: string; fields?: FieldSeed[] }[] }[] = [
   {
-    name: 'Vasıta',
-    children: [
-      {
-        name: 'Otomobil',
-        fields: [
-          { key: 'kilometre', label: 'Kilometre', type: 'NUMBER', required: true },
-          { key: 'yil', label: 'Model yılı', type: 'NUMBER', required: true },
-          { key: 'yakit', label: 'Yakıt', type: 'SELECT', options: ['Benzin', 'Dizel', 'LPG', 'Hibrit', 'Elektrik'] },
-        ],
-      },
-      { name: 'Motosiklet', fields: [{ key: 'kilometre', label: 'Kilometre', type: 'NUMBER', required: true }] },
-      { name: 'Bisiklet' },
-    ],
-  },
-  {
     name: 'Elektronik',
-    children: [
-      {
-        name: 'Telefon',
-        fields: [{ key: 'durum', label: 'Ürün durumu', type: 'SELECT', required: true, options: ['Sıfır', 'Az kullanılmış', 'Kullanılmış'] }],
-      },
-      {
-        name: 'Bilgisayar',
-        fields: [{ key: 'durum', label: 'Ürün durumu', type: 'SELECT', required: true, options: ['Sıfır', 'Az kullanılmış', 'Kullanılmış'] }],
-      },
-    ],
+    children: [{ name: 'Telefon' }, { name: 'Bilgisayar' }, { name: 'Tablet' }, { name: 'Kulaklık ve Ses' }, { name: 'Akıllı Saat' }],
   },
-  { name: 'Ev ve Yaşam', children: [{ name: 'Mobilya' }, { name: 'Beyaz Eşya' }] },
+  { name: 'Ev ve Yaşam', children: [{ name: 'Mobilya' }, { name: 'Beyaz Eşya' }, { name: 'Ev Dekorasyonu' }] },
   {
-    name: 'Emlak',
+    name: 'Moda',
     children: [
-      {
-        name: 'Kiralık Daire',
-        fields: [
-          { key: 'odaSayisi', label: 'Oda sayısı', type: 'SELECT', required: true, options: ['1+0', '1+1', '2+1', '3+1', '4+1'] },
-          { key: 'esyali', label: 'Eşyalı', type: 'BOOLEAN' },
-        ],
-      },
-      { name: 'Ev Arkadaşı' },
+      { name: 'Kadın Giyim', fields: [{ key: 'beden', label: 'Beden', type: 'SELECT', required: true, options: SIZES }] },
+      { name: 'Erkek Giyim', fields: [{ key: 'beden', label: 'Beden', type: 'SELECT', required: true, options: SIZES }] },
+      { name: 'Ayakkabı', fields: [{ key: 'numara', label: 'Numara', type: 'NUMBER', required: true }] },
+      { name: 'Çanta ve Aksesuar' },
     ],
   },
+  { name: 'Spor ve Outdoor', children: [{ name: 'Bisiklet' }, { name: 'Spor Ekipmanı' }, { name: 'Kamp' }] },
   { name: 'Diğer', children: [{ name: 'Kitap' }, { name: 'Bebek ve Çocuk' }] },
 ];
 

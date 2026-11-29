@@ -11,13 +11,15 @@ export interface StatusTarget {
   parentId: string | null
   parentActive: boolean
   listingCount: number
+  /** Bunlardan yayındakiler: pasife alınınca herkese kapanır (karar #69) */
+  publishedCount: number
   /** Ana kategoride alt kategori sayısı */
   childCount: number
 }
 
 const count = (n: number, word: string) => `${n} ${word}`
 
-/** Karar #32'nin ekrandaki karşılığı: işlemin etkileri madde madde. */
+/** Karar #32 ve #69'un ekrandaki karşılığı: işlemin etkileri madde madde. */
 export function categoryStatusCopy(c: StatusTarget): ConfirmCopy {
   const isRoot = c.parentId === null
   if (c.isActive) {
@@ -28,9 +30,17 @@ export function categoryStatusCopy(c: StatusTarget): ConfirmCopy {
         `Altındaki ${count(c.childCount, 'alt kategori')} de seçilemez. Kendi durumları korunur; ana kategori aktifleşince geri gelir.`,
       )
     }
+    // Ana kategorisi zaten pasifse ilanlar şu an da kapalıdır: "kapanır" demek yanıltır
+    if (c.publishedCount > 0 && (isRoot || c.parentActive)) {
+      effects.push(
+        `Yayındaki ${count(c.publishedCount, 'ilan')} herkese kapanır: aramada, ana sayfada ve ilan sayfasında görünmez. İlanlar silinmez, durumları değişmez; kategori aktifleşince kendiliğinden geri gelir.`,
+      )
+    } else if (c.listingCount > 0) {
+      effects.push(`Bu kategorideki ${count(c.listingCount, 'ilan')} silinmez, durumları değişmez.`)
+    }
     effects.push(
       c.listingCount > 0
-        ? `Bu kategorideki ${count(c.listingCount, 'ilan')} silinmez; kategori bilgisi korunur ve yayında kalır.`
+        ? 'Onay bekleyen ilan varsa onaylanamaz: moderatör reddeder, sahibi yeni kategori seçip yeniden gönderir.'
         : 'Bu kategoride ilan yok.',
     )
     effects.push('İstediğiniz zaman yeniden aktifleştirebilirsiniz.')
@@ -49,6 +59,9 @@ export function categoryStatusCopy(c: StatusTarget): ConfirmCopy {
     subject: c.name,
     effects: [
       isRoot ? 'Ana kategori ve aktif alt kategorileri yeniden seçilebilir.' : 'Yeni ilan verirken yeniden seçilebilir.',
+      ...(c.publishedCount > 0 && (isRoot || c.parentActive)
+        ? [`Yayındaki ${count(c.publishedCount, 'ilan')} yeniden herkese görünür.`]
+        : []),
     ],
     warning:
       !isRoot && !c.parentActive

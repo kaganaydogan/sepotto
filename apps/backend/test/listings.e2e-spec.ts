@@ -131,6 +131,8 @@ describe('Yeni İlan Oluştur (e2e)', () => {
       title: 'Temiz aile aracı',
       description: 'Bakımları yetkili serviste yapıldı, boyasız ve hasarsız.',
       price: 750000,
+      condition: 'USED',
+      city: 'İstanbul',
       attributes: { kilometre: 85000, yakit: 'Benzin' },
     });
     await me.upload(`${API}/${l.id}/photos`, await image('jpeg', '#336699')).expect(201);
@@ -182,7 +184,7 @@ describe('Yeni İlan Oluştur (e2e)', () => {
     expect(draft).toMatchObject({ status: 'DRAFT', title: 'Bisiklet', description: '', price: null, currency: 'TRY', category: null, photos: [] });
     expect(draft.number).toBeGreaterThan(0);
 
-    await me.patch(`${API}/${draft.id}`, { categoryId: c.flat, title: 'Bisiklet', description: 'Az kullanıldı', price: 1250.5, currency: 'EUR', attributes: { not: 'Mavi' } }).expect(200);
+    await me.patch(`${API}/${draft.id}`, { categoryId: c.flat, title: 'Bisiklet', description: 'Az kullanıldı', price: 1250.5, condition: 'USED', brand: ' Bisan ', city: 'Bursa', stock: 3, attributes: { not: 'Mavi' } }).expect(200);
 
     // "Sayfayı yeniden aç": sunucudan tekrar oku
     const reopened = (await me.get(`${API}/${draft.id}`).expect(200)).body as MyListing;
@@ -191,12 +193,18 @@ describe('Yeni İlan Oluştur (e2e)', () => {
       title: 'Bisiklet',
       description: 'Az kullanıldı',
       price: 1250.5,
-      currency: 'EUR',
+      currency: 'TRY',
+      condition: 'USED',
+      brand: 'Bisan',
+      city: 'Bursa',
+      stock: 3,
       attributes: { not: 'Mavi' },
       category: { id: c.flat },
     });
     const row = await prisma.listing.findUniqueOrThrow({ where: { id: draft.id } });
-    expect(row.searchText).toBe('bisiklet az kullanıldı');
+    // Marka da aranır; arama metni katlanır: Türkçe küçük harf ve 'ı' = 'i' (karar #69)
+    expect(row.searchText).toBe('bisiklet bisan az kullanildi');
+    expect(row.brandKey).toBe('bisan');
     expect(await prisma.listingStatusHistory.count({ where: { listingId: draft.id } })).toBe(1); // DRAFT kaydı
   });
 
@@ -332,7 +340,7 @@ describe('Yeni İlan Oluştur (e2e)', () => {
     const res = await me.post(`${API}/${l.id}/submit`).expect(400);
     expect(res.body.code).toBe('LISTING_INCOMPLETE');
     expect(Object.keys(res.body.fieldErrors).sort()).toEqual(
-      ['attributes.kilometre', 'attributes.yakit', 'description', 'photos', 'price', 'title'].sort(),
+      ['attributes.kilometre', 'attributes.yakit', 'city', 'condition', 'description', 'photos', 'price', 'title'].sort(),
     );
     const noCategory = await newDraft({ title: 'Kategorisiz ilan' });
     expect((await me.post(`${API}/${noCategory.id}/submit`).expect(400)).body.fieldErrors.categoryId).toEqual(['Kategori seçin']);
@@ -367,7 +375,7 @@ describe('Yeni İlan Oluştur (e2e)', () => {
   it('4. kategori sonradan pasife alınırsa ilan onaya gönderilemez', async () => {
     const admin = as('yonetici');
     const temp = ((await admin.post('/api/v1/admin/categories', { name: cat('Geçici'), parentId: c.root }).expect(201)).body as AdminCategoryDetail).id;
-    const l = await newDraft({ categoryId: temp, title: 'Pasif kategori', description: 'Bu ilanın kategorisi kapatılacak.', price: 0 });
+    const l = await newDraft({ categoryId: temp, title: 'Pasif kategori', description: 'Bu ilanın kategorisi kapatılacak.', price: 100, condition: 'NEW', city: 'Ankara' });
     await me.upload(`${API}/${l.id}/photos`, await image('jpeg', '#999999')).expect(201);
     await admin.post(`/api/v1/admin/categories/${temp}/deactivate`).expect(200);
 

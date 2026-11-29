@@ -170,6 +170,11 @@ export interface AdminCategoryNode {
   isActive: boolean;
   /** Bu kategoriye bağlı ilan sayısı (ana kategoride alt kategorilerinkinin toplamı) */
   listingCount: number;
+  /**
+   * Bunlardan yayındakiler (karar #69). Kategori pasife alınınca bu ilanlar herkese kapanır, aktifleşince geri gelir;
+   * pasife alma penceresi sayıyı gösterir.
+   */
+  publishedCount: number;
   /** Aktif özel alan sayısı (yalnız alt kategoride anlamlı) */
   activeFieldCount: number;
   /** Aktif özel alanların adları, sırayla (listede "Kilometre · Model yılı" diye gösterilir) */

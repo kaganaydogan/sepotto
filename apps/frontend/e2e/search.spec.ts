@@ -34,7 +34,7 @@ const countLine = (page: Page) => results(page).getByText(/^\d[\d.]* ilan$/)
 test('1. kelime + alt kategori + fiyat aralığı birlikte: sonuçlar üç koşulu da karşılar', async ({ page, createListing }) => {
   const tag = newTag()
   const { parentName, children } = runData().category
-  const phone = { category: 'telefon' as const, attributes: { durum: 'Az kullanılmış', garanti: true } }
+  const phone = { category: 'telefon' as const, attributes: { hafiza: '128 GB', garanti: true } }
   const match = await createListing({ title: `${tag} iPhone kılıflı`, price: 4500, ...phone })
   await createListing({ title: `${tag} iPhone pahalı`, price: 9000, ...phone }) // fiyat dışı
   await createListing({ title: `${tag} iPhone kitabı`, price: 4500 }) // başka alt kategori (kitap)

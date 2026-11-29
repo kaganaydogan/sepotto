@@ -49,6 +49,10 @@ export interface MyListingListItem {
   statusReason: string | null;
   price: number | null;
   currency: Currency;
+  /** Satılabilir adet (karar #69); İlanlarım'dan yeniden onaya düşmeden değişir */
+  stock: number;
+  /** Kategori ve ana kategorisi açık mı? Kapalıysa yayındaki ilan herkese kapalıdır (karar #69); taslakta kategori yoksa true */
+  categoryActive: boolean;
   /** "Vasıta › Otomobil" (taslakta kategori seçilmemişse null) */
   categoryPath: string | null;
   coverThumbUrl: string | null;

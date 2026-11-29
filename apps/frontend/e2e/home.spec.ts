@@ -275,7 +275,7 @@ test.describe('üye', () => {
   test('2. kategori ve kelime seçilir; İlan Ara bu değerlerle açılır (arama üst menüde, karar #67)', async ({ page, createListing }) => {
     const tag = `ana${uniq()}${uniq()}`
     const { children, parentName } = runData().category
-    const match = await createListing({ title: `${tag} telefon`, category: 'telefon', attributes: { durum: 'Sıfır', garanti: true } })
+    const match = await createListing({ title: `${tag} telefon`, category: 'telefon', attributes: { hafiza: '64 GB', garanti: true } })
     await createListing({ title: `${tag} kitap` }) // kelime aynı, kategori başka
 
     const box = page.getByRole('banner').getByRole('searchbox', { name: 'İlanlarda ara' }).filter({ visible: true })

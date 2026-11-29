@@ -13,7 +13,7 @@ test.use({ storageState: sessionFile('other') })
 
 const summary = (page: Page) => page.getByRole('complementary', { name: 'İlan özeti' })
 const facts = (page: Page) => page.getByRole('region', { name: 'İlan bilgileri' })
-/** Bilgi tablosundaki bir satırın değeri ("Ürün durumu" → "Az kullanılmış") */
+/** Bilgi tablosundaki bir satırın değeri ("Hafıza" → "128 GB") */
 const fact = (page: Page, label: string) =>
   facts(page).locator('div').filter({ has: page.getByRole('term').getByText(label, { exact: true }) }).getByRole('definition')
 const mainPhoto = (page: Page) => page.getByRole('button', { name: /fotoğrafı tam ekran aç$/ }).getByRole('img')
@@ -24,7 +24,7 @@ async function expectLoaded(img: ReturnType<Page['locator']>) {
   await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true)
 }
 
-const phone = { category: 'telefon' as const, attributes: { durum: 'Az kullanılmış', garanti: true } }
+const phone = { category: 'telefon' as const, attributes: { hafiza: '128 GB', garanti: true } }
 
 test('1. aramadan kart açılır: başlık, fiyat ve özellikler aynı ilana ait', async ({ page, createListing }) => {
   const tag = `detay${uniq()}${uniq()}`
@@ -56,7 +56,7 @@ test('1. aramadan kart açılır: başlık, fiyat ve özellikler aynı ilana ait
   )
   await expect(fact(page, 'İlan no')).toHaveText(String(listing.number))
   await expect(fact(page, 'Kategori')).toHaveText(children.telefon.name)
-  await expect(fact(page, 'Ürün durumu')).toHaveText('Az kullanılmış')
+  await expect(fact(page, 'Hafıza')).toHaveText('128 GB')
   await expect(fact(page, 'Garantisi var')).toHaveText('Evet')
   await expect(page.getByRole('region', { name: 'Açıklama' })).toContainText('Az kullanıldı, temiz durumda.')
 

@@ -20,7 +20,7 @@ test('kategori değişince yalnız o kategorinin özel alanları açılır', asy
   await expect(page.getByText('Özellikler', { exact: true })).toHaveCount(0)
 
   await pickCategory(page, 'telefon')
-  await expect(page.getByLabel('Ürün durumu')).toBeVisible()
+  await expect(page.getByLabel('Hafıza')).toBeVisible()
   await expect(page.getByRole('radiogroup', { name: 'Garantisi var' })).toBeVisible()
   await expect(page.getByLabel('Oda sayısı')).toHaveCount(0)
   await expect(page.getByRole('radiogroup', { name: 'Eşyalı' })).toHaveCount(0)
@@ -29,7 +29,7 @@ test('kategori değişince yalnız o kategorinin özel alanları açılır', asy
   await expect(page.locator('#kategori')).toContainText('Kiralık Daire')
   await expect(page.getByLabel('Oda sayısı')).toBeVisible()
   await expect(page.getByRole('radiogroup', { name: 'Eşyalı' })).toBeVisible()
-  await expect(page.getByLabel('Ürün durumu')).toHaveCount(0)
+  await expect(page.getByLabel('Hafıza')).toHaveCount(0)
   await expect(page.getByRole('radiogroup', { name: 'Garantisi var' })).toHaveCount(0)
 
   // Özel alanı olmayan kategori: "Özellikler" bölümü hiç çıkmaz
@@ -42,8 +42,8 @@ test('eksik form taslak olarak kaydedilir; sayfa yeniden açılınca veriler yer
   await page.goto('/ilan-ver')
   await pickCategory(page, 'telefon')
   await page.getByLabel('İlan başlığı').fill(title)
-  await page.getByLabel('Fiyat').fill('1.250')
-  await page.getByLabel('Ürün durumu').selectOption('Az kullanılmış')
+  await page.getByLabel('Fiyat', { exact: true }).fill('1.250')
+  await page.getByLabel('Hafıza').selectOption('128 GB')
   await page.getByRole('radiogroup', { name: 'Garantisi var' }).getByRole('radio', { name: 'Evet' }).click()
   // Açıklama ve fotoğraf yok: onaya gönderilemez ama taslak kaydedilebilir
 
@@ -57,14 +57,14 @@ test('eksik form taslak olarak kaydedilir; sayfa yeniden açılınca veriler yer
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Taslağı tamamla', level: 1 })).toBeVisible()
   await expect(page.getByLabel('İlan başlığı')).toHaveValue(title)
-  await expect(page.getByLabel('Fiyat')).toHaveValue(/^1\.?250$/)
+  await expect(page.getByLabel('Fiyat', { exact: true })).toHaveValue(/^1\.?250$/)
   await expect(page.locator('#kategori')).toContainText('Telefon')
-  await expect(page.getByLabel('Ürün durumu')).toHaveValue('Az kullanılmış')
+  await expect(page.getByLabel('Hafıza')).toHaveValue('128 GB')
   await expect(page.getByRole('radio', { name: 'Evet' })).toHaveAttribute('aria-checked', 'true')
   await expect(page.getByText(/^Taslak kaydedildi · /)).toBeVisible() // yeniden açınca "kaydedilmemiş" demiyor
 
   const saved = await myListing(id)
-  expect(saved).toMatchObject({ status: 'DRAFT', title, price: 1250, attributes: { durum: 'Az kullanılmış', garanti: true } })
+  expect(saved).toMatchObject({ status: 'DRAFT', title, price: 1250, attributes: { hafiza: '128 GB', garanti: true } })
 })
 
 test('iki fotoğrafla sıra ve kapak değişir; türü, boyutu veya içeriği geçersiz dosya reddedilir', async ({ page, api, myListing }) => {
@@ -124,7 +124,10 @@ test('eksikler alanlarında gösterilir; tamamlanan ilan önizlenir ve çift tı
   await expect(page.locator('#kategori').getByRole('alert')).toHaveText('Kategori seçin')
   await expect(page.getByLabel('İlan başlığı')).toHaveAccessibleDescription('Başlık en az 5 karakter olmalı')
   await expect(page.getByLabel('Açıklama')).toHaveAccessibleDescription('Açıklama en az 20 karakter olmalı')
-  await expect(page.getByLabel('Fiyat')).toHaveAccessibleDescription('Fiyat girin (ücretsiz ise 0 yazın)')
+  await expect(page.getByLabel('Fiyat', { exact: true })).toHaveAccessibleDescription('Fiyat girin')
+  // Karar #69: ürün durumu ve şehir de zorunlu
+  await expect(page.getByRole('radiogroup', { name: 'Ürün durumu' })).toHaveAccessibleDescription('Ürün durumunu seçin')
+  await expect(page.getByLabel('Şehir', { exact: true })).toHaveAccessibleDescription('Şehir seçin')
   await expect(page.locator('#fotograflar').getByRole('alert')).toHaveText('En az bir fotoğraf ekleyin')
   expect(sent).toEqual([])
 
@@ -133,10 +136,12 @@ test('eksikler alanlarında gösterilir; tamamlanan ilan önizlenir ve çift tı
   await page.getByLabel('İlan başlığı').fill(title)
   await expect(page.getByLabel('İlan başlığı')).not.toHaveAttribute('aria-invalid', 'true') // yazınca hata kalkar
   await page.getByLabel('Açıklama').fill('İki gözlü, laptop bölmesi yastıklı. Bir kez kullanıldı, lekesiz.')
-  await page.getByLabel('Fiyat').fill('750')
+  await page.getByLabel('Fiyat', { exact: true }).fill('750')
+  await page.getByRole('radio', { name: /^Sıfır/ }).click()
+  await page.getByLabel('Şehir', { exact: true }).selectOption('İzmir')
   await submit.click()
-  await expect(page.getByLabel('Ürün durumu')).toHaveAccessibleDescription('Ürün durumu zorunlu')
-  await page.getByLabel('Ürün durumu').selectOption('Sıfır')
+  await expect(page.getByLabel('Hafıza')).toHaveAccessibleDescription('Hafıza zorunlu')
+  await page.getByLabel('Hafıza').selectOption('64 GB')
   await photoInput(page).setInputFiles(photoFile('foto.jpg'))
   await expect(page.getByText('Fotoğraf eklendi')).toBeVisible()
 
@@ -146,7 +151,9 @@ test('eksikler alanlarında gösterilir; tamamlanan ilan önizlenir ve çift tı
   await expect(preview.getByRole('heading', { name: title })).toBeVisible()
   await expect(preview.getByText('750 TL')).toBeVisible()
   await expect(preview.getByText('İki gözlü, laptop bölmesi yastıklı.', { exact: false })).toBeVisible()
-  await expect(preview.getByText('Sıfır')).toBeVisible()
+  await expect(preview.getByText('64 GB')).toBeVisible()
+  await expect(preview.getByText('Sıfır', { exact: true })).toBeVisible()
+  await expect(preview.getByText('İzmir', { exact: true })).toBeVisible()
   await expect(preview.getByRole('img').first()).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(preview).toBeHidden()

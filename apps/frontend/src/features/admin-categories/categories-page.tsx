@@ -77,6 +77,7 @@ const toStatusTarget = (node: AdminCategoryNode, parent: AdminCategoryNode | nul
   parentId: node.parentId,
   parentActive: parent?.isActive ?? true,
   listingCount: node.listingCount,
+  publishedCount: node.publishedCount,
   childCount: node.children.length,
 })
 

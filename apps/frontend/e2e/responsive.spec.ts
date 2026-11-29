@@ -103,7 +103,7 @@ test.describe('yönetim', () => {
         title: `Az kullanılmış telefon ${uniq()}`,
         to: 'PENDING_REVIEW',
         category: 'telefon',
-        attributes: { durum: 'Az kullanılmış', garanti: true },
+        attributes: { hafiza: '128 GB', garanti: true },
       })
       // Uzun etiket ve değer de sığmalı (gerçek kategoriye alan eklemeden, yalnız bu sayfanın yanıtında)
       await page.route(`**/api/v1/admin/listings/${listing.id}`, async (route) => {

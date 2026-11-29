@@ -10,7 +10,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ApiException } from '../common/api-exception.js';
 import type { AuthUser } from '../auth/decorators.js';
-import { PUBLIC_LISTING_WHERE } from './listing-visibility.js';
+import { LISTED_WHERE, PUBLIC_LISTING_WHERE } from './listing-visibility.js';
 import { PHOTO_ORDER, toPhotoView } from './listings.service.js';
 import { SEARCH_ITEM_SELECT, toSearchItem } from './search.service.js';
 
@@ -22,14 +22,17 @@ const DETAIL_SELECT = {
   description: true,
   price: true,
   currency: true,
+  condition: true,
+  brand: true,
+  city: true,
+  stock: true,
   attributes: true,
   publishedAt: true,
   category: {
     select: {
       id: true,
       name: true,
-      isActive: true,
-      parent: { select: { id: true, name: true, isActive: true } },
+      parent: { select: { id: true, name: true } },
       // Yalnız aktif alanlar: pasife alınan alan yanlış tanımlanmıştır, yerine yenisi açılır (karar #33)
       fields: {
         where: { isActive: true },
@@ -46,10 +49,11 @@ const DETAIL_SELECT = {
 type DetailRow = Prisma.ListingGetPayload<{ select: typeof DETAIL_SELECT }>;
 
 /**
- * İlan Detay (karar #53). Görünürlük İlan Ara ile aynıdır (`PUBLIC_LISTING_WHERE`): yalnız Yayında ve
- * sahibi aktif ilan açılır. Taslak, onay bekleyen, reddedilen, pasif, tamamlanan, kaldırılan, silinen ilan ve askıdaki
- * kullanıcının ilanı, hiç olmayan ilanla **aynı** 404'ü döner (ilanın varlığı ele verilmez); sahibi ve yetkililer için
- * de kural aynıdır (kendi ilanını İlanlarım'da, yetkili yönetim ekranında görür).
+ * İlan Detay (karar #53). Görünürlük `PUBLIC_LISTING_WHERE`: Yayında, sahibi aktif, kategorisi açık ilan
+ * açılır (karar #69). Stoğu biten ilan da açılır ("Tükendi"); listelerde ise çıkmaz (`LISTED_WHERE`). Taslak, onay
+ * bekleyen, reddedilen, pasif, tamamlanan, kaldırılan, silinen ilan, askıdaki kullanıcının ve kapalı kategorideki ilan,
+ * hiç olmayan ilanla **aynı** 404'ü döner (ilanın varlığı ele verilmez); sahibi ve yetkililer için de kural aynıdır
+ * (kendi ilanını İlanlarım'da, yetkili yönetim ekranında görür).
  */
 @Injectable()
 export class ListingDetailService {
@@ -65,7 +69,7 @@ export class ListingDetailService {
 
     const similar = row.category
       ? await this.prisma.listing.findMany({
-          where: { AND: [PUBLIC_LISTING_WHERE, { categoryId: row.category.id }, { id: { not: row.id } }] },
+          where: { AND: [LISTED_WHERE, { categoryId: row.category.id }, { id: { not: row.id } }] },
           select: SEARCH_ITEM_SELECT,
           orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
           take: SIMILAR_LISTINGS_LIMIT,
@@ -79,11 +83,14 @@ export class ListingDetailService {
       description: row.description,
       price: row.price === null ? null : row.price.toNumber(),
       currency: row.currency as Currency,
+      condition: row.condition,
+      brand: row.brand,
+      city: row.city,
+      stock: row.stock,
       category: row.category && {
         id: row.category.id,
         name: row.category.name,
         parent: row.category.parent && { id: row.category.parent.id, name: row.category.parent.name },
-        searchable: row.category.isActive && (row.category.parent?.isActive ?? true),
       },
       attributes: labelAttributes(row.attributes, row.category?.fields ?? []),
       photos: row.photos.map(toPhotoView),

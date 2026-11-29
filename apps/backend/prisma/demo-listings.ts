@@ -4,10 +4,12 @@
  *     reddedildi, pasif, tamamlandı, yayından kaldırıldı)
  *   - uye2@sepotto.test (Mehmet): onay kuyruğunda bekleyenler ve yayında ilanlar
  *   - ikisine: vitrini dolduran gerçek fotoğraflı 18 yayında ilan (karar #67)
+ *   - her ilanda ürün durumu, şehir, çoğunda marka (karar #69); birkaçında birden fazla stok, buzdolabında stok 0
+ *     (ilan sayfasındaki "Tükendi" görünümü için)
  *
  * Çalıştır:  pnpm db:demo            → eksik deneme ilanlarını kurar (tekrar çalıştırmak güvenli, kopya oluşmaz)
  *            pnpm db:demo --sifirla  → deneme ilanlarını silip baştan kurar (tarihler yeniden "bugün"e göre ayarlanır)
- * Önce:      pnpm db:seed (hesaplar ve kategoriler)
+ * Önce:      pnpm db:seed (hesaplar ve kategoriler; eski kurulumda ürün bilgisi kategori ağacı Yönetim › Kategoriler'den kurulur)
  *
  * Fotoğraflar gerçek yükleme hattından geçer (PhotoStorage: içerik doğrulama + WEBP'ye yeniden kodlama).
  * Durum geçmişi ve yönetim kararlarının işlem kaydı (AuditLog) gerçek akıştaki gibi yazılır; kayıtlar
@@ -20,6 +22,7 @@ import { readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { Prisma, PrismaClient, type ListingStatus } from '../src/generated/prisma/client.js';
 import { PhotoStorage } from '../src/listings/photo-storage.js';
+import { brandKeyOf, cityByName, listingSearchText } from '@sepotto/shared';
 
 try {
   process.loadEnvFile(new URL('../.env', import.meta.url));
@@ -42,6 +45,11 @@ interface Demo {
   title: string;
   description: string;
   price: number | null;
+  /** Ürün bilgisi (karar #69). Stok verilmezse 1; 0 = tükendi (ilan sayfasında "Tükendi") */
+  condition: 'NEW' | 'USED';
+  city: string;
+  brand?: string;
+  stock?: number;
   attributes?: Record<string, string | number | boolean>;
   /** Çizilen deneme fotoğrafının renkleri ve adedi */
   colors?: [string, string];
@@ -58,166 +66,185 @@ const DEMOS: Demo[] = [
   // ── Ayşe: İlanlarım'ın her sekmesi ──
   {
     n: 1, owner: 'uye', category: 'Bebek ve Çocuk', title: 'Bebek arabası', price: null,
+    condition: 'NEW', city: 'İstanbul',
     description: 'Taslak: fiyat ve açıklama henüz tamamlanmadı.',
     colors: ['#0e7490', '#67e8f9'], photos: 1, status: 'DRAFT', hoursAgo: 2,
   },
   {
     n: 2, owner: 'uye', category: 'Beyaz Eşya', title: 'Philips buharlı ütü, kutusunda', price: 1450,
+    condition: 'USED', city: 'İstanbul', brand: 'Philips',
     description: 'Bir kez kullanıldı, kutusu ve garanti belgesi duruyor. Elden teslim edilir.',
     colors: ['#7c3aed', '#c4b5fd'], photos: 2, status: 'PENDING_REVIEW', hoursAgo: 5,
   },
   {
     n: 3, owner: 'uye', category: 'Bisiklet', title: 'Az kullanılmış 26 jant dağ bisikleti', price: 6500,
+    condition: 'USED', city: 'Bursa', brand: 'Bisan',
     description: 'Shimano vites, ön amortisörlü. Kışın kapalı alanda durdu, bakımı yeni yapıldı.',
     colors: ['#0f766e', '#2dd4bf'], photos: 3, status: 'PUBLISHED', hoursAgo: 72,
   },
   {
-    n: 4, owner: 'uye', category: 'Kiralık Daire', title: 'Merkeze 5 dakika yürüme mesafesinde 2+1', price: 18000,
-    description: 'Güney cephe, doğalgazlı, asansörlü binada 3. kat. Aidat kiraya dahil. Metroya çok yakın.',
-    attributes: { odaSayisi: '2+1', esyali: false },
+    n: 4, owner: 'uye', category: 'Kamp', title: '4 kişilik kamp çadırı, çift katmanlı', price: 3400,
+    condition: 'USED', city: 'Antalya', brand: 'Quechua',
+    description: 'İki sezon kullanıldı, yırtık ve leke yok. Kazıkları ve taşıma çantası tam. Kurulumu 10 dakika.',
     colors: ['#9a3412', '#fbbf24'], photos: 3, status: 'PUBLISHED', hoursAgo: 26,
   },
   {
     n: 5, owner: 'uye', category: 'Mobilya', title: 'Üçlü koltuk takımı', price: 7500,
+    condition: 'USED', city: 'İstanbul',
     description: 'Temiz kullanılmış koltuk takımı, taşınma nedeniyle satılık.',
     colors: ['#3f6212', '#a3e635'], photos: 1, status: 'REJECTED', hoursAgo: 20,
     reason: 'Fotoğraf ürünü net göstermiyor; koltuğun kendi fotoğraflarını ekleyin.',
   },
   {
     n: 6, owner: 'uye', category: 'Mobilya', title: 'Ahşap çalışma masası ve sandalye', price: 3200,
+    condition: 'USED', city: 'İzmir',
     description: 'Masif ahşap masa (120×60) ve uyumlu sandalye. Şimdilik satıştan çektim.',
     colors: ['#713f12', '#facc15'], photos: 2, status: 'INACTIVE', hoursAgo: 48,
   },
   {
     n: 7, owner: 'uye', category: 'Telefon', title: 'Samsung Galaxy A54, ekran koruyuculu', price: 9800,
+    condition: 'USED', city: 'İstanbul', brand: 'Samsung',
     description: 'Ekran koruyucu ve kılıf ile. Satıldı, ilgilenenlere teşekkürler.',
-    attributes: { durum: 'Az kullanılmış' },
     colors: ['#155e75', '#22d3ee'], photos: 2, status: 'COMPLETED', hoursAgo: 96,
   },
   {
     n: 8, owner: 'uye', category: 'Bilgisayar', title: 'Etiketli 24 inç monitör', price: 1200,
+    condition: 'USED', city: 'Ankara',
     description: 'Ofisten çıkan monitör, sorunsuz çalışıyor.',
-    attributes: { durum: 'Kullanılmış' },
     colors: ['#4c1d95', '#a78bfa'], photos: 1, status: 'REMOVED', hoursAgo: 30,
     reason: 'Yasaklı ilan: size ait olmayan ürün satılamaz (karar tablosu #4).',
   },
   // ── Mehmet: onay kuyruğu ve yayındakiler ──
   {
     n: 9, owner: 'uye2', category: 'Telefon', title: 'iPhone 13 128 GB, kutulu ve faturalı', price: 24500,
+    condition: 'USED', city: 'Ankara', brand: 'Apple',
     description: 'Pil sağlığı %89. Kutusu, faturası ve orijinal kablosu mevcut. Ekranda çizik yok.',
-    attributes: { durum: 'Az kullanılmış' },
     colors: ['#1e3a8a', '#818cf8'], photos: 2, status: 'PENDING_REVIEW', hoursAgo: 27,
   },
   {
-    n: 10, owner: 'uye2', category: 'Bilgisayar', title: 'Lenovo ThinkPad, i5, 16 GB RAM', price: 0,
-    description: 'Eski ama çalışan dizüstü, ihtiyacı olan bir öğrenciye ücretsiz verilecektir.',
-    attributes: { durum: 'Kullanılmış' },
+    n: 10, owner: 'uye2', category: 'Bilgisayar', title: 'Lenovo ThinkPad, i5, 16 GB RAM', price: 8750,
+    condition: 'USED', city: 'Ankara', brand: 'Lenovo',
+    description: 'Eski ama sorunsuz çalışan dizüstü. Öğrenci için ideal; şarj aleti orijinal.',
     colors: ['#334155', '#94a3b8'], photos: 2, status: 'PENDING_REVIEW', hoursAgo: 53,
   },
   {
     n: 11, owner: 'uye2', category: 'Kitap', title: 'Çocuk kitapları seti (30 kitap)', price: 600,
+    condition: 'USED', city: 'Eskişehir', stock: 2,
     description: '7–10 yaş için hikâye kitapları, hepsi temiz. Toplu verilecektir.',
     colors: ['#be123c', '#fda4af'], photos: 1, status: 'PUBLISHED', hoursAgo: 10,
   },
   {
     n: 12, owner: 'uye2', category: 'Beyaz Eşya', title: 'Arçelik no-frost buzdolabı', price: 8500,
+    condition: 'USED', city: 'Ankara', brand: 'Arçelik', stock: 0,
     description: 'A+ enerji sınıfı, 4 yıllık. Taşınma nedeniyle satılık; nakliye alıcıya aittir.',
     colors: ['#0369a1', '#7dd3fc'], photos: 2, status: 'PUBLISHED', hoursAgo: 120,
   },
   // ── Dolu bir vitrin için yayındakiler (gerçek fotoğraflı, karar #67) ──
   {
     n: 13, owner: 'uye2', category: 'Mobilya', title: 'Üçlü kadife koltuk, zümrüt yeşili', price: 12400,
+    condition: 'USED', city: 'İstanbul',
     description: 'Az kullanıldı, kumaşında leke ve yırtık yok. Ahşap ayakları sökülebiliyor.',
     files: ['koltuk'], status: 'PUBLISHED', hoursAgo: 3,
   },
   {
-    n: 14, owner: 'uye', category: 'Telefon', title: 'Akıllı saat, iki kayışlı', price: 1850,
+    n: 14, owner: 'uye', category: 'Akıllı Saat', title: 'Akıllı saat, iki kayışlı', price: 1850,
+    condition: 'USED', city: 'İzmir', brand: 'Xiaomi',
     description: 'Kutusunda duruyor, yedek kayışı ve şarj aparatı var. Ekranında çizik yok.',
-    attributes: { durum: 'Az kullanılmış' },
     files: ['kol'], status: 'PUBLISHED', hoursAgo: 4,
   },
   {
     n: 15, owner: 'uye2', category: 'Mobilya', title: 'Ahşap bar taburesi', price: 420,
-    description: 'Masif ahşap, 75 cm. Sağlam, sallanmıyor. Elden teslim edilir.',
+    condition: 'NEW', city: 'Antalya', stock: 4,
+    description: 'Masif ahşap, 75 cm. Kutusunda, hiç kullanılmadı; 4 adet var.',
     files: ['tabure'], status: 'PUBLISHED', hoursAgo: 6,
   },
   {
-    n: 16, owner: 'uye', category: 'Bilgisayar', title: 'Kulak üstü kablosuz kulaklık', price: 2100,
+    n: 16, owner: 'uye', category: 'Kulaklık ve Ses', title: 'Kulak üstü kablosuz kulaklık', price: 2100,
+    condition: 'USED', city: 'İstanbul', brand: 'Sony',
     description: 'Gürültü engelleme çalışıyor, pil ömrü yaklaşık 25 saat. Kutusu var.',
-    attributes: { durum: 'Az kullanılmış' },
     files: ['kulaklik2'], status: 'PUBLISHED', hoursAgo: 8,
   },
   {
-    n: 17, owner: 'uye2', category: 'Mobilya', title: 'Metal masa lambası, mat gri', price: 680,
-    description: 'Ayarlanabilir başlıklı masa lambası. Ampulüyle birlikte verilir.',
+    n: 17, owner: 'uye2', category: 'Ev Dekorasyonu', title: 'Metal masa lambası, mat gri', price: 680,
+    condition: 'NEW', city: 'Bursa', brand: 'IKEA', stock: 3,
+    description: 'Ayarlanabilir başlıklı masa lambası, kutusu açılmadı. Ampulüyle birlikte gönderilir.',
     files: ['lamba'], status: 'PUBLISHED', hoursAgo: 11,
   },
   {
     n: 18, owner: 'uye', category: 'Bisiklet', title: 'Yol bisikleti, 54 kadro', price: 14900,
+    condition: 'USED', city: 'İzmir', brand: 'Bianchi',
     description: 'Bakımı yeni yapıldı, lastikleri değişti. Boy 175–182 cm için uygun.',
     files: ['bisiklet'], status: 'PUBLISHED', hoursAgo: 14,
   },
   {
     n: 19, owner: 'uye2', category: 'Bilgisayar', title: 'Dizüstü bilgisayar, 16 GB RAM', price: 27500,
+    condition: 'USED', city: 'Ankara', brand: 'Asus',
     description: '512 GB SSD, pil sağlığı iyi. Faturası ve kutusu duruyor.',
-    attributes: { durum: 'Az kullanılmış' },
     files: ['laptop'], status: 'PUBLISHED', hoursAgo: 18,
   },
   {
     n: 20, owner: 'uye', category: 'Kitap', title: 'Şiir kitabı, İngilizce', price: 140,
+    condition: 'USED', city: 'Eskişehir',
     description: 'Sayfaları temiz, altı çizili yer yok.',
     files: ['kitap2'], status: 'PUBLISHED', hoursAgo: 22,
   },
   {
-    n: 21, owner: 'uye2', category: 'Mobilya', title: 'Duvar saati, ceviz kaplama', price: 390,
-    description: 'Sessiz mekanizmalı, 30 cm çap. Pille çalışır.',
+    n: 21, owner: 'uye2', category: 'Ev Dekorasyonu', title: 'Duvar saati, ceviz kaplama', price: 390,
+    condition: 'NEW', city: 'Antalya', stock: 2,
+    description: 'Sessiz mekanizmalı, 30 cm çap. Kutusunda, hiç kullanılmadı. Pille çalışır.',
     files: ['saat'], status: 'PUBLISHED', hoursAgo: 28,
   },
   {
     n: 22, owner: 'uye', category: 'Mobilya', title: 'Sarı berjer, tekli', price: 4600,
+    condition: 'USED', city: 'İstanbul',
     description: 'Okuma köşesi için ideal, kumaşı silinebilir. Taşınma nedeniyle satılık.',
     files: ['berjer'], status: 'PUBLISHED', hoursAgo: 33,
   },
   {
     n: 23, owner: 'uye2', category: 'Telefon', title: 'Akıllı telefon, 128 GB, kutulu', price: 21500,
+    condition: 'USED', city: 'Ankara', brand: 'Samsung',
     description: 'Pil sağlığı %91. Kılıfı ve ekran koruyucusuyla birlikte.',
-    attributes: { durum: 'Az kullanılmış' },
     files: ['tel'], status: 'PUBLISHED', hoursAgo: 40,
   },
   {
     n: 24, owner: 'uye', category: 'Bilgisayar', title: 'İnce dizüstü, 512 GB', price: 34000,
+    condition: 'USED', city: 'İstanbul', brand: 'Apple',
     description: 'Hafif ve sessiz, günlük iş için kullanıldı. Şarj aleti orijinal.',
-    attributes: { durum: 'Az kullanılmış' },
     files: ['mac'], status: 'PUBLISHED', hoursAgo: 46,
   },
   {
     n: 25, owner: 'uye2', category: 'Mobilya', title: 'İkili koltuk, kiremit kumaş', price: 8600,
+    condition: 'USED', city: 'İzmir',
     description: 'Minderleri yıkanabilir, iki yastığıyla verilir.',
     files: ['kirmizi'], status: 'PUBLISHED', hoursAgo: 52,
   },
   {
     n: 26, owner: 'uye', category: 'Bisiklet', title: 'Şehir bisikleti, deri sele', price: 11200,
+    condition: 'USED', city: 'Bursa',
     description: 'Tek vites, hafif kadro. Işığı ve kilidi hediye.',
     files: ['bisiklet2'], status: 'PUBLISHED', hoursAgo: 60,
   },
   {
     n: 27, owner: 'uye2', category: 'Bebek ve Çocuk', title: 'Ahşap oyuncak ve peluş seti', price: 750,
+    condition: 'USED', city: 'Antalya',
     description: 'Temizlendi, eksiği yok. 1–4 yaş için uygun.',
     files: ['bebek'], status: 'PUBLISHED', hoursAgo: 70,
   },
   {
-    n: 28, owner: 'uye', category: 'Bilgisayar', title: 'Siyah kablolu kulaklık', price: 650,
-    description: 'Katlanabiliyor, mikrofonu çalışıyor.',
-    attributes: { durum: 'Az kullanılmış' },
+    n: 28, owner: 'uye', category: 'Kulaklık ve Ses', title: 'Siyah kablolu kulaklık', price: 650,
+    condition: 'NEW', city: 'İstanbul', brand: 'JBL', stock: 5,
+    description: 'Katlanabilir, mikrofonlu. Kutusu açılmamış, faturalı; 5 adet var.',
     files: ['kulaklik'], status: 'PUBLISHED', hoursAgo: 80,
   },
   {
     n: 29, owner: 'uye2', category: 'Kitap', title: 'Klasik roman seti, 8 kitap', price: 260,
+    condition: 'USED', city: 'Eskişehir', stock: 2,
     description: 'Ciltleri sağlam, sayfaları temiz.',
     files: ['kitap'], status: 'PUBLISHED', hoursAgo: 90,
   },
   {
     n: 30, owner: 'uye', category: 'Beyaz Eşya', title: 'Retro mini buzdolabı, turkuaz', price: 6900,
+    condition: 'USED', city: 'İzmir', brand: 'Smeg',
     description: 'Sessiz çalışıyor, iki yıllık. Nakliye alıcıya aittir.',
     files: ['dolap'], status: 'PUBLISHED', hoursAgo: 100,
   },
@@ -312,6 +339,7 @@ async function main() {
     if (exists) continue;
     const category = subs.find((c) => c.name === d.category);
     if (!category) throw new Error(`"${d.category}" alt kategorisi bulunamadı. Önce "pnpm db:seed" çalıştırın.`);
+    if (!cityByName(d.city)) throw new Error(`"${d.city}" 81 il listesinde yok.`);
 
     // Adımların zamanları: son adım `hoursAgo` önce, öncekiler birer saat arayla daha eski
     const steps = journey(d.status);
@@ -342,10 +370,15 @@ async function main() {
           description: d.description,
           price: d.price === null ? null : new Prisma.Decimal(d.price.toFixed(2)),
           currency: 'TRY',
+          condition: d.condition,
+          brand: d.brand ?? null,
+          brandKey: d.brand ? brandKeyOf(d.brand) : null,
+          city: d.city,
+          stock: d.stock ?? 1,
           attributes: d.attributes ?? {},
           status: d.status,
           statusReason: d.reason ?? null,
-          searchText: `${d.title} ${d.description}`.toLocaleLowerCase('tr'),
+          searchText: listingSearchText({ title: d.title, brand: d.brand ?? null, description: d.description }),
           publishedAt,
           createdAt: times[0],
           updatedAt: times[times.length - 1],

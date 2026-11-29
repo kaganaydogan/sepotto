@@ -5,7 +5,6 @@ import {
   ArrowRightIcon,
   GripIcon,
   ImagePlusIcon,
-  LightbulbIcon,
   Loader2Icon,
   StarIcon,
   Trash2Icon,
@@ -222,20 +221,18 @@ export function PhotoManager({ photos, limits, actions, error, disabled, note }:
           htmlFor={inputId}
           {...dropHandlers}
           className={cn(
-            'flex cursor-pointer flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed px-6 py-10 text-center transition-colors',
-            'focus-within:ring-3 focus-within:ring-ring/50 hover:border-primary/50 hover:bg-primary/[0.03]',
-            fileOver ? 'border-primary bg-primary/8' : 'border-primary/25 bg-muted/30',
+            'flex cursor-pointer flex-col items-center justify-center gap-3 rounded-md border border-dashed border-input px-6 py-12 text-center transition-colors',
+            'focus-within:ring-3 focus-within:ring-ring/50 hover:border-foreground hover:bg-card',
+            fileOver ? 'border-foreground bg-card' : 'bg-muted/50',
             error && 'border-destructive/60 bg-destructive/[0.03]',
             locked && 'pointer-events-none opacity-60',
           )}
         >
-          <span className="grid size-14 place-items-center rounded-2xl bg-primary/10 text-primary">
-            <UploadCloudIcon className="size-7" aria-hidden />
-          </span>
+          <UploadCloudIcon className="size-7 text-muted-foreground" aria-hidden />
           <span>
             <span className="block font-semibold">Fotoğrafları buraya sürükleyip bırakın</span>
             <span className="mt-1 block text-sm text-muted-foreground">
-              ya da <span className="font-semibold text-primary underline-offset-4 hover:underline">bilgisayarınızdan seçin</span>{' '}
+              ya da <span className="font-semibold text-foreground underline decoration-1 underline-offset-[.28em]">bilgisayarınızdan seçin</span>{' '}
               · birden fazla seçebilirsiniz
             </span>
           </span>
@@ -386,7 +383,7 @@ function PhotoTile({
       />
 
       {photo.isNew && (
-        <span className="absolute top-2 right-2 rounded-md bg-emerald-600 px-1.5 py-0.5 text-[11px] font-semibold text-white shadow-sm">
+        <span className="absolute top-2 right-2 rounded-sm bg-primary px-1.5 py-0.5 text-[11px] font-semibold text-primary-foreground">
           Yeni
         </span>
       )}
@@ -463,14 +460,21 @@ function PhotoTile({
   )
 }
 
+/** Fotoğraf ipuçları: ana sayfadaki "güven notları" gibi simgesiz, düz üç kısa madde (karar #67) */
 function Tip() {
+  const tips = [
+    ['Gün ışığı', 'Pencere önünde, flaşsız çekin; renk gerçeğe yakın görünür.'],
+    ['Sade zemin', 'Ürün tek başına ve kadrajı doldursun.'],
+    ['Kusurlar da', 'Çizik ya da lekeyi yakından gösterin; güven kazandırır.'],
+  ]
   return (
-    <p className="flex gap-2 rounded-xl bg-amber-50 px-3.5 py-3 text-sm text-amber-900 ring-1 ring-amber-200/70">
-      <LightbulbIcon className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden />
-      <span>
-        <strong className="font-semibold">İpucu:</strong> Gün ışığında, farklı açılardan çekin; varsa kusurları da
-        gösterin. Net fotoğraflı ilanlar daha çok ilgi görür.
-      </span>
-    </p>
+    <ul aria-label="Fotoğraf ipuçları" className="grid grid-cols-1 gap-3 pt-2 sm:grid-cols-3 sm:gap-6">
+      {tips.map(([title, text]) => (
+        <li key={title}>
+          <b className="block text-sm font-semibold">{title}</b>
+          <span className="mt-0.5 block text-sm text-muted-foreground">{text}</span>
+        </li>
+      ))}
+    </ul>
   )
 }

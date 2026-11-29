@@ -1,11 +1,18 @@
 import { z } from 'zod';
 import type { Paginated } from '../api.js';
-import { CURRENCIES, LISTING_PRICE_MAX, type Currency } from './listings.js';
+import {
+  BRAND_MAX,
+  ITEM_CONDITIONS,
+  LISTING_PRICE_MAX,
+  brandKeyOf,
+  type Currency,
+  type ItemCondition,
+} from './listings.js';
 
 /*
- * İlan Ara (karar #52). Yalnız Yayında ve sahibi aktif ilanlar aranır (karar #23); bu kural sunucudadır.
- * Arama sayfası filtreleri adreste Türkçe adlarla tutar (`/ilanlar?q=&kategori=&min=&max=&para=&tarih=&sirala=&sayfa=`)
- * ve API'ye buradaki adlarla gönderir.
+ * İlan Ara (karar #52), ürün bilgisi süzgeçleriyle (karar #69). Listelerde yalnız Yayında, sahibi aktif, kategorisi
+ * açık ve stoğu olan ilan çıkar; bu kural sunucudadır. Arama sayfası süzgeçleri adreste Türkçe adlarla tutar
+ * (`/ilanlar?q=&kategori=&min=&max=&durum=&sehir=&marka=&tarih=&sirala=&sayfa=`) ve API'ye buradaki adlarla gönderir.
  */
 
 export const SEARCH_PAGE_SIZE = 24;
@@ -38,14 +45,10 @@ const priceBound = (label: string) =>
       .optional(),
   );
 
-/**
- * Fiyat aralığı: `currency` biriminde (varsayılan TL); aralık verilince yalnız o birimdeki ilanlar gelir
- * (kur çevrimi yapılmaz: 100 $ ile 200 TL karşılaştırılamaz). Arama sayfasındaki fiyat formu da bunu kullanır.
- */
+/** Fiyat aralığı (TL, sınırlar dahil). Arama sayfasındaki fiyat formu da bunu kullanır. */
 const priceRangeFields = {
   minPrice: priceBound('En düşük fiyat'),
   maxPrice: priceBound('En yüksek fiyat'),
-  currency: z.enum(CURRENCIES, { error: 'Geçersiz para birimi' }).default('TRY'),
 };
 const minNotAboveMax = (v: { minPrice?: number; maxPrice?: number }) =>
   v.minPrice === undefined || v.maxPrice === undefined || v.minPrice <= v.maxPrice;
@@ -55,17 +58,47 @@ export const priceRangeSchema = z.object(priceRangeFields).refine(minNotAboveMax
 export type PriceRangeInput = z.input<typeof priceRangeSchema>;
 export type PriceRange = z.output<typeof priceRangeSchema>;
 
+/** Marka süzgecinde aynı anda seçilebilecek en çok marka: uzun liste sorguyu ağırlaştırmasın */
+export const SEARCH_BRANDS_MAX = 10;
+/** Süzgeçte gösterilen marka sayısı (en çok ilanı olanlar; seçili markalar her zaman listede kalır) */
+export const BRAND_FACET_LIMIT = 20;
+
 /**
- * GET /listings?q=&categoryId=&minPrice=&maxPrice=&currency=&days=&sort=&page=
- * - q: her kelime başlıkta veya açıklamada geçmeli; yalnız rakamsa ilan numarasıyla da eşleşir
+ * Markalar adreste ve API'de virgülle ayrılmış anahtarlar olarak gelir (`apple,samsung`). Her biri gruplama anahtarına
+ * çevrilir (`brandKeyOf`: "Apple" = "apple"), tekrarlar atılır.
+ */
+const brandKeysField = z.preprocess(
+  (v) => {
+    if (typeof v !== 'string') return v;
+    const keys = [...new Set(v.split(',').map(brandKeyOf).filter(Boolean))];
+    return keys.length > 0 ? keys : undefined;
+  },
+  z
+    .array(z.string())
+    .max(SEARCH_BRANDS_MAX, `En fazla ${SEARCH_BRANDS_MAX} marka seçilebilir`)
+    // Hata "brands" alanına yazılır (tek tek elemana değil): arayüz süzgecin altında gösterir
+    .refine((keys) => keys.every((k) => k.length <= BRAND_MAX), 'Geçersiz marka')
+    .optional(),
+);
+
+/**
+ * GET /listings?q=&categoryId=&minPrice=&maxPrice=&condition=&city=&brands=&days=&sort=&page=
+ * - q: her kelime başlıkta, markada veya açıklamada geçmeli; yalnız rakamsa ilan numarasıyla da eşleşir
  * - categoryId: ana kategori seçilirse bütün alt kategorileri de gelir
- * - minPrice/maxPrice/currency: fiyat aralığı (yukarıda)
+ * - minPrice/maxPrice: fiyat aralığı (TL)
+ * - condition: Sıfır / İkinci el · city: ilin plaka kodu (1–81) · brands: marka anahtarları (karar #69)
  */
 export const listingSearchQuerySchema = z
   .object({
     q: z.string().trim().max(100, 'Arama en fazla 100 karakter olabilir').optional(),
     categoryId: z.preprocess(emptyToUndefined, z.uuid({ error: 'Geçersiz kategori' }).optional()),
     ...priceRangeFields,
+    condition: z.preprocess(emptyToUndefined, z.enum(ITEM_CONDITIONS, { error: 'Geçersiz ürün durumu' }).optional()),
+    city: z.preprocess(
+      emptyToUndefined,
+      z.coerce.number({ error: 'Geçersiz şehir' }).int('Geçersiz şehir').min(1, 'Geçersiz şehir').max(81, 'Geçersiz şehir').optional(),
+    ),
+    brands: brandKeysField,
     days: z.preprocess(
       emptyToUndefined,
       z.coerce
@@ -89,6 +122,8 @@ export interface SearchListingItem {
   title: string;
   price: number | null;
   currency: Currency;
+  condition: ItemCondition | null;
+  city: string | null;
   /** "Elektronik › Telefon" */
   categoryPath: string | null;
   coverThumbUrl: string | null;
@@ -99,7 +134,20 @@ export interface SearchListingItem {
   isOwn: boolean;
 }
 
-export type ListingSearchResponse = Paginated<SearchListingItem>;
+/** Marka süzgecindeki bir seçenek: anahtar (adreste), en sık yazılan hâli (ekranda) ve süzgeçlere uyan ilan sayısı */
+export interface BrandFacet {
+  key: string;
+  label: string;
+  count: number;
+}
+
+export interface ListingSearchResponse extends Paginated<SearchListingItem> {
+  /**
+   * Marka süzgecinin seçenekleri: marka DIŞINDAKİ süzgeçlere uyan ilanların markaları, en çok ilanı olan
+   * `BRAND_FACET_LIMIT` tanesi. Seçili markalar sayısı ne olursa olsun listede kalır (kullanıcı kaldırabilsin).
+   */
+  brands: BrandFacet[];
+}
 
 /** Ana sayfada bir kategoriden gösterilen ilan sayısı: geniş ekranda tek dolu satır (karar #67) */
 export const HOME_SHELF_SIZE = 5;

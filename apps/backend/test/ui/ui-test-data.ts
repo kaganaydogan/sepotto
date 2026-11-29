@@ -183,12 +183,13 @@ async function setup(dir: string) {
     });
   const kitap = await child('Kitap', 0);
   const telefon = await child('Telefon', 1, [
+    // Telefona özel zorunlu seçenek alanı. (karar #69'dan önce "Ürün durumu" idi; o artık her ilanın ortak alanı, karar #69)
     {
-      key: 'durum',
-      label: 'Ürün durumu',
+      key: 'hafiza',
+      label: 'Hafıza',
       type: 'SELECT',
       required: true,
-      options: ['Sıfır', 'Az kullanılmış', 'Kullanılmış'],
+      options: ['64 GB', '128 GB', '256 GB'],
       sortOrder: 0,
     },
     { key: 'garanti', label: 'Garantisi var', type: 'BOOLEAN', sortOrder: 1 },

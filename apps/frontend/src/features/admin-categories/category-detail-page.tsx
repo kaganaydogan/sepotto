@@ -104,6 +104,7 @@ function SubcategoryDetail({
         parentId: category.parentId,
         parentActive: parent.isActive,
         listingCount: category.listingCount,
+        publishedCount: category.publishedCount,
         childCount: 0,
       }),
       run: () => setActive.mutateAsync({ id: category.id, active: !category.isActive }),

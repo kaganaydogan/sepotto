@@ -3,7 +3,7 @@ import type { Paginated } from '../api.js';
 import type { ListingAction, ListingStatus } from '../listing-status.js';
 import type { UserStatus } from '../roles.js';
 import { reasonRequiredSchema } from './admin-users.js';
-import type { AttributeValue, Currency, ListingPhotoView } from './listings.js';
+import type { AttributeValue, Currency, ItemCondition, ListingPhotoView } from './listings.js';
 
 /**
  * Yönetim › İlanlar ve İlan İnceleme — istek şemaları ve yanıt tipleri (karar #41–#44).
@@ -122,6 +122,15 @@ export interface AdminListingDetail {
   description: string;
   price: number | null;
   currency: Currency;
+  /** Ürün bilgisi (karar #69) */
+  condition: ItemCondition | null;
+  brand: string | null;
+  city: string | null;
+  stock: number;
+  /**
+   * `isActive`: kategori ve ana kategorisi açık. Kapalıysa ilan onaylanamaz (onaylansa kimse göremezdi, karar #69):
+   * moderatör reddeder, sahibi yeni kategori seçip yeniden gönderir.
+   */
   category: { id: string; name: string; parentName: string | null; isActive: boolean } | null;
   /** Özel alanlar etiketleriyle, kategorideki sırayla. Pasife alınmış alanın değeri de gösterilir. */
   attributes: { key: string; label: string; value: AttributeValue }[];

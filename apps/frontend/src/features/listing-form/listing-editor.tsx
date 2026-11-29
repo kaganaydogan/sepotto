@@ -5,10 +5,13 @@ import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { AlertTriangleIcon, InfoIcon, PauseCircleIcon } from 'lucide-react'
 import {
+  BRAND_MAX,
   LISTING_DESCRIPTION_MIN,
   LISTING_TITLE_MAX,
   LISTING_TITLE_MIN,
+  STOCK_MAX,
   describeListingChanges,
+  formatPrice,
   type CategoryFieldOption,
   type CategoryOption,
   type FieldErrors,
@@ -39,6 +42,7 @@ import {
   Section,
   type Busy,
 } from './editor-parts'
+import { CityField, ConditionField, StepIndex, StockField } from './product-fields'
 import { MODE_TEXT, editorModeOf, resultNoticeFor } from './editor-mode'
 import { checkBeforeSubmit, findSubcategory, readiness, toFormValues, toPayload, type ListingFormValues } from './form-model'
 import { ListingPreview } from './listing-preview'
@@ -106,7 +110,7 @@ export function ListingEditor({ formKey, startTitle = '', initial, categories, l
   /** Kayıtlı kategori pasife alınmışsa null (onaya gönderilemez) */
   const submitFields = values.categoryId && !selected ? null : fields
   const photos: PhotoItem[] = published ? editPhotos : (listing?.photos ?? [])
-  const ready = readiness(values, submitFields, photos.length, limits)
+  const ready = readiness(values, submitFields, photos.length, limits, published)
 
   // Yayındaki ilanda "değişiklik var mı" yazıp silmeye göre değil, gerçek farka göre: moderatörün göreceği liste
   const changeLabels =
@@ -191,7 +195,8 @@ export function ListingEditor({ formKey, startTitle = '', initial, categories, l
   function jumpTo(target: string) {
     const el = document.getElementById(target)
     el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    if (target === 'title' || target === 'description' || target === 'price') setFocus(target)
+    if (target === 'title' || target === 'description' || target === 'price' || target === 'stock' || target === 'city') setFocus(target)
+    if (target === 'condition') el?.querySelector<HTMLElement>('[role=radio][tabindex="0"]')?.focus({ preventScroll: true })
   }
 
   function showErrors(fieldErrors: FieldErrors) {
@@ -292,7 +297,7 @@ export function ListingEditor({ formKey, startTitle = '', initial, categories, l
   function checkComplete(): boolean {
     clearErrors()
     setPhotoError(null)
-    const problems = checkBeforeSubmit(getValues(), submitFields, photos.length, limits)
+    const problems = checkBeforeSubmit(getValues(), submitFields, photos.length, limits, published)
     if (Object.keys(problems).length === 0) return true
     showErrors(problems)
     toast.error('Göndermeden önce eksik alanları tamamlayın')
@@ -407,10 +412,22 @@ export function ListingEditor({ formKey, startTitle = '', initial, categories, l
   const titleLength = values.title.trim().length
   const descriptionLength = values.description.trim().length
 
+  const steps = [
+    { id: 'kategori', label: 'Kategori', done: ready.sections.kategori },
+    { id: 'urun', label: 'Ürün', done: ready.sections.urun },
+    { id: 'satis', label: 'Fiyat, stok ve şehir', done: ready.sections.satis },
+    { id: 'fotograflar', label: 'Fotoğraflar', done: ready.sections.fotograflar },
+  ]
+  const stepStock = (delta: 1 | -1) => {
+    const n = Math.min(STOCK_MAX, Math.max(1, (Number(getValues('stock')) || 0) + delta))
+    setValue('stock', String(n), { shouldDirty: true })
+  }
+
   return (
-    <div className="mx-auto max-w-6xl">
-      <header className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-        <div className="space-y-1">
+    // Ana sayfanın dili (karar #67): düz bölümler, ince çizgiler, büyük başlık; ürün bilgisi düzeni 4 adım (karar #69)
+    <div className="mx-auto max-w-[78rem]">
+      <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3 pt-2">
+        <div>
           <nav aria-label="Konum" className="text-sm text-muted-foreground">
             <Link to="/" className="hover:text-foreground hover:underline">
               Ana sayfa
@@ -428,8 +445,8 @@ export function ListingEditor({ formKey, startTitle = '', initial, categories, l
               <span>İlan Ver</span>
             )}
           </nav>
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{text.title}</h1>
-          <p className="text-muted-foreground">
+          <h1 className="mt-2 text-[2rem] leading-[1.06] font-semibold tracking-[-0.03em] sm:text-[2.6rem]">{text.title}</h1>
+          <p className="mt-2.5 max-w-[56ch] text-muted-foreground">
             {listing && <span className="font-medium text-foreground">İlan no {listing.number} · </span>}
             {text.intro}
           </p>
@@ -443,19 +460,23 @@ export function ListingEditor({ formKey, startTitle = '', initial, categories, l
         />
       </header>
 
-      <ModeNotice mode={mode} listing={listing} />
+      <div className="mt-6">
+        <ModeNotice mode={mode} listing={listing} />
+      </div>
 
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
-        <form noValidate onSubmit={(e) => e.preventDefault()} className="space-y-6">
-          {formError && <FormNotice notice={{ tone: 'error', message: formError }} />}
+      <div className="mt-4">
+        <StepIndex steps={steps} />
+      </div>
 
-          <Section
-            id="kategori"
-            step={1}
-            title="Kategori"
-            description="İlanınızın yayımlanacağı alt kategoriyi seçin."
-            done={ready.sections.kategori}
-          >
+      <div className="grid grid-cols-1 items-start gap-x-16 lg:grid-cols-[minmax(0,1fr)_20rem] xl:gap-x-20">
+        <form noValidate onSubmit={(e) => e.preventDefault()}>
+          {formError && (
+            <div className="pt-6">
+              <FormNotice notice={{ tone: 'error', message: formError }} />
+            </div>
+          )}
+
+          <Section id="kategori" step={1} total={4} title="Kategori" done={ready.sections.kategori}>
             <CategoryPicker
               categories={categories}
               value={values.categoryId}
@@ -467,74 +488,111 @@ export function ListingEditor({ formKey, startTitle = '', initial, categories, l
               }}
             />
             {errors.categoryId && (
-              <p role="alert" className="mt-2 text-sm font-medium text-destructive">
+              <p role="alert" className="mt-3 text-sm font-medium text-destructive-strong">
                 {errors.categoryId.message}
               </p>
             )}
           </Section>
 
           <Section
-            id="bilgiler"
+            id="urun"
             step={2}
-            title="İlan bilgileri"
-            description="Alıcının ilk göreceği bilgiler. Açık ve dürüst yazın; * ile işaretli alanlar zorunlu."
-            done={ready.sections.bilgiler}
+            total={4}
+            title="Ürün"
+            description="Alıcının ilk okuyacağı bilgiler. Açık ve dürüst yazın; isteğe bağlı olanlar belirtilmiştir."
+            done={ready.sections.urun}
           >
-            <div className="space-y-6">
+            <div className="space-y-7">
               <FormField
                 id="title"
                 label="İlan başlığı"
-                required
                 error={errors.title}
                 aside={`${titleLength}/${LISTING_TITLE_MAX}`}
-                hint={`En az ${LISTING_TITLE_MIN} karakter. Örn. "Az kullanılmış çocuk bisikleti, 20 jant"`}
+                hint={`Marka, model ve en önemli özellik. En az ${LISTING_TITLE_MIN} karakter.`}
               >
                 {(a11y) => (
-                  <Input {...a11y} {...register('title')} maxLength={LISTING_TITLE_MAX} autoComplete="off" className="h-11 text-base" />
+                  <Input {...a11y} {...register('title')} maxLength={LISTING_TITLE_MAX} autoComplete="off" placeholder="Örn. iPhone 13, 128 GB, kutulu ve faturalı" className="h-12 text-base" />
                 )}
               </FormField>
+
+              <ConditionField
+                value={values.condition}
+                error={errors.condition?.message}
+                onChange={(c) => {
+                  setValue('condition', c, { shouldDirty: true })
+                  clearErrors('condition')
+                }}
+              />
+
+              <FormField id="brand" label="Marka" error={errors.brand} aside="İsteğe bağlı" hint="Markasız ya da el yapımı üründe boş bırakın.">
+                {(a11y) => (
+                  <Input {...a11y} {...register('brand')} maxLength={BRAND_MAX} autoComplete="off" placeholder="Örn. Apple, Arçelik, IKEA" className="h-12 text-base" />
+                )}
+              </FormField>
+
+              {selected && fields.length > 0 && (
+                <div id="ozellikler" className="scroll-mt-40 space-y-6">
+                  <AttributeFields fields={fields} control={control} register={register} errors={errors} />
+                </div>
+              )}
 
               <FormField
                 id="description"
                 label="Açıklama"
-                required
                 error={errors.description}
                 aside={
-                  <span className={cn(descriptionLength > 0 && descriptionLength < LISTING_DESCRIPTION_MIN && 'text-amber-700')}>
+                  <span className={cn(descriptionLength > 0 && descriptionLength < LISTING_DESCRIPTION_MIN && 'text-warning-strong')}>
                     {descriptionLength}/{limits.maxDescriptionLength}
                   </span>
                 }
-                hint={`En az ${LISTING_DESCRIPTION_MIN} karakter. Ürünün durumu, varsa kusurları, teslim şekli…`}
+                hint={`En az ${LISTING_DESCRIPTION_MIN} karakter. Kusurları yazmak iadeyi ve şikâyeti önler.`}
               >
                 {(a11y) => (
                   <Textarea
                     {...a11y}
                     {...register('description')}
                     maxLength={limits.maxDescriptionLength}
-                    className="min-h-44 text-base leading-relaxed"
+                    placeholder="Ne zaman alındı, ne kadar kullanıldı, kutusu ve faturası var mı, varsa kusurları…"
+                    className="min-h-40 text-base leading-relaxed"
                   />
                 )}
               </FormField>
+            </div>
+          </Section>
 
-              <PriceField register={register} price={values.price} currency={values.currency} error={errors.price} />
-
-              {selected && fields.length > 0 && (
-                <div id="ozellikler" className="scroll-mt-36 space-y-5 rounded-xl bg-muted/40 p-4 ring-1 ring-border sm:p-5">
-                  <div>
-                    <h3 className="font-semibold">Özellikler</h3>
-                    <p className="text-sm text-muted-foreground">{selected.child.name} ilanlarına özel bilgiler.</p>
-                  </div>
-                  <AttributeFields fields={fields} control={control} register={register} errors={errors} />
-                </div>
+          <Section
+            id="satis"
+            step={3}
+            total={4}
+            title="Fiyat, stok ve şehir"
+            description={
+              published
+                ? 'Sepette ve siparişte kullanılan bilgiler. Stok bu düzenlemede değişmez; İlanlarım\'dan, onaya gerek kalmadan değiştirilir.'
+                : "Sepette ve siparişte kullanılan bilgiler. Stoğu sonra İlanlarım'dan, yeniden onaya gerek kalmadan değiştirebilirsiniz."
+            }
+            done={ready.sections.satis}
+          >
+            <div className="space-y-7">
+              {initial && initial.currency !== 'TRY' && initial.price !== null && (
+                <p role="note" className="rounded-md bg-warning-soft px-4 py-3 text-sm text-warning-strong ring-1 ring-warning/20">
+                  Bu ilanın fiyatı {formatPrice(initial.price, initial.currency)} olarak verilmişti. Sitede artık yalnız Türk lirası
+                  kullanılıyor; fiyatı TL olarak yeniden girin.
+                </p>
               )}
+              <div className={cn('grid grid-cols-1 gap-x-5 gap-y-7', !published && 'min-[22rem]:grid-cols-[minmax(0,1fr)_9.5rem] sm:grid-cols-[minmax(0,1fr)_12.5rem]')}>
+                <PriceField register={register} price={values.price} error={errors.price} />
+                {!published && <StockField register={register} value={values.stock} error={errors.stock} onStep={stepStock} />}
+              </div>
+              <CityField register={register} error={errors.city} />
             </div>
           </Section>
 
           <Section
             id="fotograflar"
-            step={3}
+            step={4}
+            total={4}
             title="Fotoğraflar"
-            description="En az bir fotoğraf ekleyin. İlk fotoğraf kapak olur; aramada ve ana sayfada o görünür."
+            description={`İlk fotoğraf kapak olur; aramada ve ana sayfada o görünür. En az 1, en fazla ${limits.maxPhotos} fotoğraf.`}
             done={ready.sections.fotograflar}
           >
             <PhotoManager
@@ -568,10 +626,9 @@ export function ListingEditor({ formKey, startTitle = '', initial, categories, l
           </Section>
         </form>
 
-        <aside className="space-y-4 lg:sticky lg:top-26">
-          {/* Telefonda gizli: alttaki çubukta önizleme düğmesi var, form kısa kalsın */}
+        <aside aria-label="İlanın önizlemesi ve gönderme" className="space-y-6 border-t pt-9 lg:sticky lg:top-16 lg:border-t-0 lg:pt-9">
           <ListingCardPreview
-            className="hidden lg:block"
+            className="max-w-60 lg:max-w-none"
             values={values}
             categoryPath={categoryPath}
             cover={photos[0]}
@@ -580,6 +637,7 @@ export function ListingEditor({ formKey, startTitle = '', initial, categories, l
           <ReadinessCard
             items={ready.items}
             done={ready.done}
+            steps={steps}
             busy={busy}
             submitLabel={text.submit}
             saveLabel={text.save}
@@ -695,6 +753,9 @@ function contentOf(l: MyListing): ListingContent {
     description: l.description,
     price: l.price,
     currency: l.currency,
+    condition: l.condition,
+    brand: l.brand,
+    city: l.city,
     attributes: l.attributes,
     photoIds: l.photos.map((p) => p.id),
   }

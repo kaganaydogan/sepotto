@@ -153,6 +153,8 @@ describe('İlan Detay (e2e)', () => {
           title,
           description: 'Kutusu ve faturası duruyor.\nEkranında çizik yok, pil sağlığı %90.',
           price: 12500.5,
+          condition: 'USED',
+          city: 'İstanbul',
           attributes,
         })
         .expect(201)
@@ -204,8 +206,11 @@ describe('İlan Detay (e2e)', () => {
         id: category.phone,
         name: cat('Telefon'),
         parent: { id: category.main, name: cat('Elektronik') },
-        searchable: true,
       },
+      condition: 'USED',
+      brand: null,
+      city: 'İstanbul',
+      stock: 1,
       isOwn: false,
     });
     // Özellikler kategorideki sırayla ve etiketleriyle; "false" da bir değerdir (Kutusu var: Hayır)
@@ -219,7 +224,7 @@ describe('İlan Detay (e2e)', () => {
 
     // Yanıtta yalnız tanımlı alanlar; sahip kimliği, durum, gerekçe, arama metni yok
     expect(Object.keys(d).sort()).toEqual(
-      ['attributes', 'category', 'currency', 'description', 'id', 'isOwn', 'number', 'photos', 'price', 'publishedAt', 'seller', 'similar', 'title'].sort(),
+      ['attributes', 'brand', 'category', 'city', 'condition', 'currency', 'description', 'id', 'isOwn', 'number', 'photos', 'price', 'publishedAt', 'seller', 'similar', 'stock', 'title'].sort(),
     );
     const raw = JSON.stringify(d);
     for (const secret of [userId.satici, testEmail('satici'), '0500 000 00 00', 'PUBLISHED', 'searchText']) expect(raw).not.toContain(secret);
@@ -445,7 +450,7 @@ describe('İlan Detay (e2e)', () => {
     expect((await detail(main.number, 'satici')).similar.every((s) => s.isOwn)).toBe(true);
     // Benzer kartında da sahip bilgisi yok (arama kartıyla aynı biçim)
     expect(Object.keys(d.similar[0]).sort()).toEqual(
-      ['categoryPath', 'coverThumbUrl', 'currency', 'id', 'isOwn', 'number', 'photoCount', 'price', 'publishedAt', 'title'].sort(),
+      ['categoryPath', 'city', 'condition', 'coverThumbUrl', 'currency', 'id', 'isOwn', 'number', 'photoCount', 'price', 'publishedAt', 'title'].sort(),
     );
 
     // Benzer ilanın sahibi askıya alınınca listeden düşer
@@ -455,14 +460,16 @@ describe('İlan Detay (e2e)', () => {
     expect((await detail(main.number)).similar.map((s) => s.id)).not.toContain(otherOwner.id);
     await as('yonetici').post(`/api/v1/admin/users/${userId.askida}/activate`, {}).expect(200);
 
-    // Kategori pasife alınınca ilan yayında kalır (karar #32) ama aramaya bağlantı verilmez; ana kategori de sayılır
+    // Kategori (ya da ana kategorisi) kapatılınca ilan herkese kapanır (karar #69); açılınca kendiliğinden geri gelir.
+    // İlanın durumu değişmez. Ayrıntılı denetim: test/urun-bilgisi.e2e-spec.ts
     await as('yonetici').post(`${CATEGORIES}/${sub}/deactivate`).expect(200);
-    expect((await detail(main.number)).category).toMatchObject({ id: sub, searchable: false });
+    await http().get(`${LISTINGS}/${main.number}`).expect(404);
     await as('yonetici').post(`${CATEGORIES}/${sub}/activate`).expect(200);
     await as('yonetici').post(`${CATEGORIES}/${category.main}/deactivate`).expect(200);
-    expect((await detail(main.number)).category).toMatchObject({ id: sub, searchable: false });
+    await http().get(`${LISTINGS}/${main.number}`).expect(404);
     await as('yonetici').post(`${CATEGORIES}/${category.main}/activate`).expect(200);
-    expect((await detail(main.number)).category?.searchable).toBe(true);
+    expect((await detail(main.number)).category).toMatchObject({ id: sub });
+    expect((await prisma.listing.findUniqueOrThrow({ where: { id: main.id } })).status).toBe('PUBLISHED');
   });
 
   it('çıkış yapınca yayında olmayan ilanının fotoğrafı kapanır: ortak bilgisayarda sonraki kişi önbellekten göremez', async () => {

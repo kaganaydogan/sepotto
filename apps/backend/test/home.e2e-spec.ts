@@ -102,7 +102,7 @@ describe('Ana Sayfa (e2e)', () => {
 
   /** Gerçek akışla onay bekleyen ilan */
   async function pending(title: string): Promise<MyListing> {
-    const body = { createKey: randomUUID(), categoryId, title, description: 'Kutusu ve faturası duruyor, çizik yok.', price: 4500 };
+    const body = { createKey: randomUUID(), categoryId, title, description: 'Kutusu ve faturası duruyor, çizik yok.', price: 4500, condition: 'USED', city: 'İstanbul' };
     const l = (await as('satici').post(MY, body).expect(201)).body as MyListing;
     await http()
       .post(`${MY}/${l.id}/photos`)

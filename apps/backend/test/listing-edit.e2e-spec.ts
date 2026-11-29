@@ -120,7 +120,7 @@ describe('İlan Düzenle (e2e)', () => {
   ): Promise<MyListing> {
     const l = (
       await me
-        .post(MY, { createKey: randomUUID(), categoryId, title: `${runId} ${title}`, description: DESCRIPTION, price: 4500 })
+        .post(MY, { createKey: randomUUID(), categoryId, title: `${runId} ${title}`, description: DESCRIPTION, price: 4500, condition: 'USED', city: 'İstanbul' })
         .expect(201)
     ).body as MyListing;
     for (let i = 0; i < photos; i++) await me.upload(`${MY}/${l.id}/photos`, await jpeg(i % 2 ? '#aa3366' : '#3366aa')).expect(201);
@@ -144,6 +144,9 @@ describe('İlan Düzenle (e2e)', () => {
     description: l.description,
     price: l.price,
     currency: l.currency,
+    condition: l.condition,
+    brand: l.brand,
+    city: l.city,
     attributes: l.attributes,
     version: l.updatedAt,
     photoOrder: l.photos.map((p) => p.id),
@@ -161,6 +164,8 @@ describe('İlan Düzenle (e2e)', () => {
         title: `${runId} Düzenlenecek araba`,
         description: DESCRIPTION,
         price: 350000,
+        condition: 'USED',
+        city: 'İstanbul',
         attributes: { kilometre: 120000 },
       })
       .expect(201)).body as MyListing;
@@ -241,7 +246,7 @@ describe('İlan Düzenle (e2e)', () => {
     const l = await listing('Reddedilecek telefon', 'REJECTED');
     expect(l.status).toBe('REJECTED');
     expect(l.statusReason).toBe('Fiyat bilgisi yanlış görünüyor.');
-    await me.patch(`${MY}/${l.id}`, { categoryId: c.phone, title: l.title, description: l.description, price: 4250 }).expect(200);
+    await me.patch(`${MY}/${l.id}`, { categoryId: c.phone, title: l.title, description: l.description, price: 4250, condition: 'USED', city: 'İstanbul' }).expect(200);
     const sent = (await me.post(`${MY}/${l.id}/submit`).expect(200)).body as MyListing;
     expect(sent).toMatchObject({ status: 'PENDING_REVIEW', price: 4250, number: l.number });
     expect((await history(l.id)).at(-1)).toMatchObject({ fromStatus: 'REJECTED', toStatus: 'PENDING_REVIEW' });
@@ -256,7 +261,7 @@ describe('İlan Düzenle (e2e)', () => {
     // ...ama artık düzenlenebilir (pasif ilan herkese kapalı: fotoğraflar doğrudan değişir)
     await me.upload(`${MY}/${l.id}/photos`, await jpeg('#111111')).expect(201);
     const saved = (await me
-      .patch(`${MY}/${l.id}`, { categoryId: c.phone, title: l.title, description: l.description, price: 4100 })
+      .patch(`${MY}/${l.id}`, { categoryId: c.phone, title: l.title, description: l.description, price: 4100, condition: 'USED', city: 'İstanbul' })
       .expect(200)).body as MyListing;
     expect(saved).toMatchObject({ status: 'INACTIVE', price: 4100 });
     expect(saved.photos).toHaveLength(3);

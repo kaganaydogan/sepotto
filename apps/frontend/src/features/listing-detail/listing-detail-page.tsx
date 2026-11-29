@@ -113,15 +113,13 @@ function DetailView({ listing: l }: { listing: ListingDetail }) {
             <h2 id="similar-heading" className="text-lg font-semibold sm:text-xl">
               Benzer ilanlar
             </h2>
-            {l.category.searchable && (
-              <Link
-                to={categorySearchHref(l.category.id)}
-                className="flex items-center gap-1 text-sm font-medium text-primary hover:underline"
-              >
-                {l.category.name} ilanlarının tümü
-                <ArrowRightIcon className="size-4" aria-hidden />
-              </Link>
-            )}
+            <Link
+              to={categorySearchHref(l.category.id)}
+              className="flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+            >
+              {l.category.name} ilanlarının tümü
+              <ArrowRightIcon className="size-4" aria-hidden />
+            </Link>
           </div>
           <ul className="grid grid-cols-2 gap-x-3.5 gap-y-7 sm:gap-x-4 md:grid-cols-4">
             {l.similar.map((s) => (

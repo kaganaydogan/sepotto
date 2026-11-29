@@ -25,7 +25,7 @@ test('bekleyen ilan kuyrukta; açınca fotoğrafları, bilgileri ve sahibiyle do
     title: `Tablet ${uniq()}`,
     to: 'PENDING_REVIEW',
     category: 'telefon',
-    attributes: { durum: 'Az kullanılmış', garanti: true },
+    attributes: { hafiza: '128 GB', garanti: true },
     photos: 2,
     price: 3200,
   })
@@ -57,8 +57,8 @@ test('bekleyen ilan kuyrukta; açınca fotoğrafları, bilgileri ve sahibiyle do
 
   // Bilgiler ve geçmiş
   const info = section(page, 'İlan bilgileri')
-  await expect(info.getByText('Ürün durumu')).toBeVisible()
-  await expect(info.getByText('Az kullanılmış')).toBeVisible()
+  await expect(info.getByText('Hafıza')).toBeVisible()
+  await expect(info.getByText('128 GB')).toBeVisible()
   await expect(info.getByText('2 adet')).toBeVisible()
   await expect(info.getByText(saved.description)).toBeVisible()
   await expect(section(page, 'Durum geçmişi')).toContainText('onaya gönderdi')

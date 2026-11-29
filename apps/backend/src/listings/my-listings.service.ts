@@ -15,7 +15,7 @@ import {
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { AuthUser } from '../auth/decorators.js';
-import { listingTextWhere } from './listing-visibility.js';
+import { isCategoryOpen, listingTextWhere } from './listing-visibility.js';
 import { listingNotFound, photoUrl, stateConflict } from './listings.service.js';
 
 const LIST_SELECT = {
@@ -26,10 +26,11 @@ const LIST_SELECT = {
   statusReason: true,
   price: true,
   currency: true,
+  stock: true,
   createdAt: true,
   updatedAt: true,
   publishedAt: true,
-  category: { select: { name: true, parent: { select: { name: true } } } },
+  category: { select: { name: true, isActive: true, parent: { select: { name: true, isActive: true } } } },
   photos: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }], take: 1, select: { id: true } },
   _count: { select: { photos: true } },
   // İlanın şu anki durumuna geçtiği an (karttaki "Pasife alındı 2 gün önce"): içerik düzenlemesi bunu değiştirmez
@@ -113,6 +114,9 @@ function toListItem(row: Prisma.ListingGetPayload<{ select: typeof LIST_SELECT }
     statusReason: REASON_VISIBLE_STATUSES.includes(row.status) ? row.statusReason : null,
     price: row.price === null ? null : row.price.toNumber(),
     currency: row.currency as Currency,
+    stock: row.stock,
+    // Taslakta kategori yoksa uyarı yok; varsa herkese açık kuralla aynı (listing-visibility.ts)
+    categoryActive: !row.category || isCategoryOpen(row.category),
     categoryPath: row.category ? [row.category.parent?.name, row.category.name].filter(Boolean).join(' › ') : null,
     coverThumbUrl: cover ? photoUrl(cover.id, 'sm') : null,
     photoCount: row._count.photos,

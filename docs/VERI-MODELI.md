@@ -40,7 +40,11 @@ erDiagram
         uuid ownerId
         uuid categoryId
         enum status "DRAFT ... PUBLISHED ... DELETED"
-        decimal price
+        decimal price "yalnız TL, en az 1 (#69)"
+        enum condition "NEW | USED (#69)"
+        string brand "isteğe bağlı; brandKey süzgeç anahtarı"
+        string city "81 ilden biri"
+        int stock "0–999, CHECK kısıtı"
         json attributes "kategoriye özel alan değerleri"
     }
     ListingPhoto {
@@ -70,7 +74,9 @@ ilişkileri yoktur; kim ve hangi kayıt bilgisi kimlik olarak saklanır.
 | Aynı kişinin aynı ilana tek açık şikâyeti | Kısmi benzersiz indeks `WHERE status = 'OPEN'` |
 | Pasif kategori silinmez, eski ilanlar korunur | `Category.isActive` |
 | Silinen ilan fiziksel olarak silinmez | `Listing.status = DELETED` |
-| Türkçe arama hızlı | `Listing.searchText` üzerinde `pg_trgm` GIN indeksi |
+| Türkçe arama hızlı | `Listing.searchText` (başlık + marka + açıklama, `foldForSearch` ile katlanmış, #69) üzerinde `pg_trgm` GIN indeksi |
+| Stok eksiye düşmez, 999'u aşmaz (#69) | `Listing_stock_range` CHECK kısıtı (migration `urun_bilgisi`; Prisma CHECK'i yönetmez, şemada yorumla yazılı) |
+| Marka ve şehir süzgeci hızlı (#69) | `(status, brandKey)` ve `(status, city)` indeksleri |
 | Yayındaki ilanın kaydedilmemiş düzenlemesi ilana sızmaz (#49) | Yeni fotoğraflar ayrı tabloda (`StagedListingPhoto`); ilanı gösteren sorgular yalnız `ListingPhoto`'yu okur |
 
 ## İlan durumları

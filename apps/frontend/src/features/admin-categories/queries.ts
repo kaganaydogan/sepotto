@@ -7,6 +7,7 @@ import type {
   UpdateFieldInput,
 } from '@sepotto/shared'
 import { api } from '@/lib/api'
+import { refreshPublicListings } from '@/features/search/queries'
 
 /** Kategori yönetimi API çağrıları. Bütün anahtarlar ['admin-categories', ...] altında. */
 const KEY = ['admin-categories'] as const
@@ -38,6 +39,8 @@ function useCategoryMutation<TVars>(request: (vars: TVars) => Promise<AdminCateg
       // Üst kategorinin detayı (alt kategori listesi) ve taşımada eski üst kategori de güncellensin
       void queryClient.invalidateQueries({ queryKey: [...KEY, 'detail'], predicate: (q) => q.queryKey[2] !== detail.id })
       void queryClient.invalidateQueries({ queryKey: ['categories'] })
+      // Kategori adı kartlarda, durumu ilanın görünürlüğünde (karar #69): ana sayfa, arama ve ilan sayfası eski kalmasın (#55)
+      refreshPublicListings(queryClient)
     },
   })
 }

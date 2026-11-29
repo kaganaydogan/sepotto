@@ -12,6 +12,9 @@ describe('listingChanges', () => {
     description: 'Az kullanılmış çocuk bisikleti',
     price: 1500,
     currency: 'TRY',
+    condition: 'USED',
+    brand: 'Bisan',
+    city: 'İzmir',
     attributes: { jant: 20, renk: 'Mavi' },
     photoIds: ['a', 'b', 'c'],
   };
@@ -21,6 +24,9 @@ describe('listingChanges', () => {
     description: 'Az kullanılmış çocuk bisikleti',
     price: 1500,
     currency: 'TRY',
+    condition: 'USED' as const,
+    brand: 'Bisan',
+    city: 'İzmir',
     attributes: { renk: 'Mavi', jant: 20, not: null }, // anahtar sırası farklı, boş alan var: değişiklik değil
   };
   const listingChangesOf = (after: Omit<ListingContent, 'photoIds'>, photoIds: string[]) =>
@@ -35,6 +41,17 @@ describe('listingChanges', () => {
     expect(listingChangesOf({ ...next, currency: 'EUR' }, ['a', 'b', 'c'])).toEqual(['price']);
     expect(listingChangesOf({ ...next, price: null }, ['a', 'b', 'c'])).toEqual(['price']);
     expect(listingChangesOf({ ...next, attributes: { jant: 24, renk: 'Mavi' } }, ['a', 'b', 'c'])).toEqual(['attributes']);
+  });
+
+  it('ürün durumu, marka (yazılışı dahil) ve şehir (karar #69)', () => {
+    expect(listingChangesOf({ ...next, condition: 'NEW' }, ['a', 'b', 'c'])).toEqual(['condition']);
+    expect(listingChangesOf({ ...next, brand: 'BISAN' }, ['a', 'b', 'c'])).toEqual(['brand']);
+    expect(listingChangesOf({ ...next, brand: null }, ['a', 'b', 'c'])).toEqual(['brand']);
+    expect(listingChangesOf({ ...next, city: 'Ankara' }, ['a', 'b', 'c'])).toEqual(['city']);
+    expect(describeListingChanges(current, { ...next, condition: 'NEW', city: 'Ankara', photoIds: ['a', 'b', 'c'] }, KEYS)).toEqual([
+      'Ürün durumu',
+      'Şehir',
+    ]);
   });
 
   it('yalnız kapak değiştiyse (fotoğraf başa alındı) "Kapak fotoğrafı"', () => {

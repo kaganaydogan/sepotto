@@ -1,7 +1,7 @@
 import type { APIRequestContext, Page } from '@playwright/test'
 import type { AdminCategoryDetail } from '@sepotto/shared'
 import { expect, test, uniq } from './support/fixtures.ts'
-import { sessionFile } from './support/run-data.ts'
+import { NO_SESSION, sessionFile } from './support/run-data.ts'
 
 /**
  * Yönetim › Kategoriler: temel akış tarayıcıda (yönetici gözünden).
@@ -171,6 +171,7 @@ test.describe('Yönetim › Kategoriler', () => {
     browser,
     baseURL,
     api,
+    createListing,
   }) => {
     const admin = await api('admin')
     const root = rootName('Ev')
@@ -184,6 +185,15 @@ test.describe('Yönetim › Kategoriler', () => {
     })
     expect(draftRes.status(), await draftRes.text()).toBe(201)
     const draftId = ((await draftRes.json()) as { id: string }).id
+    // ...ve yayındaki bir ilan: kategori kapanınca herkese kapanır, açılınca geri gelir (karar #69)
+    const published = await createListing({ title: `Döküm tava ${uniq()}`, categoryId: ids[0] })
+    const guestCtx = await browser.newContext({ baseURL, storageState: NO_SESSION })
+    const guest = await guestCtx.newPage()
+    const guestSees = async () => {
+      await guest.goto(`/ilan/${published.number}`)
+      return guest.getByRole('heading', { level: 1 })
+    }
+    await expect(await guestSees()).toHaveText(published.title)
 
     // Üye tarafı: ilan formunda iki alt kategori de görünüyor
     const ownerCtx = await browser.newContext({ baseURL, storageState: sessionFile('owner') })
@@ -205,8 +215,11 @@ test.describe('Yönetim › Kategoriler', () => {
     await expect(confirm).toContainText(closing)
     await expect(confirm).toContainText('Kayıt silinmez')
     await expect(confirm).toContainText('Yeni ilan verirken bu kategori seçilemez.')
+    await expect(confirm).toContainText('Yayındaki 1 ilan herkese kapanır')
+    await expect(confirm).toContainText('kategori aktifleşince kendiliğinden geri gelir')
     await confirm.getByRole('button', { name: 'Pasife al', exact: true }).click()
     await expect(confirm).toBeHidden()
+    await expect(await guestSees()).toHaveText('İlan bulunamadı')
 
     const closingRow = rootPanel(page).getByRole('listitem').filter({ hasText: closing })
     await expect(closingRow.getByText('Pasif', { exact: true })).toBeVisible()
@@ -230,6 +243,17 @@ test.describe('Yönetim › Kategoriler', () => {
     // Eski ilanın kategori bilgisi korunur
     const draft = (await (await owner.get(`/api/v1/my/listings/${draftId}`)).json()) as { category: { name: string } | null }
     expect(draft.category?.name).toBe(closing)
+
+    // Yeniden aktifleştirince pencere yayındaki ilanın geri geleceğini söyler; ilan misafire yeniden açılır
+    await page.goto(`/yonetim/kategoriler?ana=${rootId}`)
+    await rootPanel(page).getByRole('button', { name: `${closing} alt kategorisi için işlemler` }).click()
+    await page.getByRole('menuitem', { name: 'Aktifleştir' }).click()
+    const activate = dialog(page, 'Kategoriyi aktifleştir')
+    await expect(activate).toContainText('Yayındaki 1 ilan yeniden herkese görünür.')
+    await activate.getByRole('button', { name: 'Aktifleştir', exact: true }).click()
+    await expect(activate).toBeHidden()
+    await expect(await guestSees()).toHaveText(published.title)
+    await guestCtx.close()
   })
 
   test('üye kategori ekleme isteği gönderemez; kayıt oluşmaz', async ({ api }) => {

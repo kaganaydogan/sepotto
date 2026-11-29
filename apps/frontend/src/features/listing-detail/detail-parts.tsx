@@ -34,8 +34,8 @@ export function ListingBreadcrumb({ listing: l }: { listing: ListingDetail }) {
   const items: { label: string; to?: string }[] = [
     { label: 'Ana sayfa', to: '/' },
     { label: 'İlanlar', to: '/ilanlar' },
-    ...(c?.parent ? [{ label: c.parent.name, to: c.searchable ? categorySearchHref(c.parent.id) : undefined }] : []),
-    ...(c ? [{ label: c.name, to: c.searchable ? categorySearchHref(c.id) : undefined }] : []),
+    ...(c?.parent ? [{ label: c.parent.name, to: categorySearchHref(c.parent.id) }] : []),
+    ...(c ? [{ label: c.name, to: categorySearchHref(c.id) }] : []),
   ]
   return (
     <nav aria-label="Sayfa konumu">

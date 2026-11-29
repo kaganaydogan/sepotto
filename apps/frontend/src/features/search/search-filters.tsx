@@ -4,15 +4,7 @@ import { useForm } from 'react-hook-form'
 import type { UseQueryResult } from '@tanstack/react-query'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { XIcon } from 'lucide-react'
-import {
-  CURRENCIES,
-  CURRENCY_SHORT,
-  SEARCH_DAYS,
-  SEARCH_DAYS_LABELS,
-  priceRangeSchema,
-  type CategoryOption,
-  type Currency,
-} from '@sepotto/shared'
+import { SEARCH_DAYS, SEARCH_DAYS_LABELS, priceRangeSchema, type CategoryOption } from '@sepotto/shared'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
@@ -45,7 +37,7 @@ export function FilterPanel({
       <CategoryFilter filters={filters} categories={categories} />
       <PriceFilter
         // Adres değişince (temizle, geri tuşu) form yeni değerlerle baştan kurulur
-        key={`${filters.min}-${filters.max}-${filters.para}`}
+        key={`${filters.min}-${filters.max}`}
         filters={filters}
       />
       <DateFilter filters={filters} />
@@ -133,7 +125,6 @@ function PriceFilter({ filters }: { filters: SearchFilters }) {
     defaultValues: {
       minPrice: filters.min?.toString() ?? '',
       maxPrice: filters.max?.toString() ?? '',
-      currency: filters.para,
     },
   })
   // Yalnız rakam: "1.500" yazan kullanıcıda nokta silinir (Number("1.500") 1,5 olurdu)
@@ -158,7 +149,7 @@ function PriceFilter({ filters }: { filters: SearchFilters }) {
       <form
         noValidate
         onSubmit={handleSubmit((v) =>
-          navigate(searchPageHref(withFilter(filters, { min: v.minPrice, max: v.maxPrice, para: v.currency })), {
+          navigate(searchPageHref(withFilter(filters, { min: v.minPrice, max: v.maxPrice })), {
             preventScrollReset: true,
           }),
         )}
@@ -176,25 +167,9 @@ function PriceFilter({ filters }: { filters: SearchFilters }) {
             {error}
           </p>
         )}
-        <div className="flex gap-1.5">
-          <label className="min-w-0 flex-1">
-            <span className="sr-only">Para birimi</span>
-            <select
-              {...register('currency')}
-              className="h-9 w-full cursor-pointer rounded-md border border-input bg-card px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-            >
-              {CURRENCIES.map((c: Currency) => (
-                <option key={c} value={c}>
-                  {CURRENCY_SHORT[c]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <Button type="submit" variant="outline" className="h-9 bg-card px-4">
-            Uygula
-          </Button>
-        </div>
-        <p className="text-xs text-muted-foreground">Yalnız seçilen para birimindeki ilanlar aranır.</p>
+        <Button type="submit" variant="outline" className="h-9 w-full bg-card px-4">
+          Uygula
+        </Button>
       </form>
     </Section>
   )
@@ -243,7 +218,7 @@ export function ActiveFilters({ filters, categories }: { filters: SearchFilters;
     chips.push({ key: 'kategori', label: name, without: { kategori: undefined } })
   }
   if (hasPrice(filters)) {
-    chips.push({ key: 'fiyat', label: priceLabel(filters), without: { min: undefined, max: undefined, para: 'TRY' } })
+    chips.push({ key: 'fiyat', label: priceLabel(filters), without: { min: undefined, max: undefined } })
   }
   if (filters.tarih) chips.push({ key: 'tarih', label: SEARCH_DAYS_LABELS[filters.tarih], without: { tarih: undefined } })
 

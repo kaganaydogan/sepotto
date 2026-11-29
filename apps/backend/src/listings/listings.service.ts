@@ -3,7 +3,9 @@ import { randomUUID } from 'node:crypto';
 import {
   LISTING_STATUS_LABELS,
   OWNER_EDITABLE_STATUSES,
+  brandKeyOf,
   canTransition,
+  listingSearchText,
   checkAttributes,
   checkListingForSubmit,
   isStaff,
@@ -24,8 +26,12 @@ import type { AuthUser } from '../auth/decorators.js';
 import { CATEGORY_WRITE_LOCK, CategoriesService } from '../categories/categories.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { PhotoStorage, type PhotoSize } from './photo-storage.js';
+import { PUBLIC_VISIBILITY_SELECT, isPubliclyVisible } from './listing-visibility.js';
 
 export type Tx = Prisma.TransactionClient;
+
+/** Stoğu değiştirilebilen durumlar: satışa çıkmış ya da çıkabilecek ilan (karar #69) */
+const STOCK_EDITABLE_STATUSES: readonly ListingStatus[] = ['DRAFT', 'PENDING_REVIEW', 'PUBLISHED', 'REJECTED', 'INACTIVE'];
 
 /** Yüklenen dosya (multer, bellekte). Tarayıcının bildirdiği tür ve ad KULLANILMAZ; içerik sharp ile okunur. */
 export interface UploadedPhoto {
@@ -44,6 +50,10 @@ const MY_LISTING_SELECT = {
   description: true,
   price: true,
   currency: true,
+  condition: true,
+  brand: true,
+  city: true,
+  stock: true,
   attributes: true,
   createdAt: true,
   updatedAt: true,
@@ -87,6 +97,7 @@ export class ListingsService {
       const { id } = await this.prisma.listing.create({
         data: {
           ...data,
+          stock: input.stock,
           ownerId: user.id,
           createKey: input.createKey,
           statusHistory: { create: { toStatus: 'DRAFT', actorId: user.id } },
@@ -109,9 +120,31 @@ export class ListingsService {
     const data = await this.prepareContent(input);
     const { count } = await this.prisma.listing.updateMany({
       where: { id, ownerId: user.id, status: { in: [...OWNER_EDITABLE_STATUSES] } },
-      data,
+      data: { ...data, stock: input.stock },
     });
     if (count === 0) await this.throwNotEditable(user, id);
+    return this.mine(user, id);
+  }
+
+  // ───────────────────────── Stok (karar #69) ─────────────────────────
+
+  /**
+   * Satılabilir adet. Stok içerik değildir: yayındaki ilan yeniden onaya düşmez.
+   * Ham SQL ile yazılır, çünkü Prisma'nın `update`'i `updatedAt`'i değiştirirdi. `updatedAt` ilanın SÜRÜMÜDÜR:
+   * moderatörün kararı (karar #42) ve sahibinin açık düzenleme formu (karar #49) ona bakar; stok değişti diye
+   * "ilan değişti" uyarısı almasınlar. Sahiplik ve durum koşulu aynı UPDATE'in içindedir (yarış olmaz).
+   * Tamamlanan, kaldırılan ve silinen ilanın stoğu değişmez: o ilan bir daha satışa çıkmaz.
+   */
+  async updateStock(user: AuthUser, id: string, stock: number): Promise<MyListing> {
+    const count = await this.prisma.$executeRaw`
+      UPDATE "Listing" SET "stock" = ${stock}
+      WHERE "id" = ${id}::uuid AND "ownerId" = ${user.id}::uuid
+        AND "status" = ANY(${[...STOCK_EDITABLE_STATUSES]}::"ListingStatus"[])`;
+    if (count === 0) {
+      const row = await this.prisma.listing.findFirst({ where: { id, ownerId: user.id }, select: { status: true } });
+      if (!row || row.status === 'DELETED') throw listingNotFound();
+      throw stateConflict(row.status);
+    }
     return this.mine(user, id);
   }
 
@@ -146,6 +179,9 @@ export class ListingsService {
           title: true,
           description: true,
           price: true,
+          condition: true,
+          city: true,
+          stock: true,
           attributes: true,
           _count: { select: { photos: true } },
         },
@@ -160,6 +196,9 @@ export class ListingsService {
           title: l.title,
           description: l.description,
           price: l.price === null ? null : l.price.toNumber(),
+          condition: l.condition,
+          city: l.city,
+          stock: l.stock,
           attributes: asRecord(l.attributes),
           photoCount: l._count.photos,
         },
@@ -295,16 +334,15 @@ export class ListingsService {
       select: {
         storageKey: true,
         thumbKey: true,
-        listing: { select: { ownerId: true, status: true, owner: { select: { status: true } } } },
+        listing: { select: { ownerId: true, ...PUBLIC_VISIBILITY_SELECT } },
       },
     });
     const l = photo?.listing;
+    // Herkes için kural İlan Detay ile aynıdır (kategorisi kapatılan ilanın fotoğrafı da açılmaz, karar #69)
     const allowed =
       !!l &&
       l.status !== 'DELETED' &&
-      (l.ownerId === viewer?.id ||
-        (!!viewer && isStaff(viewer.role) && l.status !== 'DRAFT') ||
-        (l.status === 'PUBLISHED' && l.owner.status === 'ACTIVE'));
+      (l.ownerId === viewer?.id || (!!viewer && isStaff(viewer.role) && l.status !== 'DRAFT') || isPubliclyVisible(l));
     if (!photo || !allowed) throw new ApiException(404, 'PHOTO_NOT_FOUND', 'Fotoğraf bulunamadı');
     return this.storage.absolute(size === 'lg' ? photo.storageKey : photo.thumbKey);
   }
@@ -312,11 +350,12 @@ export class ListingsService {
   // ───────────────────────── Yardımcılar ─────────────────────────
 
   /**
-   * Formdaki içeriği veritabanına hazırlar: kategori seçilebilir mi, özel alanlar türüne uygun mu,
+   * Formdaki İÇERİĞİ veritabanına hazırlar: kategori seçilebilir mi, özel alanlar türüne uygun mu,
    * açıklama ayardaki sınırı aşıyor mu. Hata varsa alan adlarıyla 400 döner. Kategoride olmayan özel alanlar
    * (ör. kategori değiştiyse eskisinin alanları) atılır.
+   * Stok içerik değildir, burada yoktur: taslak kaydı ayrıca yazar, yayındaki ilanın düzenlemesi hiç yazmaz (karar #69).
    */
-  async prepareContent(input: ListingDraftData) {
+  async prepareContent(input: Omit<ListingDraftData, 'stock'>) {
     const errors: FieldErrors = {};
     let fields: CategoryFieldOption[] = [];
     if (input.categoryId) {
@@ -340,8 +379,14 @@ export class ListingsService {
       // Ondalık sayı veritabanına metinden çevrilir: 0.1 + 0.2 gibi kayan nokta hataları fiyata yansımaz
       price: input.price === null ? null : new Prisma.Decimal(input.price.toFixed(2)),
       currency: input.currency,
+      condition: input.condition,
+      // Şema markayı sadeleştirdi (boşluklar); anahtar süzgeçte "Apple" ile "apple"ı aynı sayar
+      brand: input.brand,
+      brandKey: input.brand === null ? null : brandKeyOf(input.brand),
+      city: input.city,
       attributes: attributes.values,
-      searchText: `${input.title} ${input.description}`.toLocaleLowerCase('tr'),
+      // Marka da aranır ("iphone apple" yazan bulur); harfler katlanır ("BISIKLET" = "bisiklet")
+      searchText: listingSearchText(input),
     };
   }
 
@@ -425,6 +470,10 @@ function toMyListing(row: MyListingRow): MyListing {
     description: row.description,
     price: row.price === null ? null : row.price.toNumber(),
     currency: row.currency as Currency,
+    condition: row.condition,
+    brand: row.brand,
+    city: row.city,
+    stock: row.stock,
     attributes: asRecord(row.attributes) as Record<string, AttributeValue>,
     photos: row.photos.map(toPhotoView),
     createdAt: row.createdAt.toISOString(),

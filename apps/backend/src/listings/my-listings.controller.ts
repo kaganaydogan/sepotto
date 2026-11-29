@@ -21,6 +21,7 @@ import {
   photoIdSchema,
   publishedEditSchema,
   reorderPhotosSchema,
+  updateStockSchema,
   type ListingDraftData,
   type ListingLimits,
   type ListingPhotoView,
@@ -29,6 +30,7 @@ import {
   type MyListingListResponse,
   type PublishedEditData,
   type ReorderPhotosInput,
+  type UpdateStockInput,
 } from '@sepotto/shared';
 import { CurrentUser, type AuthUser } from '../auth/decorators.js';
 import { PHOTO_SIZE_HARD_LIMIT_MB, SettingsService } from '../settings/settings.service.js';
@@ -86,6 +88,16 @@ export class MyListingsController {
     @Body({ schema: listingDraftSchema }) body: ListingDraftData,
   ): Promise<MyListing> {
     return this.listings.update(user, id, body);
+  }
+
+  /** Stok (karar #69): yeniden onaya düşmez, ilanın sürümünü değiştirmez. Gövde yalnız `{ stock }` (fazlası 400). */
+  @Patch(':id/stock')
+  updateStock(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: listingIdSchema }) id: string,
+    @Body({ schema: updateStockSchema }) body: UpdateStockInput,
+  ): Promise<MyListing> {
+    return this.listings.updateStock(user, id, body.stock);
   }
 
   /** Onaya gönder. İlanlarım'daki "Yeniden Onaya Gönder" ve "Yeniden yayına al" (pasif ilan) da bunu kullanır. */

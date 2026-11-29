@@ -14,6 +14,7 @@ import sharp from 'sharp';
 import { randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import path from 'node:path';
+import { listingSearchText } from '@sepotto/shared';
 import type { AdminCategoryDetail, AdminListingDetail, ListingSearchResponse, MyListing } from '@sepotto/shared';
 import { loadEnv } from '../src/env.js';
 import { AppModule } from '../src/app.module.js';
@@ -145,7 +146,7 @@ describe('İlan Ara (e2e)', () => {
         currency,
         status: 'PUBLISHED',
         publishedAt: new Date(Date.now() - daysAgo * DAY),
-        searchText: `${title} ${description}`.toLocaleLowerCase('tr'),
+        searchText: listingSearchText({ title, brand: null, description }),
       },
       select: { id: true, number: true, title: true },
     });
@@ -166,6 +167,8 @@ describe('İlan Ara (e2e)', () => {
           title,
           description: 'Kutusu ve faturası duruyor, ekranında çizik yok.',
           price: 4500,
+          condition: 'USED',
+          city: 'İstanbul',
         })
         .expect(201)
     ).body as MyListing;
@@ -192,6 +195,7 @@ describe('İlan Ara (e2e)', () => {
     await published({ title: `${w} iPhone başka alt kategoride`, category: 'tablet', price: 4500 });
     await published({ title: `${w} iPhone pahalı`, price: 9000 });
     await published({ title: `${w} Samsung kelime yok`, price: 4500 });
+    // Karar #69 öncesinden kalmış dolar ilanı (artık kaydedilemez): TL fiyat aralığına karışmaz
     await published({ title: `${w} iPhone dolar`, price: 4500, currency: 'USD' });
 
     // Türkçe büyük harf: "İPHONE" → "iphone" (aranan kelime de tr küçük harfe çevrilir)
@@ -205,56 +209,44 @@ describe('İlan Ara (e2e)', () => {
       expect(item.price).toBeLessThanOrEqual(5000);
     }
 
-    // Ana kategori seçilince alt kategorilerinin hepsi gelir; başka ana kategori hiçbirini getirmez
-    expect((await search({ q: w, categoryId: category.elektronik })).total).toBe(7);
+    // Ana kategori seçilince alt kategorilerinin hepsi gelir; başka ana kategori hiçbirini getirmez.
+    // 6: eski dolar ilanı listelere hiç girmez (TL fiyatlarla karşılaştırılamaz, karar #69)
+    expect((await search({ q: w, categoryId: category.elektronik })).total).toBe(6);
     expect((await search({ q: w, categoryId: category.mobilya })).total).toBe(0);
 
-    // Fiyat aralığı seçilen para biriminde: dolar ilanı yalnız USD aralığında
-    expect(titles(await search({ q: w, minPrice: 4000, maxPrice: 5000, currency: 'USD' }))).toEqual([`${w} iPhone dolar`]);
+    // Eski "para birimi" parametresi artık yok sayılır: aralık her zaman TL
+    expect(titles(await search({ q: `${w} iphone`, categoryId: category.telefon, minPrice: 4000, maxPrice: 5000, currency: 'USD' })).sort()).toEqual(
+      [match.title, atMin.title, atMax.title].sort(),
+    );
+
+    // İngilizce klavye / Caps Lock: "IPHONE" (noktasız I) da bulur; "ı" ile "i" aynı sayılır (karar #69)
+    expect(titles(await search({ q: `${w} IPHONE`, categoryId: category.telefon, minPrice: 4000, maxPrice: 5000 })).sort()).toEqual(
+      [match.title, atMin.title, atMax.title].sort(),
+    );
+    expect((await search({ q: `${w} ıphone`, categoryId: category.telefon, minPrice: 4000, maxPrice: 5000 })).total).toBe(3);
 
     // Yalnız rakamdan oluşan kelime ilan numarasıyla da eşleşir
     expect(titles(await search({ q: String(match.number) }))).toContain(match.title);
   });
 
   // ── Kontrol 2 ──────────────────────────────────────────────────────────────
-  it('2. en yeni ve fiyat sıralaması sunucuda; para birimleri karıştırılmaz', async () => {
+  it('2. en yeni ve fiyat sıralaması sunucuda (fiyat yalnız TL, karar #69)', async () => {
     const w = word('sirala');
     await published({ title: `${w} orta`, price: 200, daysAgo: 2 });
     await published({ title: `${w} ucuz eski`, price: 100, daysAgo: 3 });
     await published({ title: `${w} pahalı yeni`, price: 300, daysAgo: 1 });
-    await published({ title: `${w} dolar`, price: 50, currency: 'USD', daysAgo: 4 });
-    await published({ title: `${w} euro`, price: 10, currency: 'EUR', daysAgo: 5 });
 
-    expect(titles(await search({ q: w }))).toEqual([`${w} pahalı yeni`, `${w} orta`, `${w} ucuz eski`, `${w} dolar`, `${w} euro`]);
-    expect(titles(await search({ q: w, sort: 'oldest' }))).toEqual([
-      `${w} euro`,
-      `${w} dolar`,
-      `${w} ucuz eski`,
-      `${w} orta`,
-      `${w} pahalı yeni`,
-    ]);
-    // 50 $ ve 10 €, 100 TL'den "ucuz" sayılmaz: önce TL kendi içinde, sonra $, sonra €
-    expect(titles(await search({ q: w, sort: 'price_asc' }))).toEqual([
-      `${w} ucuz eski`,
-      `${w} orta`,
-      `${w} pahalı yeni`,
-      `${w} dolar`,
-      `${w} euro`,
-    ]);
-    expect(titles(await search({ q: w, sort: 'price_desc' }))).toEqual([
-      `${w} pahalı yeni`,
-      `${w} orta`,
-      `${w} ucuz eski`,
-      `${w} dolar`,
-      `${w} euro`,
-    ]);
+    expect(titles(await search({ q: w }))).toEqual([`${w} pahalı yeni`, `${w} orta`, `${w} ucuz eski`]);
+    expect(titles(await search({ q: w, sort: 'oldest' }))).toEqual([`${w} ucuz eski`, `${w} orta`, `${w} pahalı yeni`]);
+    expect(titles(await search({ q: w, sort: 'price_asc' }))).toEqual([`${w} ucuz eski`, `${w} orta`, `${w} pahalı yeni`]);
+    expect(titles(await search({ q: w, sort: 'price_desc' }))).toEqual([`${w} pahalı yeni`, `${w} orta`, `${w} ucuz eski`]);
   });
 
   it('2. sayfa değişince filtreler korunur: sayfalar art arda alınınca her ilan bir kez gelir', async () => {
     const w = word('sayfa');
-    // 20 TL + 6 $ telefon ilanı (sayfa boyu 24 → iki sayfa) ve aynı kelimeyle filtre dışı tablet ilanları
+    // 26 telefon ilanı (sayfa boyu 24 → iki sayfa) ve aynı kelimeyle filtre dışı tablet ilanları
     for (let i = 0; i < 26; i++) {
-      await published({ title: `${w} ilan ${i}`, price: 100 + i, currency: i < 20 ? 'TRY' : 'USD', daysAgo: i / 10 });
+      await published({ title: `${w} ilan ${i}`, price: 100 + i, daysAgo: i / 10 });
     }
     await published({ title: `${w} tablet 1`, category: 'tablet' });
     await published({ title: `${w} tablet 2`, category: 'tablet' });
@@ -268,8 +260,9 @@ describe('İlan Ara (e2e)', () => {
       const all = [...titles(p1), ...titles(p2)];
       expect(new Set(all).size).toBe(26);
       expect(all.some((t) => t.includes('tablet'))).toBe(false);
-      // Fiyat sıralamasında 2. sayfanın sonu dolar ilanları (TL grubu bittikten sonra)
-      if (sort !== 'newest') expect(p2.items.map((i) => i.currency)).toEqual(['USD', 'USD']);
+      // Fiyat sıralaması sayfalar arasında da süreklidir: 2. sayfa, 1. sayfanın bittiği yerden devam eder
+      if (sort === 'price_asc') expect(p2.items.map((i) => i.price)).toEqual([124, 125]);
+      if (sort === 'price_desc') expect(p2.items.map((i) => i.price)).toEqual([101, 100]);
       // Listenin dışındaki sayfa boş döner, toplam aynı kalır
       expect(await search({ ...filter, page: 3 })).toMatchObject({ items: [], total: 26 });
     }
@@ -336,9 +329,9 @@ describe('İlan Ara (e2e)', () => {
     const l = await listing(`${w} kendi ilanım`, 'PUBLISHED', 'uye');
     const [mine] = (await search({ q: w }, 'uye')).items;
     expect(Object.keys(mine).sort()).toEqual(
-      ['categoryPath', 'coverThumbUrl', 'currency', 'id', 'isOwn', 'number', 'photoCount', 'price', 'publishedAt', 'title'].sort(),
+      ['categoryPath', 'city', 'condition', 'coverThumbUrl', 'currency', 'id', 'isOwn', 'number', 'photoCount', 'price', 'publishedAt', 'title'].sort(),
     );
-    expect(mine).toMatchObject({ id: l.id, isOwn: true, photoCount: 1, price: 4500 });
+    expect(mine).toMatchObject({ id: l.id, isOwn: true, photoCount: 1, price: 4500, condition: 'USED', city: 'İstanbul' });
     expect((await search({ q: w }, 'baska')).items[0].isOwn).toBe(false);
     // Kapak küçük resmi başka üyeye da açılır (yayındaki ilan)
     await as('baska').get(mine.coverThumbUrl!).expect(200);
@@ -370,11 +363,18 @@ describe('İlan Ara (e2e)', () => {
     await bad('categoryId=abc', 'categoryId');
     await bad('days=3', 'days');
     await bad('sort=price', 'sort');
-    await bad('currency=GBP', 'currency');
+    await bad('condition=REFURBISHED', 'condition');
+    await bad('city=0', 'city');
+    await bad('city=82', 'city');
+    await bad('city=abc', 'city');
+    await bad(`brands=${Array.from({ length: 11 }, (_, i) => `m${i}`).join(',')}`, 'brands');
+    await bad(`brands=${'a'.repeat(41)}`, 'brands');
     await bad('page=0', 'page');
     await bad('page=1001', 'page');
     await bad(`q=${'a'.repeat(101)}`, 'q');
     // Boş değerler yok sayılır ("?minPrice=" fiyat filtresi değildir)
-    await as('uye').get(`${SEARCH}?minPrice=&maxPrice=&categoryId=&days=`).expect(200);
+    await as('uye').get(`${SEARCH}?minPrice=&maxPrice=&categoryId=&days=&condition=&city=&brands=`).expect(200);
+    // Eski adreslerdeki para birimi yok sayılır (fiyat yalnız TL, karar #69)
+    await as('uye').get(`${SEARCH}?currency=GBP`).expect(200);
   });
 });

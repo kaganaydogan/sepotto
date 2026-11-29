@@ -6,8 +6,13 @@ import {
   ownerActionsFor,
   checkAttributes,
   checkListingForSubmit,
+  brandKeyOf,
+  foldForSearch,
   formatPrice,
+  listingSearchText,
   listingDraftSchema,
+  publishedEditSchema,
+  updateStockSchema,
   type CategoryFieldOption,
 } from '@sepotto/shared';
 
@@ -23,6 +28,9 @@ const complete = {
   title: 'Satılık araç',
   description: 'Yirmi karakterden uzun bir açıklama.',
   price: 100,
+  condition: 'USED',
+  city: 'İzmir',
+  stock: 1,
   attributes: { kilometre: 1000, garanti: false },
   photoCount: 1,
 };
@@ -69,9 +77,22 @@ describe('checkListingForSubmit', () => {
     expect(checkListingForSubmit(complete, fields, limits)).toEqual({});
   });
 
-  it('ücretsiz (0 ₺) ilan geçer, fiyatsız ilan geçmez', () => {
-    expect(checkListingForSubmit({ ...complete, price: 0 }, fields, limits)).toEqual({});
-    expect(checkListingForSubmit({ ...complete, price: null }, fields, limits)).toHaveProperty('price');
+  it('fiyat zorunlu ve en az 1 TL: eski "Ücretsiz" (0) ilan yeniden onaya gidemez (karar #69)', () => {
+    expect(checkListingForSubmit({ ...complete, price: 1 }, fields, limits)).toEqual({});
+    expect(checkListingForSubmit({ ...complete, price: 0 }, fields, limits).price).toEqual(['Fiyat en az 1 TL olmalı']);
+    expect(checkListingForSubmit({ ...complete, price: null }, fields, limits).price).toEqual(['Fiyat girin']);
+  });
+
+  it('ürün durumu ve şehir zorunlu', () => {
+    const e = checkListingForSubmit({ ...complete, condition: null, city: null }, fields, limits);
+    expect(e).toEqual({ condition: ['Ürün durumunu seçin'], city: ['Şehir seçin'] });
+  });
+
+  it('stok: onaya giden ilanda en az 1; verilmezse (yayındaki ilanın düzenlemesi) denetlenmez', () => {
+    expect(checkListingForSubmit({ ...complete, stock: 0 }, fields, limits).stock).toEqual([
+      'Satışa çıkacak ilanda stok en az 1 olmalı',
+    ]);
+    expect(checkListingForSubmit({ ...complete, stock: undefined }, fields, limits)).toEqual({});
   });
 
   it('kategori yok / seçilemez', () => {
@@ -101,15 +122,90 @@ describe('listingDraftSchema', () => {
       description: '',
       price: null,
       currency: 'TRY',
+      condition: null,
+      brand: null,
+      city: null,
+      stock: 1,
       attributes: {},
     });
   });
 
+  it('yalnız Türk lirası (karar #69)', () => {
+    expect(listingDraftSchema.safeParse({ currency: 'TRY' }).success).toBe(true);
+    expect(listingDraftSchema.safeParse({ currency: 'USD' }).success).toBe(false);
+  });
+
+  it('şehir yalnız 81 il listesinden', () => {
+    expect(listingDraftSchema.parse({ city: 'İstanbul' }).city).toBe('İstanbul');
+    for (const city of ['Istanbul', 'istanbul', 'Atlantis', '', 34]) {
+      expect(listingDraftSchema.safeParse({ city }).success).toBe(false);
+    }
+  });
+
+  it('ürün durumu: Sıfır / İkinci el', () => {
+    expect(listingDraftSchema.parse({ condition: 'NEW' }).condition).toBe('NEW');
+    expect(listingDraftSchema.safeParse({ condition: 'REFURBISHED' }).success).toBe(false);
+  });
+
+  it('marka: boşluklar sadeleşir, boş yazı "marka yok", sınır ve izinli işaretler', () => {
+    const brand = (v: unknown) => listingDraftSchema.safeParse({ brand: v });
+    expect(brand('  Black   &  Decker ').data?.brand).toBe('Black & Decker');
+    expect(brand('   ').data?.brand).toBeNull();
+    expect(brand("Dr. Oetker").success).toBe(true);
+    expect(brand('Çilek').success).toBe(true);
+    expect(brand('A').success).toBe(false); // en az 2
+    expect(brand('a'.repeat(41)).success).toBe(false);
+    expect(brand('<script>').success).toBe(false);
+    expect(brand('-Apple').success).toBe(false); // harf/rakamla başlar
+  });
+
+  it('marka anahtarı: büyük/küçük harf ve Türkçe I/İ/ı farkı aynı markayı bölmez', () => {
+    for (const same of [['NIKE', 'Nike', 'nike', ' nıke '], ['İKEA', 'IKEA', 'ikea'], ['Black  Decker', 'BLACK DECKER']]) {
+      expect(new Set(same.map(brandKeyOf)).size).toBe(1);
+    }
+    expect(brandKeyOf('NIKE')).toBe('nike');
+    expect(brandKeyOf('Apple')).not.toBe(brandKeyOf('Samsung'));
+  });
+
+  it('stok: 0–999 tam sayı', () => {
+    expect(listingDraftSchema.parse({ stock: 0 }).stock).toBe(0);
+    expect(listingDraftSchema.parse({ stock: 999 }).stock).toBe(999);
+    for (const stock of [-1, 1000, 1.5, '3']) expect(listingDraftSchema.safeParse({ stock }).success).toBe(false);
+  });
+
   it('kuruş: en fazla iki hane (kayan nokta yuvarlama hatası reddedilmez)', () => {
-    // 0.30000000000000004 bilgisayarın yuvarlama artığıdır, kullanıcı 0,30 yazmıştır: kabul edilir (0.30 saklanır)
-    expect(listingDraftSchema.safeParse({ price: 0.1 + 0.2 }).success).toBe(true);
+    // 3.3000000000000003 bilgisayarın yuvarlama artığıdır, kullanıcı 3,30 yazmıştır: kabul edilir (3.30 saklanır)
+    expect(listingDraftSchema.safeParse({ price: 1.1 + 2.2 }).success).toBe(true);
     expect(listingDraftSchema.safeParse({ price: 19.99 }).success).toBe(true);
     expect(listingDraftSchema.safeParse({ price: 1.005 }).success).toBe(false);
+  });
+});
+
+describe('stok ve yayındaki ilanın düzenlemesi (karar #69)', () => {
+  it('stok ucu yalnız { stock } kabul eder: başka alan 400 (yanlışlıkla içerik yazılamaz)', () => {
+    expect(updateStockSchema.safeParse({ stock: 5 }).success).toBe(true);
+    expect(updateStockSchema.safeParse({ stock: 5, price: 1 }).success).toBe(false);
+    expect(updateStockSchema.safeParse({}).success).toBe(false);
+  });
+
+  it('yayındaki ilanın düzenlemesi stoğu taşımaz (stok yeniden onaya bağlı değildir)', () => {
+    const parsed = publishedEditSchema.parse({ version: new Date().toISOString(), photoOrder: [crypto.randomUUID()], stock: 50 });
+    expect(parsed).not.toHaveProperty('stock');
+  });
+});
+
+describe('arama harf katlaması (karar #69)', () => {
+  it('Türkçe küçük harf + "ı" = "i": her yazılış aynı biçime iner, uzunluk değişmez', () => {
+    for (const same of [['BISIKLET', 'BİSİKLET', 'bisiklet', 'Bısıklet'], ['KULAKLIK', 'kulaklık', 'Kulaklik']]) {
+      expect(new Set(same.map(foldForSearch)).size).toBe(1);
+    }
+    expect(foldForSearch('IŞIK')).toBe('işik');
+    expect(foldForSearch('Ünlü Çiçek').length).toBe('Ünlü Çiçek'.length); // önerilerde vurgulama konumu bozulmaz
+  });
+
+  it('ilanın arama metni başlık + marka + açıklama, katlanmış; marka yoksa atlanır', () => {
+    expect(listingSearchText({ title: 'Dağ Bisikleti', brand: 'BIANCHI', description: 'Işıklı' })).toBe('dağ bisikleti bianchi işikli');
+    expect(listingSearchText({ title: 'Kitap', brand: null, description: 'Temiz' })).toBe('kitap temiz');
   });
 });
 

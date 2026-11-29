@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { REJECT_REASON, REMOVE_REASON, expect, test, uniq } from './support/fixtures.ts'
-import { sessionFile } from './support/run-data.ts'
+import { NO_SESSION, sessionFile } from './support/run-data.ts'
 
 /**
  * İlanlarım: temel akış + arama, tarayıcıda.
@@ -218,4 +218,45 @@ test('arama başlık ve ilan numarasıyla çalışır; adres ve kutu yenilemede 
   await expect(page).toHaveURL('/ilanlarim')
   await expect(card(page, lamp.title)).toBeVisible()
   await expect(card(page, shelf.title)).toBeVisible()
+})
+
+test('stok İlanlarım\'dan değişir: yayındaki ilan onaya düşmez; 0 olunca aramadan çıkar, ilan sayfası açık kalır (karar #69)', async ({
+  page,
+  browser,
+  baseURL,
+  createListing,
+  myListing,
+}) => {
+  const l = await createListing({ title: `Tükenecek kupa ${uniq()}`, stock: 2 })
+  await page.goto(`/ilanlarim?q=${encodeURIComponent(l.title)}`)
+  const c = card(page, l.title)
+  await expect(c.getByText('Stok: 2', { exact: true })).toBeVisible()
+
+  await c.getByRole('button', { name: `Stoğu değiştir: ${l.title}` }).click()
+  const dialog = page.getByRole('dialog', { name: 'Stoğu değiştir' })
+  await dialog.getByRole('button', { name: 'Stoğu bir azalt' }).click()
+  await dialog.getByRole('button', { name: 'Stoğu bir azalt' }).click()
+  await expect(dialog.getByLabel('Stok', { exact: true })).toHaveValue('0')
+  await dialog.getByRole('button', { name: 'Kaydet', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  await expect(c.getByText('Tükendi (stok 0)', { exact: true })).toBeVisible()
+  await expect(c.getByText(/Stok 0: ilan listelerde görünmüyor/)).toBeVisible()
+
+  // Sunucuda: stok 0, ilan hâlâ yayında (yeniden onaya düşmedi)
+  expect(await myListing(l.id)).toMatchObject({ stock: 0, status: 'PUBLISHED' })
+
+  // Misafir: aramada yok, ilan sayfası açık
+  const guestCtx = await browser.newContext({ baseURL, storageState: NO_SESSION })
+  const guest = await guestCtx.newPage()
+  await guest.goto(`/ilanlar?q=${encodeURIComponent(l.title)}`)
+  await expect(guest.getByRole('heading', { name: l.title })).toHaveCount(0)
+  await guest.goto(`/ilan/${l.number}`)
+  await expect(guest.getByRole('heading', { level: 1 })).toHaveText(l.title)
+  await guestCtx.close()
+
+  // Geçersiz değer sunucuya gitmez, alanın altında yazar
+  await c.getByRole('button', { name: `Stoğu değiştir: ${l.title}` }).click()
+  await dialog.getByLabel('Stok', { exact: true }).fill('')
+  await dialog.getByRole('button', { name: 'Kaydet', exact: true }).click()
+  await expect(dialog.getByLabel('Stok', { exact: true })).toHaveAccessibleDescription('Stoğu 0 ile 999 arasında tam sayı olarak yazın')
 })

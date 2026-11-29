@@ -161,7 +161,7 @@ test.describe('yatay taşma yok', () => {
 
       // Yayındaki ilanın düzenleme formu ve önizleme penceresi (formun alt çubuğundaki göz simgesi)
       await visit(page, `/ilanlarim/${published.id}/duzenle`)
-      await page.getByRole('button', { name: 'Önizle' }).tap()
+      await page.getByRole('button', { name: 'Önizle', exact: true }).tap()
       await expect(page.getByRole('dialog', { name: 'Önizleme' })).toBeVisible()
       await expectNoHorizontalOverflow(page, 'İlan formu › Önizleme penceresi')
       await page.keyboard.press('Escape')
@@ -183,7 +183,7 @@ test.describe('yatay taşma yok', () => {
         title: `${LONG_WORD} onay bekleyen ilan ${tag}`,
         to: 'PENDING_REVIEW',
         category: 'telefon',
-        attributes: { durum: 'Sıfır', garanti: true },
+        attributes: { hafiza: '64 GB', garanti: true },
         photos: 2,
       })
       for (const path of ['/yonetim', '/yonetim/ilanlar', '/yonetim/ilanlar?durum=tumu', `/yonetim/ilanlar/${pending.id}`]) {
@@ -432,7 +432,9 @@ test.describe('üye, telefonda', () => {
     await pickCategory(page, 'kitap')
     await page.getByLabel('İlan başlığı').fill(title)
     await page.getByLabel('Açıklama').fill('Telefondan dolduruldu; yazılar ve fotoğraf eksiksiz.')
-    await page.getByLabel('Fiyat').fill('90')
+    await page.getByLabel('Fiyat', { exact: true }).fill('90')
+    await page.getByRole('radio', { name: /^İkinci el/ }).tap()
+    await page.getByLabel('Şehir', { exact: true }).selectOption('Ankara')
     await expect(submit).toBeInViewport() // form uzayınca da çubuk yerinde
     await save.tap()
     await expect(page.getByText('Taslak kaydedildi', { exact: true })).toBeVisible()

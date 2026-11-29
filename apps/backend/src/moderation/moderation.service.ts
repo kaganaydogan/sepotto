@@ -7,6 +7,7 @@ import {
   MODERATION_ACTIONS,
   MODERATION_STATUSES,
   canTransition,
+  foldForSearch,
   type AdminListingDetail,
   type AdminListingListItem,
   type AdminListingListQuery,
@@ -24,7 +25,9 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { ApiException } from '../common/api-exception.js';
 import { escapeLike, searchTerms } from '../common/like.js';
 import type { AuthUser } from '../auth/decorators.js';
+import { CATEGORY_WRITE_LOCK } from '../categories/categories.service.js';
 import { photoUrl } from '../listings/listings.service.js';
+import { isCategoryOpen } from '../listings/listing-visibility.js';
 
 /** İşlem geçmişinde ilan işlemlerinin hedef türü (AuditLog.targetType). */
 const AUDIT_TARGET = 'listing';
@@ -60,6 +63,10 @@ const DETAIL_SELECT = {
   description: true,
   price: true,
   currency: true,
+  condition: true,
+  brand: true,
+  city: true,
+  stock: true,
   attributes: true,
   ownerId: true,
   publishedAt: true,
@@ -168,6 +175,8 @@ export class ModerationService {
     const names = new Map(actors.map((a) => [a.id, `${a.firstName} ${a.lastName}`]));
 
     const isOwnListing = row.ownerId === viewer.id;
+    // Ana kategori pasifse alt kategori de seçilemez (karar #32); kapalı kategorideki ilan onaylanamaz (karar #69)
+    const categoryActive = isCategoryOpen(row.category);
     return {
       id: row.id,
       number: row.number,
@@ -177,12 +186,15 @@ export class ModerationService {
       description: row.description,
       price: row.price === null ? null : row.price.toNumber(),
       currency: row.currency as Currency,
+      condition: row.condition,
+      brand: row.brand,
+      city: row.city,
+      stock: row.stock,
       category: row.category && {
         id: row.category.id,
         name: row.category.name,
         parentName: row.category.parent?.name ?? null,
-        // Ana kategori pasifse alt kategori de seçilemez (karar #32)
-        isActive: row.category.isActive && (row.category.parent?.isActive ?? true),
+        isActive: categoryActive,
       },
       attributes: labelAttributes(row.attributes, row.category?.fields ?? []),
       photos: row.photos.map((p) => ({
@@ -219,7 +231,9 @@ export class ModerationService {
           createdAt: h.createdAt.toISOString(),
         }),
       ),
-      allowedActions: isOwnListing ? [] : MODERATION_ACTIONS.filter((a) => canTransition(a, row.status)),
+      allowedActions: isOwnListing
+        ? []
+        : MODERATION_ACTIONS.filter((a) => canTransition(a, row.status) && (a !== 'APPROVE' || categoryActive)),
       isOwnListing,
     };
   }
@@ -270,6 +284,10 @@ export class ModerationService {
     }
 
     await this.prisma.$transaction(async (tx) => {
+      // Onaylarken yönetici kategoriyi aynı anda kapatamasın (kategori yazmaları bu kilidi özel alır)
+      if (action === 'APPROVE') {
+        await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock_shared(${CATEGORY_WRITE_LOCK})`;
+      }
       const l = await tx.listing.findFirst({
         where: { AND: [{ id }, VISIBLE] },
         select: {
@@ -280,6 +298,7 @@ export class ModerationService {
           publishedAt: true,
           updatedAt: true,
           owner: { select: { firstName: true, lastName: true, email: true } },
+          category: { select: { isActive: true, parent: { select: { isActive: true } } } },
         },
       });
       if (!l) throw listingNotFound();
@@ -288,6 +307,15 @@ export class ModerationService {
       }
       if (!canTransition(action, l.status)) throw stateConflict(l.status);
       if (l.updatedAt.getTime() !== new Date(input.version).getTime()) throw listingChanged();
+      // Kapalı kategorideki ilan onaylansa kimse göremezdi (karar #69): moderatör reddeder, sahibi kategori değiştirir
+      const categoryActive = isCategoryOpen(l.category);
+      if (action === 'APPROVE' && !categoryActive) {
+        throw new ApiException(
+          409,
+          'CATEGORY_INACTIVE',
+          'Bu ilanın kategorisi kapatılmış; onaylanırsa kimse göremez. İlanı gerekçesiyle reddedin, sahibi yeni kategori seçip yeniden göndersin.',
+        );
+      }
 
       // İyimser kilit: yalnız okunan durum VE okunan sürüm hâlâ geçerliyse değişir. Bu arada başka bir moderatör
       // karar verdiyse veya sahibi ilanı değiştirdiyse count 0 olur → 409 (ikinci istek satır kilidini bekler).
@@ -342,7 +370,7 @@ function searchWhere(q: string | undefined): Prisma.ListingWhereInput {
       const number = /^\d{1,9}$/.test(term) ? Number(term) : null;
       return {
         OR: [
-          { searchText: { contains: escapeLike(term.toLocaleLowerCase('tr')) } },
+          { searchText: { contains: escapeLike(foldForSearch(term)) } },
           { owner: { firstName: { contains: like, mode: 'insensitive' as const } } },
           { owner: { lastName: { contains: like, mode: 'insensitive' as const } } },
           { owner: { email: { contains: like, mode: 'insensitive' as const } } },

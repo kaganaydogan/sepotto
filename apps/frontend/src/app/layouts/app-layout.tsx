@@ -8,12 +8,14 @@ import { SiteHeader } from './site-header'
  * `wide: true`: beyaz zemin ve geniş alan (ana sayfa, karar #67); alt bilgi de aynı hizaya gelir.
  * `compactFooter: true`: ince alt bilgi; sayfa ekran yüksekliğine kilitlenir (kaydırmasız yasal metinler).
  * `bottomNav: false`: telefondaki alt çubuk (karar #68) kurulmaz; sayfanın kendi alt çubuğu var (İlan Ver formu).
+ * `plain: true`: zemin ana sayfadaki gibi beyaz (genişlik değişmez); ana sayfanın diliyle yenilenen sayfalar (İlan Ver).
  */
 interface RouteHandle {
   fullBleed?: boolean
   wide?: boolean
   compactFooter?: boolean
   bottomNav?: boolean
+  plain?: boolean
 }
 
 /** Sitenin ortak iskeleti: üst menü (kategoriler ve arama içinde) + içerik + alt bilgi.
@@ -24,6 +26,7 @@ export function AppLayout() {
     <AppFrame
       fullBleed={handles.some((h) => h?.fullBleed)}
       wide={handles.some((h) => h?.wide)}
+      plain={handles.some((h) => h?.plain)}
       compactFooter={handles.some((h) => h?.compactFooter)}
       bottomNav={!handles.some((h) => h?.bottomNav === false)}
     >
@@ -39,6 +42,7 @@ export function AppFrame({
   wide = false,
   compactFooter = false,
   bottomNav = true,
+  plain = false,
 }: RouteHandle & { children: React.ReactNode }) {
   // Kaydırmasız sayfa ekrana kilitli: altına sabit çubuk binerse içerik kesilir
   const withBottomNav = bottomNav && !compactFooter
@@ -46,7 +50,7 @@ export function AppFrame({
     <div
       className={cn(
         'flex min-h-svh flex-col',
-        wide ? 'bg-background' : 'bg-muted/60',
+        wide || plain ? 'bg-background' : 'bg-muted/60',
         compactFooter && 'lockable:h-svh lockable:overflow-hidden',
         // Alt çubuğun yüksekliği kadar boşluk: sayfanın sonu (alt bilgi) çubuğun altında kalmasın
         withBottomNav && 'max-md:pb-[calc(3.6rem+1px)]',

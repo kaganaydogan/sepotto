@@ -20,7 +20,7 @@ test('kendi ilanı düzenlemede mevcut alan ve fotoğraflarıyla dolu açılır'
   const l = await createListing({
     title: `Akıllı telefon ${uniq()}`,
     category: 'telefon',
-    attributes: { durum: 'Az kullanılmış', garanti: true },
+    attributes: { hafiza: '128 GB', garanti: true },
     photos: 2,
     price: 8500,
   })
@@ -36,8 +36,8 @@ test('kendi ilanı düzenlemede mevcut alan ve fotoğraflarıyla dolu açılır'
   await expect(page.locator('#kategori')).toContainText('Telefon')
   await expect(page.getByLabel('İlan başlığı')).toHaveValue(l.title)
   await expect(page.getByLabel('Açıklama')).toHaveValue(saved.description)
-  await expect(page.getByLabel('Fiyat')).toHaveValue(/^8\.?500$/)
-  await expect(page.getByLabel('Ürün durumu')).toHaveValue('Az kullanılmış')
+  await expect(page.getByLabel('Fiyat', { exact: true })).toHaveValue(/^8\.?500$/)
+  await expect(page.getByLabel('Hafıza')).toHaveValue('128 GB')
   await expect(page.getByRole('radiogroup', { name: 'Garantisi var' }).getByRole('radio', { name: 'Evet' })).toHaveAttribute(
     'aria-checked',
     'true',
@@ -52,7 +52,7 @@ test('yayındaki ilanın fiyatı ve kapağı değişir: ilan no aynı kalır, il
   const before = await myListing(l.id)
 
   await page.goto(editUrl(l.id))
-  await page.getByLabel('Fiyat').fill('1200')
+  await page.getByLabel('Fiyat', { exact: true }).fill('1200')
   await page.getByRole('button', { name: '2. fotoğrafı kapak yap' }).click()
   await expect(photoTile(page, 1)).toHaveAttribute('src', new RegExp(before.photos[1].id))
   // Kaydedilene kadar ilan değişmez (ara kayıt yok): fiyat da fotoğraf sırası da yayındaki gibi
@@ -109,7 +109,7 @@ test('pasif ilan düzenlenip yeniden yayına gönderilir', async ({ page, create
   await page.goto('/ilanlarim?durum=pasif')
   await page.getByRole('article').filter({ hasText: l.title }).getByRole('link', { name: 'Düzenle', exact: true }).click()
   await expect(page.getByText('Bu ilan pasif', { exact: true })).toBeVisible()
-  await page.getByLabel('Fiyat').fill('250')
+  await page.getByLabel('Fiyat', { exact: true }).fill('250')
   await sidePanel(page).getByRole('button', { name: 'Kaydet ve yayına gönder' }).click()
 
   await expect(page).toHaveURL('/ilanlarim?durum=onay-bekleyen')
@@ -122,13 +122,13 @@ test('kategori değişince eski kategorinin özel alanları formdan da sunucudan
     title: `Yanlış kategorideki ilan ${uniq()}`,
     to: 'REJECTED',
     category: 'telefon',
-    attributes: { durum: 'Kullanılmış', garanti: false },
+    attributes: { hafiza: '256 GB', garanti: false },
   })
 
   await page.goto(editUrl(l.id))
-  await expect(page.getByLabel('Ürün durumu')).toHaveValue('Kullanılmış')
+  await expect(page.getByLabel('Hafıza')).toHaveValue('256 GB')
   await pickCategory(page, 'daire')
-  await expect(page.getByLabel('Ürün durumu')).toHaveCount(0)
+  await expect(page.getByLabel('Hafıza')).toHaveCount(0)
   await expect(page.getByLabel('Oda sayısı')).toHaveValue('')
   await page.getByLabel('Oda sayısı').fill('3')
 

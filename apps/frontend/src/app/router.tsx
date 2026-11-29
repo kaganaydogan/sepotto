@@ -95,7 +95,7 @@ export const router = createBrowserRouter([
           },
           // Herkese açık vitrin (karar #63): arama ve ilan sayfası giriş istemez
           {
-            // İlan Ara (?q=&kategori=&min=&max=&para=&tarih=&sirala=&sayfa=, karar #36, #52)
+            // İlan Ara (?q=&kategori=&min=&max=&durum=&sehir=&marka=&tarih=&sirala=&sayfa=, karar #36, #52, #69)
             path: '/ilanlar',
             lazy: () => import('@/features/search/search-page').then((m) => ({ Component: m.SearchPage })),
           },
@@ -112,14 +112,14 @@ export const router = createBrowserRouter([
                 // İlan Ver. :id = kayıtlı taslak (isteğe bağlı): ilk kayıtta adres değişir, sayfa yeniden kurulmaz
                 path: '/ilan-ver/:id?',
                 // Formun kendi alt çubuğu var (Kaydet, Onaya gönder): telefondaki site çubuğu kurulmaz (karar #68)
-                handle: { bottomNav: false },
+                handle: { bottomNav: false, plain: true },
                 lazy: () =>
                   import('@/features/listing-form/create-listing-page').then((m) => ({ Component: m.CreateListingPage })),
               },
               {
                 // İlan Düzenle: reddedilen, pasif, yayındaki (ve taslak) ilan. Başarıda İlanlarım'a dönülür.
                 path: '/ilanlarim/:id/duzenle',
-                handle: { bottomNav: false },
+                handle: { bottomNav: false, plain: true },
                 lazy: () =>
                   import('@/features/listing-form/create-listing-page').then((m) => ({ Component: m.EditListingPage })),
               },

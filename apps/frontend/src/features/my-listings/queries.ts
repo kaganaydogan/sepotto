@@ -49,3 +49,19 @@ export function useOwnerAction() {
   })
   return { ...mutation, refresh }
 }
+
+/**
+ * Stok (karar #69): yeniden onaya düşmez. 0'a inen ya da 0'dan çıkan ilan listelere girip çıkar: herkese açık
+ * listeler de tazelenir (karar #55).
+ */
+export function useUpdateStock() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, stock }: { id: string; stock: number }) =>
+      api(`/my/listings/${encodeURIComponent(id)}/stock`, { method: 'PATCH', body: { stock } }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: KEY })
+      refreshPublicListings(queryClient)
+    },
+  })
+}

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { ArrowRightIcon, ImageIcon, SearchIcon, XIcon } from 'lucide-react'
-import { formatPrice, type CategoryOption, type SearchListingItem } from '@sepotto/shared'
+import { foldForSearch, formatPrice, type CategoryOption, type SearchListingItem } from '@sepotto/shared'
 import { CategoryIcon } from '@/features/catalog/category-icon-view'
 import { searchHref, useCategoryOptions } from '@/features/catalog/queries'
 import { useListingPreview } from '@/features/search/queries'
@@ -226,7 +226,8 @@ function SearchHint() {
   )
 }
 
-const lower = (s: string) => s.toLocaleLowerCase('tr')
+/** Sunucudaki aramayla aynı katlama: "ELEKTRONIK" yazan "Elektronik" önerisini görür (karar #69) */
+const lower = foldForSearch
 
 function Suggestions({ q, open, onPick, onSubmit }: { q: string; open: boolean; onPick: () => void; onSubmit: () => void }) {
   const { data: categories } = useCategoryOptions()

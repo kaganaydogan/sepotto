@@ -11,7 +11,6 @@ const banner = (page: Page) => page.getByRole('banner')
 const bar = (page: Page) => page.getByRole('navigation', { name: 'Kategoriler' })
 const category = (page: Page) => bar(page).getByRole('link', { name: runData().category.parentName, exact: true })
 const child = (page: Page) => bar(page).getByRole('link', { name: runData().category.children.kitap.name, exact: true })
-const toggle = (page: Page) => bar(page).getByRole('button', { name: `${runData().category.parentName} alt kategorileri` })
 const account = (page: Page) => banner(page).getByRole('button', { name: /^Hesap menüsü/ })
 const searchBox = (page: Page) => banner(page).getByRole('searchbox', { name: 'İlanlarda ara' }).filter({ visible: true })
 const searchForm = (page: Page) => banner(page).getByRole('search').filter({ visible: true })
@@ -241,11 +240,29 @@ test.describe('üye', () => {
     await bar(page).getByRole('button', { name: 'Daha fazla' }).hover()
     await expect(panel(page)).toHaveAttribute('data-state', 'open')
     await expectNoHorizontalOverflow(page, 'Daha fazla paneli @ 1024 px')
+    // Testin kendi kategorisi (gerçek kategorilerde aynı adlı "Kitap" da var); panelde nerede durduğu kategori sayısına
+    // bağlıdır: tekerlekle adım adım aşağı inilir, panel kendi içinde kayarak ona ulaşmalı
+    const group = panel(page)
+      .locator('.category-panel-content > div')
+      .filter({ has: page.getByRole('link', { name: runData().category.parentName, exact: true }) })
+    const target = group.getByRole('link', { name: runData().category.children.kitap.name, exact: true })
     await page.mouse.move(400, 200)
-    await page.mouse.wheel(0, 2000)
-    // Başka kategoride de aynı adlı alt kategori olabilir; test kategorisi listede en sondadır
-    await expect(child(page).last()).toBeInViewport({ ratio: 1 })
-    await child(page).last().click()
+    // Alçak ekranda panel kendi içinde kayar: tekerlek paneli kaydırır (sayfa değil), sonra başa dönülür
+    const scrollTop = () => panel(page).evaluate((el) => el.scrollTop)
+    await page.mouse.wheel(0, 300)
+    await expect.poll(scrollTop).toBeGreaterThan(0)
+    await page.mouse.wheel(0, -2000)
+    await expect.poll(scrollTop).toBe(0)
+    await expect(async () => {
+      // Önce bak, görünmüyorsa bir adım kaydır: hedef zaten görünürken kaydırıp onu geçmeyelim
+      try {
+        await expect(target).toBeInViewport({ ratio: 1, timeout: 300 })
+      } catch (e) {
+        await page.mouse.wheel(0, 120)
+        throw e
+      }
+    }).toPass({ timeout: 10_000 })
+    await target.click()
     const { parentName, children } = runData().category
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${parentName} › ${children.kitap.name}`)
   })
@@ -363,12 +380,16 @@ test.describe('dokunmatik geniş ekran', () => {
 
   test('ok düğmesine dokununca açılır, dışarı dokununca kapanır; ada dokununca kategori açılır', async ({ page }) => {
     await page.goto('/ilanlarim')
-    await toggle(page).tap()
-    await expect(child(page)).toBeVisible()
+    // Çubuktaki ilk kategori: kaç kategorinin satıra sığdığı gerçek kategori adlarına bağlıdır, ilki her zaman sığar
+    const first = bar(page).locator('[data-category]').first()
+    const name = (await first.getByRole('link').first().innerText()).trim()
+    const firstChild = panel(page).getByRole('link').first()
+    await first.getByRole('button', { name: `${name} alt kategorileri` }).tap()
+    await expect(firstChild).toBeVisible()
     await page.touchscreen.tap(900, 850)
-    await expect(child(page)).toBeHidden()
-    await category(page).tap()
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${runData().category.parentName} ilanları`)
+    await expect(firstChild).toBeHidden()
+    await first.getByRole('link', { name, exact: true }).tap()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${name} ilanları`)
   })
 })
 

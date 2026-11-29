@@ -73,18 +73,37 @@ export class CategoriesService {
 
   /** Yönetim listesi: bütün ağaç, pasifler dahil, sıralı. */
   async tree(): Promise<AdminCategoryTree> {
-    const rows = await this.prisma.category.findMany({ select: NODE_FIELDS, orderBy: SIBLING_ORDER });
+    const [rows, published] = await Promise.all([
+      this.prisma.category.findMany({ select: NODE_FIELDS, orderBy: SIBLING_ORDER }),
+      this.publishedCounts(),
+    ]);
     const children = rows.filter((r) => r.parentId !== null);
     const items = rows
       .filter((r) => r.parentId === null)
       .map((root) => {
-        const kids = children.filter((c) => c.parentId === root.id).map((c) => toNode(c, []));
-        return toNode(root, kids);
+        const kids = children.filter((c) => c.parentId === root.id).map((c) => toNode(c, [], published));
+        return toNode(root, kids, published);
       });
     return { items };
   }
 
+  /**
+   * Kategori başına YAYINDAKİ ilan sayısı (karar #69): pasife alma penceresi kaç ilanın herkese kapanacağını gösterir.
+   * Tek sorgu, kategori kimliğine göre gruplu.
+   */
+  private async publishedCounts(): Promise<Map<string | null, number>> {
+    const groups = await this.prisma.listing.groupBy({
+      by: ['categoryId'],
+      // Kategori kapanınca gerçekten kapanacak olanlar: herkese açık kuralın kategori dışındaki kısmı (askıdaki sahibin
+      // ilanı zaten görünmüyor, sayılmaz)
+      where: { status: 'PUBLISHED', owner: { status: 'ACTIVE' }, publishedAt: { not: null } },
+      _count: { _all: true },
+    });
+    return new Map(groups.map((g) => [g.categoryId, g._count._all]));
+  }
+
   async detail(id: string): Promise<AdminCategoryDetail> {
+    const published = await this.publishedCounts();
     const category = await this.prisma.category.findUnique({
       where: { id },
       select: {
@@ -98,11 +117,11 @@ export class CategoriesService {
     });
     if (!category) throw categoryNotFound();
 
-    const children = category.children.map((c) => toNode(c, []));
+    const children = category.children.map((c) => toNode(c, [], published));
     // Detayda `fields` pasifler dahil bütün alanları içerir; özet yalnız aktif alanlardan hesaplanır
     const activeLabels = category.fields.filter((f) => f.isActive).map((f) => f.label);
     return {
-      ...toNode(category, children, activeLabels),
+      ...toNode(category, children, published, activeLabels),
       parent: category.parent,
       fields: category.fields.map(toField),
       createdAt: category.createdAt.toISOString(),
@@ -250,7 +269,8 @@ export class CategoriesService {
   }
 
   /**
-   * Pasife al / aktifleştir (karar #32). Kayıt silinmez; ilanlar kategorisini korur.
+   * Pasife al / aktifleştir (karar #32). Kayıt silinmez; ilanlar kategorisini ve durumunu korur. Pasif kategorideki
+   * yayındaki ilan herkese kapanır, kategori aktifleşince kendiliğinden geri gelir (karar #69, `PUBLIC_LISTING_WHERE`).
    * Durum bu arada başka bir yöneticinin işlemiyle değiştiyse 409.
    */
   async setActive(actor: AuthUser, id: string, active: boolean): Promise<AdminCategoryDetail> {
@@ -416,6 +436,7 @@ export class CategoriesService {
 function toNode(
   row: NodeRow,
   children: AdminCategoryNode[],
+  published: Map<string | null, number>,
   activeLabels = row.fields.map((f) => f.label),
 ): AdminCategoryNode {
   return {
@@ -426,6 +447,7 @@ function toNode(
     isActive: row.isActive,
     // Ana kategoride ilanlar alt kategorilerdedir: toplam gösterilir
     listingCount: row._count.listings + children.reduce((sum, c) => sum + c.listingCount, 0),
+    publishedCount: (published.get(row.id) ?? 0) + children.reduce((sum, c) => sum + c.publishedCount, 0),
     activeFieldCount: activeLabels.length,
     fieldLabels: activeLabels,
     children,

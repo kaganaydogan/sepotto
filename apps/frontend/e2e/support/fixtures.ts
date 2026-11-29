@@ -32,8 +32,15 @@ interface Fixtures {
     to?: ListingTarget
     owner?: Who
     price?: number
+    /** Ürün bilgisi (karar #69). Varsayılan: İkinci el, İstanbul, markasız, 1 adet */
+    condition?: 'NEW' | 'USED'
+    city?: string
+    brand?: string
+    stock?: number
     /** Varsayılan: özel alanı olmayan "Kitap" */
     category?: CategoryKey
+    /** Testin kendi kurduğu bir alt kategori (`category` yerine) */
+    categoryId?: string
     attributes?: Record<string, string | number | boolean>
     /** Fotoğraf sayısı (taslak dışında en az 1); ikincisi farklı renkte */
     photos?: 1 | 2
@@ -62,15 +69,20 @@ export const test = base.extend<Fixtures>({
   createListing: async ({ api }, provide) => {
     await provide(async (opts) => {
       const { title, to = 'PUBLISHED', owner = 'owner', price = 450, category = 'kitap', attributes = {}, photos = 1 } = opts
+      const { condition = 'USED', city = 'İstanbul', brand = null, stock = 1 } = opts
       const me = await api(owner)
       const created = await ok(
         await me.post('/api/v1/my/listings', {
           data: {
             createKey: randomUUID(),
-            categoryId: runData().category.children[category].id,
+            categoryId: opts.categoryId ?? runData().category.children[category].id,
             title,
             description: 'Az kullanıldı, temiz durumda. Elden teslim edilebilir.',
             price,
+            condition,
+            city,
+            brand,
+            stock,
             attributes,
           },
         }),

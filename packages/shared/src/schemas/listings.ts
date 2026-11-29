@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { canTransition, type ListingStatus } from '../listing-status.js';
+import { CITY_NAMES } from '../cities.js';
+import { foldForSearch } from '../search-text.js';
 import type { CategoryFieldOption } from './categories.js';
 
 /*
@@ -16,18 +18,62 @@ export const LISTING_TITLE_MAX = 100;
 export const LISTING_DESCRIPTION_MIN = 20;
 /** Açıklamanın mutlak üst sınırı. Asıl sınır sistem ayarıdır (`maxDescriptionLength`); ayar bunu aşamaz. */
 export const LISTING_DESCRIPTION_HARD_MAX = 10_000;
+/** Fiyat en az 1 TL (karar #69: sepetli satışta "Ücretsiz" yok) */
+export const LISTING_PRICE_MIN = 1;
 export const LISTING_PRICE_MAX = 99_999_999;
 /** Özel alanlar: metin en fazla 200 karakter, sayı 0 – 999.999.999 */
 export const LISTING_TEXT_FIELD_MAX = 200;
 export const LISTING_NUMBER_FIELD_MAX = 999_999_999;
 
+/**
+ * Para birimi. Karar #69'dan beri yeni ilan ve düzenleme yalnız Türk lirasıyla kaydedilir (karar #69): sepetin toplamı
+ * tek birimde hesaplanır, kur çevrimi yoktur. `Currency` eski kayıtlar okunurken gösterim için durur.
+ */
 export const CURRENCIES = ['TRY', 'USD', 'EUR'] as const;
 export type Currency = (typeof CURRENCIES)[number];
-export const CURRENCY_LABELS: Record<Currency, string> = {
-  TRY: 'Türk lirası (₺)',
-  USD: 'ABD doları ($)',
-  EUR: 'Euro (€)',
-};
+export const LISTING_CURRENCY = 'TRY' satisfies Currency;
+
+// ───────────────────────── Ürün bilgisi (karar #69) ─────────────────────────
+
+/** Ürün durumu */
+export const ITEM_CONDITIONS = ['NEW', 'USED'] as const;
+export type ItemCondition = (typeof ITEM_CONDITIONS)[number];
+export const ITEM_CONDITION_LABELS: Record<ItemCondition, string> = { NEW: 'Sıfır', USED: 'İkinci el' };
+
+/** Stok: satılabilir adet. 0 = tükendi (yalnız stok güncellemesiyle; onaya giden ilanda en az 1). */
+export const STOCK_MAX = 999;
+
+/** Marka: isteğe bağlı (kitap, el yapımı ürün gibi markasız şeyler var) */
+export const BRAND_MIN = 2;
+export const BRAND_MAX = 40;
+/** Harf veya rakamla başlar; içinde boşluk ve & ' . + - olabilir ("Black & Decker", "Dr. Oetker", "B&O") */
+const BRAND_PATTERN = /^[\p{L}\p{N}][\p{L}\p{N} &'.+-]*$/u;
+
+/** Baştaki/sondaki boşluk atılır, aradaki birden fazla boşluk teke iner: "  Black   Decker " → "Black Decker" */
+export const normalizeBrand = (brand: string) => brand.trim().replace(/\s+/g, ' ');
+/**
+ * Marka süzgecinin gruplama anahtarı: "APPLE", "Apple", " apple " aynı markadır. Aramadaki katlamayla aynı
+ * (`foldForSearch`): yoksa Türkçe "I" yüzünden "NIKE" ("nıke") ile "Nike" ("nike") iki ayrı marka olurdu.
+ * Veritabanında `brandKey` sütununda durur; adreste de bu yazılır (`/ilanlar?marka=nike`).
+ */
+export const brandKeyOf = (brand: string) => foldForSearch(normalizeBrand(brand));
+
+const brandField = z.preprocess(
+  // Boş yazı "marka yok" demektir
+  (v) => (typeof v === 'string' ? normalizeBrand(v) || null : v),
+  z
+    .string({ error: 'Marka yazı olmalı' })
+    .min(BRAND_MIN, `Marka en az ${BRAND_MIN} karakter olmalı`)
+    .max(BRAND_MAX, `Marka en fazla ${BRAND_MAX} karakter olabilir`)
+    .regex(BRAND_PATTERN, "Markada yalnız harf, rakam, boşluk ve & ' . + - kullanılabilir")
+    .nullable(),
+);
+
+const stockField = z
+  .number({ error: 'Stok sayı olmalı' })
+  .int('Stok tam sayı olmalı')
+  .min(0, 'Stok eksi olamaz')
+  .max(STOCK_MAX, `Stok en fazla ${STOCK_MAX} olabilir`);
 
 /**
  * Sahibinin formda serbestçe kaydedebildiği durumlar (taslak gibi: eksik alan olabilir, fotoğraflar hemen değişir).
@@ -68,12 +114,18 @@ export const listingDraftSchema = z.object({
     .default(''),
   price: z
     .number({ error: 'Fiyat sayı olmalı' })
+    // Taslakta 0 kalabilir (karar #69 öncesinin "Ücretsiz" taslakları kaydedilebilsin); en az 1 TL onaya gönderirken aranır
     .min(0, 'Fiyat eksi olamaz')
     .max(LISTING_PRICE_MAX, 'Fiyat çok yüksek')
     .refine(hasAtMostTwoDecimals, 'Fiyatta en fazla iki ondalık hane olabilir')
     .nullable()
     .default(null),
-  currency: z.enum(CURRENCIES, { error: 'Para birimini seçin' }).default('TRY'),
+  currency: z.literal(LISTING_CURRENCY, { error: 'Fiyat yalnız Türk lirası olarak girilir' }).default(LISTING_CURRENCY),
+  condition: z.enum(ITEM_CONDITIONS, { error: 'Ürün durumunu seçin' }).nullable().default(null),
+  brand: brandField.default(null),
+  city: z.enum(CITY_NAMES, { error: 'Listeden bir şehir seçin' }).nullable().default(null),
+  /** Taslakta da yazılır. Yayındaki ilanın stoğu formdan değil, ayrı uçtan değişir (`updateStockSchema`). */
+  stock: stockField.default(1),
   attributes: z.record(z.string().max(60), attributeValue, { error: 'Özel alanlar geçersiz' }).default({}),
 });
 export type ListingDraftInput = z.input<typeof listingDraftSchema>;
@@ -105,22 +157,45 @@ export type ReorderPhotosInput = z.infer<typeof reorderPhotosSchema>;
  * - `version`: formun açıldığı andaki "son değişiklik" zamanı. İlan bu arada değiştiyse 409 (eski hâlin üstüne yazılmaz).
  * - `photoOrder`: ilanın son fotoğrafları, sırayla (ilk = kapak). Mevcut fotoğraflardan listede olmayan kaldırılır;
  *   düzenlemede yüklenen bekleyen fotoğraflar (`/edit-photos`) listedeyse ilana eklenir.
+ * - Stok burada YOK: stok içerik değildir, değişince ilan yeniden onaya düşmez (`updateStockSchema`, karar #69).
  */
-export const publishedEditSchema = listingDraftSchema.extend({
+export const publishedEditSchema = listingDraftSchema.omit({ stock: true }).extend({
   version: z.iso.datetime({ error: 'Geçersiz sürüm' }),
   photoOrder: z.array(photoIdSchema).min(1, 'En az bir fotoğraf ekleyin').max(50),
 });
 export type PublishedEditInput = z.input<typeof publishedEditSchema>;
 export type PublishedEditData = z.output<typeof publishedEditSchema>;
 
+/**
+ * PATCH /my/listings/:id/stock — satılabilir adet (karar #69). Stok içerik değildir: yayındaki ilan yeniden
+ * onaya düşmez, ilanın sürümü (moderatörün ve açık düzenleme formunun baktığı "son değişiklik") değişmez.
+ * 0 = tükendi: ilan arama ve ana sayfada çıkmaz, ilan sayfasında "Tükendi" yazar.
+ */
+export const updateStockSchema = z.strictObject({ stock: stockField });
+export type UpdateStockInput = z.infer<typeof updateStockSchema>;
+
 /** Yayındaki ilanın düzenlemesinde neyin değiştiği: moderatör inceleme ekranında ve durum geçmişinde görür. */
-export const LISTING_CHANGES = ['category', 'title', 'description', 'price', 'attributes', 'cover', 'photos'] as const;
+export const LISTING_CHANGES = [
+  'category',
+  'title',
+  'description',
+  'price',
+  'condition',
+  'brand',
+  'city',
+  'attributes',
+  'cover',
+  'photos',
+] as const;
 export type ListingChange = (typeof LISTING_CHANGES)[number];
 export const LISTING_CHANGE_LABELS: Record<ListingChange, string> = {
   category: 'Kategori',
   title: 'Başlık',
   description: 'Açıklama',
   price: 'Fiyat',
+  condition: 'Ürün durumu',
+  brand: 'Marka',
+  city: 'Şehir',
   attributes: 'Özellikler',
   cover: 'Kapak fotoğrafı',
   photos: 'Fotoğraflar',
@@ -133,6 +208,9 @@ export interface ListingContent {
   description: string;
   price: number | null;
   currency: string;
+  condition: ItemCondition | null;
+  brand: string | null;
+  city: string | null;
   attributes: Record<string, unknown>;
   photoIds: readonly string[];
 }
@@ -154,6 +232,10 @@ export function listingChanges(
   if (before.title.trim() !== after.title.trim()) changes.push('title');
   if (before.description.trim() !== after.description.trim()) changes.push('description');
   if (money(before.price) !== money(after.price) || before.currency !== after.currency) changes.push('price');
+  if (before.condition !== after.condition) changes.push('condition');
+  // Marka yazımı ("apple" → "Apple") da değişikliktir: ilanda görünen yazı değişir
+  if ((before.brand ?? '') !== (after.brand ?? '')) changes.push('brand');
+  if (before.city !== after.city) changes.push('city');
   const active = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).filter(([k]) => fieldKeys.includes(k)));
   if (stableAttributes(active(before.attributes)) !== stableAttributes(active(after.attributes))) changes.push('attributes');
 
@@ -253,6 +335,10 @@ export interface ListingForSubmit {
   title: string;
   description: string;
   price: number | null;
+  condition: string | null;
+  city: string | null;
+  /** Yayındaki ilanın düzenlemesinde verilmez: stok ayrı uçtan değişir ve yeniden onaya bağlı değildir */
+  stock?: number;
   attributes: Record<string, unknown>;
   photoCount: number;
 }
@@ -279,7 +365,13 @@ export function checkListingForSubmit(
   else if (description.length > limits.maxDescriptionLength)
     errors.description = [`Açıklama en fazla ${limits.maxDescriptionLength} karakter olabilir`];
 
-  if (l.price === null) errors.price = ['Fiyat girin (ücretsiz ise 0 yazın)'];
+  if (l.price === null) errors.price = ['Fiyat girin'];
+  // Eski "Ücretsiz" (0) ilan yeniden onaya giderken fiyat istenir (karar #69)
+  else if (l.price < LISTING_PRICE_MIN) errors.price = [`Fiyat en az ${LISTING_PRICE_MIN} TL olmalı`];
+
+  if (!l.condition) errors.condition = ['Ürün durumunu seçin'];
+  if (!l.city) errors.city = ['Şehir seçin'];
+  if (l.stock !== undefined && l.stock < 1) errors.stock = ['Satışa çıkacak ilanda stok en az 1 olmalı'];
 
   if (l.photoCount < 1) errors.photos = ['En az bir fotoğraf ekleyin'];
   else if (l.photoCount > limits.maxPhotos) errors.photos = [`En fazla ${limits.maxPhotos} fotoğraf eklenebilir`];
@@ -322,6 +414,10 @@ export interface MyListing {
   description: string;
   price: number | null;
   currency: Currency;
+  condition: ItemCondition | null;
+  brand: string | null;
+  city: string | null;
+  stock: number;
   attributes: Record<string, AttributeValue>;
   /** Sıralı; ilk eleman 1. fotoğraf ve aynı zamanda kapaktır (`isCover`). */
   photos: ListingPhotoView[];

@@ -1,11 +1,12 @@
 import {
   checkListingForSubmit,
+  listingDraftSchema,
   type AttributeValue,
   type CategoryFieldOption,
   type CategoryOption,
-  type Currency,
+  type CityName,
   type FieldErrors,
-  type ListingDraftInput,
+  type ItemCondition,
   type ListingLimits,
   type MyListing,
 } from '@sepotto/shared'
@@ -19,8 +20,26 @@ export interface ListingFormValues {
   title: string
   description: string
   price: string
-  currency: Currency
+  /** Ürün bilgisi (karar #69). Stok da yazıldığı gibi metin tutulur. */
+  condition: ItemCondition | null
+  brand: string
+  city: CityName | null
+  stock: string
   attributes: Record<string, string | boolean | null>
+}
+
+/** Sunucuya giden taslak (PATCH /my/listings/:id gövdesi). Fiyat yalnız TL (karar #69). */
+export interface ListingPayload {
+  categoryId: string | null
+  title: string
+  description: string
+  price: number | null
+  currency: 'TRY'
+  condition: ItemCondition | null
+  brand: string | null
+  city: CityName | null
+  stock: number
+  attributes: Record<string, AttributeValue | null>
 }
 
 /**
@@ -40,8 +59,13 @@ export function toFormValues(l: MyListing | null, categories: readonly CategoryO
     categoryId: l?.category?.id ?? null,
     title: l?.title ?? '',
     description: l?.description ?? '',
-    price: l?.price === null || l?.price === undefined ? '' : numberToText(l.price),
-    currency: l?.currency ?? 'TRY',
+    // Karar #69'dan önce dolar/euro ile verilmiş fiyat TL'ye çevrilmez (kur yok): kutu boş açılır, sahibi TL olarak yeniden girer
+    // (karar #69). Aynı sayı TL diye kaydedilseydi fiyat sessizce değişirdi.
+    price: l?.price === null || l?.price === undefined || l.currency !== 'TRY' ? '' : numberToText(l.price),
+    condition: l?.condition ?? null,
+    brand: l?.brand ?? '',
+    city: (l?.city as CityName | null | undefined) ?? null,
+    stock: String(l?.stock ?? 1),
     attributes,
   }
 }
@@ -78,10 +102,16 @@ export function findSubcategory(categories: readonly CategoryOption[], id: strin
 export function toPayload(
   v: ListingFormValues,
   fields: readonly CategoryFieldOption[],
-): { payload: Required<Omit<ListingDraftInput, 'attributes'>> & { attributes: Record<string, AttributeValue | null> }; errors: FieldErrors } {
+): { payload: ListingPayload; errors: FieldErrors } {
   const errors: FieldErrors = {}
   const price = parseLocaleNumber(v.price)
   if (price === 'invalid') errors.price = ['Fiyatı sayı olarak yazın. Örn. 12.500 veya 12500,50']
+  const stockText = v.stock.trim()
+  const stock = /^\d{1,3}$/.test(stockText) ? Number(stockText) : null
+  if (stock === null) errors.stock = ['Stoğu 0 ile 999 arasında tam sayı olarak yazın']
+  // Marka kuralı sunucuyla aynı şemadan (boşluk sadeleşir, izinli işaretler, 2–40 karakter)
+  const brand = listingDraftSchema.shape.brand.safeParse(v.brand)
+  if (!brand.success) errors.brand = [brand.error.issues[0]?.message ?? 'Marka geçersiz']
 
   const attributes: Record<string, AttributeValue | null> = {}
   for (const f of fields) {
@@ -103,7 +133,11 @@ export function toPayload(
       title: v.title.trim(),
       description: v.description.trim(),
       price: price === 'invalid' ? null : price,
-      currency: v.currency,
+      currency: 'TRY',
+      condition: v.condition,
+      brand: brand.success ? brand.data : v.brand.trim() || null,
+      city: v.city,
+      stock: stock ?? 1,
       attributes,
     },
     errors,
@@ -119,10 +153,13 @@ export function checkBeforeSubmit(
   fields: readonly CategoryFieldOption[] | null,
   photoCount: number,
   limits: ListingLimits,
+  /** Yayındaki ilanın düzenlemesi: stok bu akışta yoktur (İlanlarım'dan, onaysız değişir; karar #69) */
+  published = false,
 ): FieldErrors {
   const { payload, errors } = toPayload(v, fields ?? [])
+  if (published) delete errors.stock
   return {
-    ...checkListingForSubmit({ ...payload, photoCount }, fields, limits),
+    ...checkListingForSubmit({ ...payload, stock: published ? undefined : payload.stock, photoCount }, fields, limits),
     ...errors,
   }
 }
@@ -155,24 +192,33 @@ export function readiness(
   fields: readonly CategoryFieldOption[] | null,
   photoCount: number,
   limits: ListingLimits,
+  published = false,
 ) {
-  const problems = checkBeforeSubmit(values, fields, photoCount, limits)
+  const problems = checkBeforeSubmit(values, fields, photoCount, limits, published)
   const ok = (key: string) => !(key in problems)
   const attributesOk = !Object.keys(problems).some((k) => k.startsWith('attributes.'))
+  // Formdaki sırayla (düzen: Kategori, Ürün, Fiyat-stok-şehir, Fotoğraflar)
   const items: ReadinessItem[] = [
     { label: 'Kategori', ok: ok('categoryId'), target: 'kategori' },
     { label: 'Başlık', ok: ok('title'), target: 'title' },
-    { label: 'Açıklama', ok: ok('description'), target: 'description' },
-    { label: 'Fiyat', ok: ok('price'), target: 'price' },
+    { label: 'Ürün durumu', ok: ok('condition'), target: 'condition' },
   ]
   if (fields?.some((f) => f.required)) items.push({ label: 'Zorunlu özellikler', ok: attributesOk, target: 'ozellikler' })
-  items.push({ label: 'En az bir fotoğraf', ok: ok('photos'), target: 'fotograflar' })
+  items.push(
+    { label: 'Açıklama', ok: ok('description'), target: 'description' },
+    { label: 'Fiyat', ok: ok('price'), target: 'price' },
+    ...(published ? [] : [{ label: 'Stok', ok: ok('stock'), target: 'stock' }]),
+    { label: 'Şehir', ok: ok('city'), target: 'city' },
+    { label: 'Fotoğraf', ok: ok('photos'), target: 'fotograflar' },
+  )
   return {
     items,
     done: items.filter((i) => i.ok).length,
     sections: {
       kategori: ok('categoryId'),
-      bilgiler: ok('title') && ok('description') && ok('price') && attributesOk,
+      // Marka isteğe bağlı ama yanlış yazılmışsa (izin verilmeyen işaret) ürün adımı tamam sayılmaz
+      urun: ok('title') && ok('condition') && ok('description') && ok('brand') && attributesOk,
+      satis: ok('price') && ok('stock') && ok('city'),
       fotograflar: ok('photos'),
     },
   }

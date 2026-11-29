@@ -3,18 +3,15 @@ import {
   CheckCircle2Icon,
   CheckIcon,
   CircleDotIcon,
-  CircleIcon,
   CloudOffIcon,
   EyeIcon,
   ImageIcon,
   Loader2Icon,
   SaveIcon,
   SendIcon,
-  ShieldCheckIcon,
-  XIcon,
 } from 'lucide-react'
 import { Link } from 'react-router'
-import { CURRENCIES, CURRENCY_SHORT, formatPrice, type Currency, type ListingPhotoView } from '@sepotto/shared'
+import { ITEM_CONDITION_LABELS, LISTING_PRICE_MIN, formatPrice, type ListingPhotoView } from '@sepotto/shared'
 import { FormField } from '@/components/form-field'
 import { Button } from '@/components/ui/button'
 import {
@@ -32,10 +29,14 @@ import { parseLocaleNumber, type ListingFormValues, type ReadinessItem } from '.
 
 export type Busy = 'save' | 'submit' | null
 
-/** Bir form bölümü: numara (tamamlanınca yeşil tik), başlık, açıklama. */
+/**
+ * Bir form bölümü (ana sayfanın dili, karar #67): kutu ve renkli daire yok; ince çizgiyle ayrılan düz bölüm,
+ * büyük başlık, sağda "2 / 4". Tamamlanan bölümde sayının yanında tik.
+ */
 export function Section({
   id,
   step,
+  total,
   title,
   description,
   done,
@@ -43,33 +44,24 @@ export function Section({
 }: {
   id: string
   step: number
+  total: number
   title: string
-  description: string
+  description?: string
   done: boolean
   children: React.ReactNode
 }) {
   return (
-    <section
-      id={id}
-      aria-labelledby={`${id}-baslik`}
-      className="scroll-mt-36 rounded-2xl bg-card p-5 shadow-xs ring-1 ring-border sm:p-7"
-    >
-      <div className="mb-6 flex gap-3.5">
-        <span
-          className={cn(
-            'grid size-8 shrink-0 place-items-center rounded-full text-sm font-bold transition-colors',
-            done ? 'bg-emerald-600 text-white' : 'bg-primary text-primary-foreground',
-          )}
-        >
-          {done ? <CheckIcon className="size-4.5" aria-label="tamamlandı" /> : step}
+    <section id={id} aria-labelledby={`${id}-baslik`} className="scroll-mt-32 border-b py-9 first:pt-7 last:border-b-0 sm:py-11">
+      <div className="mb-6 flex items-baseline justify-between gap-4">
+        <h2 id={`${id}-baslik`} className="text-[1.3rem] leading-tight font-semibold tracking-tight sm:text-2xl">
+          {title}
+        </h2>
+        <span className="flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground tabular-nums">
+          {done && <CheckIcon className="size-4 text-primary" aria-label="tamamlandı" />}
+          {step} / {total}
         </span>
-        <div>
-          <h2 id={`${id}-baslik`} className="text-lg leading-tight font-semibold">
-            {title}
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">{description}</p>
-        </div>
       </div>
+      {description && <p className="-mt-3 mb-7 max-w-[60ch] text-muted-foreground">{description}</p>}
       {children}
     </section>
   )
@@ -101,9 +93,9 @@ export function SaveState({
         saving
           ? 'bg-muted text-muted-foreground ring-border'
           : dirty
-            ? 'bg-amber-50 text-amber-800 ring-amber-200'
+            ? 'bg-warning-soft text-warning-strong ring-warning/20'
             : savedAt || published
-              ? 'bg-emerald-50 text-emerald-800 ring-emerald-200'
+              ? 'bg-success-soft text-success-strong ring-success/20'
               : 'bg-muted text-muted-foreground ring-border',
       )}
     >
@@ -144,33 +136,32 @@ function formatSavedAt(d: Date): string {
   return today ? time : `${d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' })} ${time}`
 }
 
-/** Fiyat + para birimi tek kutuda. Yazarken ilanda nasıl görüneceği altında gösterilir. */
+/** Fiyat (yalnız TL, karar #69). Yazarken ilanda nasıl görüneceği altında gösterilir. */
 export function PriceField({
   register,
   price,
-  currency,
   error,
 }: {
   register: UseFormRegister<ListingFormValues>
   price: string
-  currency: Currency
   error?: { message?: string }
 }) {
   const parsed = parseLocaleNumber(price)
   const hint =
-    typeof parsed === 'number' ? (
+    // 1 TL altı "Ücretsiz" diye gösterilmez: karar #69'dan beri en az 1 TL
+    typeof parsed === 'number' && parsed >= LISTING_PRICE_MIN ? (
       <>
-        İlanda görünecek: <strong className="font-semibold text-foreground">{formatPrice(parsed, currency)}</strong>
+        İlanda: <strong className="font-semibold text-foreground">{formatPrice(parsed, 'TRY')}</strong>
       </>
     ) : (
-      'Ücretsiz veriyorsanız 0 yazın.'
+      'Türk lirası olarak, en az 1 TL.'
     )
   return (
-    <FormField id="price" label="Fiyat" required error={error} hint={hint}>
+    <FormField id="price" label="Fiyat" error={error} hint={hint}>
       {(a11y) => (
         <div
           className={cn(
-            'flex h-11 max-w-sm overflow-hidden rounded-lg border border-input transition-colors',
+            'flex h-12 overflow-hidden rounded-md border border-input bg-card transition-[border-color,box-shadow] hover:border-foreground',
             'focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50',
             a11y['aria-invalid'] && 'border-destructive ring-3 ring-destructive/20',
           )}
@@ -181,19 +172,11 @@ export function PriceField({
             inputMode="decimal"
             autoComplete="off"
             placeholder="Örn. 12.500"
-            className="min-w-0 flex-1 bg-transparent px-3 text-base font-semibold outline-none placeholder:font-normal placeholder:text-muted-foreground"
+            className="min-w-0 flex-1 bg-transparent px-4 text-[1.1rem] font-semibold tracking-tight outline-none placeholder:font-normal placeholder:text-muted-foreground"
           />
-          <select
-            {...register('currency')}
-            aria-label="Para birimi"
-            className="cursor-pointer border-l bg-muted/60 px-3 text-sm font-semibold outline-none hover:bg-muted"
-          >
-            {CURRENCIES.map((c) => (
-              <option key={c} value={c}>
-                {c === 'TRY' ? 'TL' : c}
-              </option>
-            ))}
-          </select>
+          <span className="grid place-items-center px-4 font-semibold text-muted-foreground" aria-hidden>
+            TL
+          </span>
         </div>
       )}
     </FormField>
@@ -215,39 +198,33 @@ export function ListingCardPreview({
   onOpenPreview: () => void
 }) {
   const price = parseLocaleNumber(values.price)
+  const priced = typeof price === 'number' && price >= LISTING_PRICE_MIN
+  const meta = [values.condition && ITEM_CONDITION_LABELS[values.condition], values.city].filter(Boolean)
   return (
-    <div className={cn('rounded-2xl bg-card p-4 shadow-xs ring-1 ring-border', className)}>
-      <div className="mb-3 flex items-baseline justify-between gap-2">
-        <h2 className="text-sm font-semibold">İlan kartı</h2>
-        <span className="text-xs text-muted-foreground">Aramada böyle görünür</span>
+    <div className={className}>
+      <h2 className="mb-3 text-sm font-normal text-muted-foreground">Aramada böyle görünür</h2>
+      <div className="grid aspect-square place-items-center overflow-hidden rounded-md bg-muted">
+        {cover ? (
+          <img src={cover.thumbUrl} alt="Kapak fotoğrafı" className="size-full object-cover" />
+        ) : (
+          <span className="flex flex-col items-center gap-1.5 text-sm text-muted-foreground">
+            <ImageIcon className="size-6" aria-hidden />
+            Kapak fotoğrafı
+          </span>
+        )}
       </div>
-      <div>
-        <div className="grid aspect-square place-items-center overflow-hidden rounded-lg bg-muted">
-          {cover ? (
-            <img src={cover.thumbUrl} alt="Kapak fotoğrafı" className="size-full object-cover" />
-          ) : (
-            <span className="flex flex-col items-center gap-1.5 text-xs text-muted-foreground">
-              <ImageIcon className="size-7" aria-hidden />
-              Kapak fotoğrafı
-            </span>
-          )}
-        </div>
-        <div className="pt-3">
-          <p className="text-[1.06rem] leading-6 font-bold tracking-tight">
-            {typeof price === 'number' ? formatPrice(price, values.currency) : `— ${CURRENCY_SHORT[values.currency]}`}
-          </p>
-          <p className={cn('mt-0.5 line-clamp-2 text-[0.94rem] leading-[1.35] break-words', !values.title.trim() && 'text-muted-foreground')}>
-            {values.title.trim() || 'İlan başlığı'}
-          </p>
-          <p className="mt-1 truncate text-[0.8rem] leading-5 text-muted-foreground">
-            {categoryPath?.split(' › ').at(-1) ?? 'Kategori seçilmedi'}
-          </p>
-        </div>
-      </div>
-      <Button type="button" variant="ghost" size="lg" className="mt-2 w-full text-primary" onClick={onOpenPreview}>
-        <EyeIcon aria-hidden />
+      <p className={cn('mt-3 text-[1.06rem] leading-6 font-bold tracking-tight', !priced && 'text-muted-foreground/70')}>
+        {priced ? formatPrice(price, 'TRY') : '— TL'}
+      </p>
+      <p className={cn('mt-0.5 line-clamp-2 min-h-[2.7em] leading-[1.35] break-words', !values.title.trim() && 'text-muted-foreground/70')}>
+        {values.title.trim() || 'İlan başlığı'}
+      </p>
+      <p className="mt-1 truncate text-[0.82rem] text-muted-foreground">
+        {meta.length > 0 ? meta.join(' · ') : (categoryPath?.split(' › ').at(-1) ?? 'Ürün durumu · Şehir')}
+      </p>
+      <button type="button" className="mt-3 text-sm font-semibold underline decoration-1 underline-offset-[.28em] hover:text-primary hover:decoration-2" onClick={onOpenPreview}>
         Tam önizleme
-      </Button>
+      </button>
     </div>
   )
 }
@@ -256,6 +233,7 @@ export function ListingCardPreview({
 export function ReadinessCard({
   items,
   done,
+  steps,
   busy,
   submitLabel,
   saveLabel,
@@ -267,6 +245,8 @@ export function ReadinessCard({
 }: {
   items: ReadinessItem[]
   done: number
+  /** Formun adımları ve tamam olup olmadıkları (çizgi ve "2 / 4 adım tamam") */
+  steps: { id: string; done: boolean }[]
   busy: Busy
   submitLabel: string
   /** null: ara kayıt yok (yayındaki ilan); yerine "Vazgeç" çıkar */
@@ -278,99 +258,86 @@ export function ReadinessCard({
   onPreview: () => void
   onJump: (target: string) => void
 }) {
-  const complete = done === items.length
+  const missing = items.filter((i) => !i.ok)
+  const doneSteps = steps.filter((s) => s.done).length
   return (
-    <div className="rounded-2xl bg-card p-5 shadow-xs ring-1 ring-border">
-      <div className="flex items-baseline justify-between">
-        <h2 className="font-semibold">Hazırlık durumu</h2>
-        <span className={cn('text-sm font-medium tabular-nums', complete ? 'text-emerald-700' : 'text-muted-foreground')}>
-          {done}/{items.length}
+    <div className="border-t pt-6">
+      <p className="text-[0.95rem]">
+        <b className="font-semibold tabular-nums">
+          {doneSteps} / {steps.length}
+        </b>{' '}
+        adım tamam
+        <span className="sr-only">
+          {' '}
+          ({done} / {items.length} madde)
         </span>
+      </p>
+      <div className="mt-2.5 mb-3 grid gap-1" style={{ gridTemplateColumns: `repeat(${steps.length}, 1fr)` }} aria-hidden>
+        {steps.map((s) => (
+          <i key={s.id} className={cn('h-[3px] rounded-full transition-colors duration-300', s.done ? 'bg-primary' : 'bg-border')} />
+        ))}
       </div>
-      <div
-        className="mt-3 h-2 overflow-hidden rounded-full bg-muted"
-        role="progressbar"
-        aria-label="Hazırlık"
-        aria-valuemin={0}
-        aria-valuemax={items.length}
-        aria-valuenow={done}
-      >
-        <div
-          className="h-full rounded-full bg-emerald-500 transition-[width] duration-300"
-          style={{ width: `${(done / items.length) * 100}%` }}
-        />
-      </div>
-      <ul className="mt-4 space-y-0.5 text-sm">
-        {items.map((item) => (
-          <li key={item.label}>
-            {item.ok ? (
-              <span className="flex items-center gap-2.5 px-2 py-1.5">
-                <CheckCircle2Icon className="size-4.5 text-emerald-600" aria-hidden />
-                {item.label}
-                <span className="sr-only">(tamam)</span>
-              </span>
-            ) : (
+      {missing.length > 0 ? (
+        <p className="text-sm leading-7 text-muted-foreground">
+          Eksik:{' '}
+          {missing.map((item, i) => (
+            <span key={item.label}>
               <button
                 type="button"
                 onClick={() => onJump(item.target)}
-                className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+                className="font-medium text-foreground underline decoration-1 underline-offset-[.28em] hover:text-primary hover:decoration-2"
               >
-                <CircleIcon className="size-4.5 text-muted-foreground/50" aria-hidden />
-                {item.label}
-                <span className="sr-only">(eksik, alana git)</span>
+                {item.label.toLocaleLowerCase('tr')}
+                <span className="sr-only"> (eksik, alana git)</span>
               </button>
-            )}
-          </li>
-        ))}
-      </ul>
+              {i < missing.length - 1 && ', '}
+            </span>
+          ))}
+        </p>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          <span className="font-semibold text-primary">Her şey hazır.</span> {note ? '' : 'Onaya gönderebilirsiniz.'}
+        </p>
+      )}
 
       {/* Telefonda bu düğmeler yerine ekranın altındaki sabit çubuk görünür */}
-      <div className="mt-5 hidden space-y-2 lg:block">
-        <Button type="button" variant="cta" size="lg" className="h-11 w-full text-[0.95rem]" disabled={busy !== null} onClick={onSubmit}>
-          {busy === 'submit' ? <Loader2Icon className="animate-spin" aria-hidden /> : <SendIcon aria-hidden />}
+      <div className="mt-6 hidden gap-3.5 lg:grid">
+        <Button type="button" variant="cta" size="lg" className="h-12 w-full text-[0.95rem]" disabled={busy !== null} onClick={onSubmit}>
+          {busy === 'submit' && <Loader2Icon className="animate-spin" aria-hidden />}
           {busy === 'submit' ? 'Gönderiliyor…' : submitLabel}
         </Button>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="flex items-center justify-center gap-6 text-[0.92rem]">
           {saveLabel ? (
-            <Button type="button" variant="outline" size="lg" className="h-10" disabled={busy !== null} onClick={onSave}>
-              {busy === 'save' ? <Loader2Icon className="animate-spin" aria-hidden /> : <SaveIcon aria-hidden />}
-              {busy === 'save' ? 'Kaydediliyor' : saveLabel}
-            </Button>
+            <button type="button" disabled={busy !== null} onClick={onSave} className={LINK}>
+              {busy === 'save' ? 'Kaydediliyor…' : saveLabel}
+            </button>
           ) : (
-            <Button asChild variant="outline" size="lg" className="h-10">
-              <Link to="/ilanlarim">
-                <XIcon aria-hidden />
-                Vazgeç
-              </Link>
-            </Button>
+            <Link to="/ilanlarim" className={LINK}>
+              Vazgeç
+            </Link>
           )}
-          <Button type="button" variant="outline" size="lg" className="h-10" onClick={onPreview}>
-            <EyeIcon aria-hidden />
+          <button type="button" onClick={onPreview} className={LINK}>
             Önizle
-          </Button>
+          </button>
         </div>
-        {(note || !complete) && (
-          <p className="pt-1 text-center text-xs text-muted-foreground">
-            {note ?? 'Eksikleri tamamladığınızda onaya gönderebilirsiniz.'}
-          </p>
-        )}
+        {note && <p className="text-center text-xs text-muted-foreground">{note}</p>}
       </div>
     </div>
   )
 }
 
+/** Ana sayfadaki altı çizili metin bağlantısı (karar #67) */
+const LINK = 'font-semibold underline decoration-1 underline-offset-[.28em] transition-colors hover:text-primary hover:decoration-2 disabled:opacity-50'
+
 export function RulesNote() {
   return (
-    <div className="flex gap-3 rounded-2xl bg-primary/[0.04] p-4 text-sm ring-1 ring-primary/10">
-      <ShieldCheckIcon className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden />
-      <p className="leading-relaxed text-muted-foreground">
-        İlanınız moderatör onayından sonra yayımlanır. İlaç, tıbbi malzeme, silah, size ait olmayan
-        ürün ve kişisel bilgi içeren ilanlar kabul edilmez.{' '}
-        <Link to="/kullanim-kosullari" target="_blank" className="font-medium text-primary hover:underline">
-          Kullanım koşulları
-        </Link>
-      </p>
-    </div>
+    <p className="text-[0.82rem] leading-relaxed text-muted-foreground">
+      İlanınız moderatör onayından sonra yayımlanır; genellikle 1 gün içinde. İlaç, tıbbi malzeme, silah, size ait olmayan
+      ürün ve kişisel bilgi içeren ilanlar kabul edilmez.{' '}
+      <Link to="/kullanim-kosullari" target="_blank" className="font-medium text-foreground underline decoration-1 underline-offset-[.28em] hover:text-primary">
+        Kullanım koşulları
+      </Link>
+    </p>
   )
 }
 

@@ -38,6 +38,7 @@ import { cn } from '@/lib/utils'
 import { formatDateTime, formatRelative } from '@/features/admin-users/format'
 import { listingHref } from '@/features/search/search-params'
 import { actionMeta } from './action-meta'
+import { StockControl } from './stock-control'
 
 /** Karttaki zaman: ilanın bu duruma ne zaman geldiği ("Yayınlandı 2 gün önce"); tam tarih üzerine gelince görünür. */
 const DATE_LABEL: Record<OwnerTabStatus, string> = {
@@ -122,6 +123,7 @@ export function ListingCard({
         >
           {formatPrice(l.price, l.currency)}
         </p>
+        <StockControl listing={l} />
         <ListingStatusBadge status={l.status} className="mt-2 sm:hidden" />
       </div>
 
@@ -295,6 +297,15 @@ function StatusNote({ listing: l, className }: { listing: MyListingListItem; cla
           <p>İlanlar genellikle 1 gün içinde incelenir. İnceleme sürerken ilan değiştirilemez.</p>
         </Note>
       )
+    case 'PUBLISHED':
+      if (!l.categoryActive)
+        return (
+          <p className={cn(hint, 'text-warning-strong')}>
+            Kategorisi kapatıldı; ilan şu an kimseye görünmüyor. Düzenleyip yeni bir kategori seçin.
+          </p>
+        )
+      if (l.stock === 0) return <p className={hint}>Stok 0: ilan listelerde görünmüyor, ilan sayfasında "Tükendi" yazıyor.</p>
+      return null
     case 'DRAFT':
       return <p className={hint}>Henüz gönderilmedi. Eksikleri tamamlayıp onaya gönderebilirsiniz.</p>
     case 'INACTIVE':

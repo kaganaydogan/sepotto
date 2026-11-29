@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ImageIcon } from 'lucide-react'
-import { formatPrice, type CategoryFieldOption, type ListingPhotoView } from '@sepotto/shared'
+import { ITEM_CONDITION_LABELS, formatPrice, type CategoryFieldOption, type ListingPhotoView } from '@sepotto/shared'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
 import { formatAttribute, parseLocaleNumber, type ListingFormValues } from './form-model'
@@ -25,9 +25,15 @@ export function ListingPreview({ open, onOpenChange, values, fields, categoryPat
   const [index, setIndex] = useState(0)
   const current = ordered[Math.min(index, ordered.length - 1)]
   const price = parseLocaleNumber(values.price)
-  const details = fields
-    .map((f) => ({ label: f.label, value: formatAttribute(f, values.attributes[f.key] ?? null) }))
-    .filter((d): d is { label: string; value: string } => d.value !== null)
+  // Ürün bilgisi (karar #69) önce, sonra kategoriye özel alanlar
+  const product = [
+    { label: 'Ürün durumu', value: values.condition ? ITEM_CONDITION_LABELS[values.condition] : null },
+    { label: 'Marka', value: values.brand.trim() || null },
+    { label: 'Şehir', value: values.city },
+  ]
+  const details = [...product, ...fields.map((f) => ({ label: f.label, value: formatAttribute(f, values.attributes[f.key] ?? null) }))].filter(
+    (d): d is { label: string; value: string } => d.value !== null,
+  )
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -76,7 +82,7 @@ export function ListingPreview({ open, onOpenChange, values, fields, categoryPat
             {categoryPath && <p className="text-xs text-muted-foreground">{categoryPath}</p>}
             <h2 className="text-xl leading-snug font-bold break-words">{values.title.trim() || 'Başlık yazılmadı'}</h2>
             <p className="text-2xl font-bold text-primary">
-              {typeof price === 'number' ? formatPrice(price, values.currency) : 'Fiyat belirtilmedi'}
+              {typeof price === 'number' ? formatPrice(price, 'TRY') : 'Fiyat belirtilmedi'}
             </p>
             {details.length > 0 && (
               <dl className="divide-y rounded-xl border text-sm">

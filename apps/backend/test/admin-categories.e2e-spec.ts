@@ -223,7 +223,7 @@ describe('Yönetim › Kategoriler (e2e)', () => {
     const child = await createCategory('Kitap', root.id);
     const other = await createCategory('Oyun', root.id);
     const listing = await prisma.listing.create({
-      data: { ownerId: ids.uye, categoryId: child.id, title: 'Eski ilan', status: 'PUBLISHED' },
+      data: { ownerId: ids.uye, categoryId: child.id, title: 'Eski ilan', status: 'PUBLISHED', publishedAt: new Date() },
     });
 
     const before = (await activeOptions()).find((r) => r.id === root.id)!;
@@ -237,7 +237,10 @@ describe('Yönetim › Kategoriler (e2e)', () => {
     expect(row).toMatchObject({ name: cat('Kitap'), isActive: false, parentId: root.id });
     // Yönetim listesinde pasif olarak durur
     const adminRoot = (await tree()).items.find((r) => r.id === root.id)!;
-    expect(adminRoot.children.find((c) => c.id === child.id)).toMatchObject({ isActive: false, listingCount: 1 });
+    // Pasife alma penceresi yayındaki ilan sayısını gösterir (karar #69: bu ilanlar herkese kapanır); ana kategoride toplam
+    expect(adminRoot.children.find((c) => c.id === child.id)).toMatchObject({ isActive: false, listingCount: 1, publishedCount: 1 });
+    expect(adminRoot).toMatchObject({ listingCount: 1, publishedCount: 1 });
+    expect(((await admin.get(`${API}/${child.id}`).expect(200)).body as AdminCategoryDetail).publishedCount).toBe(1);
     // Aktif listeden (ilan verirken seçilebilenler) çıkar
     const after = (await activeOptions()).find((r) => r.id === root.id)!;
     expect(after.children.map((c) => c.id)).toEqual([other.id]);

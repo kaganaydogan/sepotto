@@ -125,6 +125,8 @@ describe('Yönetim › İlanlar ve İlan İnceleme (e2e)', () => {
           title,
           description: 'Kutusu ve faturası duruyor, ekranında çizik yok.',
           price: 12500,
+          condition: 'USED',
+          city: 'İstanbul',
           attributes: { marka: 'Örnek Marka' },
         })
         .expect(201)
