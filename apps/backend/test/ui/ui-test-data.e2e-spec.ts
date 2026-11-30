@@ -12,6 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../../src/generated/prisma/client.js';
+import { CATEGORY_AUDIT } from '../../src/categories/categories.service.js';
 import { assertTestTarget, testTarget } from '../test-target.js';
 
 const BACKEND = fileURLToPath(new URL('../..', import.meta.url));
@@ -20,8 +21,8 @@ const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: targ
 const runs = mkdtempSync(path.join(tmpdir(), 'sepotto-ui-runs-'));
 
 const newRun = () => path.join(runs, randomBytes(4).toString('hex'));
-const script = (args: string) =>
-  execSync(`pnpm exec tsx test/ui/ui-test-data.ts ${args}`, { cwd: BACKEND, env: process.env, stdio: 'pipe' });
+const script = (args: string, env: Record<string, string> = {}) =>
+  execSync(`pnpm exec tsx test/ui/ui-test-data.ts ${args}`, { cwd: BACKEND, env: { ...process.env, ...env }, stdio: 'pipe' });
 /** Kurulumdan hemen sonraki kayıt dosyaları: bir test bozduğu dosyayı düzeltemeden kırılırsa tur sonu bunlarla temizler */
 const originals = new Map<string, string>();
 const setup = (dir: string, ownerPid = process.pid) => {
@@ -273,6 +274,62 @@ describe('Arayüz testi verisi: test hedefi ve tur izolasyonu', () => {
     expect(await categoriesLeft(mb.categoryIds)).toBe(0);
     expect(existsSync(b)).toBe(false);
     cleanup(next);
+  }, 180_000);
+
+  it('temizlik yarıda kesilirse (dosya silinemedi) yeniden denenir: ikinci deneme kalanı bulur, tur klasörü ancak o zaman kalkar', async () => {
+    // Gerileme testi: ilan ve işlem geçmişi kayıtları fotoğraf klasörlerinden ÖNCE siliniyordu. Dosya silme hata verince ikinci
+    // deneme ilanı ve yöneticinin açtığı kategoriyi bulduran kaydı bulamıyor, "başarılı" bitip fotoğraf klasörünü ve kategoriyi
+    // sahipsiz bırakıyor, tur klasörünü de siliyordu.
+    const a = newRun();
+    const b = newRun();
+    setup(a);
+    setup(b);
+    const ma = manifest(a);
+    const mb = manifest(b);
+    const roleIn = (ids: string[], role: 'ADMIN' | 'MEMBER') =>
+      prisma.user.findFirstOrThrow({ where: { id: { in: ids }, role }, select: { id: true } });
+    const [ownerA, adminA, ownerB] = await Promise.all([roleIn(ma.userIds, 'MEMBER'), roleIn(ma.userIds, 'ADMIN'), roleIn(mb.userIds, 'MEMBER')]);
+    // A: iki fotoğraflı ilan + yöneticinin "arayüzden" açtığı kategori (aidiyeti yalnız işlem geçmişinde); B: bir fotoğraflı ilan
+    const photoDir = (id: string) => path.join(target.storageDir, 'listings', id);
+    const listingWithPhoto = async (ownerId: string) => {
+      const { id } = await prisma.listing.create({ data: { ownerId, title: `Temizlik denemesi ${path.basename(a)}` }, select: { id: true } });
+      mkdirSync(photoDir(id), { recursive: true });
+      writeFileSync(path.join(photoDir(id), 'foto-lg.webp'), 'x');
+      return id;
+    };
+    const listingsA = [await listingWithPhoto(ownerA.id), await listingWithPhoto(ownerA.id)];
+    const listingB = await listingWithPhoto(ownerB.id);
+    const adminCategory = (await prisma.category.create({ data: { name: `Yönetici kategorisi ${path.basename(a)}` }, select: { id: true } })).id;
+    await prisma.auditLog.create({
+      data: { actorId: adminA.id, action: CATEGORY_AUDIT.CREATE, targetType: 'category', targetId: adminCategory },
+    });
+
+    // 1. deneme: ilk fotoğraf klasörü silindikten sonra hata (Windows'un kilitlediği dosya gibi)
+    expect(() => script(`cleanup "${a}"`, { UI_TEST_DATA_FAULT: 'after-first-photo-dir' })).toThrow();
+    expect(existsSync(a)).toBe(true); // tur klasörü yerinde
+    expect(listingsA.filter((id) => existsSync(photoDir(id)))).toHaveLength(1); // biri silindi, öbürü kaldı
+    // Veritabanına hiç dokunulmadı: yeniden deneme her şeyi yeniden bulabilir
+    expect(await prisma.listing.count({ where: { id: { in: listingsA } } })).toBe(2);
+    expect(await usersLeft(ma.userIds)).toBe(10);
+    expect(await categoriesLeft([...ma.categoryIds, adminCategory])).toBe(5);
+    expect(await prisma.auditLog.count({ where: { targetId: adminCategory } })).toBe(1);
+
+    // 2. deneme: kalan klasör, ilanlar, yöneticinin kategorisi ve hesaplar temizlenir; tur klasörü ancak şimdi kalkar
+    cleanup(a);
+    expect(listingsA.filter((id) => existsSync(photoDir(id)))).toHaveLength(0);
+    expect(await prisma.listing.count({ where: { id: { in: listingsA } } })).toBe(0);
+    expect(await categoriesLeft([...ma.categoryIds, adminCategory])).toBe(0);
+    expect(await prisma.auditLog.count({ where: { targetId: adminCategory } })).toBe(0);
+    expect(await usersLeft(ma.userIds)).toBe(0);
+    expect(existsSync(a)).toBe(false);
+    // B'ye dokunulmadı
+    expect(existsSync(photoDir(listingB))).toBe(true);
+    expect(await prisma.listing.count({ where: { id: listingB } })).toBe(1);
+    expect(await usersLeft(mb.userIds)).toBe(10);
+    expect(await categoriesLeft(mb.categoryIds)).toBe(4);
+    cleanup(b);
+    expect(existsSync(photoDir(listingB))).toBe(false);
+    expect(await prisma.listing.count({ where: { id: listingB } })).toBe(0);
   }, 180_000);
 
   it('kayıt dosyası olmayan turun klasörü tur sonunda silinmez', async () => {

@@ -422,6 +422,14 @@ async function cleanupStaleRuns(currentDir: string) {
   }
 }
 
+/**
+ * Temizliğin yeniden denenebilirliğini sınayan hata noktası. YALNIZ `ui-test-data.e2e-spec.ts` açar (`UI_TEST_DATA_FAULT`); bir
+ * yazma/silme işlemi yapmaz, yalnız o noktada hata fırlatır (ör. Windows'un kilitlediği bir dosya gibi).
+ */
+function injectedFault(point: 'after-first-photo-dir') {
+  if (process.env.UI_TEST_DATA_FAULT === point) throw new Error(`Deneme hatası (${point}): temizlik yarıda kesildi.`);
+}
+
 function isAlive(pid: number) {
   try {
     process.kill(pid, 0); // sinyal göndermez, yalnız sürecin varlığına bakar
@@ -489,7 +497,13 @@ async function verifiedRunRecords(m: Manifest): Promise<{ userIds: string[]; cat
   return { userIds, categoryIds };
 }
 
-/** Yalnız turun DOĞRULANMIŞ kimlikleri: hesaplar, bu hesapların ilanları, turca açıldığı kanıtlanmış kategoriler. */
+/**
+ * Yalnız turun DOĞRULANMIŞ kimlikleri: hesaplar, bu hesapların ilanları, turca açıldığı kanıtlanmış kategoriler.
+ * Yeniden denenebilir: silinecek her şey önce hesaplanır; sonra DOSYALAR silinir, onları bulduran kayıtlar (ilan, işlem geçmişi)
+ * yerinde dururken; en son veritabanı kayıtları TEK transaction'da (ya hepsi ya hiçbiri). Bir adım hata verirse (ör. Windows'un
+ * kilitlediği dosya) kayıtlar yerinde kalır, tur klasörü kalkmaz (`cleanupRunDir`), sonraki deneme aynı listeyi yeniden çıkarır;
+ * zaten silinmiş klasör sorun değildir (`force`).
+ */
 async function cleanupRun(m: Manifest) {
   const verified = await verifiedRunRecords(m); // ilk silmeden önce
   const userIds = verified.userIds;
@@ -500,43 +514,47 @@ async function cleanupRun(m: Manifest) {
   const listingIds = listings.map((l) => l.id);
   const categoryIds = verified.categoryIds;
 
-  // Kendiliğinden silinmeyen bağlar önce (konuşma/şikâyet sonra dolacak; şimdiden temizlenir)
-  await prisma.message.deleteMany({ where: { senderId: { in: userIds } } });
-  await prisma.conversation.deleteMany({
-    where: {
-      OR: [
-        { listingId: { in: listingIds } },
-        { buyerId: { in: userIds } },
-        { sellerId: { in: userIds } },
-      ],
-    },
-  });
-  await prisma.report.deleteMany({
-    where: {
-      OR: [{ listingId: { in: listingIds } }, { reporterId: { in: userIds } }],
-    },
-  });
-  await prisma.auditLog.deleteMany({
-    where: {
-      OR: [
-        { actorId: { in: userIds } },
-        { targetId: { in: [...listingIds, ...userIds, ...categoryIds] } },
-      ],
-    },
-  });
-  // Fotoğraf, bekleyen fotoğraf ve durum geçmişi kayıtları ilanla birlikte silinir (cascade); dosyaları ayrıca
-  await prisma.listing.deleteMany({ where: { id: { in: listingIds } } });
+  // 1) Dosyalar (fotoğraflar ve bekleyen fotoğraflar `listings/<ilan>/` altında)
   const storage = new PhotoStorage();
-  for (const id of listingIds)
+  for (const id of listingIds) {
     await rm(path.join(storage.root, 'listings', id), {
       recursive: true,
       force: true,
     });
-  // Oturum, hesap başvurusu ve bildirimler kullanıcıyla birlikte silinir (cascade)
-  await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    injectedFault('after-first-photo-dir');
+  }
 
-  // Yalnız doğrulanmış kimlikler (üst kategoriye göre toplu silme yok); özel alanlar cascade
-  await prisma.category.deleteMany({ where: { id: { in: categoryIds } } });
+  // 2) Kayıtlar tek transaction'da. Kendiliğinden silinmeyen bağlar önce (konuşma/şikâyet sonra dolacak; şimdiden
+  // temizlenir). Fotoğraf, bekleyen fotoğraf ve durum geçmişi ilanla; oturum, başvuru ve bildirim kullanıcıyla birlikte silinir
+  // (cascade). Kategoriler yalnız doğrulanmış kimliklerle (üst kategoriye göre toplu silme yok); özel alanları cascade.
+  await prisma.$transaction([
+    prisma.message.deleteMany({ where: { senderId: { in: userIds } } }),
+    prisma.conversation.deleteMany({
+      where: {
+        OR: [
+          { listingId: { in: listingIds } },
+          { buyerId: { in: userIds } },
+          { sellerId: { in: userIds } },
+        ],
+      },
+    }),
+    prisma.report.deleteMany({
+      where: {
+        OR: [{ listingId: { in: listingIds } }, { reporterId: { in: userIds } }],
+      },
+    }),
+    prisma.auditLog.deleteMany({
+      where: {
+        OR: [
+          { actorId: { in: userIds } },
+          { targetId: { in: [...listingIds, ...userIds, ...categoryIds] } },
+        ],
+      },
+    }),
+    prisma.listing.deleteMany({ where: { id: { in: listingIds } } }),
+    prisma.user.deleteMany({ where: { id: { in: userIds } } }),
+    prisma.category.deleteMany({ where: { id: { in: categoryIds } } }),
+  ]);
 
   if (userIds.length || categoryIds.length) {
     console.log(
