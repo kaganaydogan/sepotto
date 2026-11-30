@@ -20,9 +20,22 @@ export function configureApp(app: INestApplication) {
   return app;
 }
 
-/** "" → ayarlanmaz · "1" → 1 (önündeki proxy sayısı) · "loopback" / "10.0.0.5" → olduğu gibi */
-function parseTrustProxy(value: string | undefined): number | string | undefined {
+/**
+ * "" → ayarlanmaz · "1" → 1 (önündeki proxy sayısı) · "loopback" / "10.0.0.5" / "10.0.0.0/8" → olduğu gibi.
+ * "false" ve "0": önünde proxy yok (ayarlanmaz). "Herkese güven" (true, *, all) KABUL EDİLMEZ: o zaman istemci X-Forwarded-For'u
+ * kendisi yazıp IP başına istek sınırını (giriş, kayıt) atlatabilirdi. Yanlış değerde uygulama açıklamalı bir hatayla başlamaz (sessizce yanlış IP kullanılmaz).
+ */
+export function parseTrustProxy(value: string | undefined): number | string | undefined {
   const v = value?.trim();
-  if (!v) return undefined;
-  return /^\d+$/.test(v) ? Number(v) : v;
+  if (!v || /^false$/i.test(v)) return undefined; // false: önünde proxy yok
+  if (/^\d+$/.test(v)) {
+    const hops = Number(v);
+    return hops >= 1 ? hops : undefined; // 0: önünde proxy yok
+  } else if (!/^(true|all|\*)$/i.test(v)) {
+    return v;
+  }
+  throw new Error(
+    `TRUST_PROXY="${v}" geçersiz: önündeki ters proxy sayısını (ör. 1) ya da proxy adresini (ör. loopback, 10.0.0.5) yazın. ` +
+      'Herkese güvenmek istek sınırlarını etkisiz bırakır.',
+  );
 }

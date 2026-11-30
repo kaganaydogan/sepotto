@@ -14,6 +14,17 @@ try {
 
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
 
+/**
+ * Test veritabanı hazırlanırken (`test/test-target.ts`) beklenen veritabanının adı verilir: seed yazmaya başlamadan bağlandığı
+ * veritabanını sunucuya sorar, başka bir veritabanıysa hiçbir şey yazmadan durur.
+ */
+async function assertExpectedDatabase() {
+  const expected = process.env.SEED_EXPECT_DATABASE;
+  if (!expected) return;
+  const [row] = await prisma.$queryRaw<{ name: string }[]>`SELECT current_database() AS name`;
+  if (row?.name !== expected) throw new Error(`Seed durduruldu: bağlanılan veritabanı "${row?.name}", beklenen "${expected}".`);
+}
+
 const TEST_PASSWORD = 'OrnekSifre1';
 
 const users = [
@@ -66,6 +77,7 @@ const settings: Record<string, unknown> = {
 };
 
 async function main() {
+  await assertExpectedDatabase();
   const passwordHash = await argon2.hash(TEST_PASSWORD);
   for (const u of users) {
     await prisma.user.upsert({

@@ -58,6 +58,7 @@ const MY_LISTING_SELECT = {
   attributes: true,
   createdAt: true,
   updatedAt: true,
+  contentVersion: true,
   category: { select: { id: true, name: true, parentId: true, parent: { select: { name: true } } } },
   photos: { orderBy: PHOTO_ORDER, select: { id: true, width: true, height: true, isCover: true } },
 } satisfies Prisma.ListingSelect;
@@ -119,16 +120,22 @@ export class ListingsService {
   /**
    * Taslak kaydet (eksik alan serbest). Yalnız düzenlenebilir durumdaki kendi ilanı. Stok gönderilmediyse yazılmaz
    * (Prisma `undefined`ı atlar): açık formun kaydı başka yerden değiştirilmiş stoğu ezmez.
-   * `version` geldiyse sürüm aynı UPDATE'in koşuludur (yarış olmaz): ilan bu arada değiştiyse hiçbir alan yazılmaz, 409.
+   * İçerik sürümü (`contentVersion`, zorunlu) aynı UPDATE'in koşuludur (yarış olmaz) ve kayıtla bir artar: ilan bu arada başka
+   * sekmede kaydedildiyse hiçbir alan yazılmaz, 409. Fotoğraf ve stok işlemleri sürümü değiştirmez (karar #73).
+   * Yanıt, AYNI transaction'da okunur: UPDATE'in tuttuğu satır kilidi commit'e kadar sürer, başka bir kayıt araya giremez. Yanıt
+   * bu isteğin yazdığı içerik ve sürümdür (ayrı okumada başka sekmenin içeriği ve sürümü dönebilir, form onunla devam edip
+   * o içeriği ezerdi).
    */
   async update(user: AuthUser, id: string, input: UpdateListingData): Promise<MyListing> {
     const data = await this.prepareContent(input);
-    const version = input.version === undefined ? undefined : new Date(input.version);
-    const { count } = await this.prisma.listing.updateMany({
-      where: { id, ownerId: user.id, status: { in: [...OWNER_EDITABLE_STATUSES] }, ...(version && { updatedAt: version }) },
-      data: { ...data, stock: input.stock },
+    const saved = await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.listing.updateMany({
+        where: { id, ownerId: user.id, status: { in: [...OWNER_EDITABLE_STATUSES] }, contentVersion: input.contentVersion },
+        data: { ...data, stock: input.stock, contentVersion: { increment: 1 } },
+      });
+      return count === 0 ? null : tx.listing.findUniqueOrThrow({ where: { id }, select: MY_LISTING_SELECT });
     });
-    if (count === 0) {
+    if (!saved) {
       await this.throwNotEditable(user, id, OWNER_EDITABLE_STATUSES);
       // Sahibin, düzenlenebilir ilanı: kalan tek sebep sürüm
       throw new ApiException(
@@ -137,7 +144,7 @@ export class ListingsService {
         'Bu ilan başka bir sekmede ya da cihazda değişti. Sayfayı yenileyip güncel hâli üzerinden devam edin.',
       );
     }
-    return this.mine(user, id);
+    return toMyListing(saved);
   }
 
   // ───────────────────────── Stok (karar #69) ─────────────────────────
@@ -448,7 +455,10 @@ export async function lockOwnListing(
   return status;
 }
 
-/** Fotoğraf işlemleri ilanın "son güncellenme" zamanını da değiştirir (taslak listesinde sıralama için). */
+/**
+ * Fotoğraf işlemleri ilanın "son güncellenme" zamanını da değiştirir (taslak listesinde sıralama için). İçerik sürümünü
+ * (`contentVersion`) DEĞİŞTİRMEZ: açık formun taslak kaydı fotoğraf işlemi yüzünden "başka yerde değişti" almaz (karar #73).
+ */
 export function touch(tx: Tx, id: string) {
   return tx.listing.update({ where: { id }, data: { updatedAt: new Date() }, select: { id: true } });
 }
@@ -500,5 +510,6 @@ function toMyListing(row: MyListingRow): MyListing {
     photos: row.photos.map(toPhotoView),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
+    contentVersion: row.contentVersion,
   };
 }

@@ -360,6 +360,10 @@ describe('İlan Ara (e2e)', () => {
     await bad('minPrice=500&maxPrice=100', 'maxPrice');
     await bad('minPrice=-1', 'minPrice');
     await bad('maxPrice=abc', 'maxPrice');
+    // Yalnız rakam, tam TL: üslü, onaltılık, ondalıklı yazım sessizce başka sınıra dönmez (z.coerce bunları sayı sayardı)
+    await bad('minPrice=1e3', 'minPrice');
+    await bad('minPrice=0x10', 'minPrice');
+    await bad('minPrice=12.5', 'minPrice');
     await bad('categoryId=abc', 'categoryId');
     await bad('days=3', 'days');
     await bad('sort=price', 'sort');
@@ -371,6 +375,7 @@ describe('İlan Ara (e2e)', () => {
     await bad(`brands=${'a'.repeat(41)}`, 'brands');
     await bad('page=0', 'page');
     await bad('page=1001', 'page');
+    await bad('facets=2', 'facets');
     await bad(`q=${'a'.repeat(101)}`, 'q');
     // Boş değerler yok sayılır ("?minPrice=" fiyat filtresi değildir)
     await as('uye').get(`${SEARCH}?minPrice=&maxPrice=&categoryId=&days=&condition=&city=&brands=`).expect(200);

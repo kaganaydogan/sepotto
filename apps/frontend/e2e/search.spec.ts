@@ -250,7 +250,7 @@ test('5. durum, şehir ve marka: yanlarında kalacak ilan sayısı; sonuç yoksa
 })
 
 // ── Girdi doğrulama, süzgeç sınırları ve hata yanıtları ─────────────────────────
-test('7. fiyat kutusu: "19,99" 1999 olmaz, kuruşlu yazım hata verir; "1.500" 1500 olarak uygulanır', async ({ page, createListing }) => {
+test('7. fiyat kutusu: yazılan değişmez; "19,99", "-50", "1e3" hata verir, sorgu atılmaz; "1.500" 1500 olarak uygulanır', async ({ page, createListing }) => {
   const tag = newTag()
   await createListing({ title: `${tag} ucuz`, price: 20 })
   const dear = await createListing({ title: `${tag} pahalı`, price: 2500 })
@@ -260,19 +260,26 @@ test('7. fiyat kutusu: "19,99" 1999 olmaz, kuruşlu yazım hata verir; "1.500" 1
   const min = filters(page).getByLabel('En düşük fiyat', { exact: true })
   const sent: string[] = []
   page.on('request', (r) => r.url().includes('/api/v1/listings?') && sent.push(r.url()))
-  await min.fill('19,99')
-  await filters(page).getByRole('button', { name: 'Uygula' }).click()
-  await expect(min).toHaveValue('19,99') // yazılan değişmez (eskiden virgül silinip 1999 oluyordu)
-  await expect(min).toHaveAttribute('aria-invalid', 'true')
-  await expect(min).toHaveAccessibleDescription(/tam TL olarak yazın/)
-  await expect(page).not.toHaveURL(/min=/)
+  // Gerileme testi: kutu harf ve işaretleri siliyordu: "19,99" → 1999, "-50" → 50, "1e3" → 13
+  for (const wrong of ['19,99', '-50', '1e3', '12 34']) {
+    await min.fill('')
+    await min.pressSequentially(wrong) // gerçek tuş vuruşları (kutunun onChange'i her tuşta çalışır)
+    await expect(min).toHaveValue(wrong)
+    await filters(page).getByRole('button', { name: 'Uygula' }).click()
+    await expect(min).toHaveValue(wrong) // uygulanınca da yazılan aynen durur
+    await expect(min).toHaveAttribute('aria-invalid', 'true')
+    await expect(min).toHaveAccessibleDescription(/tam TL olarak yazın/)
+    await expect(page).not.toHaveURL(/min=/)
+  }
   expect(sent.filter((u) => u.includes('minPrice'))).toEqual([])
 
-  await min.fill('1.500')
+  await min.fill('')
+  await min.pressSequentially('1.500')
   await filters(page).getByRole('button', { name: 'Uygula' }).click()
   await expect(page).toHaveURL(/min=1500(&|$)/)
   await expect(tileTitles(page)).toHaveText([dear.title])
   await expect(min).not.toHaveAttribute('aria-invalid', 'true')
+  expect(sent.some((u) => /minPrice=1500(&|$)/.test(u))).toBe(true)
 })
 
 test('8. marka sınırı: 10 marka seçiliyken diğerleri kapanır ve nedeni yazar; adresteki 11. marka ne sorguya ne adrese girer', async ({
@@ -337,6 +344,29 @@ test.describe('API yanıtı bozuk ya da beklenmeyen', () => {
     // Gerçek yanıt: sonuçsuz arama boş durumu gösterir (hata kalkar)
     await page.unroute(listings)
     await error.getByRole('button', { name: 'Tekrar dene' }).click()
+    await expect(page.getByText('Aramanıza uygun ilan bulunamadı')).toBeVisible()
+  })
+
+  test('10. boş 200 gövdesi ya da liste olmayan gövde: liste ekranı çökmez, anlaşılır hata gösterir', async ({ page }) => {
+    // Gerileme testi: boş 200 gövdesi null sayılıyordu; liste ekranı `items`'a erişince sayfa çöküyordu
+    const tag = newTag()
+    const listings = '**/api/v1/listings?*'
+    const results0 = results(page)
+    for (const body of ['', '{}', '[]', '{"items": "yok", "total": 1, "page": 1, "pageSize": 24}']) {
+      await page.unroute(listings)
+      await page.route(listings, (route) => route.fulfill({ status: 200, contentType: 'application/json', body }))
+      await page.goto(`/ilanlar?q=${tag}`)
+      await expect(results0.getByRole('alert')).toContainText('Sunucudan gelen yanıt okunamadı')
+      // Sayfanın geri kalanı yerinde (üst menü, arama bandı)
+      await expect(page.getByRole('banner')).toBeVisible()
+    }
+    // Liste bekleyen çağrıya gövdesiz 204 de geçerli veri değildir
+    await page.unroute(listings)
+    await page.route(listings, (route) => route.fulfill({ status: 204 }))
+    await page.goto(`/ilanlar?q=${tag}`)
+    await expect(results0.getByRole('alert')).toContainText('Sunucudan gelen yanıt okunamadı')
+    await page.unroute(listings)
+    await results0.getByRole('alert').getByRole('button', { name: 'Tekrar dene' }).click()
     await expect(page.getByText('Aramanıza uygun ilan bulunamadı')).toBeVisible()
   })
 })

@@ -1,6 +1,5 @@
 import {
   checkListingForSubmit,
-  hasAtMostTwoDecimals,
   listingDraftSchema,
   parseLocaleNumber,
   type AttributeValue,
@@ -81,12 +80,11 @@ export const priceToText = (n: number) => n.toLocaleString('tr-TR', { maximumFra
 export { parseLocaleNumber }
 
 /**
- * Fiyat metni: okunamayan ya da ikiden fazla kuruş hanesi olan yazım 'invalid' (alandan çıkınca yuvarlanıp sessizce
- * başka tutara dönmesin; formda hata çıkar, kayda gitmez). Canlı kart, fiyat ipucu, önizleme ve gönderilen tutar bundan.
+ * Fiyat metni: okunamayan ya da ikiden fazla kuruş hanesi olan yazım 'invalid' (hane sayısı metinden sayılır: "12,000000001"
+ * yuvarlanıp sessizce 12 TL olmaz; formda hata çıkar, kayda gitmez). Canlı kart, fiyat ipucu, önizleme ve gönderilen tutar bundan.
  */
 export function parsePrice(text: string): number | null | 'invalid' {
-  const n = parseLocaleNumber(text)
-  return typeof n === 'number' && !hasAtMostTwoDecimals(n) ? 'invalid' : n
+  return parseLocaleNumber(text, { maxFractionDigits: 2 })
 }
 
 /** Seçili alt kategoriyi ve ana kategorisini bulur (seçilebilir listede yoksa null). */
@@ -123,8 +121,9 @@ export function toPayload(
     if (raw === undefined || raw === null || raw === '') {
       attributes[f.key] = null
     } else if (f.type === 'NUMBER' && typeof raw === 'string') {
-      const n = parseLocaleNumber(raw)
-      if (n === 'invalid') errors[`attributes.${f.key}`] = [`${f.label} sayı olmalı`]
+      // Sunucunun kuralıyla aynı: en fazla iki ondalık hane (metinden sayılır)
+      const n = parseLocaleNumber(raw, { maxFractionDigits: 2 })
+      if (n === 'invalid') errors[`attributes.${f.key}`] = [`${f.label} sayı olmalı (en fazla iki ondalık hane)`]
       else attributes[f.key] = n
     } else {
       attributes[f.key] = raw

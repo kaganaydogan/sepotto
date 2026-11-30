@@ -2,9 +2,11 @@ import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import {
   LISTING_STATUSES,
+  STAGED_PHOTO_ABANDONED_HOURS,
   canTransition,
   checkListingForSubmit,
   describeListingChanges,
+  type EditSessionStatus,
   type ListingPhotoView,
   type ListingStatus,
   type MyListing,
@@ -31,12 +33,13 @@ import {
 const PUBLISHED_ONLY: readonly ListingStatus[] = ['PUBLISHED'];
 const NOT_DELETED: readonly ListingStatus[] = LISTING_STATUSES.filter((s) => s !== 'DELETED');
 
-/**
- * Bırakılmış düzenleme (sekme kapatıldı, "Kaydetmeden çık" denmedi): bu kadar saattir yeni fotoğraf yüklenmemiş oturumun
- * bekleyen fotoğrafları, ilanın düzenleme ekranı yeniden açılınca silinir. Açık duran başka bir sekmenin fotoğrafı bu
- * sürede silinmez. Disk sınırı olarak kodda sabit.
+/*
+ * Bırakılmış düzenleme (sekme kapatıldı, bilgisayar uyudu, "Kaydetmeden çık" denmedi): `STAGED_PHOTO_ABANDONED_HOURS` (shared)
+ * saattir ekranından ses gelmeyen (ne yükleme ne de "buradayım" bildirimi, `touchEditSession`) oturumun bekleyen fotoğrafları
+ * silinir: ilanın düzenleme ekranı yeniden açılınca ya da ilan kaydedilince. Açık ve çalışan ekran düzenli bildirim gönderdiği
+ * için ne kadar uzun açık kalırsa kalsın fotoğrafını kaybetmez. Ürün kararı (karar #73), disk sınırı olarak kodda sabit; silinirse
+ * ekran bunu kullanıcıya söyler.
  */
-export const STAGED_PHOTO_ABANDONED_HOURS = 24;
 /** Bir ilanın bütün oturumlarındaki bekleyen fotoğraf üst sınırı (oturum başına sınırın katı): yeni sekme açarak disk doldurulamaz */
 const STAGED_SESSIONS_FACTOR = 3;
 
@@ -164,7 +167,12 @@ export class PublishedEditService {
       await tx.stagedListingPhoto.deleteMany({ where: { listingId: id, editSession: input.editSession } });
 
       // Durum: Yayında → Onay bekliyor. İlk yayın tarihi (publishedAt) korunur; kuyrukta en sona girer (updatedAt).
-      await tx.listing.update({ where: { id }, data: { ...data, status: 'PENDING_REVIEW' }, select: { id: true } });
+      // İçerik yazıldı: içerik sürümü de artar (karar #73; başka sekmede açık kalmış eski bir taslak formu bunun üstüne yazamaz)
+      await tx.listing.update({
+        where: { id },
+        data: { ...data, status: 'PENDING_REVIEW', contentVersion: { increment: 1 } },
+        select: { id: true },
+      });
       await tx.listingStatusHistory.create({
         data: {
           listingId: id,
@@ -235,12 +243,29 @@ export class PublishedEditService {
             height: photo.height,
           },
         });
+        // Yükleme de "buradayım" demektir: oturumun önceki fotoğrafları da tazelenir
+        await tx.stagedListingPhoto.updateMany({ where: { listingId: id, editSession }, data: { lastSeenAt: new Date() } });
       });
     } catch (e) {
       await this.storage.remove([keys.lg, keys.sm]);
       throw e;
     }
     return toPhotoView({ id: photoId, width: photo.width, height: photo.height, isCover: false });
+  }
+
+  /**
+   * Açık düzenleme ekranının "buradayım" bildirimi: bu oturumun bekleyen fotoğraflarının son görülme zamanı yenilenir (bırakılmış
+   * sayılmasın). Yanıt bu oturumun sunucuda HÂLÂ duran bekleyen fotoğraflarıdır: ekran uzun süre uyuduysa ve fotoğraflar
+   * temizlendiyse ekran bunu bu yanıttan öğrenir ve kullanıcıya söyler (kayıtta sessizce eksik kalmaz). Satır kilidi: aynı anda
+   * süren temizlikle sıraya girer; ya temizlik bildirimden önce biter (fotoğraf listede yoktur) ya da bildirimi görür (silmez).
+   */
+  async touchEditSession(user: AuthUser, id: string, editSession: string): Promise<EditSessionStatus> {
+    return this.prisma.$transaction(async (tx) => {
+      await lockOwnListing(tx, user, id, true, NOT_DELETED);
+      await tx.stagedListingPhoto.updateMany({ where: { listingId: id, editSession }, data: { lastSeenAt: new Date() } });
+      const rows = await tx.stagedListingPhoto.findMany({ where: { listingId: id, editSession }, select: { id: true } });
+      return { photoIds: rows.map((r) => r.id) };
+    });
   }
 
   /**
@@ -253,17 +278,19 @@ export class PublishedEditService {
   }
 
   /**
-   * Düzenleme ekranı açılırken: BIRAKILMIŞ oturumların bekleyen fotoğrafları (son yüklemesi `STAGED_PHOTO_ABANDONED_HOURS`
-   * saatten eski oturumlar ve oturumu yazılmamış eski kayıtlar). Açık duran başka sekmenin fotoğrafları kalır.
+   * Düzenleme ekranı açılırken ve kayıttan sonra: BIRAKILMIŞ oturumların bekleyen fotoğrafları (`STAGED_PHOTO_ABANDONED_HOURS`
+   * saattir ekranından ses gelmeyen oturumlar ve oturumu yazılmamış eski kayıtlar). Açık duran başka sekmenin fotoğrafları kalır:
+   * o ekran düzenli "buradayım" bildirir (yükleme zamanına değil son görülmeye bakılır).
    */
   async discardAbandonedStagedPhotos(user: AuthUser, id: string): Promise<void> {
     const cutoff = new Date(Date.now() - STAGED_PHOTO_ABANDONED_HOURS * 60 * 60 * 1000);
-    await this.removeStaged(user, id, { OR: [{ editSession: null }, { createdAt: { lt: cutoff } }] }, cutoff);
+    await this.removeStaged(user, id, { OR: [{ editSession: null }, { lastSeenAt: { lt: cutoff } }] }, cutoff);
   }
 
   /**
-   * `activeSince`: bu andan sonra fotoğraf yüklemiş oturumların HİÇBİR fotoğrafı silinmez (oturumun eski fotoğrafı da):
-   * sürmekte olan düzenleme yarım kalmasın. Satır kilidinin içinde hesaplanır (aynı anda gelen yüklemeyle yarışmaz).
+   * `activeSince`: bu andan sonra görülmüş (yükleme ya da "buradayım") oturumların HİÇBİR fotoğrafı silinmez (oturumun eski
+   * fotoğrafı da): sürmekte olan düzenleme yarım kalmasın. Satır kilidinin içinde hesaplanır (aynı anda gelen yükleme ve
+   * bildirimle yarışmaz).
    */
   private async removeStaged(
     user: AuthUser,
@@ -278,7 +305,7 @@ export class PublishedEditService {
       let scoped: Prisma.StagedListingPhotoWhereInput = { ...where, listingId: id };
       if (activeSince) {
         const active = await tx.stagedListingPhoto.findMany({
-          where: { listingId: id, editSession: { not: null }, createdAt: { gte: activeSince } },
+          where: { listingId: id, editSession: { not: null }, lastSeenAt: { gte: activeSince } },
           distinct: ['editSession'],
           select: { editSession: true },
         });

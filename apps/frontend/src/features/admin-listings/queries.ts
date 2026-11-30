@@ -27,7 +27,7 @@ export function useAdminListings(params: ListingListParams) {
   if (params.categoryId) search.set('categoryId', params.categoryId)
   return useQuery({
     queryKey: [...KEY, 'list', params],
-    queryFn: () => api<AdminListingListResponse>(`/admin/listings?${search}`),
+    queryFn: () => api<AdminListingListResponse>(`/admin/listings?${search}`, { expect: 'page' }),
     // Sayfa/sekme değişirken eski liste ekranda kalır (titreme olmaz). Kuyruk 30 sn'de bir tazelenir.
     placeholderData: keepPreviousData,
     refetchInterval: 30_000,
@@ -83,6 +83,6 @@ export function useRefreshAdminListings() {
 
 /** Kuyrukta sıradaki bekleyen ilan (karardan sonra "Sıradakine geç" için). Kendi ilanı ve bu ilan hariç. */
 export async function fetchNextPending(excludeId: string, meId: string): Promise<string | null> {
-  const res = await api<AdminListingListResponse>('/admin/listings?status=PENDING_REVIEW&page=1')
+  const res = await api<AdminListingListResponse>('/admin/listings?status=PENDING_REVIEW&page=1', { expect: 'page' })
   return res.items.find((i) => i.id !== excludeId && i.owner.id !== meId)?.id ?? null
 }

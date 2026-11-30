@@ -4,6 +4,7 @@ import { AuthLayout } from './layouts/auth-layout'
 import { AdminLayout } from './layouts/admin-layout'
 import { GuestOnly } from './guards/guest-only'
 import { RequireAuth } from './guards/require-auth'
+import { RouteErrorPage } from './route-error'
 
 /**
  * Bütün sayfalar burada tanımlanır. Adresler:
@@ -34,6 +35,8 @@ export const router = createBrowserRouter([
       </>
     ),
     HydrateFallback: () => null,
+    // Yakalanmamış sayfa hatası (beklenmeyen yanıt, yüklenemeyen sayfa kodu): boş ekran yerine kontrollü hata ekranı
+    ErrorBoundary: RouteErrorPage,
     children: [
       {
         element: <AuthLayout />,

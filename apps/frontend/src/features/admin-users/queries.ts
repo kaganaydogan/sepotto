@@ -29,7 +29,7 @@ export function useAdminUsers(params: UserListParams) {
 
   return useQuery({
     queryKey: [...KEY, 'list', params],
-    queryFn: () => api<AdminUserListResponse>(`/admin/users?${search}`),
+    queryFn: () => api<AdminUserListResponse>(`/admin/users?${search}`, { expect: 'page' }),
     // Sayfa/sekme değişirken eski liste ekranda kalır (titreme olmaz)
     placeholderData: keepPreviousData,
   })
@@ -62,7 +62,7 @@ export function useUserHistory(page: number, userId?: string) {
   if (userId) search.set('userId', userId)
   return useQuery({
     queryKey: [...KEY, 'history', page, userId],
-    queryFn: () => api<Paginated<UserAuditEntry>>(`/admin/users/history?${search}`),
+    queryFn: () => api<Paginated<UserAuditEntry>>(`/admin/users/history?${search}`, { expect: 'page' }),
     placeholderData: keepPreviousData,
   })
 }

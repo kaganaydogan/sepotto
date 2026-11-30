@@ -47,17 +47,22 @@ export const SEARCH_DAYS_LABELS: Record<SearchDays, string> = { 1: 'Son 24 saat'
 /** Adresteki boş değer ("?min=") yok sayılır; `z.coerce` onu 0 yapardı. */
 const emptyToUndefined = (v: unknown) => (v === '' || v === null ? undefined : v);
 
+/**
+ * API sorgusundaki fiyat sınırı: tam TL, yalnız rakam ("1500"). `z.coerce.number` "1e3", "0x10", " 12 " ve "12.5"i de sayı
+ * sayardı; arayüz yalnız rakam gönderir, adresi elle bozan da sessizce başka sınırla aranmaz (400, alan adıyla).
+ */
 const priceBound = (label: string) =>
   z.preprocess(
     emptyToUndefined,
-    z.coerce
-      .number({ error: `${label} sayı olmalı` })
-      .min(0, `${label} eksi olamaz`)
-      .max(LISTING_PRICE_MAX, `${label} çok yüksek`)
+    z
+      .string({ error: `${label} sayı olmalı` })
+      .regex(/^\d+$/, `${label} eksi olamaz; tam TL olarak yalnız rakamla yazılmalı`)
+      .transform(Number)
+      .pipe(z.number().max(LISTING_PRICE_MAX, `${label} çok yüksek`))
       .optional(),
   );
 
-/** Fiyat aralığı (TL, sınırlar dahil). Arama sayfasındaki fiyat formu da bunu kullanır. */
+/** Fiyat aralığı (TL, sınırlar dahil): API sorgusu. Arama sayfasındaki yazılı kutular `priceRangeTextSchema` ile okunur. */
 const priceRangeFields = {
   minPrice: priceBound('En düşük fiyat'),
   maxPrice: priceBound('En yüksek fiyat'),
@@ -79,7 +84,8 @@ const priceTextBound = (label: string) =>
   z
     .string()
     .transform((text, ctx) => {
-      const n = parseLocaleNumber(text);
+      // Kuruş hanesi yok: "19,99" ve "12.5" hata; "1.500" ve "1 500" = 1500. Eksi, üs ("1e3") ve harf okunmaz.
+      const n = parseLocaleNumber(text, { maxFractionDigits: 0 });
       if (n === null) return undefined;
       if (n === 'invalid' || !Number.isInteger(n)) {
         ctx.addIssue({ code: 'custom', message: 'Fiyatı tam TL olarak yazın. Örn. 1.500 ya da 20 (kuruş yazılmaz)' });
@@ -117,7 +123,9 @@ const brandKeysField = z.preprocess(
 );
 
 /**
- * GET /listings?q=&categoryId=&minPrice=&maxPrice=&condition=&city=&brands=&days=&sort=&page=
+ * GET /listings?q=&categoryId=&minPrice=&maxPrice=&condition=&city=&brands=&days=&sort=&page=&facets=1
+ * - facets=1: seçenek sayıları (`facets`, `brands`) da hesaplanır, yalnız 1. sayfada. İSTEĞE BAĞLI: yalnız süzgeçleri gösteren
+ *   İlan Ara ister; ana sayfa, üst menü önerileri ve kategori panelindeki kısa listeler istemez (her biri ~10 ek sorgu olurdu).
  * - q: her kelime başlıkta, markada veya açıklamada geçmeli; yalnız rakamsa ilan numarasıyla da eşleşir
  * - categoryId: ana kategori seçilirse bütün alt kategorileri de gelir
  * - minPrice/maxPrice: fiyat aralığı (TL)
@@ -149,6 +157,7 @@ export const listingSearchQuerySchema = z
       .min(1, 'Geçersiz sayfa')
       .max(SEARCH_PAGE_MAX, 'Geçersiz sayfa')
       .default(1),
+    facets: z.preprocess(emptyToUndefined, z.literal('1', { error: 'Geçersiz değer' }).optional()).transform((v) => v === '1'),
   })
   .refine(minNotAboveMax, MIN_ABOVE_MAX);
 export type ListingSearchQuery = z.output<typeof listingSearchQuerySchema>;
@@ -218,12 +227,12 @@ export interface ListingSearchResponse extends Paginated<SearchListingItem> {
   /**
    * Marka süzgecinin seçenekleri: marka DIŞINDAKİ süzgeçlere uyan ilanların markaları, en çok ilanı olan
    * `BRAND_FACET_LIMIT` tanesi. Seçili markalar sayısı ne olursa olsun listede kalır (kullanıcı kaldırabilsin).
-   * `facets` gibi yalnız 1. sayfada hesaplanır; sonraki sayfalarda boş liste.
+   * `facets` gibi yalnız `facets=1` istenen 1. sayfada hesaplanır; başka her yanıtta boş liste.
    */
   brands: BrandFacet[];
   /**
-   * Öbür seçeneklerin sayıları; YALNIZ 1. sayfada hesaplanır (sonraki sayfalar arka arkaya yüklenir, süzgeç aynıdır):
-   * 2. sayfa ve sonrasında `null`.
+   * Öbür seçeneklerin sayıları; YALNIZ `facets=1` istenen 1. sayfada hesaplanır (sonraki sayfalar arka arkaya yüklenir, süzgeç
+   * aynıdır): başka her yanıtta `null`.
    */
   facets: SearchFacets | null;
 }

@@ -188,31 +188,35 @@ enum ListingStatus {
 }
 
 model Listing {
-  id           String        @id @default(uuid(7)) @db.Uuid
-  number       Int           @unique @default(autoincrement()) // kullanıcıya gösterilen ilan no
-  ownerId      String        @db.Uuid
-  categoryId   String?       @db.Uuid // taslakta boş olabilir
-  title        String        @default("")
-  description  String        @default("")
-  price        Decimal?      @db.Decimal(12, 2)
-  currency     String        @default("TRY") // karar #69'dan beri yalnız TRY yazılır; sütun eski kayıtlar için durur
+  id             String         @id @default(uuid(7)) @db.Uuid
+  number         Int            @unique @default(autoincrement()) // kullanıcıya gösterilen ilan no
+  ownerId        String         @db.Uuid
+  categoryId     String?        @db.Uuid // taslakta boş olabilir
+  title          String         @default("")
+  description    String         @default("")
+  price          Decimal?       @db.Decimal(12, 2)
+  currency       String         @default("TRY") // karar #69'dan beri yalnız TRY yazılır; sütun eski kayıtlar için durur
   // ürün bilgisi (karar #69). Taslakta boş olabilir; onaya gönderirken durum ve şehir zorunlu.
-  condition    ItemCondition?
-  brand        String? // satıcının yazdığı hâli (gösterilir)
-  brandKey     String? // Türkçe küçük harfli, boşlukları sadeleşmiş hâli: marka süzgeci bununla gruplar ("APPLE" = "apple")
-  city         String? // 81 il listesinden (packages/shared/src/cities.ts)
+  condition      ItemCondition?
+  brand          String? // satıcının yazdığı hâli (gösterilir)
+  brandKey       String? // Türkçe küçük harfli, boşlukları sadeleşmiş hâli: marka süzgeci bununla gruplar ("APPLE" = "apple")
+  city           String? // 81 il listesinden (packages/shared/src/cities.ts)
   // Satılabilir adet. Değişince ilan yeniden onaya düşmez; ayrı uçtan ham SQL ile yazılır (updatedAt = sürüm değişmesin).
   // Veritabanında da 0–999 sınırı var (migration'daki CHECK): sipariş stoğu eksiye düşüremez.
-  stock        Int           @default(1)
-  attributes   Json          @default("{}") // kategoriye özel alan değerleri
-  status       ListingStatus @default(DRAFT)
-  statusReason String? // son ret / kaldırma gerekçesi
-  searchText   String        @default("") // tr küçük harfli başlık + açıklama
-  publishedAt  DateTime?
+  stock          Int            @default(1)
+  attributes     Json           @default("{}") // kategoriye özel alan değerleri
+  status         ListingStatus  @default(DRAFT)
+  statusReason   String? // son ret / kaldırma gerekçesi
+  searchText     String         @default("") // tr küçük harfli başlık + açıklama
+  publishedAt    DateTime?
   // Formun açılışında üretilen tek seferlik anahtar: aynı anahtarla ikinci "oluştur" isteği yeni ilan açmaz
-  createKey    String?       @db.Uuid
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
+  createKey      String?        @db.Uuid
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  // İÇERİĞİN sürümü (karar #73): yalnız içerik yazımında (taslak kaydı, yayındaki ilanın düzenlemesi) bir artar. Fotoğraf ve stok
+  // işlemleri artırmaz. Taslak kaydı bunu koşul olarak gönderir: başka sekmede değişen içeriğin üstüne eski form yazılmaz; fotoğraf
+  // işleminin yanıtı (yeni updatedAt) eski içeriğe yeni sürüm kazandıramaz.
+  contentVersion Int            @default(0)
 
   owner         User                   @relation(fields: [ownerId], references: [id])
   category      Category?              @relation(fields: [categoryId], references: [id])
@@ -264,6 +268,9 @@ model StagedListingPhoto {
   width       Int
   height      Int
   createdAt   DateTime @default(now())
+  // Düzenleme ekranının son "buradayım" bildirimi (karar #73): yükleme ve açık ekranın düzenli bildirimi bunu yeniler. Bırakılmış
+  // oturum temizliği yaşa değil buna bakar: 24 saatten uzun süredir açık duran ama çalışan ekranın fotoğrafı silinmez.
+  lastSeenAt  DateTime @default(now())
 
   listing Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
 

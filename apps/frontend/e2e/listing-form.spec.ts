@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import type { ListingLimits } from '@sepotto/shared'
 import { expect, test, uniq } from './support/fixtures.ts'
 import { actionBar, photoInput, photoTile, pickCategory } from './support/listing-form.ts'
@@ -150,8 +151,85 @@ test('iki sekmede aynı taslak: birinin başlık değişikliği öbürünün esk
   await second.close()
 })
 
+test('iki sekme ve fotoğraf: fotoğraf eklemek eski formu güncel yapmaz; eski sıralama reddedilir; güncel içerik korunur', async ({
+  page,
+  api,
+  createListing,
+  myListing,
+}) => {
+  // Gerileme testi: sürüm `updatedAt` idi, fotoğraf yanıtı da onu ilerletiyordu. B başlığı kaydettikten sonra A fotoğraf ekleyince
+  // A'nın eline B'nin içeriğini kapsayan yeni sürüm geçiyor, A'nın sonraki kendiliğinden kaydı B'nin başlığını eski başlıkla eziyordu.
+  const draft = await createListing({ title: `Fotoğraflı iki sekme ${uniq()}`, to: 'DRAFT' })
+  const owner = await api('owner')
+  for (const name of ['foto.jpg', 'foto-2.jpg'] as const) {
+    const photo = { name, mimeType: 'image/jpeg', buffer: readFileSync(photoFile(name)) }
+    expect((await owner.post(`/api/v1/my/listings/${draft.id}/photos`, { multipart: { photo } })).status()).toBe(201)
+  }
+  const [first, second] = (await myListing(draft.id)).photos.map((p) => p.id)
+  const tabB = await page.context().newPage()
+  await page.goto(`/ilan-ver/${draft.id}?adim=2`)
+  await tabB.goto(`/ilan-ver/${draft.id}?adim=2`)
+  await expect(tabB.getByLabel('İlan başlığı')).toHaveValue(draft.title)
+
+  // B başlığı değiştirir (kendiliğinden kaydedilir)
+  const titleB = `${draft.title} (B sekmesi)`
+  await tabB.getByLabel('İlan başlığı').fill(titleB)
+  await expect.poll(async () => (await myListing(draft.id)).title, { timeout: 15_000 }).toBe(titleB)
+
+  // A (eski hâli açık) fotoğraf ekler: fotoğraf işlemi içerikten bağımsızdır, eklenir
+  await photoInput(page).setInputFiles(photoFile('foto.jpg'))
+  await expect(page.getByText('Fotoğraf eklendi')).toBeVisible()
+  await expect.poll(async () => (await myListing(draft.id)).photos.length).toBe(3)
+
+  // A açıklamayı değiştirir: eski içerikle kayıt yapılmaz, uyarı çıkar, B'nin başlığı yerinde
+  await page.getByLabel('Açıklama').fill('A sekmesinde fotoğraftan sonra yazılan açıklama, B sekmesinin başlığını silmemeli.')
+  await expect(page.getByText('Bu ilan başka bir sekmede ya da cihazda değişti', { exact: false })).toBeVisible({ timeout: 15_000 })
+  let saved = await myListing(draft.id)
+  expect(saved.title).toBe(titleB)
+  expect(saved.description).not.toContain('A sekmesinde')
+
+  // Başka yerde bir fotoğraf silindi; A eski listeyle sıralamak ister: sıra değişmez, anlaşılır uyarı çıkar
+  expect((await owner.delete(`/api/v1/my/listings/${draft.id}/photos/${second}`)).status()).toBe(200)
+  await page.getByRole('button', { name: '1. fotoğrafı geriye al' }).click()
+  await expect(page.getByText('Fotoğraflar başka bir yerde değişmiş, sayfayı yenileyin')).toBeVisible()
+  saved = await myListing(draft.id)
+  expect(saved.photos.map((p) => p.id)[0]).toBe(first)
+  expect(saved.photos).toHaveLength(2)
+  await tabB.close()
+})
+
+test('fotoğraf kaldırma sürerken onaya gönderilen ilan, kaldırılan fotoğrafla kuyruğa girmez', async ({ page, api, createListing, myListing }) => {
+  // Gerileme testi: onaya gönderme yalnız yüklemeleri bekliyordu; kaldırma / sıralama yoldayken gönderim önce kilidi alırsa ilan
+  // sahibinin az önce sildiği fotoğrafla onay kuyruğuna giriyordu
+  const draft = await createListing({ title: `Kaldırma ve gönderim ${uniq()}`, to: 'DRAFT' })
+  const owner = await api('owner')
+  for (const name of ['foto.jpg', 'foto-2.jpg'] as const) {
+    const photo = { name, mimeType: 'image/jpeg', buffer: readFileSync(photoFile(name)) }
+    expect((await owner.post(`/api/v1/my/listings/${draft.id}/photos`, { multipart: { photo } })).status()).toBe(201)
+  }
+  const [first] = (await myListing(draft.id)).photos.map((p) => p.id)
+  await page.goto(`/ilan-ver/${draft.id}?adim=2`)
+  await expect(photoTile(page, 2)).toBeVisible()
+
+  // Kaldırma isteği tarayıcıda bekletilir; kullanıcı hemen önizleyip gönderir
+  const removal = `**/api/v1/my/listings/${draft.id}/photos/*`
+  await page.route(removal, async (route) => {
+    if (route.request().method() === 'DELETE') await new Promise((resolve) => setTimeout(resolve, 2500))
+    await route.continue()
+  })
+  await page.getByRole('button', { name: '2. fotoğrafı kaldır' }).click()
+  await actionBar(page).getByRole('button', { name: 'Önizle' }).click()
+  await expect(page).toHaveURL(/\?adim=3$/)
+  await actionBar(page).getByRole('button', { name: 'Onaya gönder' }).click()
+  await expect(page.getByRole('heading', { name: 'İlanınız onaya gönderildi.' })).toBeVisible({ timeout: 15_000 })
+  const sent = await myListing(draft.id)
+  expect(sent.status).toBe('PENDING_REVIEW')
+  expect(sent.photos.map((p) => p.id)).toEqual([first])
+  await page.unroute(removal)
+})
+
 test('kendiliğinden kayıt yoldayken eklenen fotoğraf kaydı "başka sekmede değişti" diye düşürmez', async ({ page, createListing, myListing }) => {
-  // Fotoğraf eklemek ilanın sürümünü değiştirir. Kayıt eski sürümle yoldayken fotoğraf önce biterse kayıt 409 alıyordu.
+  // Fotoğraf işlemi içerik sürümünü değiştirmez (karar #73): kayıt yoldayken biten fotoğraf işlemi kaydı 409'a düşürmez.
   const draft = await createListing({ title: `Kayıt ve fotoğraf yarışı ${uniq()}`, to: 'DRAFT' })
   const photosBefore = (await myListing(draft.id)).photos.length
   await page.goto(`/ilan-ver/${draft.id}?adim=2`)
@@ -297,7 +375,7 @@ test('eksikler özette ve alanlarında gösterilir; tamamlanan ilan önizlenir v
 })
 
 test('fiyat Türkçe yazımla okunur: karışık ya da bozuk yazım sessizce başka tutara dönmez, kayda gitmez; doğru yazım önizlemede ve kayıtta aynı', async ({ page, myListing }) => {
-  // Gerileme testi: "1,250.50" eskiden 1,25 TL, "12.34,56" 1.234,56 TL olarak kaydediliyordu
+  // Gerileme testi: "1,250.50" eskiden 1,25 TL, "12.34,56" 1.234,56 TL, "12 34" 1234 TL, "12,000000001" 12 TL olarak kaydediliyordu
   const title = `Fiyat yazımı denemesi ${uniq()}`
   await page.goto('/ilan-ver')
   await pickCategory(page, 'kitap')
@@ -309,7 +387,7 @@ test('fiyat Türkçe yazımla okunur: karışık ya da bozuk yazım sessizce ba�
   const price = page.getByLabel('Fiyat', { exact: true })
   const patches: string[] = []
   page.on('request', (r) => r.method() === 'PATCH' && r.url().endsWith(`/my/listings/${id}`) && patches.push(r.postData() ?? ''))
-  for (const wrong of ['1,250.50', '12.34,56', '1.250,555']) {
+  for (const wrong of ['1,250.50', '12.34,56', '1.250,555', '12 34', '12,000000001', '-50', '1e3']) {
     await price.fill(wrong)
     await price.blur()
     await expect(price).toHaveValue(wrong) // alandan çıkınca dokunulmaz (yuvarlanmaz, başka biçime çevrilmez)
@@ -319,6 +397,16 @@ test('fiyat Türkçe yazımla okunur: karışık ya da bozuk yazım sessizce ba�
   }
   expect(patches).toEqual([]) // hatalı fiyatla hiçbir kayıt gitmedi (elle de, kendiliğinden de)
   expect((await myListing(id)).price).toBeNull()
+
+  // Boşluklu binlik: alandan çıkınca noktalı yazıma geçer, kayıt gövdesinde aynı tutar
+  await price.fill('6 400')
+  await price.blur()
+  await expect(price).toHaveValue('6.400')
+  await expect(page.locator('#price-alan')).toContainText('İlanda: 6.400 TL')
+  // Elle ya da kendiliğinden kayıt (hangisi önce giderse): gövdede ve sunucuda aynı tutar
+  await actionBar(page).getByRole('button', { name: 'Taslak kaydet' }).click()
+  await expect.poll(async () => (await myListing(id)).price, { timeout: 15_000 }).toBe(6400)
+  expect(patches.map((b) => (JSON.parse(b) as { price?: number }).price)).toContain(6400)
 
   await price.fill('1.250,50')
   await price.blur()
@@ -333,6 +421,9 @@ test('fiyat Türkçe yazımla okunur: karışık ya da bozuk yazım sessizce ba�
   await expect(page).toHaveURL(/\?adim=3$/)
   await expect(page.getByRole('region', { name: 'İlan sayfası' }).getByText('1.250,50 TL')).toBeVisible()
   await expect.poll(async () => (await myListing(id)).price, { timeout: 15_000 }).toBe(1250.5)
+  // Sunucuya giden gövde de yazılanla aynı tutar (kendiliğinden ya da önizlemeye geçerken yapılan kayıt)
+  expect(patches.map((b) => (JSON.parse(b) as { price?: number }).price)).toContain(1250.5)
+  expect(patches.map((b) => (JSON.parse(b) as { price?: number }).price)).not.toContain(1234)
 })
 
 test('fiyat yardımcısı: kategoride yeterli ilan varsa benzer ilanların fiyat aralığı görünür', async ({ page, createListing }) => {

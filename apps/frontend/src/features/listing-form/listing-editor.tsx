@@ -6,11 +6,13 @@ import { toast } from 'sonner'
 import { AlertCircleIcon, AlertTriangleIcon, InfoIcon, PauseCircleIcon } from 'lucide-react'
 import {
   BRAND_MAX,
+  EDIT_SESSION_KEEPALIVE_MINUTES,
   ITEM_CONDITION_LABELS,
   LISTING_DESCRIPTION_MIN,
   LISTING_PRICE_MIN,
   LISTING_TITLE_MAX,
   LISTING_TITLE_MIN,
+  STAGED_PHOTO_ABANDONED_HOURS,
   STOCK_MAX,
   describeListingChanges,
   formatPrice,
@@ -106,23 +108,34 @@ export function ListingEditor({ formKey, startTitle = '', initial, categories, l
   /** Sunucudaki son bilinen stok: form stoğu ondan farklıysa kullanıcı değiştirmiştir, ancak o zaman gönderilir */
   const stockBase = useRef<number | null>(initial?.stock ?? null)
   /**
-   * Sunucudaki ilanın bu formun bildiği son sürümü (`updatedAt`, iyimser eşzamanlılık denetimi). Taslak kaydı bununla gider:
-   * ilan başka sekmede değiştiyse sunucu kaydetmez (409), yazılanlar burada kalır. Yalnız ileri gider: geç gelen eski bir
-   * yanıt (ör. fotoğraf yüklemesiyle aynı anda biten kayıt) sürümü geri almaz.
+   * Formun bildiği İÇERİK sürümü (`contentVersion`, iyimser eşzamanlılık denetimi, karar #73). Taslak kaydı bununla gider: ilan
+   * başka sekmede / cihazda kaydedildiyse sunucu kaydetmez (409), yazılanlar burada kalır. YALNIZ bu formun kendi içerik kaydının
+   * yanıtıyla ilerler: fotoğraf işleminin yanıtı başka sekmenin kaydettiği içeriği de taşıyabilir, ondan sürüm alınsaydı eski form
+   * yeni sürümle kaydedilip o içeriği ezerdi. Fotoğraf işlemleri sunucuda da sürümü değiştirmez (kayıtla aynı anda gidebilirler).
    */
-  const versionRef = useRef<string | null>(initial?.updatedAt ?? null)
+  const contentVersionRef = useRef<number | null>(initial?.contentVersion ?? null)
+  /** Ekrandaki ilanın `updatedAt`'i: aynı anda süren iki isteğin eski olanı sonra dönerse ekran (fotoğraflar) geri gitmesin */
+  const shownAtRef = useRef<string | null>(initial?.updatedAt ?? null)
+  /**
+   * Süren fotoğraf işlemleri (ekle, kaldır, sırala). Taslak kaydıyla aynı anda gidebilirler (içerik sürümünü değiştirmezler) ama
+   * ONAYA GÖNDERME bunların bitmesini bekler: yoksa kullanıcının az önce sildiği fotoğrafla ya da eski sırayla ilan kuyruğa girerdi.
+   */
+  const photoOpsRef = useRef(new Set<Promise<unknown>>())
+  const trackPhotoOp = <T,>(request: Promise<T>): Promise<T> => {
+    photoOpsRef.current.add(request)
+    void request.catch(() => undefined).finally(() => photoOpsRef.current.delete(request))
+    return request
+  }
+  const photoOpsSettled = async () => {
+    while (photoOpsRef.current.size > 0) await Promise.allSettled([...photoOpsRef.current])
+  }
+  /** Bu ekranın şu an sildirdiği yeni fotoğraflar: "buradayım" yanıtında yoklar ama kendisi siliyor, kayıp sayılmaz */
+  const discardingRef = useRef(new Set<string>())
   /**
    * Başka yerde değişti uyarısı çıktı: kendiliğinden kayıt durur (her tuşta aynı 409 alınmasın). Elle kayıt da aynı sürümle
    * gideceği için yine 409 alır; uyarı yazılanları not edip sayfayı yenilemeyi söyler.
    */
   const conflictRef = useRef(false)
-  /**
-   * Fotoğraf işlemleri (ekle, kaldır, sırala) ilanın sürümünü değiştirir. Taslak kaydı eski sürümle yoldayken biri biterse
-   * sunucu kaydı "başka yerde değişti" diye reddederdi. Bu yüzden ikisi aynı anda sunucuya gitmez: kayıt süren fotoğraf
-   * işlemlerini bekler, fotoğraf işlemi süren kaydı bekler (fotoğraf işlemleri kendi aralarında aynı anda gidebilir).
-   */
-  const savingRef = useRef<Promise<unknown> | null>(null)
-  const photoOpsRef = useRef(new Set<Promise<unknown>>())
   // Ana sayfadaki satış kutusundan gelen ürün adı kategori aramasına da yazılır (bir kez)
   const [startQuery] = useState(startTitle)
 
@@ -132,6 +145,10 @@ export function ListingEditor({ formKey, startTitle = '', initial, categories, l
   const [published] = useState(() => initial?.status === 'PUBLISHED')
   /** Yayındaki ilanın ekrandaki fotoğrafları (kaydedilene kadar ilana yazılmaz) */
   const [editPhotos, setEditPhotos] = useState<PhotoItem[]>(() => initial?.photos ?? [])
+  const editPhotosRef = useRef(editPhotos)
+  useEffect(() => {
+    editPhotosRef.current = editPhotos
+  }, [editPhotos])
   /**
    * Bu düzenleme ekranının oturumu: bekleyen fotoğraflar buna bağlanır. Aynı ilan başka sekmede
    * de düzenleniyorsa iki sekme birbirinin fotoğrafını silemez; kayıt yalnız bu oturumun fotoğraflarını ilana taşır.
@@ -259,36 +276,64 @@ export function ListingEditor({ formKey, startTitle = '', initial, categories, l
     }
   }, [published, initialId, editSession])
 
-  /** Taslak kaydının isteği: süren fotoğraf işlemleri bitince gider; giderken yeni fotoğraf işlemleri onu bekler. */
-  async function serverSave<T>(send: () => Promise<T>): Promise<T> {
-    while (photoOpsRef.current.size > 0) await Promise.allSettled([...photoOpsRef.current])
-    // Döngüden çıkış ile işaret aynı adımda (arada başka iş çalışamaz): fotoğraf işlemi bu andan sonra kaydı bekler
-    const request = send()
-    savingRef.current = request
+  /**
+   * "Buradayım" bildirimi (yayındaki ilanın düzenlemesi, karar #73): bu oturumun bekleyen fotoğrafları bırakılmış sayılmasın. Yanıt,
+   * sunucuda hâlâ duran bekleyen fotoğraflardır; ekran `STAGED_PHOTO_ABANDONED_HOURS` saatten uzun kapalı / uykuda kaldıysa yeni
+   * eklenen fotoğraflar temizlenmiş olabilir: ekrandan çıkarılır ve kullanıcıya söylenir (kayıtta sessizce eksik kalmaz). Yalnız
+   * istek GİDERKEN ekranda olan yeni fotoğraflara bakılır (o an süren yükleme yanlışlıkla "silinmiş" sayılmasın). Kaybolan
+   * fotoğraf sayısını döner; sunucuya ulaşılamadı / yanıt okunamadıysa 'failed' (bu "kayıp yok" DEMEK DEĞİLDİR: arka plandaki
+   * bildirim sessiz kalıp sonra yeniden dener, onaya göndermeden önceki denetim ise durur ve kullanıcıya yeniden denetir).
+   */
+  async function keepAlive(): Promise<number | 'failed'> {
+    if (!published || !initial) return 0
+    lastKeepAliveRef.current = Date.now()
+    const known = editPhotosRef.current.filter((p) => p.isNew).map((p) => p.id)
+    let present: Set<string>
     try {
-      return await request
-    } finally {
-      if (savingRef.current === request) savingRef.current = null
+      present = new Set((await listingApi.touchEditSession(initial.id, editSession)).photoIds)
+    } catch {
+      return 'failed'
     }
+    const lost = new Set(
+      known.filter((id) => !present.has(id) && !discardingRef.current.has(id) && editPhotosRef.current.some((p) => p.id === id)),
+    )
+    if (lost.size === 0) return 0
+    setEditPhotos((ps) => ps.filter((p) => !lost.has(p.id)))
+    setFormError(
+      `Eklediğiniz ${lost.size} yeni fotoğraf, bu ekran ${STAGED_PHOTO_ABANDONED_HOURS} saatten uzun süre kapalı ya da uykuda kaldığı için kaldırıldı. Fotoğrafları yeniden ekleyip kaydedin.`,
+    )
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+    return lost.size
   }
-
-  /** Taslak/reddedilen/pasif ilanın fotoğraf işlemi: süren taslak kaydı bitince gider (kayıt bunu bekler). */
-  async function photoOp<T>(send: () => Promise<T>): Promise<T> {
-    while (savingRef.current) await savingRef.current.catch(() => undefined)
-    const request = send()
-    photoOpsRef.current.add(request)
-    try {
-      return await request
-    } finally {
-      photoOpsRef.current.delete(request)
+  const lastKeepAliveRef = useRef(0)
+  const keepAliveRef = useRef(keepAlive)
+  useEffect(() => {
+    keepAliveRef.current = keepAlive
+  })
+  // Düzenli aralıkla ve sekme yeniden görünür olunca / bağlantı gelince (bilgisayar uykudan dönünce ilk iş) bildir; sekmeler arası
+  // gidip gelirken her seferinde istek atılmasın diye en fazla dakikada bir
+  useEffect(() => {
+    if (!published || !initialId) return
+    const tick = () => {
+      if (Date.now() - lastKeepAliveRef.current > 60_000) void keepAliveRef.current()
     }
-  }
+    const onVisible = () => document.visibilityState === 'visible' && tick()
+    const timer = setInterval(() => void keepAliveRef.current(), EDIT_SESSION_KEEPALIVE_MINUTES * 60_000)
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('online', tick)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('online', tick)
+    }
+  }, [published, initialId])
 
+  /** Sunucunun döndürdüğü ilanı ekrana yazar (fotoğraflar, durum). İçerik sürümüne dokunmaz (yalnız `persist` ilerletir). */
   function applyServer(saved: MyListing) {
-    const known = versionRef.current
-    // Aynı anda süren iki isteğin eski olanı sonra döndüyse ekran ve sürüm yeni hâlde kalır
-    if (known && Date.parse(saved.updatedAt) < Date.parse(known)) return
-    versionRef.current = saved.updatedAt
+    const shown = shownAtRef.current
+    // Aynı anda süren iki isteğin eski olanı sonra döndüyse ekran yeni hâlde kalır
+    if (shown && Date.parse(saved.updatedAt) < Date.parse(shown)) return
+    shownAtRef.current = saved.updatedAt
     setListing(saved)
     queryClient.setQueryData(myListingKey(saved.id), saved)
   }
@@ -392,15 +437,14 @@ export function ListingEditor({ formKey, startTitle = '', initial, categories, l
     }
     // Stok yalnız kullanıcı değiştirdiyse gider: değiştirmediyse sunucudaki (belki İlanlarım'dan değiştirilmiş) stok korunur
     const stockChanged = payload.stock !== stockBase.current
-    const body: UpdateListingInput = { ...payload }
+    const body: Omit<UpdateListingInput, 'contentVersion'> = { ...payload }
     if (!stockChanged) delete body.stock
     try {
-      // Sürüm istek gönderilirken okunur: önce biten fotoğraf işlemlerinin getirdiği yeni sürüm kullanılır
-      const saved = await serverSave(() =>
-        listing
-          ? listingApi.save(listing.id, { ...body, ...(versionRef.current && { version: versionRef.current }) })
-          : listingApi.create({ ...payload, createKey }),
-      )
+      const saved = listing
+        ? await listingApi.save(listing.id, { ...body, contentVersion: contentVersionRef.current ?? listing.contentVersion })
+        : await listingApi.create({ ...payload, createKey })
+      // Bu formun kendi içerik kaydı: sunucu sürümü bir artırdı, sonraki kayıt onunla gider
+      contentVersionRef.current = saved.contentVersion
       applyServer(saved)
       setSavedAt(new Date(saved.updatedAt))
       stockBase.current = saved.stock
@@ -518,10 +562,22 @@ export function ListingEditor({ formKey, startTitle = '', initial, categories, l
         toast.info('Henüz bir değişiklik yapmadınız. İlan olduğu gibi yayında.')
         return
       }
-      if (checkComplete()) setConfirmOpen(true)
+      if (!checkComplete()) return
+      // Önce bekleyen fotoğraflar hâlâ sunucuda mı (uzun süre açık / uykuda kalmış ekran). Üç sonuç: hepsi yerinde → pencere açılır;
+      // kaybolan var → keepAlive söyledi, pencere açılmaz; DOĞRULANAMADI (bağlantı / sunucu) → pencere açılmaz, yeniden denenir
+      void keepAlive().then((result) => {
+        if (result === 0) {
+          setConfirmOpen(true)
+        } else if (result === 'failed') {
+          setFormError('Yeni eklediğiniz fotoğrafların durumu doğrulanamadı (bağlantı ya da sunucu yanıt vermedi). Bağlantınızı kontrol edip yeniden deneyin.')
+          toast.error('Fotoğraflar doğrulanamadı', { action: { label: 'Yeniden dene', onClick: () => onSubmit() } })
+        }
+      })
       return
     }
     void locked('submit', async () => {
+      // Süren fotoğraf kaldırma / sıralama önce biter: gönderilen ilan ekrandaki fotoğraflarla aynı olsun
+      await photoOpsSettled()
       if (!checkComplete()) return
       const saved = await persist()
       if (!saved) return
@@ -559,6 +615,8 @@ export function ListingEditor({ formKey, startTitle = '', initial, categories, l
       } catch (e) {
         setConfirmOpen(false)
         handleError(e)
+        // Fotoğraf listesi tutmadı: yeni fotoğraflar temizlendiyse hangileri olduğu ekranda söylenir
+        if (e instanceof ApiRequestError && e.code === 'PHOTOS_CHANGED') void keepAlive()
       }
     })
 
@@ -593,7 +651,14 @@ export function ListingEditor({ formKey, startTitle = '', initial, categories, l
           remove: async (photoId) => {
             const photo = editPhotos.find((p) => p.id === photoId)
             // Yeni eklenen fotoğraf sunucuda da hemen silinir; ilanın kendi fotoğrafı kayıtta kaldırılır
-            if (photo?.isNew) await listingApi.discardStagedPhoto(initial.id, editSession, photoId)
+            if (photo?.isNew) {
+              discardingRef.current.add(photoId)
+              try {
+                await listingApi.discardStagedPhoto(initial.id, editSession, photoId)
+              } finally {
+                discardingRef.current.delete(photoId)
+              }
+            }
             setEditPhotos((ps) => ps.filter((p) => p.id !== photoId))
           },
           reorder: async (order) => {
@@ -602,12 +667,13 @@ export function ListingEditor({ formKey, startTitle = '', initial, categories, l
         }
       : {
           ensureListingId,
-          upload: async (id, file) => applyServer(await photoOp(() => listingApi.addPhoto(id, file))),
+          // Fotoğraf işlemi içerik sürümünü değiştirmez: süren taslak kaydıyla aynı anda gidebilir
+          upload: async (id, file) => applyServer(await trackPhotoOp(listingApi.addPhoto(id, file))),
           remove: async (photoId) => {
-            if (listing) applyServer(await photoOp(() => listingApi.removePhoto(listing.id, photoId)))
+            if (listing) applyServer(await trackPhotoOp(listingApi.removePhoto(listing.id, photoId)))
           },
           reorder: async (order) => {
-            if (listing) applyServer(await photoOp(() => listingApi.reorderPhotos(listing.id, { order })))
+            if (listing) applyServer(await trackPhotoOp(listingApi.reorderPhotos(listing.id, { order })))
           },
         }
 

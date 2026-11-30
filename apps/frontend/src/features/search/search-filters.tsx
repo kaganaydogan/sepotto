@@ -442,11 +442,9 @@ function PriceFilter({ filters, buckets }: { filters: SearchFilters; buckets: nu
     resolver: zodResolver(priceRangeTextSchema),
     defaultValues: { minPrice: filters.min?.toString() ?? '', maxPrice: filters.max?.toString() ?? '' },
   })
-  // Rakam ve ayırıcılar kalır, yazılan sessizce başka sayıya dönmez ("19,99" eskiden virgülü silinip 1999 oluyordu)
-  const amountField = (name: 'minPrice' | 'maxPrice') => ({
-    ...register(name),
-    onChange: (e: React.ChangeEvent<HTMLInputElement>) => setValue(name, e.target.value.replace(/[^\d.,]/g, '').slice(0, 14)),
-  })
+  // Yazılan metne dokunulmaz (harf silinmez, kısaltılmaz): "-50" eskiden "50", "1e3" "13", "19,99" "1999" oluyordu. Okunamayan
+  // yazımı şema hata olarak gösterir, süzgeç uygulanmaz.
+  const amountField = (name: 'minPrice' | 'maxPrice') => register(name)
   const error = errors.minPrice?.message ?? errors.maxPrice?.message
   const errorId = `${id}-error`
   // Kaydırırken kutular canlı değişir; bırakınca uygulanır. Yalnız OYNAYAN uç değişir: Tab ile üstüne gelmek, tıklayıp

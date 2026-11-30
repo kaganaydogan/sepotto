@@ -157,6 +157,50 @@ describe('Altyapı (e2e)', () => {
     await http().post('/api/v1/probe/register').set('Origin', webOrigin).send(validForm).expect(201);
   });
 
+  it('CSRF: WEB_URL bu bilgisayarı gösteriyorsa localhost / 127.0.0.1 / [::1] yazımları kabul edilir, başka port edilmez', async () => {
+    // Geliştirme sunucusu hem localhost hem 127.0.0.1 ile açılır; Vite proxy'si Host'u backend adresine çevirir
+    const web = new URL(process.env.WEB_URL ?? '');
+    for (const host of ['127.0.0.1', '[::1]', 'localhost']) {
+      await http().post('/api/v1/probe/register').set('Origin', `${web.protocol}//${host}:${web.port}`).send(validForm).expect(201);
+    }
+    await http().post('/api/v1/probe/register').set('Origin', `${web.protocol}//127.0.0.1:${Number(web.port) + 1}`).send(validForm).expect(403);
+  });
+
+  it('CSRF: şema da eşleşmeli: aynı host\'un http ve https kaynakları eşdeğer sayılmaz', async () => {
+    // Gerileme testi: aynı adres denetimi yalnız host'a bakıyordu; https://site kaynağı http://site isteğinde de geçiyordu
+    const bad = async (origin: string, host?: string) => {
+      const req = http().post('/api/v1/probe/register').set('Origin', origin);
+      const res = await (host ? req.set('Host', host) : req).send(validForm).expect(403);
+      expect(res.body.code).toBe('BAD_ORIGIN');
+    };
+    await bad('https://ilan.sepotto.test', 'ilan.sepotto.test'); // istek http
+    const web = new URL(process.env.WEB_URL ?? '');
+    const otherScheme = web.protocol === 'http:' ? 'https:' : 'http:';
+    for (const host of ['localhost', '127.0.0.1', '[::1]']) await bad(`${otherScheme}//${host}:${web.port}`);
+  });
+
+  it('CSRF: güvenilen ters proxy arkasında şema ve host proxy\'den okunur (X-Forwarded-Proto / -Host)', async () => {
+    process.env.TRUST_PROXY = '1';
+    const moduleRef = await Test.createTestingModule({ imports: [TestAppModule] }).compile();
+    const proxied = configureApp(moduleRef.createNestApplication());
+    await proxied.init();
+    delete process.env.TRUST_PROXY;
+    try {
+      const post = (proto: string, origin: string) =>
+        request(proxied.getHttpServer())
+          .post('/api/v1/probe/register')
+          .set('X-Forwarded-Proto', proto)
+          .set('X-Forwarded-Host', 'site.sepotto.test')
+          .set('Origin', origin)
+          .send(validForm);
+      await post('https', 'https://site.sepotto.test').expect(201);
+      expect((await post('http', 'https://site.sepotto.test').expect(403)).body.code).toBe('BAD_ORIGIN');
+      expect((await post('https', 'https://baska.sepotto.test').expect(403)).body.code).toBe('BAD_ORIGIN');
+    } finally {
+      await proxied.close();
+    }
+  });
+
   it('CSRF: API ile aynı adresten gelen istek kabul edilir', async () => {
     await http()
       .post('/api/v1/probe/register')
@@ -164,6 +208,26 @@ describe('Altyapı (e2e)', () => {
       .set('Origin', 'http://ilan.sepotto.test')
       .send(validForm)
       .expect(201);
+  });
+
+  it('CSRF: proxy ayarı yokken istemcinin yazdığı X-Forwarded-Host kaynağı doğrulamaz', async () => {
+    // Gerileme testi: X-Forwarded-Host, TRUST_PROXY olmadan da okunuyordu; Origin'le aynı değeri yazan istek geçiyordu
+    const res = await http()
+      .post('/api/v1/probe/register')
+      .set('Origin', 'http://kotu-site.example')
+      .set('X-Forwarded-Host', 'kotu-site.example')
+      .send(validForm)
+      .expect(403);
+    expect(res.body.code).toBe('BAD_ORIGIN');
+  });
+
+  it('CSRF: Origin göndermeyen ama başka siteden geldiğini söyleyen (Sec-Fetch-Site) istek reddedilir', async () => {
+    for (const site of ['cross-site', 'same-site']) {
+      const res = await http().post('/api/v1/probe/register').set('Sec-Fetch-Site', site).send(validForm).expect(403);
+      expect(res.body.code).toBe('BAD_ORIGIN');
+    }
+    // Aynı siteden (ya da tarayıcı dışı istemciden) gelen kabul edilir
+    await http().post('/api/v1/probe/register').set('Sec-Fetch-Site', 'same-origin').send(validForm).expect(201);
   });
 
   it('CSRF: bozuk Origin ("null") 500 değil 403 döner', async () => {

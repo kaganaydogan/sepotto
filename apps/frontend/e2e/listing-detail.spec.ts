@@ -195,3 +195,19 @@ test('bozuk veya olmayan ilan adresi "İlan bulunamadı" der', async ({ page }) 
     await expect(page.getByRole('link', { name: 'İlan Ara' }).last()).toBeVisible()
   }
 })
+
+test('beklenmeyen yanıt biçimi sayfayı çökertmez: kontrollü hata ekranı çıkar, yenileyince düzelir', async ({ page, createListing }) => {
+  // Gerileme testi: 200 ile gelen ama beklenen biçimde olmayan gövde ({}), sayfa çizilirken hata atıp uygulamayı boş ekrana
+  // (React Router'ın geliştirici sayfasına) düşürüyordu
+  const listing = await createListing({ title: `Bozuk yanıt ${uniq()}` })
+  const detail = `**/api/v1/listings/${listing.number}`
+  await page.route(detail, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }))
+  await page.goto(`/ilan/${listing.number}`)
+  const alert = page.getByRole('alert')
+  await expect(alert.getByRole('heading', { level: 1 })).toHaveText('Bu sayfa şu an açılamadı')
+  await expect(page.getByText('Unexpected Application Error')).toHaveCount(0)
+
+  await page.unroute(detail)
+  await page.getByRole('button', { name: 'Sayfayı yenile' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(listing.title)
+})

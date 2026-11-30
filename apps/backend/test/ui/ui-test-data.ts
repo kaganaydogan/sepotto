@@ -20,23 +20,25 @@
  *    e-postaları (tam adres), kurduğu hesap ve kategori kimlikleri. Temizlik yalnız bunlara ve bu hesapların açtığı ilan /
  *    kategorilere (işlem geçmişinden) dokunur. Benzer adlı başka kayıt ve aynı anda süren başka tur etkilenmez.
  *  - Yarıda kalmış tur (bilgisayar kapandı, süreç öldürüldü): sonraki tur, sahip süreci artık çalışmayan kayıt dosyalarını
- *    bulup onların kimlikleriyle temizler.
+ *    bulup onların kimlikleriyle temizler. Tur YAŞINA bakılmaz: sahibi çalışan tur ne kadar uzun sürerse sürsün silinmez.
+ *    (Sahibinin süreç numarası başka bir sürece geçmişse tur artığı o süreç kapanana kadar test veritabanında kalır: güvenli yön.)
+ *  - Kayıt dosyası yoksa ya da okunamıyor / kurallara uymuyorsa (yarım yazılmış, elle bozulmuş) HİÇBİR şey silinmez: neyin
+ *    turun olduğu bilinmeden silmek başka kaydı götürebilirdi. Dosya her güncellemede bütün olarak yazılır (geçici dosya +
+ *    yeniden adlandırma): okuyan süreç yarım dosya görmez.
  *  - Şifre her turda rastgele üretilir; tur klasörü git'e girmez (.gitignore) ve tur sonunda silinir.
  */
 import { PrismaPg } from '@prisma/adapter-pg';
 import sharp from 'sharp';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
-import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { Prisma, PrismaClient } from '../../src/generated/prisma/client.js';
 import { hashPassword } from '../../src/auth/password.js';
 import { CATEGORY_AUDIT } from '../../src/categories/categories.service.js';
 import { PhotoStorage } from '../../src/listings/photo-storage.js';
 import { assertTestTarget, useTestTarget } from '../test-target.js';
-
-/** Bu kadar eski kayıt dosyasının turu, sahibi çalışıyor görünse de bitmiş sayılır (süreç numarası yeniden kullanılmış olabilir) */
-const STALE_AFTER_MS = 6 * 60 * 60 * 1000;
 
 /**
  * Hesaplar. İlk dördü oturumla testlerde kullanılır; geri kalanların her biri TEK bir testin hesabıdır
@@ -81,7 +83,7 @@ interface UiTestRun {
 /**
  * Turun sahip olduğu kayıtlar (`manifest.json`). Temizlik yalnız bunlara bakar.
  *   emails: bu turun BÜTÜN e-postaları, tam adres (kurulan hesaplar + testlerin kayıt formunda kullandıkları)
- *   userIds / categoryIds: kurulumda açılanlar, açılır açılmaz yazılır
+ *   userIds / categoryIds: kurulumda açılanlar, açılır açılmaz yazılır (kategori kimlikleri turdan türetilir: `runCategoryId`)
  */
 interface Manifest {
   runId: string;
@@ -90,6 +92,20 @@ interface Manifest {
   emails: string[];
   userIds: string[];
   categoryIds: string[];
+}
+
+/**
+ * Kurulumun açtığı kategorinin kimliği turdan türetilir (UUID sürüm 8, "özel biçim"): aidiyetin kanıtı kimliğin kendisidir.
+ * Üst kategori bilgisi kanıt DEĞİLDİR (kategori sonradan başka köke taşınabilir); başka turun ya da elle açılmış bir kategorinin
+ * kimliği bu turunkini tutmaz. Kayıt dosyası yazılamadan kalmış kategori de bu kimlikle bulunur (yarıda kalmış tur).
+ */
+const SETUP_CATEGORY_KEYS = ['root', 'kitap', 'telefon', 'daire'] as const;
+function runCategoryId(runId: string, key: (typeof SETUP_CATEGORY_KEYS)[number]): string {
+  const h = createHash('sha256').update(`sepotto-ui-test-category\0${runId}\0${key}`).digest();
+  h[6] = (h[6]! & 0x0f) | 0x80; // sürüm 8
+  h[8] = (h[8]! & 0x3f) | 0x80; // RFC 9562 varyantı
+  const x = h.subarray(0, 16).toString('hex');
+  return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20, 32)}`;
 }
 
 const target = useTestTarget();
@@ -121,15 +137,71 @@ function manifestPath(dir: string) {
   return path.join(dir, 'manifest.json');
 }
 function saveManifest(dir: string, m: Manifest) {
-  return writeFile(manifestPath(dir), JSON.stringify(m, null, 2));
+  return writeFileAtomic(manifestPath(dir), JSON.stringify(m, null, 2));
 }
 
-async function readManifest(dir: string): Promise<Manifest | null> {
-  try {
-    return JSON.parse(await readFile(manifestPath(dir), 'utf8')) as Manifest;
-  } catch {
-    return null;
+/**
+ * Dosyayı bütün olarak yazar: önce aynı klasörde geçici dosya, sonra tek adımda yeniden adlandırma. Süreç yazarken ölürse eski
+ * hâli (ya da hiç dosya) kalır, yarım JSON kalmaz. Windows'ta hedefi o an okuyan süreç adlandırmayı kısa süre engelleyebilir:
+ * birkaç kez yeniden denenir.
+ */
+async function writeFileAtomic(file: string, content: string) {
+  const tmp = `${file}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
+  await writeFile(tmp, content);
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await rename(tmp, file);
+      return;
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code;
+      if (attempt >= 10 || (code !== 'EPERM' && code !== 'EBUSY' && code !== 'EACCES')) {
+        await rm(tmp, { force: true });
+        throw e;
+      }
+      await sleep(25 * (attempt + 1));
+    }
   }
+}
+
+type ManifestRead = { state: 'missing' } | { state: 'invalid'; reason: string } | { state: 'ok'; manifest: Manifest };
+
+/**
+ * Kayıt dosyasını okur ve kurallarına göre denetler. Silinecek her şey buradan geldiği için yalnız bu turun biçimine uyan
+ * kayıt dosyası geçerlidir: tur kimliği klasörün adı, e-postalar `ui-test-<tur>-…@sepotto.test`, kimlikler UUID.
+ */
+async function readManifest(dir: string): Promise<ManifestRead> {
+  let text: string;
+  try {
+    text = await readFile(manifestPath(dir), 'utf8');
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return { state: 'missing' };
+    return { state: 'invalid', reason: `okunamadı (${(e as NodeJS.ErrnoException).code ?? 'bilinmeyen hata'})` };
+  }
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return { state: 'invalid', reason: 'JSON değil (yarım ya da bozuk)' };
+  }
+  const reason = manifestProblem(raw, path.basename(dir));
+  return reason ? { state: 'invalid', reason } : { state: 'ok', manifest: raw as Manifest };
+}
+
+function manifestProblem(raw: unknown, dirName: string): string | null {
+  // Fonksiyonun içinde: modül düzeyindeki const, yukarıdaki ana kod çalışırken henüz tanımlı olmazdı
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return 'nesne değil';
+  const m = raw as Record<string, unknown>;
+  if (typeof m.runId !== 'string' || !/^[a-z0-9]{8}$/.test(m.runId) || m.runId !== dirName) return 'tur kimliği klasörün adı değil';
+  if (typeof m.ownerPid !== 'number' || !Number.isInteger(m.ownerPid) || m.ownerPid <= 0) return 'sahip süreç numarası geçersiz';
+  if (typeof m.startedAt !== 'string' || Number.isNaN(Date.parse(m.startedAt))) return 'başlangıç zamanı geçersiz';
+  const own = new RegExp(`^ui-test-${m.runId}-[a-z0-9-]+@sepotto\\.test$`);
+  if (!Array.isArray(m.emails) || !m.emails.every((e) => typeof e === 'string' && own.test(e))) return 'e-postalar bu turun değil';
+  for (const key of ['userIds', 'categoryIds'] as const) {
+    const ids = m[key];
+    if (!Array.isArray(ids) || !ids.every((id) => typeof id === 'string' && uuid.test(id))) return `${key} geçersiz`;
+  }
+  return null;
 }
 
 async function setup(dir: string, ownerPid: number) {
@@ -227,17 +299,19 @@ async function setup(dir: string, ownerPid: number) {
   // Kendi kategorisi: seed kategorileri yöneticinin elinde değişebilir, testler onlara bağlı kalmasın
   // Alanlar seed'deki gerçek kategorilere benzer: seçim (zorunlu), sayı (zorunlu), evet/hayır (isteğe bağlı)
   const parent = await prisma.category.create({
-    data: { name: `UI Test ${runId}`, sortOrder: 999 },
+    data: { id: runCategoryId(runId, 'root'), name: `UI Test ${runId}`, sortOrder: 999 },
   });
   manifest.categoryIds.push(parent.id);
   await saveManifest(dir, manifest);
   const child = async (
+    key: (typeof SETUP_CATEGORY_KEYS)[number],
     name: string,
     sortOrder: number,
     fields: Prisma.CategoryFieldCreateWithoutCategoryInput[] = [],
   ) => {
     const c = await prisma.category.create({
       data: {
+        id: runCategoryId(runId, key),
         name,
         sortOrder,
         parentId: parent.id,
@@ -248,8 +322,8 @@ async function setup(dir: string, ownerPid: number) {
     await saveManifest(dir, manifest);
     return c;
   };
-  const kitap = await child('Kitap', 0);
-  const telefon = await child('Telefon', 1, [
+  const kitap = await child('kitap', 'Kitap', 0);
+  const telefon = await child('telefon', 'Telefon', 1, [
     // Telefona özel zorunlu seçenek alanı. (karar #69'dan önce "Ürün durumu" idi; o artık her ilanın ortak alanı, karar #69)
     {
       key: 'hafiza',
@@ -261,7 +335,7 @@ async function setup(dir: string, ownerPid: number) {
     },
     { key: 'garanti', label: 'Garantisi var', type: 'BOOLEAN', sortOrder: 1 },
   ]);
-  const daire = await child('Kiralık Daire', 2, [
+  const daire = await child('daire', 'Kiralık Daire', 2, [
     {
       key: 'oda',
       label: 'Oda sayısı',
@@ -287,7 +361,7 @@ async function setup(dir: string, ownerPid: number) {
     registerEmail,
     otherPhotos: (await prisma.listingPhoto.findMany({ where: { listing: { status: 'PUBLISHED' } }, select: { id: true } })).map((p) => p.id),
   };
-  await writeFile(path.join(dir, 'run.json'), JSON.stringify(run, null, 2));
+  await writeFileAtomic(path.join(dir, 'run.json'), JSON.stringify(run, null, 2));
 
   // İlan fotoğrafları: iki farklı gerçek JPEG (sıra/kapak testinde ayırt edilsin) ve içi fotoğraf olmayan bir
   // ".jpg" (yükleme hattı içeriğe bakar, uzantıya ve tarayıcının bildirdiği türe güvenmez)
@@ -320,18 +394,29 @@ async function setup(dir: string, ownerPid: number) {
   console.log(`Arayüz testi verisi hazır (tur ${runId}, veritabanı ${target.databaseName}).`);
 }
 
-/** Sahibi artık çalışmayan (ya da çok eski) turların artıkları. Çalışan başka bir tura dokunulmaz. */
+/**
+ * Sahibi artık çalışmayan turların artıkları. Çalışan başka bir tura (ne kadar eski olursa olsun) dokunulmaz. Kayıt dosyası
+ * olmayan klasör (tur şu an kuruluyor olabilir) ve bozuk kayıt dosyası olan klasör olduğu gibi bırakılır.
+ */
 async function cleanupStaleRuns(currentDir: string) {
   const root = path.dirname(currentDir);
   if (!existsSync(root)) return;
   for (const name of await readdir(root)) {
     const dir = path.join(root, name);
-    if (dir === currentDir || !statSync(dir).isDirectory()) continue;
-    const m = await readManifest(dir);
-    const age = Date.now() - (m ? Date.parse(m.startedAt) : statSync(dir).mtimeMs);
-    // Kayıt dosyası olmayan klasör: tur daha kurulmadı (başka tur şu an başlıyor olabilir) ya da çok eski
-    if (!m ? age < STALE_AFTER_MS : isAlive(m.ownerPid) && age < STALE_AFTER_MS) continue;
-    if (m) await cleanupRun(m);
+    if (dir === currentDir || !statSync(dir, { throwIfNoEntry: false })?.isDirectory()) continue;
+    const read = await readManifest(dir);
+    if (read.state === 'missing') continue;
+    if (read.state === 'invalid') {
+      console.warn(`Tur ${name}: kayıt dosyası ${read.reason}; hiçbir şey silinmedi (klasörü elle inceleyin).`);
+      continue;
+    }
+    if (isAlive(read.manifest.ownerPid)) continue;
+    try {
+      await cleanupRun(read.manifest);
+    } catch (e) {
+      console.warn(`${(e as Error).message} (klasör yerinde bırakıldı)`);
+      continue;
+    }
     await rm(dir, { recursive: true, force: true });
     console.log(`Yarıda kalmış tur temizlendi: ${name}`);
   }
@@ -346,32 +431,74 @@ function isAlive(pid: number) {
   }
 }
 
+/**
+ * Turun sonu: kayıt dosyası geçerliyse turun verisini siler, SONRA turun klasörünü kaldırır (klasörü yalnız burası kaldırır,
+ * Playwright'ın tur sonu kaldırmaz). Kayıt dosyası yoksa ya da bozuksa, kimliklerden biri bu turun değilse hiçbir şey silinmez,
+ * klasör incelenmek üzere yerinde kalır.
+ */
 async function cleanupRunDir(dir: string) {
-  const m = await readManifest(dir);
-  if (!m) return; // kurulum hiç başlamadı
-  await cleanupRun(m);
-  await rm(manifestPath(dir), { force: true });
+  const read = await readManifest(dir);
+  if (read.state === 'missing') {
+    // Kurulum hiç başlamadı (kayıt dosyası ilk yazmadan önce açılır): veritabanında silinecek bir şey yok, klasör de bırakılır
+    console.warn(`Tur ${path.basename(dir)}: kayıt dosyası yok; hiçbir şey silinmedi.`);
+    return;
+  }
+  if (read.state === 'invalid') {
+    throw new Error(`Tur ${path.basename(dir)}: kayıt dosyası ${read.reason}; temizlik yapılmadı.`);
+  }
+  await cleanupRun(read.manifest);
+  await rm(dir, { recursive: true, force: true });
 }
 
-/** Yalnız turun kimlikleri: kayıt dosyasındaki hesaplar ve kategoriler, bu hesapların ilanları ve açtıkları kategoriler. */
-async function cleanupRun(m: Manifest) {
-  // Kimliği yazılamadan kalmış hesap da TAM e-posta adresiyle bulunur (önek değil)
-  const byEmail = await prisma.user.findMany({
-    where: { email: { in: m.emails } },
+/**
+ * Silinecek kayıtların bu turca OLUŞTURULDUĞU kanıtlanır; kanıtlanamayan bir şey varsa İLK silmeden önce durulur.
+ *   Hesap: e-postası bu turun tam adreslerinden biri.
+ *   Kategori: kimliği turdan türetilmiş (kurulum, `runCategoryId`) ya da işlem geçmişinde bu turun bir hesabı "açtı" diye yazıyor
+ *   (yöneticinin arayüzden açtığı). Şu anki üst kategori kanıt sayılmaz.
+ * Kayıt dosyasında kanıtlanamayan bir kimlik (başka turun, gerçek bir hesabın ya da kategorinin) varsa durulur. Silinecek
+ * kategorilerin altında başka birinin kategorisi ya da ilanı varsa da durulur: silme onları kopartırdı (ON DELETE SET NULL).
+ * Veritabanında artık olmayan kimlik (zaten silinmiş) sorun değildir.
+ */
+async function verifiedRunRecords(m: Manifest): Promise<{ userIds: string[]; categoryIds: string[] }> {
+  const stop = (what: string) => new Error(`Tur ${m.runId}: ${what}; hiçbir şey silinmedi.`);
+  const listed = await prisma.user.findMany({ where: { id: { in: m.userIds } }, select: { id: true, email: true } });
+  const foreignUser = listed.find((u) => !m.emails.includes(u.email));
+  if (foreignUser) throw stop(`kayıt dosyasındaki hesap ${foreignUser.id} bu turun değil`);
+  const byEmail = await prisma.user.findMany({ where: { email: { in: m.emails } }, select: { id: true } });
+  const userIds = [...new Set([...listed.map((u) => u.id), ...byEmail.map((u) => u.id)])];
+
+  const created = await prisma.auditLog.findMany({
+    where: { actorId: { in: userIds }, action: CATEGORY_AUDIT.CREATE },
+    select: { targetId: true },
+  });
+  const owned = new Set<string>([...SETUP_CATEGORY_KEYS.map((k) => runCategoryId(m.runId, k)), ...created.map((a) => a.targetId)]);
+  const foreignListed = m.categoryIds.find((id) => !owned.has(id));
+  if (foreignListed) throw stop(`kayıt dosyasındaki kategori ${foreignListed} bu turca açılmadı`);
+  const categoryIds = (await prisma.category.findMany({ where: { id: { in: [...owned] } }, select: { id: true } })).map((c) => c.id);
+
+  const strayChild = await prisma.category.findFirst({
+    where: { parentId: { in: categoryIds }, id: { notIn: categoryIds } },
     select: { id: true },
   });
-  const userIds = [...new Set([...m.userIds, ...byEmail.map((u) => u.id)])];
+  if (strayChild) throw stop(`turun kategorisinin altında bu turca açılmamış kategori ${strayChild.id} var`);
+  const strayListing = await prisma.listing.findFirst({
+    where: { categoryId: { in: categoryIds }, ownerId: { notIn: userIds } },
+    select: { id: true },
+  });
+  if (strayListing) throw stop(`turun kategorisinde başka bir hesabın ilanı ${strayListing.id} var`);
+  return { userIds, categoryIds };
+}
+
+/** Yalnız turun DOĞRULANMIŞ kimlikleri: hesaplar, bu hesapların ilanları, turca açıldığı kanıtlanmış kategoriler. */
+async function cleanupRun(m: Manifest) {
+  const verified = await verifiedRunRecords(m); // ilk silmeden önce
+  const userIds = verified.userIds;
   const listings = await prisma.listing.findMany({
     where: { ownerId: { in: userIds } },
     select: { id: true },
   });
   const listingIds = listings.map((l) => l.id);
-  // Testlerde yöneticinin arayüzden açtığı kategoriler: işlem geçmişinde bu turun yöneticisi "açtı" diye yazar
-  const created = await prisma.auditLog.findMany({
-    where: { actorId: { in: userIds }, action: CATEGORY_AUDIT.CREATE },
-    select: { targetId: true },
-  });
-  const categoryIds = [...new Set([...m.categoryIds, ...created.map((a) => a.targetId)])];
+  const categoryIds = verified.categoryIds;
 
   // Kendiliğinden silinmeyen bağlar önce (konuşma/şikâyet sonra dolacak; şimdiden temizlenir)
   await prisma.message.deleteMany({ where: { senderId: { in: userIds } } });
@@ -408,8 +535,7 @@ async function cleanupRun(m: Manifest) {
   // Oturum, hesap başvurusu ve bildirimler kullanıcıyla birlikte silinir (cascade)
   await prisma.user.deleteMany({ where: { id: { in: userIds } } });
 
-  // Önce alt kategoriler (turun kategorisinin altında açılanlar dahil), sonra ana kategoriler; özel alanlar cascade
-  await prisma.category.deleteMany({ where: { parentId: { in: categoryIds } } });
+  // Yalnız doğrulanmış kimlikler (üst kategoriye göre toplu silme yok); özel alanlar cascade
   await prisma.category.deleteMany({ where: { id: { in: categoryIds } } });
 
   if (userIds.length || categoryIds.length) {
@@ -424,8 +550,8 @@ async function cleanupRun(m: Manifest) {
  * çekilir. Yalnız BU turun hesaplarına dokunur.
  */
 async function expireResetLinks(dir: string, email: string) {
-  const m = await readManifest(dir);
-  if (!m?.emails.includes(email)) {
+  const read = await readManifest(dir);
+  if (read.state !== 'ok' || !read.manifest.emails.includes(email)) {
     throw new Error(`Yalnız bu turun hesapları kullanılabilir (${email} turun kayıt dosyasında yok).`);
   }
   const { count } = await prisma.passwordResetToken.updateMany({

@@ -97,6 +97,24 @@ export const photoIdSchema = z.uuid({ error: 'Geçersiz fotoğraf' });
  */
 export const editSessionSchema = z.uuid({ error: 'Geçersiz düzenleme oturumu' });
 
+/**
+ * Bırakılmış düzenleme oturumu (karar #73): bu kadar saattir ekranından ses gelmeyen (yükleme ya da "buradayım" bildirimi yok)
+ * oturumun bekleyen fotoğrafları silinir. Ürün kararı; açık ve çalışan ekran `EDIT_SESSION_KEEPALIVE_MINUTES`'ta bir bildirir,
+ * bu yüzden ne kadar uzun açık kalırsa kalsın fotoğrafını kaybetmez. Silinirse ekran kullanıcıya söyler.
+ */
+export const STAGED_PHOTO_ABANDONED_HOURS = 24;
+/** Açık düzenleme ekranının "buradayım" bildirim aralığı (dakika; sekme yeniden görünür olunca da bildirir) */
+export const EDIT_SESSION_KEEPALIVE_MINUTES = 10;
+
+/**
+ * POST /my/listings/:id/edit-photos/:session/keepalive — açık düzenleme ekranının "buradayım" bildiriminin yanıtı (karar #73):
+ * bu oturumun sunucuda HÂLÂ duran bekleyen fotoğrafları. Ekranda olup burada olmayan yeni fotoğraf, ekran uzun süre kapalı /
+ * uykuda kaldığı için temizlenmiştir; ekran bunu kullanıcıya söyler ve fotoğrafı listeden çıkarır.
+ */
+export interface EditSessionStatus {
+  photoIds: string[];
+}
+
 /** Özel alan değeri: metin, sayı veya evet/hayır. Boş değer `null`. Türün alana uygunluğu ayrıca kontrol edilir. */
 const attributeValue = z.union([z.string().max(LISTING_TEXT_FIELD_MAX), z.number(), z.boolean(), z.null()], {
   error: 'Geçersiz değer',
@@ -148,13 +166,14 @@ export type CreateListingInput = z.input<typeof createListingSchema>;
  * Form stoğu yalnız kullanıcı değiştirdiyse gönderir; açık formun kendiliğinden kaydı, bu arada İlanlarım'dan
  * (`PATCH /my/listings/:id/stock`) değiştirilmiş stoğu eski değerle ezmesin (ör. "tükendi" yapılan ilan geri satışa çıkmasın).
  *
- * `version` (iyimser eşzamanlılık denetimi): formun bildiği son `updatedAt`. Gönderilirse ilan bu arada değiştiyse (başka sekmede
- * kaydedildi, fotoğrafı değişti) kayıt yapılmaz, 409 `LISTING_CHANGED`: iki sekme birbirinin başlık/açıklama değişikliğini
- * sessizce ezemez. İlan formu her zaman gönderir; stok değişikliği sürümü değiştirmez (ayrı uç).
+ * `contentVersion` ZORUNLU (iyimser eşzamanlılık denetimi, karar #73): formun bildiği içerik sürümü (`MyListing.contentVersion`).
+ * Kayıt bütün içeriği yazdığı için sürümsüz kayıt kabul edilmez: ilan bu arada başka sekmede / cihazda kaydedildiyse hiçbir alan
+ * yazılmaz, 409 `LISTING_CHANGED`. Sürüm yalnız içerik yazımında artar; fotoğraf ekleme/kaldırma/sıralama ve stok değişikliği
+ * artırmaz. Bu yüzden fotoğraf işleminin yanıtı eski bir forma "güncel" sürüm veremez, fotoğraf işlemi de açık formun kaydını düşürmez.
  */
 export const updateListingSchema = listingDraftSchema.extend({
   stock: stockField.optional(),
-  version: z.iso.datetime({ error: 'Geçersiz sürüm' }).optional(),
+  contentVersion: z.int({ error: 'İçerik sürümü gerekli' }).min(0, 'Geçersiz içerik sürümü'),
 });
 export type UpdateListingInput = z.input<typeof updateListingSchema>;
 export type UpdateListingData = z.output<typeof updateListingSchema>;
@@ -443,7 +462,10 @@ export interface MyListing {
   /** Sıralı; ilk eleman 1. fotoğraf ve aynı zamanda kapaktır (`isCover`). */
   photos: ListingPhotoView[];
   createdAt: string;
+  /** Son değişiklik (içerik, fotoğraf, durum). Yayındaki ilanın düzenlemesi ve moderatör kararı bunu sürüm olarak kullanır. */
   updatedAt: string;
+  /** İçeriğin sürümü: yalnız içerik yazımında artar (taslak kaydı bunu gönderir; `updateListingSchema`) */
+  contentVersion: number;
 }
 
 /** Fiyattaki para birimi kısaltması (Türkiye'deki ilan sitelerindeki alışkanlık: "12.500 TL"). */

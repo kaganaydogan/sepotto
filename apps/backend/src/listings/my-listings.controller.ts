@@ -24,6 +24,7 @@ import {
   reorderPhotosSchema,
   updateListingSchema,
   updateStockSchema,
+  type EditSessionStatus,
   type ListingDraftData,
   type UpdateListingData,
   type ListingLimits,
@@ -150,6 +151,20 @@ export class MyListingsController {
     @UploadedFile() file: UploadedPhoto | undefined,
   ): Promise<ListingPhotoView> {
     return this.publishedEdit.addStagedPhoto(user, id, session, file);
+  }
+
+  /**
+   * Açık düzenleme ekranının "buradayım" bildirimi (düzenli aralıkla ve sekme yeniden görünür olunca): bu oturumun bekleyen
+   * fotoğrafları bırakılmış sayılmaz. Yanıt: oturumun sunucuda duran bekleyen fotoğrafları (silinenleri ekran bildirir).
+   */
+  @Post(':id/edit-photos/:session/keepalive')
+  @HttpCode(200)
+  touchEditSession(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: listingIdSchema }) id: string,
+    @Param('session', { schema: editSessionSchema }) session: string,
+  ): Promise<EditSessionStatus> {
+    return this.publishedEdit.touchEditSession(user, id, session);
   }
 
   /** Düzenleme ekranı açılırken: bırakılmış (eski) düzenlemelerin bekleyen fotoğraflarını at; süren başka sekmeninkine dokunmaz. */

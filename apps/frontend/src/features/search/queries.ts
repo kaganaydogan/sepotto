@@ -14,7 +14,11 @@ export function useListingSearch(filters: SearchFilters) {
   const key = apiQuery({ ...filters, sayfa: 1 })
   return useInfiniteQuery({
     queryKey: [KEY, 'list', key],
-    queryFn: ({ pageParam }) => api<ListingSearchResponse>(`/listings?${apiQuery({ ...filters, sayfa: pageParam })}`),
+    // Seçenek sayıları (süzgeçlerin yanındaki rakamlar) yalnız 1. sayfayla istenir
+    queryFn: ({ pageParam }) =>
+      api<ListingSearchResponse>(`/listings?${apiQuery({ ...filters, sayfa: pageParam })}${pageParam === 1 ? '&facets=1' : ''}`, {
+        expect: 'page',
+      }),
     initialPageParam: 1,
     // Ortak sayfa sınırının ötesi istenmez (sunucu o sayfayı 400 ile reddeder)
     getNextPageParam: nextSearchPage,
@@ -36,7 +40,7 @@ const LATEST_QUERY = apiQuery(readFilters(new URLSearchParams()))
 export function useLatestListings() {
   return useQuery({
     queryKey: [KEY, LATEST_QUERY],
-    queryFn: () => api<ListingSearchResponse>(`/listings?${LATEST_QUERY}`),
+    queryFn: () => api<ListingSearchResponse>(`/listings?${LATEST_QUERY}`, { expect: 'page' }),
     staleTime: 0,
   })
 }
@@ -61,7 +65,7 @@ export function useListingPreview(filters: Partial<SearchFilters>, enabled: bool
   const query = apiQuery({ ...readFilters(new URLSearchParams()), ...filters })
   return useQuery({
     queryKey: [KEY, query],
-    queryFn: () => api<ListingSearchResponse>(`/listings?${query}`),
+    queryFn: () => api<ListingSearchResponse>(`/listings?${query}`, { expect: 'page' }),
     enabled,
     staleTime: 30_000,
   })

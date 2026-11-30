@@ -154,7 +154,7 @@ describe('Yeni İlan Oluştur (e2e)', () => {
     expect(l.category).toMatchObject({ id: c.car, name: cat('Otomobil'), parentId: c.root, parentName: cat('Vasıta') });
 
     // Kategori Daire'ye çevrilince Otomobil'in değerleri düşer, Daire'nin alanları geçerli olur
-    const flat = (await me.patch(`${API}/${l.id}`, { categoryId: c.flat, attributes: { kilometre: 1200, esyali: false, not: ' Güney cephe ' } }).expect(200))
+    const flat = (await me.patch(`${API}/${l.id}`, { categoryId: c.flat, attributes: { kilometre: 1200, esyali: false, not: ' Güney cephe ' }, contentVersion: l.contentVersion }).expect(200))
       .body as MyListing;
     expect(flat.attributes).toEqual({ esyali: false, not: 'Güney cephe' });
   });
@@ -184,7 +184,7 @@ describe('Yeni İlan Oluştur (e2e)', () => {
     expect(draft).toMatchObject({ status: 'DRAFT', title: 'Bisiklet', description: '', price: null, currency: 'TRY', category: null, photos: [] });
     expect(draft.number).toBeGreaterThan(0);
 
-    await me.patch(`${API}/${draft.id}`, { categoryId: c.flat, title: 'Bisiklet', description: 'Az kullanıldı', price: 1250.5, condition: 'USED', brand: ' Bisan ', city: 'Bursa', stock: 3, attributes: { not: 'Mavi' } }).expect(200);
+    await me.patch(`${API}/${draft.id}`, { categoryId: c.flat, title: 'Bisiklet', description: 'Az kullanıldı', price: 1250.5, condition: 'USED', brand: ' Bisan ', city: 'Bursa', stock: 3, attributes: { not: 'Mavi' }, contentVersion: draft.contentVersion }).expect(200);
 
     // "Sayfayı yeniden aç": sunucudan tekrar oku
     const reopened = (await me.get(`${API}/${draft.id}`).expect(200)).body as MyListing;
@@ -230,7 +230,7 @@ describe('Yeni İlan Oluştur (e2e)', () => {
     expect(long.body.fieldErrors.description).toEqual(['Açıklama en fazla 3000 karakter olabilir']);
 
     const l = await newDraft({ title: 'Durum denemesi' });
-    await me.patch(`${API}/${l.id}`, { title: 'Durum denemesi', status: 'PUBLISHED', ownerId: ids.baska, number: 1 }).expect(200);
+    await me.patch(`${API}/${l.id}`, { title: 'Durum denemesi', status: 'PUBLISHED', ownerId: ids.baska, number: 1, contentVersion: l.contentVersion }).expect(200);
     const row = await prisma.listing.findUniqueOrThrow({ where: { id: l.id } });
     expect([row.status, row.ownerId, row.number]).toEqual(['DRAFT', ids.uye, l.number]);
   });
@@ -366,7 +366,7 @@ describe('Yeni İlan Oluştur (e2e)', () => {
     ]);
 
     // Onay bekleyen ilan değiştirilemez, yeniden gönderilemez, fotoğrafı değiştirilemez
-    expect((await me.patch(`${API}/${l.id}`, { title: 'Değişti' }).expect(409)).body.code).toBe('LISTING_STATE_CONFLICT');
+    expect((await me.patch(`${API}/${l.id}`, { title: 'Değişti', contentVersion: l.contentVersion }).expect(409)).body.code).toBe('LISTING_STATE_CONFLICT');
     await me.post(`${API}/${l.id}/submit`).expect(409);
     await me.upload(`${API}/${l.id}/photos`, await image('jpeg', '#000000')).expect(409);
     await me.del(`${API}/${l.id}/photos/${ok.photos[0].id}`).expect(409);
@@ -388,13 +388,13 @@ describe('Yeni İlan Oluştur (e2e)', () => {
     const l = await completeCarListing();
     const other = as('baska');
     await other.get(`${API}/${l.id}`).expect(404);
-    await other.patch(`${API}/${l.id}`, { title: 'Ele geçirildi' }).expect(404);
+    await other.patch(`${API}/${l.id}`, { title: 'Ele geçirildi', contentVersion: l.contentVersion }).expect(404);
     await other.post(`${API}/${l.id}/submit`).expect(404);
     await other.upload(`${API}/${l.id}/photos`, await image('jpeg', '#ffffff')).expect(404);
     await other.del(`${API}/${l.id}/photos/${randomUUID()}`).expect(404);
     await other.put(`${API}/${l.id}/photos/order`, { order: [randomUUID()] }).expect(404);
     // Moderatör de başkasının ilanını bu uçlardan düzenleyemez (inceleme ayrı uçlarda)
-    await as('moderator').patch(`${API}/${l.id}`, { title: 'Moderatör' }).expect(404);
+    await as('moderator').patch(`${API}/${l.id}`, { title: 'Moderatör', contentVersion: l.contentVersion }).expect(404);
     expect((await prisma.listing.findUniqueOrThrow({ where: { id: l.id } })).title).toBe('Temiz aile aracı');
   });
 

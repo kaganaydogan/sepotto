@@ -16,8 +16,11 @@ const STATE_CHANGING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
  */
 @Injectable()
 export class SessionGuard implements CanActivate {
-  /** Web uygulamasının adresi (.env → WEB_URL), ör. "http://localhost:5173". */
-  private readonly webOrigin = process.env.WEB_URL ? new URL(process.env.WEB_URL).origin : undefined;
+  /**
+   * Web uygulamasının adresleri (.env → WEB_URL), ör. "http://localhost:5173". Adres bu bilgisayarı gösteriyorsa (localhost,
+   * 127.0.0.1, [::1]) aynı port ve şemayla üç yazımı da kabul edilir: geliştirme sunucusu hem localhost hem 127.0.0.1 ile açılır.
+   */
+  private readonly webOrigins = webOriginsOf(process.env.WEB_URL);
 
   constructor(
     private readonly reflector: Reflector,
@@ -27,7 +30,7 @@ export class SessionGuard implements CanActivate {
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
     const req = ctx.switchToHttp().getRequest<Request & { user?: AuthUser }>();
 
-    if (STATE_CHANGING.has(req.method)) assertSameOrigin(req, this.webOrigin);
+    if (STATE_CHANGING.has(req.method)) assertSameOrigin(req, this.webOrigins);
 
     const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC, [ctx.getHandler(), ctx.getClass()]);
     const token: string | undefined = req.cookies?.[SESSION_COOKIE];
@@ -60,23 +63,40 @@ export class SessionGuard implements CanActivate {
 /**
  * İstek bizim web sayfamızdan mı geldi? Kabul edilenler:
  * - WEB_URL'nin kendisi (geliştirmede Vite proxy'si, canlıda ters proxy Host başlığını değiştirebilir)
- * - API ile aynı adres (Origin'in host'u = isteğin Host'u)
+ * - API ile aynı adres (Origin'in host'u = isteğin host'u). İsteğin host'u Express'ten (`req.host`): ters proxy ayarlıysa
+ *   (TRUST_PROXY) X-Forwarded-Host, değilse Host başlığı. Proxy'ye güvenilmeyen kurulumda istemcinin kendi yazdığı
+ *   X-Forwarded-Host kaynak doğrulamasında KULLANILMAZ.
+ * Origin'i olmayan istek: tarayıcı dışı istemci (testler, curl) kabul edilir. Tarayıcı durum değiştiren istekte Origin gönderir;
+ * göndermeyip `Sec-Fetch-Site` gönderen (başka siteden) istek reddedilir. Çerez SameSite=Lax ayrıca korur.
  */
-function assertSameOrigin(req: Request, webOrigin: string | undefined) {
-  const origin = req.headers.origin;
-  if (!origin) return; // tarayıcı dışı istemciler (testler, curl); tarayıcılar POST'ta Origin'i hep gönderir
-  if (origin === webOrigin) return;
-
-  const host = req.headers['x-forwarded-host'] ?? req.headers.host;
-  if (originHost(origin) !== host) {
-    throw new ApiException(403, 'BAD_ORIGIN', 'İstek kaynağı doğrulanamadı');
-  }
+function webOriginsOf(webUrl: string | undefined): Set<string> {
+  if (!webUrl) return new Set();
+  const url = new URL(webUrl);
+  const loopback = ['localhost', '127.0.0.1', '[::1]'];
+  if (!loopback.includes(url.hostname)) return new Set([url.origin]);
+  return new Set(loopback.map((host) => `${url.protocol}//${host}${url.port ? `:${url.port}` : ''}`));
 }
 
-/** "http://site:5173" → "site:5173". Bozuk değerde (ör. sandbox iframe'in gönderdiği "null") null döner. */
-function originHost(origin: string): string | null {
+function assertSameOrigin(req: Request, webOrigins: Set<string>) {
+  const origin = req.headers.origin;
+  if (!origin) {
+    const site = req.headers['sec-fetch-site'];
+    if (site !== undefined && site !== 'same-origin' && site !== 'none') throw badOrigin();
+    return;
+  }
+  if (webOrigins.has(origin)) return;
+  // Aynı adres: şema da aynı olmalı (http://site ile https://site ayrı kaynaktır). Şema Express'ten (`req.protocol`): ters proxy
+  // ayarlıysa X-Forwarded-Proto, değilse bağlantının kendisi
+  const parsed = parseOrigin(origin);
+  if (!parsed || parsed.host !== req.host || parsed.protocol !== `${req.protocol}:`) throw badOrigin();
+}
+
+const badOrigin = () => new ApiException(403, 'BAD_ORIGIN', 'İstek kaynağı doğrulanamadı');
+
+/** "http://site:5173" → URL. Bozuk değerde (ör. sandbox iframe'in gönderdiği "null") null döner. */
+function parseOrigin(origin: string): URL | null {
   try {
-    return new URL(origin).host;
+    return new URL(origin);
   } catch {
     return null;
   }

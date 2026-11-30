@@ -74,7 +74,7 @@ sitede yoktur). Bu hesaplar ve şifre yalnız yerel denemeler içindir, canlıda
 
 | Komut | Ne yapar |
 |---|---|
-| `pnpm dev` | Backend (3000) + frontend (5173) izleme modunda |
+| `pnpm dev` | Backend (3000) + frontend (5173) izleme modunda; ikisi de yalnız bu bilgisayarda, IPv4: http://127.0.0.1:5173 (ya da http://localhost:5173), API http://127.0.0.1:3000/api/v1/health |
 | `pnpm test` | Birim testleri |
 | `pnpm test:e2e` | Backend uçtan uca testleri (PostgreSQL çalışıyor olmalı). Geliştirme verisine dokunmaz: ayrı test veritabanı (`<ad>_test`, ilk turda kendiliğinden açılır) ve `storage-test/` kullanır |
 | `pnpm test:ui` | Arayüz testleri (Playwright, kurulu Google Chrome ile). Kendi sunucularını 3100/5180'de açar, açık `pnpm dev`'e dokunmaz; aynı test veritabanını kullanır, kendi hesap ve ilanlarını kurup sonunda yalnız onları siler. Hata raporu: `pnpm --filter @sepotto/frontend exec playwright show-report` |

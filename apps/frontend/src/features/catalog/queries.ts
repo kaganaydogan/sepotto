@@ -8,7 +8,7 @@ import { api } from '@/lib/api'
 export function useCategoryOptions() {
   return useQuery({
     queryKey: ['categories', 'options'],
-    queryFn: () => api<CategoryOption[]>('/categories'),
+    queryFn: () => api<CategoryOption[]>('/categories', { expect: 'array' }),
     // Kategoriler seyrek değişir; her sayfa geçişinde yeniden sorulmasın
     staleTime: 5 * 60_000,
   })

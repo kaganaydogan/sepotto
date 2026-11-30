@@ -209,6 +209,131 @@ test('sayfa yenilenince bu ekranın bekleyen fotoğrafı atılır; yeniden açı
   expect(await myListing(l.id)).toMatchObject({ status: 'PUBLISHED', updatedAt: before.updatedAt })
 })
 
+test('uzun süre kapalı / uykuda kalan ekran: temizlenen yeni fotoğraf ekrandan çıkar ve söylenir, kayıt sessizce eksik gitmez', async ({
+  page,
+  api,
+  createListing,
+  myListing,
+}) => {
+  // Ekran açıkken düzenli "buradayım" der (karar #73). Bilgisayar 24 saatten uzun uyuduysa bekleyen fotoğraf bu arada temizlenmiş
+  // olabilir: sekme yeniden görünür olunca ya da kaydetmeden önce ekran bunu öğrenir.
+  const l = await createListing({ title: `Uyuyan düzenleme ${uniq()}` })
+  const before = await myListing(l.id)
+  await page.goto(editUrl(l.id))
+  const upload = page.waitForResponse((r) => r.request().method() === 'POST' && /\/edit-photos\/[0-9a-f-]{36}$/.test(r.url()))
+  await photoInput(page).setInputFiles(photoFile('foto-2.jpg'))
+  const uploaded = await upload
+  const session = uploaded.url().split('/edit-photos/')[1]!
+  const photoId = ((await uploaded.json()) as { id: string }).id
+  await expect(photoTile(page, 2)).toHaveAccessibleName('2. fotoğraf (yeni eklendi, henüz kaydedilmedi)')
+
+  // Ekran açıkken (gerçekte: uyurken) sunucu bu oturumun fotoğrafını temizledi
+  const owner = await api('owner')
+  expect((await owner.delete(`/api/v1/my/listings/${l.id}/edit-photos/${session}/${photoId}`)).status()).toBe(204)
+
+  // Sekme yeniden görünür oldu: ekran bildirir, kaybolan fotoğrafı çıkarır ve nedenini yazar
+  const keepalive = page.waitForResponse((r) => r.url().endsWith(`/edit-photos/${session}/keepalive`))
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  expect((await keepalive).status()).toBe(200)
+  await expect(page.getByText('Eklediğiniz 1 yeni fotoğraf, bu ekran 24 saatten uzun süre kapalı ya da uykuda kaldığı için kaldırıldı', { exact: false })).toBeVisible()
+  await expect(photoTile(page, 2)).toHaveCount(0)
+  expect(await myListing(l.id)).toMatchObject({ status: 'PUBLISHED', updatedAt: before.updatedAt })
+
+  // Kaydetmeden önce de denetlenir: yeniden eklenen fotoğraf temizlenirse onay penceresi açılmaz, kayıt gitmez
+  const upload2 = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith(`/edit-photos/${session}`))
+  await photoInput(page).setInputFiles(photoFile('foto-2.jpg'))
+  const second = ((await (await upload2).json()) as { id: string }).id
+  await expect(photoTile(page, 2)).toBeVisible()
+  expect((await owner.delete(`/api/v1/my/listings/${l.id}/edit-photos/${session}/${second}`)).status()).toBe(204)
+  await toPreview(page)
+  await actionBar(page).getByRole('button', { name: 'Kaydet ve onaya gönder' }).click()
+  await expect(page.getByText('Eklediğiniz 1 yeni fotoğraf', { exact: false })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Değişiklikler onaya gönderilsin mi?' })).toHaveCount(0)
+  expect(await myListing(l.id)).toMatchObject({ status: 'PUBLISHED', updatedAt: before.updatedAt })
+})
+
+test('fotoğraflar doğrulanamazsa (bağlantı yok) onay penceresi açılmaz, "Yeniden dene" sunulur; arka plandaki bildirim sessiz kalır', async ({
+  page,
+  createListing,
+  myListing,
+}) => {
+  // Gerileme testi: denetim isteği başarısız olunca "kaybolan fotoğraf yok" sayılıyor, pencere açılıyordu
+  const l = await createListing({ title: `Doğrulanamayan düzenleme ${uniq()}` })
+  const before = await myListing(l.id)
+  await page.goto(editUrl(l.id))
+  await photoInput(page).setInputFiles(photoFile('foto-2.jpg'))
+  await expect(photoTile(page, 2)).toHaveAccessibleName('2. fotoğraf (yeni eklendi, henüz kaydedilmedi)')
+  const keepalive = '**/edit-photos/*/keepalive'
+  await page.route(keepalive, (route) => route.abort('internetdisconnected'))
+
+  // Arka plandaki bildirim başarısız: sessiz kalır (uyarı yok, fotoğraf yerinde)
+  const failed = page.waitForEvent('requestfailed', (r) => r.url().endsWith('/keepalive'))
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await failed
+  await expect(page.getByText('doğrulanamadı', { exact: false })).toHaveCount(0)
+  await expect(photoTile(page, 2)).toBeVisible()
+
+  // Kaydetmeden önceki denetim başarısız: pencere açılmaz, neden yazılır, yeniden denenir
+  await toPreview(page)
+  await actionBar(page).getByRole('button', { name: 'Kaydet ve onaya gönder' }).click()
+  await expect(page.getByText('Yeni eklediğiniz fotoğrafların durumu doğrulanamadı', { exact: false })).toBeVisible()
+  const dialog = page.getByRole('dialog', { name: 'Değişiklikler onaya gönderilsin mi?' })
+  await expect(dialog).toHaveCount(0)
+  await page.unroute(keepalive)
+  await page.getByRole('button', { name: 'Yeniden dene' }).click()
+  await expect(dialog).toBeVisible()
+  expect(await myListing(l.id)).toMatchObject({ status: 'PUBLISHED', updatedAt: before.updatedAt })
+})
+
+for (const withPhoto of [true, false]) {
+  test(`fotoğraf denetiminin yanıtı bozuksa (200 ama photoIds yok) "kayıp" sayılmaz: pencere açılmaz, yeniden denenir (${withPhoto ? 'bekleyen fotoğrafla' : 'bekleyen fotoğraf yokken'})`, async ({
+    page,
+    createListing,
+    myListing,
+  }) => {
+    // Gerileme testi: `{}` yanıtı "sunucuda bekleyen fotoğraf yok" sayılıyor, bekleyen fotoğraf ekrandan kaldırılıp pencere açılıyordu
+    const l = await createListing({ title: `Bozuk yanıtlı düzenleme ${uniq()}` })
+    const before = await myListing(l.id)
+    await page.goto(editUrl(l.id))
+    if (withPhoto) {
+      await photoInput(page).setInputFiles(photoFile('foto-2.jpg'))
+      await expect(photoTile(page, 2)).toHaveAccessibleName('2. fotoğraf (yeni eklendi, henüz kaydedilmedi)')
+    } else {
+      await page.getByLabel('İlan başlığı').fill(`${l.title} – yeni`)
+    }
+    const keepalive = '**/edit-photos/*/keepalive'
+    const bodies = ['{}', '{"photoIds":null}', '{"photoIds":[1]}', '{"photoIds":["invalid"]}']
+    let served = 0
+    await page.route(keepalive, (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: bodies[served++ % bodies.length]! }),
+    )
+
+    // Arka plandaki bildirim: sessiz, fotoğraf yerinde
+    const answered = page.waitForResponse((r) => r.url().endsWith('/keepalive'))
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await answered
+    await expect(page.getByText('kaldırıldı', { exact: false })).toHaveCount(0)
+    if (withPhoto) await expect(photoTile(page, 2)).toBeVisible()
+
+    // Kaydetmeden önceki denetim: her bozuk biçimde pencere açılmaz, fotoğraf kalır, neden yazılır
+    await toPreview(page)
+    const dialog = page.getByRole('dialog', { name: 'Değişiklikler onaya gönderilsin mi?' })
+    for (let i = 0; i < bodies.length; i++) {
+      const check = page.waitForResponse((r) => r.url().endsWith('/keepalive'))
+      if (i === 0) await actionBar(page).getByRole('button', { name: 'Kaydet ve onaya gönder' }).click()
+      else await page.getByRole('button', { name: 'Yeniden dene' }).first().click() // önceki bildirimler de görünüyor olabilir
+      await check
+      await expect(page.getByText('Yeni eklediğiniz fotoğrafların durumu doğrulanamadı', { exact: false })).toBeVisible()
+      await expect(dialog).toHaveCount(0)
+    }
+    await expect(page.getByText('kaldırıldı', { exact: false })).toHaveCount(0)
+    await page.unroute(keepalive)
+    await page.getByRole('button', { name: 'Yeniden dene' }).first().click()
+    await expect(dialog).toBeVisible()
+    expect(await myListing(l.id)).toMatchObject({ status: 'PUBLISHED', updatedAt: before.updatedAt })
+  })
+}
+
 test('başka kullanıcının ilanı doğrudan bağlantıyla düzenlenemez; kayıt değişmez', async ({ page, api, createListing, myListing }) => {
   const tag = uniq()
   const theirs = await createListing({ title: `Başkasının ilanı ${tag}`, owner: 'other' })
@@ -228,13 +353,14 @@ test('başka kullanıcının ilanı doğrudan bağlantıyla düzenlenemez; kayı
   const me = await api('owner')
   const jpeg = { photo: { name: 'foto.jpg', mimeType: 'image/jpeg', buffer: readFileSync(photoFile()) } }
   const draft = `/api/v1/my/listings/${theirDraft.id}`
-  expect((await me.patch(draft, { data: { title: 'Ele geçirildi' } })).status()).toBe(404)
+  // Geçerli istek (içerik sürümüyle): doğrulamayı geçer, sahiplik denetiminde 404 alır
+  expect((await me.patch(draft, { data: { title: 'Ele geçirildi', contentVersion: draftBefore.contentVersion } })).status()).toBe(404)
   expect((await me.post(`${draft}/photos`, { multipart: jpeg })).status()).toBe(404)
   expect((await me.post(`${draft}/submit`)).status()).toBe(404)
   expect(await myListing(theirDraft.id, 'other')).toEqual(draftBefore)
 
   const base = `/api/v1/my/listings/${theirs.id}`
-  expect((await me.patch(base, { data: { title: 'Ele geçirildi' } })).status()).toBe(404)
+  expect((await me.patch(base, { data: { title: 'Ele geçirildi', contentVersion: 0 } })).status()).toBe(404)
   // En kötü durum: saldırgan ilanın güncel sürümünü ve fotoğraf kimliklerini biliyor, gövde tamamen geçerli
   const validEdit = {
     categoryId: before.category?.id ?? null,

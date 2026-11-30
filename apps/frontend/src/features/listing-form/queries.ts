@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
+import { photoIdSchema } from '@sepotto/shared'
 import type {
   CreateListingInput,
+  EditSessionStatus,
   UpdateListingInput,
   ListingLimits,
   ItemCondition,
@@ -10,7 +12,7 @@ import type {
   PublishedEditInput,
   ReorderPhotosInput,
 } from '@sepotto/shared'
-import { api, ApiRequestError } from '@/lib/api'
+import { api, ApiRequestError, INVALID_RESPONSE } from '@/lib/api'
 
 export const myListingKey = (id: string) => ['my-listings', id] as const
 
@@ -81,6 +83,19 @@ export const listingApi = {
     const form = new FormData()
     form.append('photo', file)
     return api<ListingPhotoView>(`/my/listings/${id}/edit-photos/${session}`, { method: 'POST', body: form })
+  },
+  /**
+   * Açık düzenleme ekranının "buradayım" bildirimi: bu oturumun bekleyen fotoğrafları bırakılmış sayılmaz. Yanıt, oturumun
+   * sunucuda duran bekleyen fotoğrafları (ekran uzun süre uykuda kaldıysa temizlenenler listede yoktur).
+   */
+  touchEditSession: async (id: string, session: string): Promise<EditSessionStatus> => {
+    const status: unknown = await api(`/my/listings/${id}/edit-photos/${session}/keepalive`, { method: 'POST' })
+    // Biçim çalışma anında denetlenir: `{}` gibi bozuk bir yanıt "sunucuda bekleyen fotoğraf yok" sayılırsa ekrandaki fotoğraflar
+    // kaybolmuş diye kaldırılırdı (kimlik olmayan eleman da: ekrandaki fotoğraf "listede yok" sayılırdı). Geçerli boş dizi ise
+    // gerçekten "hepsi temizlenmiş" demektir.
+    const ids = (status as { photoIds?: unknown } | null)?.photoIds
+    if (!Array.isArray(ids) || !ids.every((x) => photoIdSchema.safeParse(x).success)) throw new ApiRequestError(200, INVALID_RESPONSE)
+    return { photoIds: ids as string[] }
   },
   /** Ekran açılırken: bırakılmış (eski) düzenlemelerin bekleyen fotoğrafları */
   discardAbandonedStagedPhotos: (id: string) => api<void>(`/my/listings/${id}/edit-photos`, { method: 'DELETE' }),

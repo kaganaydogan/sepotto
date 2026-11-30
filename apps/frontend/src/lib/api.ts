@@ -18,8 +18,22 @@ export class ApiRequestError extends Error {
  * Bütün API çağrıları bundan geçer.
  *   api<User>('/auth/me')
  *   api('/auth/login', { method: 'POST', body: { email, password } })
+ *   api<Liste>('/my/listings', { expect: 'page' })   — yanıtın biçimi de denetlenir (aşağıda)
+ *
+ * Yanıt sözleşmesi (backend): gövdesiz işlem 204 döner; 200 yanıtın gövdesi her zaman JSON'dur (`null` dahil). Bu yüzden 200 ile
+ * gelen BOŞ gövde ya da bozuk JSON geçerli veri sayılmaz, `INVALID_RESPONSE` hatası olur: çağıran (ör. liste ekranı) eksik veriyi
+ * geçerli sanıp çökmesin, kendi hata durumunu göstersin. `expect` verilen çağrıda gövdenin biçimi de bakılır:
+ *   'page'  → liste yanıtı `{ items: [], total, page, pageSize }`   ·   'array' → dizi
  */
 const UNAVAILABLE_STATUSES = [502, 503, 504]
+
+export type ResponseShape = 'page' | 'array'
+
+/** Gövdesi okunamayan / biçimi beklenene uymayan yanıt. Uca özel biçim denetimi yapan çağrılar da bunu atar. */
+export const INVALID_RESPONSE = {
+  code: 'INVALID_RESPONSE',
+  message: 'Sunucudan gelen yanıt okunamadı. Sayfayı yenileyip tekrar deneyin.',
+}
 
 /** Sunucuya hiç ulaşılamadı mı? (ağ yok veya API kapalı/başlıyor) — "oturum yok" ile karıştırılmamalı. */
 export const isServerUnavailable = (e: unknown) =>
@@ -27,7 +41,7 @@ export const isServerUnavailable = (e: unknown) =>
 
 export async function api<T = unknown>(
   path: string,
-  options: { method?: string; body?: unknown } = {},
+  options: { method?: string; body?: unknown; expect?: ResponseShape } = {},
 ): Promise<T> {
   const isForm = options.body instanceof FormData
   let res: Response
@@ -43,7 +57,11 @@ export async function api<T = unknown>(
     throw new ApiRequestError(0, { code: 'NETWORK_ERROR', message: 'Sunucuya ulaşılamadı. Bağlantınızı kontrol edin.' })
   }
 
-  if (res.status === 204) return undefined as T
+  // Gövdesiz işlem (204) meşrudur; ama veri bekleyen çağrıya (liste, dizi) gövdesiz yanıt geçerli veri değildir
+  if (res.status === 204) {
+    if (options.expect) throw new ApiRequestError(res.status, INVALID_RESPONSE)
+    return undefined as T
+  }
   // Gövde önce metin olarak okunur: "boş gövde", "geçerli JSON (null dahil)" ve "bozuk JSON" birbirinden ayrılır
   // (bozuk JSON sessizce null dönerse çağıran eksik veriyi geçerli sanar)
   const text = await res.text().catch(() => null)
@@ -62,15 +80,17 @@ export async function api<T = unknown>(
     }
     throw new ApiRequestError(res.status, { code: 'HTTP_ERROR', message: 'Sunucu beklenmeyen bir yanıt verdi' })
   }
-  // Başarılı yanıt ama gövde okunamadı: yarım/bozuk veri kullanılmaz, çağıran hata olarak görür
-  if (body === BROKEN) {
-    throw new ApiRequestError(res.status, {
-      code: 'INVALID_RESPONSE',
-      message: 'Sunucudan gelen yanıt okunamadı. Sayfayı yenileyip tekrar deneyin.',
-    })
-  }
-  // Boş gövde (ör. 200 ile dönen işlem) eskisi gibi null
-  return (body === EMPTY ? null : body) as T
+  // Başarılı yanıt ama gövde boş ya da okunamadı (gövdesiz yanıt 204'tür): yarım/eksik veri kullanılmaz, çağıran hata olarak görür
+  if (body === BROKEN || body === EMPTY) throw new ApiRequestError(res.status, INVALID_RESPONSE)
+  if (options.expect && !hasShape(body, options.expect)) throw new ApiRequestError(res.status, INVALID_RESPONSE)
+  return body as T
+}
+
+function hasShape(body: unknown, shape: ResponseShape): boolean {
+  if (shape === 'array') return Array.isArray(body)
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return false
+  const b = body as Record<string, unknown>
+  return Array.isArray(b.items) && [b.total, b.page, b.pageSize].every((n) => typeof n === 'number' && Number.isFinite(n))
 }
 
 const EMPTY = Symbol('boş gövde')

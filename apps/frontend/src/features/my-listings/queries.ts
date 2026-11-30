@@ -16,7 +16,7 @@ export function useMyListings(params: { q: string; status: OwnerTabStatus | unde
   if (params.status) search.set('status', params.status)
   return useQuery({
     queryKey: [...KEY, 'list', params],
-    queryFn: () => api<MyListingListResponse>(`/my/listings?${search}`),
+    queryFn: () => api<MyListingListResponse>(`/my/listings?${search}`, { expect: 'page' }),
     // Sekme/sayfa değişirken eski liste ekranda kalır (titreme olmaz)
     placeholderData: keepPreviousData,
   })

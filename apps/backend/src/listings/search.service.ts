@@ -68,8 +68,9 @@ export class SearchService {
     const now = Date.now();
     const where = buildWhere(query, now);
     const skip = (query.page - 1) * SEARCH_PAGE_SIZE;
-    // Seçenek sayıları yalnız 1. sayfada: sonraki sayfalar aynı süzgeçle arka arkaya yüklenir, sayılar değişmez
-    const first = query.page === 1;
+    // Seçenek sayıları yalnız isteyene (İlan Ara'nın süzgeçleri) ve yalnız 1. sayfada: sonraki sayfalar aynı süzgeçle arka arkaya
+    // yüklenir, sayılar değişmez. Kısa listeler (ana sayfa, üst menü önerileri) istemez: her biri ~10 ek sorguydu.
+    const first = query.page === 1 && query.facets;
     const [total, rows, brands, facets] = await Promise.all([
       this.prisma.listing.count({ where }),
       this.prisma.listing.findMany({ where, select: SEARCH_ITEM_SELECT, orderBy: ORDER[query.sort], skip, take: SEARCH_PAGE_SIZE }),

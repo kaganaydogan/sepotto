@@ -25,6 +25,9 @@ import { PrismaService } from '../src/prisma/prisma.service.js';
 import { hashPassword } from '../src/auth/password.js';
 import { SESSION_COOKIE } from '../src/auth/session.js';
 import { PhotoStorage } from '../src/listings/photo-storage.js';
+import { ListingsService } from '../src/listings/listings.service.js';
+import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaClient } from '../src/generated/prisma/client.js';
 
 loadEnv();
 
@@ -105,6 +108,7 @@ describe('İlan Düzenle (e2e)', () => {
     get: (p: string) => http().get(p).set('Cookie', `sid=${sid[who]}`),
     post: (p: string, body: object = {}) => http().post(p).set('Cookie', `sid=${sid[who]}`).send(body),
     patch: (p: string, body: object) => http().patch(p).set('Cookie', `sid=${sid[who]}`).send(body),
+    put: (p: string, body: object) => http().put(p).set('Cookie', `sid=${sid[who]}`).send(body),
     del: (p: string) => http().delete(p).set('Cookie', `sid=${sid[who]}`),
     upload: (p: string, file: Buffer) =>
       http().post(p).set('Cookie', `sid=${sid[who]}`).attach('photo', file, { filename: 'foto.jpg', contentType: 'image/jpeg' }),
@@ -188,7 +192,7 @@ describe('İlan Düzenle (e2e)', () => {
 
     // Kategori değişince eski kategorinin özel alanları temizlenir (sunucu da atar)
     const saved = (await me
-      .patch(`${MY}/${l.id}`, { categoryId: c.phone, title: l.title, description: l.description, price: 300000, attributes: { kilometre: 120000 } })
+      .patch(`${MY}/${l.id}`, { categoryId: c.phone, title: l.title, description: l.description, price: 300000, attributes: { kilometre: 120000 }, contentVersion: l.contentVersion })
       .expect(200)).body as MyListing;
     expect(saved.attributes).toEqual({});
     expect(saved.category?.id).toBe(c.phone);
@@ -240,7 +244,7 @@ describe('İlan Düzenle (e2e)', () => {
     // Onay bekleyen ilan düzenlenemez
     const pending = await mine(l.id);
     await me.post(`${MY}/${l.id}/edit`, editBody(pending, { price: 1 })).expect(409);
-    await me.patch(`${MY}/${l.id}`, { title: 'Değişmemeli' }).expect(409);
+    await me.patch(`${MY}/${l.id}`, { title: 'Değişmemeli', contentVersion: pending.contentVersion }).expect(409);
 
     await mod.post(`${ADMIN}/${l.id}/approve`, { version: detail.updatedAt }).expect(200);
     await as('baska').get(l.photos[0].url).expect(200);
@@ -250,7 +254,7 @@ describe('İlan Düzenle (e2e)', () => {
     const l = await listing('Reddedilecek telefon', 'REJECTED');
     expect(l.status).toBe('REJECTED');
     expect(l.statusReason).toBe('Fiyat bilgisi yanlış görünüyor.');
-    await me.patch(`${MY}/${l.id}`, { categoryId: c.phone, title: l.title, description: l.description, price: 4250, condition: 'USED', city: 'İstanbul' }).expect(200);
+    await me.patch(`${MY}/${l.id}`, { categoryId: c.phone, title: l.title, description: l.description, price: 4250, condition: 'USED', city: 'İstanbul', contentVersion: l.contentVersion }).expect(200);
     const sent = (await me.post(`${MY}/${l.id}/submit`).expect(200)).body as MyListing;
     expect(sent).toMatchObject({ status: 'PENDING_REVIEW', price: 4250, number: l.number });
     expect((await history(l.id)).at(-1)).toMatchObject({ fromStatus: 'REJECTED', toStatus: 'PENDING_REVIEW' });
@@ -264,8 +268,9 @@ describe('İlan Düzenle (e2e)', () => {
     expect((await me.post(`${MY}/${l.id}/submit`).expect(400)).body.code).toBe('LISTING_INCOMPLETE');
     // ...ama artık düzenlenebilir (pasif ilan herkese kapalı: fotoğraflar doğrudan değişir)
     await me.upload(`${MY}/${l.id}/photos`, await jpeg('#111111')).expect(201);
+    // Fotoğraf eklemek içerik sürümünü değiştirmez: formun bildiği sürümle kayıt geçer
     const saved = (await me
-      .patch(`${MY}/${l.id}`, { categoryId: c.phone, title: l.title, description: l.description, price: 4100, condition: 'USED', city: 'İstanbul' })
+      .patch(`${MY}/${l.id}`, { categoryId: c.phone, title: l.title, description: l.description, price: 4100, condition: 'USED', city: 'İstanbul', contentVersion: l.contentVersion })
       .expect(200)).body as MyListing;
     expect(saved).toMatchObject({ status: 'INACTIVE', price: 4100 });
     expect(saved.photos).toHaveLength(3);
@@ -285,7 +290,7 @@ describe('İlan Düzenle (e2e)', () => {
 
     expect((await other.get(`${MY}/${l.id}`).expect(404)).body.code).toBe('LISTING_NOT_FOUND');
     await other.post(`${MY}/${l.id}/edit`, editBody(l, { price: 1 })).expect(404);
-    await other.patch(`${MY}/${l.id}`, { title: 'Ele geçirildi', price: 1 }).expect(404);
+    await other.patch(`${MY}/${l.id}`, { title: 'Ele geçirildi', price: 1, contentVersion: l.contentVersion }).expect(404);
     await other.upload(stagedPath(l), await jpeg()).expect(404);
     await other.del(`${MY}/${l.id}/edit-photos`).expect(404);
     await other.del(stagedPath(l)).expect(404);
@@ -478,7 +483,9 @@ describe('İlan Düzenle (e2e)', () => {
     const activeNew = await stage(l, 'uye', active);
     const legacy = await stage(l, 'uye', randomUUID());
     const dayAgo = new Date(Date.now() - 25 * 60 * 60 * 1000);
-    await prisma.stagedListingPhoto.updateMany({ where: { id: { in: [abandoned.id, activeOld.id] } }, data: { createdAt: dayAgo } });
+    // Bırakılmış: 25 saattir ses yok. Süren oturumun eski fotoğrafı da eski görünür ama oturumu yeni yükleme yaptı (görüldü)
+    await prisma.stagedListingPhoto.update({ where: { id: abandoned.id }, data: { createdAt: dayAgo, lastSeenAt: dayAgo } });
+    await prisma.stagedListingPhoto.update({ where: { id: activeOld.id }, data: { createdAt: dayAgo, lastSeenAt: dayAgo } });
     await prisma.stagedListingPhoto.update({ where: { id: legacy.id }, data: { editSession: null } });
 
     await me.del(`${MY}/${l.id}/edit-photos`).expect(204);
@@ -491,10 +498,39 @@ describe('İlan Düzenle (e2e)', () => {
     await me.del(stagedPath(l, active)).expect(204);
   });
 
+  it('açık ekran "buradayım" der: 24 saatten uzun süren ama çalışan oturumun fotoğrafı silinmez; susan oturumunki silinir ve bildirim bunu söyler', async () => {
+    // Gerileme testi: temizlik yükleme zamanına bakıyordu. 24 saatten uzun açık kalan (yeni fotoğraf yüklemeyen) ekranın
+    // fotoğrafları, başka sekmede düzenleme açılınca silinip kayıtta sessizce eksik kalıyordu.
+    const l = await listing('Uzun süren düzenleme telefon');
+    const alive = randomUUID();
+    const silent = randomUUID();
+    const kept = await stage(l, 'uye', alive);
+    const lost = await stage(l, 'uye', silent);
+    const dayAgo = new Date(Date.now() - 25 * 60 * 60 * 1000);
+    // İkisi de 25 saat önce yüklenmiş ve o zamandan beri ses vermemiş gibi
+    await prisma.stagedListingPhoto.updateMany({ where: { id: { in: [kept.id, lost.id] } }, data: { createdAt: dayAgo, lastSeenAt: dayAgo } });
+
+    // Açık ekran bildirir (ör. bilgisayar uykudan döndü, sekme yeniden görünür oldu): fotoğrafı yerinde, yanıt onu listeler
+    expect((await me.post(`${stagedPath(l, alive)}/keepalive`).expect(200)).body).toEqual({ photoIds: [kept.id] });
+    // Başka sekmede düzenleme açılır: bırakılmışlar temizlenir
+    await me.del(`${MY}/${l.id}/edit-photos`).expect(204);
+    await me.get(kept.url).expect(200);
+    await me.get(lost.url).expect(404);
+    await expect(access(storage.absolute(storage.key(l.id, lost.id, 'lg')))).rejects.toThrow();
+    // Susan ekran sonra bildirince fotoğrafının gittiğini yanıttan öğrenir (ekran bunu kullanıcıya söyler)
+    expect((await me.post(`${stagedPath(l, silent)}/keepalive`).expect(200)).body).toEqual({ photoIds: [] });
+
+    // Başkası bildiremez (varlığı ele verilmez); bozuk oturum kimliği 400
+    await as('baska').post(`${stagedPath(l, alive)}/keepalive`).expect(404);
+    await me.post(`${MY}/${l.id}/edit-photos/oturum-degil/keepalive`).expect(400);
+    await me.del(stagedPath(l, alive)).expect(204);
+  });
+
   it('kayıt da bırakılmış oturumların artıklarını temizler; süren başka oturumunkine dokunmaz', async () => {
     const l = await listing('Kayıtta artık temizliği telefon');
     const abandoned = await stage(l, 'uye', randomUUID());
-    await prisma.stagedListingPhoto.update({ where: { id: abandoned.id }, data: { createdAt: new Date(Date.now() - 25 * 60 * 60 * 1000) } });
+    const dayAgo = new Date(Date.now() - 25 * 60 * 60 * 1000);
+    await prisma.stagedListingPhoto.update({ where: { id: abandoned.id }, data: { createdAt: dayAgo, lastSeenAt: dayAgo } });
     const other = randomUUID();
     const live = await stage(l, 'uye', other);
 
@@ -509,27 +545,128 @@ describe('İlan Düzenle (e2e)', () => {
     const l = await listing('Sürümlü taslak telefon', 'DRAFT');
     const body = { categoryId: c.phone, title: l.title, description: l.description, price: 4500, condition: 'USED', city: 'İstanbul' };
 
-    // Sekme A başlığı değiştirir (sürüm l.updatedAt)
-    const a = (await me.patch(`${MY}/${l.id}`, { ...body, title: `${l.title} A`, version: l.updatedAt }).expect(200)).body as MyListing;
-    expect(a.updatedAt).not.toBe(l.updatedAt);
+    // Sekme A başlığı değiştirir (içerik sürümü bir artar)
+    const a = (await me.patch(`${MY}/${l.id}`, { ...body, title: `${l.title} A`, contentVersion: l.contentVersion }).expect(200)).body as MyListing;
+    expect(a.contentVersion).toBe(l.contentVersion + 1);
     // Sekme B eski sürümle açıklamayı değiştirmek ister: hiçbir alan yazılmaz
-    const stale = await me.patch(`${MY}/${l.id}`, { ...body, description: `${DESCRIPTION} B sekmesi`, version: l.updatedAt }).expect(409);
+    const stale = await me.patch(`${MY}/${l.id}`, { ...body, description: `${DESCRIPTION} B sekmesi`, contentVersion: l.contentVersion }).expect(409);
     expect(stale.body.code).toBe('LISTING_CHANGED');
     let row = await prisma.listing.findUniqueOrThrow({ where: { id: l.id } });
     expect(row).toMatchObject({ title: `${l.title} A`, description: DESCRIPTION });
 
     // Stok ayrı uçtan değişir, sürümü değiştirmez: güncel sürümle kayıt yine geçer ve stoğa dokunmaz (stok gönderilmedi)
     await me.patch(`${MY}/${l.id}/stock`, { stock: 7 }).expect(200);
-    const b = (await me.patch(`${MY}/${l.id}`, { ...body, title: `${l.title} A`, description: `${DESCRIPTION} B`, version: a.updatedAt }).expect(200))
+    const b = (await me.patch(`${MY}/${l.id}`, { ...body, title: `${l.title} A`, description: `${DESCRIPTION} B`, contentVersion: a.contentVersion }).expect(200))
       .body as MyListing;
     row = await prisma.listing.findUniqueOrThrow({ where: { id: l.id } });
     expect(row).toMatchObject({ title: `${l.title} A`, description: `${DESCRIPTION} B`, stock: 7 });
     expect(b.stock).toBe(7);
 
     // Sürüm farkı 404/409 durum hatalarını gizlemez: başkasının ilanı 404, onay bekleyen 409 durum çatışması
-    await as('baska').patch(`${MY}/${l.id}`, { ...body, version: b.updatedAt }).expect(404);
+    await as('baska').patch(`${MY}/${l.id}`, { ...body, contentVersion: b.contentVersion }).expect(404);
     await me.post(`${MY}/${l.id}/submit`).expect(200);
-    expect((await me.patch(`${MY}/${l.id}`, { ...body, version: b.updatedAt }).expect(409)).body.code).toBe('LISTING_STATE_CONFLICT');
+    expect((await me.patch(`${MY}/${l.id}`, { ...body, contentVersion: b.contentVersion }).expect(409)).body.code).toBe('LISTING_STATE_CONFLICT');
+  });
+
+  it('fotoğraf işleminin yanıtı eski içeriğe yeni sürüm kazandırmaz: başka sekmede değişen içerik, fotoğraftan sonra gelen eski kayıtla ezilmez', async () => {
+    // Gerileme testi: sürüm `updatedAt` idi ve fotoğraf işlemi onu ilerletiyordu. B sekmesi başlığı kaydettikten sonra A sekmesi
+    // fotoğraf ekleyince A'nın eline B'nin içeriğini de kapsayan yeni sürüm geçiyor, A'nın eski başlıklı kaydı B'ninkini eziyordu.
+    const l = await listing('Fotoğraf ve sürüm telefon', 'DRAFT', { photos: 1 });
+    const body = { categoryId: c.phone, title: l.title, description: l.description, price: 4500, condition: 'USED', city: 'İstanbul' };
+    const b = (await me.patch(`${MY}/${l.id}`, { ...body, title: `${l.title} B`, contentVersion: l.contentVersion }).expect(200)).body as MyListing;
+
+    // A sekmesi (içerik sürümü l.contentVersion) fotoğraf ekler, sıralar, siler: hiçbiri içerik sürümünü değiştirmez
+    const added = (await me.upload(`${MY}/${l.id}/photos`, await jpeg('#224466')).expect(201)).body as MyListing;
+    expect(added.contentVersion).toBe(b.contentVersion);
+    const order = [...added.photos].reverse().map((p) => p.id);
+    const sorted = (await me.put(`${MY}/${l.id}/photos/order`, { order }).expect(200)).body as MyListing;
+    expect(sorted.contentVersion).toBe(b.contentVersion);
+    const removed = (await me.del(`${MY}/${l.id}/photos/${order[0]}`).expect(200)).body as MyListing;
+    expect(removed.contentVersion).toBe(b.contentVersion);
+
+    // A'nın eski içerikle kaydı reddedilir; B'nin başlığı yerinde
+    const stale = await me.patch(`${MY}/${l.id}`, { ...body, description: `${DESCRIPTION} A`, contentVersion: l.contentVersion }).expect(409);
+    expect(stale.body.code).toBe('LISTING_CHANGED');
+    expect(await prisma.listing.findUniqueOrThrow({ where: { id: l.id } })).toMatchObject({ title: `${l.title} B`, description: DESCRIPTION });
+  });
+
+  it('taslak kaydının yanıtı kendi yazdığı içerik ve sürümdür: A yazdıktan sonra araya giren B kaydı A\'nın yanıtına karışmaz', async () => {
+    // Gerileme testi: yanıt UPDATE'ten sonra AYRI bir okumayla geliyordu; araya giren B kaydının içeriği ve sürümü A'ya dönüyor,
+    // A'nın formu B'nin sürümüyle devam edip B'nin içeriğini eziyordu. Belirlenimli: B, A'nın yazması ile okuması ARASINDA denenir.
+    const l = await listing('Yanıt yarışı telefon', 'DRAFT');
+    const body = { categoryId: c.phone, title: l.title, description: l.description, price: 4500, condition: 'USED', city: 'İstanbul' };
+    // B ayrı bağlantıdan yazar; satır kilitliyse 1 sn bekleyip vazgeçer (A'nın işlemi bitmeden araya giremediğinin kanıtı)
+    const other = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
+    const writeB = () =>
+      other.$transaction(async (tx) => {
+        await tx.$executeRawUnsafe(`SET LOCAL lock_timeout = '1s'`);
+        await tx.$executeRaw`UPDATE "Listing" SET "title" = ${`${l.title} B`}, "contentVersion" = "contentVersion" + 1 WHERE "id" = ${l.id}::uuid`;
+      });
+    let bResult: 'yazdı' | 'bekletildi' | null = null;
+    const injectB = async () => {
+      if (bResult !== null) return;
+      bResult = await writeB().then(
+        () => 'yazdı' as const,
+        () => 'bekletildi' as const,
+      );
+    };
+    // Okumanın iki olası yeri: aynı işlem içindeki okuma ya da ayrı okuma (`mine`); B ikisinden önce de denenir
+    const service = app.get(ListingsService);
+    const mine = vi.spyOn(service, 'mine').mockImplementation(async function (this: ListingsService, ...args) {
+      await injectB();
+      return ListingsService.prototype.mine.apply(this, args);
+    });
+    const original = prisma.$transaction.bind(prisma) as (fn: (tx: unknown) => Promise<unknown>) => Promise<unknown>;
+    const transaction = vi.spyOn(prisma, '$transaction').mockImplementation(((fn: (tx: unknown) => Promise<unknown>) =>
+      original(async (tx) => {
+        const listingDelegate = (tx as { listing: Record<string, (...a: unknown[]) => unknown> }).listing;
+        const hooked = new Proxy(tx as object, {
+          get: (target, key) =>
+            key === 'listing'
+              ? new Proxy(listingDelegate, {
+                  get: (d, m) =>
+                    m === 'findUniqueOrThrow'
+                      ? async (...a: unknown[]) => {
+                          await injectB();
+                          return d.findUniqueOrThrow!(...a);
+                        }
+                      : d[m as string],
+                })
+              : (target as Record<string | symbol, unknown>)[key],
+        });
+        return fn(hooked);
+      })) as never);
+    try {
+      const a = (await me.patch(`${MY}/${l.id}`, { ...body, title: `${l.title} A`, contentVersion: l.contentVersion }).expect(200))
+        .body as MyListing;
+      // A kendi yazdığını ve kendi sürümünü alır; B o sırada araya giremedi
+      expect(bResult).toBe('bekletildi');
+      expect(a).toMatchObject({ title: `${l.title} A`, contentVersion: l.contentVersion + 1 });
+    } finally {
+      mine.mockRestore();
+      transaction.mockRestore();
+    }
+    // A bittikten sonra B yazar; A eski (kendi) sürümüyle yeniden yazarsa 409, B'nin başlığı kalır
+    await writeB();
+    await other.$disconnect();
+    const stale = await me.patch(`${MY}/${l.id}`, { ...body, description: `${DESCRIPTION} A2`, contentVersion: l.contentVersion + 1 }).expect(409);
+    expect(stale.body.code).toBe('LISTING_CHANGED');
+    expect(await prisma.listing.findUniqueOrThrow({ where: { id: l.id } })).toMatchObject({ title: `${l.title} B`, contentVersion: l.contentVersion + 2 });
+    // Fotoğraf ve stok sürümü değiştirmez: güncel sürümle kayıt yine geçer
+    await me.upload(`${MY}/${l.id}/photos`, await jpeg('#335577')).expect(201);
+    await me.patch(`${MY}/${l.id}/stock`, { stock: 4 }).expect(200);
+    const fresh = (await me.patch(`${MY}/${l.id}`, { ...body, title: `${l.title} C`, contentVersion: l.contentVersion + 2 }).expect(200)).body as MyListing;
+    expect(fresh).toMatchObject({ title: `${l.title} C`, contentVersion: l.contentVersion + 3, stock: 4 });
+  });
+
+  it('sürümsüz taslak kaydı kabul edilmez (400): bütün içeriği yazan istek her zaman sürümle gelir', async () => {
+    const l = await listing('Sürümsüz kayıt telefon', 'DRAFT');
+    const res = await me.patch(`${MY}/${l.id}`, { title: `${l.title} sürümsüz`, description: l.description }).expect(400);
+    expect(Object.keys(res.body.fieldErrors ?? {})).toContain('contentVersion');
+    for (const contentVersion of ['1', -1, 1.5, null]) {
+      await me.patch(`${MY}/${l.id}`, { title: `${l.title} bozuk`, contentVersion }).expect(400);
+    }
+    expect((await prisma.listing.findUniqueOrThrow({ where: { id: l.id } })).title).toBe(l.title);
   });
 
   it('onaya gönderme ile aynı anda içerik/fotoğraf değişikliği: eksik ilan kuyruğa girmez, geçmişe tek kayıt', async () => {
@@ -538,7 +675,7 @@ describe('İlan Düzenle (e2e)', () => {
       // Yarışın bir yanı: başlığı siler (kayıt) ya da tek fotoğrafı kaldırır
       const breaking =
         round % 2 === 0
-          ? me.patch(`${MY}/${l.id}`, { categoryId: c.phone, title: '', description: l.description, price: 4500, condition: 'USED', city: 'İstanbul' })
+          ? me.patch(`${MY}/${l.id}`, { categoryId: c.phone, title: '', description: l.description, price: 4500, condition: 'USED', city: 'İstanbul', contentVersion: l.contentVersion })
           : me.del(`${MY}/${l.id}/photos/${l.photos[0].id}`);
       const [submit] = await Promise.all([me.post(`${MY}/${l.id}/submit`), breaking]);
       const row = await prisma.listing.findUniqueOrThrow({ where: { id: l.id }, include: { _count: { select: { photos: true } } } });

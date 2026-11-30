@@ -126,13 +126,15 @@ describe('Ürün bilgisi (e2e)', () => {
       http().post(p).set('Cookie', `sid=${sid[who]}`).attach('photo', file, { filename: 'foto.jpg', contentType: 'image/jpeg' }),
   });
   const me = as('satici');
+  /** İlanın sunucudaki içerik sürümü (art arda taslak kayıtları için; karar #73) */
+  const contentVersion = async (id: string) => ((await me.get(`${MY}/${id}`).expect(200)).body as MyListing).contentVersion;
   const mod = as('moderator');
 
   const mine = async (id: string) => (await me.get(`${MY}/${id}`).expect(200)).body as MyListing;
   const review = async (id: string) => (await mod.get(`${ADMIN}/${id}`).expect(200)).body as AdminListingDetail;
-  /** Arama; `who` verilmezse misafir olarak */
+  /** Arama (seçenek sayılarıyla, İlan Ara'nın istediği gibi); `who` verilmezse misafir olarak */
   const search = async (params: Record<string, string | number> = {}, who?: string) => {
-    const qs = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)]));
+    const qs = new URLSearchParams(Object.entries({ facets: '1', ...params }).map(([k, v]) => [k, String(v)]));
     const url = `${LISTINGS}?${qs}`;
     return (await (who ? as(who).get(url) : http().get(url)).expect(200)).body as ListingSearchResponse;
   };
@@ -162,10 +164,10 @@ describe('Ürün bilgisi (e2e)', () => {
     expect(res.body.fieldErrors).toMatchObject({ condition: ['Ürün durumunu seçin'], city: ['Şehir seçin'] });
 
     // Stok 0 olan taslak da satışa çıkamaz
-    await me.patch(`${MY}/${l.id}`, { categoryId: category.phone, title: l.title, ...CONTENT, stock: 0 }).expect(200);
+    await me.patch(`${MY}/${l.id}`, { categoryId: category.phone, title: l.title, ...CONTENT, stock: 0, contentVersion: await contentVersion(l.id) }).expect(200);
     expect((await me.post(`${MY}/${l.id}/submit`).expect(400)).body.fieldErrors.stock).toBeDefined();
 
-    await me.patch(`${MY}/${l.id}`, { categoryId: category.phone, title: l.title, ...CONTENT, stock: 3 }).expect(200);
+    await me.patch(`${MY}/${l.id}`, { categoryId: category.phone, title: l.title, ...CONTENT, stock: 3, contentVersion: await contentVersion(l.id) }).expect(200);
     expect((await me.post(`${MY}/${l.id}/submit`).expect(200)).body).toMatchObject({ status: 'PENDING_REVIEW', stock: 3 });
   });
 
@@ -196,7 +198,7 @@ describe('Ürün bilgisi (e2e)', () => {
   it('1. Karar #69 öncesinin "Ücretsiz" (0) taslağı kaydedilebilir; en az 1 TL yalnız onaya gönderirken aranır', async () => {
     const l = await listing(`${word('ucretsiz')} kitap`, 'DRAFT', { price: 0 });
     expect(l.price).toBe(0);
-    await me.patch(`${MY}/${l.id}`, { categoryId: category.phone, title: `${l.title} (yeni)`, ...CONTENT, price: 0 }).expect(200);
+    await me.patch(`${MY}/${l.id}`, { categoryId: category.phone, title: `${l.title} (yeni)`, ...CONTENT, price: 0, contentVersion: l.contentVersion }).expect(200);
     await me.upload(`${MY}/${l.id}/photos`, await jpeg()).expect(201);
     const res = await me.post(`${MY}/${l.id}/submit`).expect(400);
     expect(res.body.fieldErrors.price).toEqual(['Fiyat en az 1 TL olmalı']);
@@ -258,11 +260,13 @@ describe('Ürün bilgisi (e2e)', () => {
     await me.patch(`${MY}/${l.id}/stock`, { stock: 0 }).expect(200);
     // Açık formun kendiliğinden kaydı: içerik değişti, stok gönderilmedi → 0 kalır (eskiden varsayılan 1 yazılırdı)
     const content = { categoryId: category.phone, title: l.title, ...CONTENT, description: `${CONTENT.description} Şarj aleti de var.` };
-    expect((await me.patch(`${MY}/${l.id}`, content).expect(200)).body).toMatchObject({ stock: 0, description: content.description });
+    // Stok değişikliği içerik sürümünü değiştirmez: formun açılıştaki sürümüyle kayıt geçer
+    const first = (await me.patch(`${MY}/${l.id}`, { ...content, contentVersion: l.contentVersion }).expect(200)).body as MyListing;
+    expect(first).toMatchObject({ stock: 0, description: content.description });
     // Kullanıcı stoğu formda değiştirdiyse gönderilir ve yazılır
-    expect((await me.patch(`${MY}/${l.id}`, { ...content, stock: 5 }).expect(200)).body).toMatchObject({ stock: 5 });
+    expect((await me.patch(`${MY}/${l.id}`, { ...content, stock: 5, contentVersion: first.contentVersion }).expect(200)).body).toMatchObject({ stock: 5 });
     // Stok yine sınırlar içinde olmalı
-    await me.patch(`${MY}/${l.id}`, { ...content, stock: 1000 }).expect(400);
+    await me.patch(`${MY}/${l.id}`, { ...content, stock: 1000, contentVersion: first.contentVersion + 1 }).expect(400);
   });
 
   it('2. stoğu biten ilan arama, ana sayfa ve benzer ilanlardan çıkar; ilan sayfası açılır ("Tükendi")', async () => {
@@ -451,6 +455,10 @@ describe('Ürün bilgisi (e2e)', () => {
     const page2 = await search({ q: w, page: 2 });
     expect(page2.facets).toBeNull();
     expect(page2.brands).toEqual([]);
+    // Sayıları istemeyen kısa listeler (ana sayfa, üst menü önerileri) için hiç hesaplanmaz; sonuçlar aynıdır
+    const plain = (await http().get(`${LISTINGS}?q=${encodeURIComponent(w)}&city=34&condition=USED`).expect(200)).body as ListingSearchResponse;
+    expect(plain).toMatchObject({ facets: null, brands: [], total: res.total });
+    expect(titles(plain)).toEqual(titles(res));
   });
 
   it('4. misafir de aynı süzgeçleri kullanır; sonuçlar giriş yapmış üyeyle aynıdır (karar #63)', async () => {

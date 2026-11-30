@@ -38,6 +38,9 @@ export default defineConfig({
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
   server: {
+    // Backend gibi yalnız bu bilgisayar (karar #57), IPv4 adresinde: varsayılan "localhost" Node'da yalnız [::1]'e bağlanıyordu,
+    // http://127.0.0.1:5173 kullanan araçlar (denetim betikleri, curl) bağlanamıyordu. Tarayıcı http://localhost:5173'te de açar.
+    host: '127.0.0.1',
     port: 5173,
     // Port doluysa (ör. başka bir "pnpm dev" açık kalmış) sessizce 5174'e GEÇME, hata ver: backend yalnız
     // WEB_URL'deki adresten gelen istekleri kabul eder (CSRF koruması), başka portta giriş 403 alır.
