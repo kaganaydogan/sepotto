@@ -99,7 +99,7 @@ const SECTIONS: { label: string; items: NavItem[] }[] = [
 ]
 
 /**
- * Yönetim alanının iskeleti: solda koyu yeşil yan menü, üstte bildirim zili + hesap menüsü.
+ * Yönetim alanının iskeleti (kurumsal görünüm, karar #75): solda açık gri yan menü, üstte bildirim zili + hesap menüsü.
  * Yalnız yetkililer (moderatör, yönetici) girer; üyeye "erişim yok" ekranı gösterilir.
  * Asıl yetki kontrolü backend'de; bu yalnız arayüzdür.
  */
@@ -130,7 +130,7 @@ function AdminShell({ me }: { me: SessionUser }) {
   const [mobileOpen, setMobileOpen] = useState(false)
 
   return (
-    <div className="flex min-h-svh bg-muted/40">
+    <div className="flex min-h-svh bg-background">
       {/* Klavye kullanıcıları menüyü atlayıp doğrudan içeriğe geçebilsin */}
       <a
         href="#icerik"
@@ -140,13 +140,13 @@ function AdminShell({ me }: { me: SessionUser }) {
       </a>
 
       {/* Masaüstü: sabit yan menü */}
-      <aside className="sticky top-0 hidden h-svh w-64 shrink-0 flex-col bg-primary text-primary-foreground lg:flex">
+      <aside className="sticky top-0 hidden h-svh w-60 shrink-0 flex-col border-r bg-muted/45 lg:flex">
         <Sidebar me={me} />
       </aside>
 
       {/* Telefon/tablet: soldan açılan çekmece */}
       <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-        <SheetContent side="left" className="bg-primary text-primary-foreground" closeClassName="text-white">
+        <SheetContent side="left" className="bg-background">
           <SheetTitle className="sr-only">Yönetim menüsü</SheetTitle>
           <SheetDescription className="sr-only">Yönetim bölümleri arasında geçiş yapın.</SheetDescription>
           <Sidebar me={me} onNavigate={() => setMobileOpen(false)} />
@@ -155,7 +155,7 @@ function AdminShell({ me }: { me: SessionUser }) {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 border-b bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/80">
-          <div className="flex h-16 items-center gap-3 px-4 sm:px-6 lg:px-8">
+          <div className="flex h-14 items-center gap-3 px-4 sm:px-6 lg:px-8">
             <Button
               variant="ghost"
               size="icon-lg"
@@ -166,9 +166,9 @@ function AdminShell({ me }: { me: SessionUser }) {
               <MenuIcon className="size-5" aria-hidden />
             </Button>
             <Link to="/yonetim" className="lg:hidden" aria-label="Yönetim paneli">
-              <BrandLogo className="h-9" />
+              <BrandLogo className="h-8" />
             </Link>
-            <p className="hidden text-sm font-medium text-muted-foreground lg:block">Yönetim paneli</p>
+            <p className="hidden text-sm text-muted-foreground lg:block">Yönetim paneli</p>
 
             <div className="ml-auto flex items-center gap-1.5">
               <NotificationBell me={me} />
@@ -177,8 +177,8 @@ function AdminShell({ me }: { me: SessionUser }) {
           </div>
         </header>
 
-        <main id="icerik" tabIndex={-1} className="flex-1 px-4 py-6 outline-none sm:px-6 lg:px-8 lg:py-8 xl:px-12">
-          <div className="mx-auto w-full max-w-6xl">
+        <main id="icerik" tabIndex={-1} className="flex-1 px-4 py-5 outline-none sm:px-6 lg:px-8 lg:py-7">
+          <div className="mx-auto w-full max-w-7xl">
             <Outlet />
           </div>
         </main>
@@ -200,16 +200,16 @@ function Sidebar({ me, onNavigate }: { me: SessionUser; onNavigate?: () => void 
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-16 shrink-0 items-center border-b border-white/10 px-5">
+      <div className="flex h-14 shrink-0 items-center px-5">
         <Link to="/yonetim" onClick={onNavigate} aria-label="Yönetim paneli">
-          <BrandLogo tone="inverse" className="h-9" />
+          <BrandLogo className="h-8" />
         </Link>
       </div>
 
-      <nav aria-label="Yönetim menüsü" className="flex-1 space-y-6 overflow-y-auto px-3 py-5">
+      <nav aria-label="Yönetim menüsü" className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
         {sections.map((section) => (
           <div key={section.label} className="space-y-1">
-            <p className="px-3 pb-1 text-[11px] font-semibold tracking-wider text-white/45 uppercase">
+            <p className="px-3 pb-1 text-xs text-muted-foreground">
               {section.label}
             </p>
             <ul className="space-y-0.5">
@@ -223,19 +223,17 @@ function Sidebar({ me, onNavigate }: { me: SessionUser; onNavigate?: () => void 
                       onClick={onNavigate}
                       aria-current={active ? 'page' : undefined}
                       className={cn(
-                        'relative flex h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors',
-                        'focus-visible:ring-2 focus-visible:ring-white/60 focus-visible:outline-none',
-                        active ? 'bg-white/12 text-white' : 'text-white/70 hover:bg-white/8 hover:text-white',
+                        'relative flex h-9 items-center gap-3 rounded-md px-3 text-sm transition-colors',
+                        'focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                        active
+                          ? 'bg-card font-semibold text-foreground shadow-xs ring-1 ring-border'
+                          : 'font-medium text-foreground/75 hover:bg-muted hover:text-foreground',
                       )}
                     >
-                      {/* Seçili bölümün solunda ince çizgi */}
-                      {active && (
-                        <span aria-hidden className="absolute top-2 bottom-2 left-0 w-1 rounded-full bg-amber-400" />
-                      )}
-                      <Icon className="size-4.5 shrink-0" aria-hidden />
+                      <Icon className={cn('size-4 shrink-0', active ? 'text-foreground' : 'text-muted-foreground')} aria-hidden />
                       <span className="flex-1 truncate">{label}</span>
                       {count > 0 && (
-                        <span className="rounded-full bg-amber-400 px-2 py-px text-xs font-semibold text-amber-950 tabular-nums">
+                        <span className="text-xs font-semibold text-primary tabular-nums">
                           <span className="sr-only">, </span>
                           {count}
                           <span className="sr-only"> bekleyen</span>
@@ -248,14 +246,13 @@ function Sidebar({ me, onNavigate }: { me: SessionUser; onNavigate?: () => void 
             </ul>
           </div>
         ))}
-
       </nav>
 
-      <div className="border-t border-white/10 p-3">
+      <div className="border-t p-3">
         <Link
           to="/"
           onClick={onNavigate}
-          className="flex h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium text-white/70 transition-colors hover:bg-white/8 hover:text-white focus-visible:ring-2 focus-visible:ring-white/60 focus-visible:outline-none"
+          className="flex h-9 items-center gap-3 rounded-md px-3 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
           <ArrowLeftIcon className="size-4" aria-hidden />
           Siteye dön

@@ -56,6 +56,18 @@ export const adminListingListQuerySchema = z.object({
 export type AdminListingListQuery = z.infer<typeof adminListingListQuerySchema>;
 
 /**
+ * Karardan sonra "sıradaki ilan" (karar #75, #76): bütün onay kuyruğunda, kuyruk sırasıyla, moderatörün KENDİ ilanları ve
+ * `exclude` (az önce karar verilen ilan) dışındaki ilk ilan. Sayfalamaya bağlı değildir; kuyruk boşsa `id: null`.
+ */
+export const adminNextPendingQuerySchema = z.object({
+  exclude: z.uuid({ error: 'Geçersiz ilan' }).optional(),
+});
+export type AdminNextPendingQuery = z.infer<typeof adminNextPendingQuerySchema>;
+export interface AdminNextPendingResponse {
+  id: string | null;
+}
+
+/**
  * Karar isteğinin gövdesi. `version`: moderatörün incelediği ilanın son güncellenme zamanı (detay yanıtındaki
  * `updatedAt`). İlan bu arada değiştiyse (başka moderatör karar verdi, sahibi sildi/düzenledi) sunucu 409 döner:
  * moderatör görmediği bir içeriği onaylayamaz (karar #42).
@@ -81,6 +93,15 @@ export interface ModerationPerson {
   email: string;
 }
 
+/**
+ * Satıcının geçmişi (karar #75): durum geçmişinden HİÇ reddedilmiş / yayından kaldırılmış farklı ilan sayısı. İlanın bugünkü
+ * durumuna bakılmaz: düzeltilip yeniden gönderilen ya da sonradan silinen ilanın eski reddi de sayılır (tekrarlayan ihlal gizlenmesin).
+ */
+export interface OwnerPast {
+  rejected: number;
+  removed: number;
+}
+
 export interface AdminListingListItem {
   id: string;
   number: number;
@@ -88,11 +109,16 @@ export interface AdminListingListItem {
   status: ListingStatus;
   price: number | null;
   currency: Currency;
+  /** Ürün bilgisi: listede "İkinci el · Lenovo · Ankara" */
+  condition: ItemCondition | null;
+  brand: string | null;
+  city: string | null;
   /** "Vasıta › Otomobil" */
   categoryPath: string | null;
   coverThumbUrl: string | null;
   photoCount: number;
-  owner: ModerationPerson & { status: UserStatus };
+  /** `past`: satıcının hiç reddedilmiş ve yayından kaldırılmış ilan sayısı (tekrarlayan ihlal listede görünsün, karar #75) */
+  owner: ModerationPerson & { status: UserStatus; past: OwnerPast };
   /** Son durum değişikliği / güncelleme. Onay bekleyende: gönderilme zamanı. */
   updatedAt: string;
 }
@@ -140,6 +166,8 @@ export interface AdminListingDetail {
     memberSince: string;
     /** Sahibin yönetimde görünen ilanlarının duruma göre sayısı (bu ilan dahil): tekrar eden ihlali görmek için */
     listingCounts: Record<ModerationStatus, number>;
+    /** Satıcının geçmişi (listedekiyle aynı hesap): Otomatik denetim kartı */
+    past: OwnerPast;
   };
   /** Onay bekleyen ilanda kuyruktaki yeri (ilk gönderilen 1.); diğer durumlarda null */
   queue: { position: number; total: number; prevId: string | null; nextId: string | null } | null;

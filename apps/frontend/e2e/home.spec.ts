@@ -35,7 +35,7 @@ test.describe('vitrin ve bölümler', () => {
     const search = (await (await page.request.get('/api/v1/listings?sort=newest&page=1')).json()) as ListingSearchResponse
     const items = Array.from({ length: 5 }, (_, i) => ({ ...search.items[0], id: `kopya-${i}` }))
     const shelves = categories.map((c) => ({ categoryId: c.id, total: 12, items }))
-    await page.route('**/api/v1/listings/home', (route) => route.fulfill({ json: change({ shelves, counts }) }))
+    await page.route('**/api/v1/listings/home', (route) => route.fulfill({ json: change({ shelves, counts, covers: {} }) }))
   }
 
   test('vitrin kendiliğinden kayar (“animasyonları azalt” ayarında da), yazının üstünde bekler, düğmeyle durur', async ({ page, createListing }) => {
@@ -100,14 +100,14 @@ test.describe('vitrin ve bölümler', () => {
     expect((await slid()).every((f) => f.loaded)).toBe(true)
     expect((await frames())[0].rise).toBe('home-rise')
 
-    await page.getByRole('contentinfo').getByRole('link', { name: 'İlan Ara' }).click()
+    await page.getByRole('contentinfo').getByRole('link', { name: 'Tüm ilanlar' }).click()
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Tüm ilanlar')
     await restart()
     await goHome(page)
     await settled()
     expect((await slid()).length).toBeGreaterThan(3)
 
-    await page.getByRole('contentinfo').getByRole('link', { name: 'İlan Ara' }).click()
+    await page.getByRole('contentinfo').getByRole('link', { name: 'Tüm ilanlar' }).click()
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Tüm ilanlar')
     await restart()
     await page.goBack()
@@ -133,7 +133,7 @@ test.describe('vitrin ve bölümler', () => {
     await expect(hero(page).getByRole('button', { name: 'Kaymayı duraklat' })).toBeVisible()
 
     await page.unroute('**/api/v1/listings/home')
-    await fullHome(page, () => ({ shelves: [], counts: {} }))
+    await fullHome(page, () => ({ shelves: [], counts: {}, covers: {} }))
     await page.reload()
     await expect(latest(page).getByRole('article').first()).toBeVisible()
     await expect(hero(page).locator('img')).toHaveCount(1)
@@ -167,7 +167,7 @@ test.describe('vitrin ve bölümler', () => {
   test('Yeni eklenenler yerinde süzülür; "Tüm ilanlar" seçili süzgeçle açılır; bütçe İlan Ara’yı açar', async ({ page, createListing }) => {
     const tag = uniq()
     const cheap = await createListing({ title: `Ucuz ürün ${tag}`, price: 1000 })
-    const dear = await createListing({ title: `Pahalı ürün ${tag}`, price: 1001 })
+    const dear = await createListing({ title: `Pahalı ürün ${tag}`, price: 1001, condition: 'NEW' })
     // Süzgeçler ancak bir satırdan çok ilan varken çıkar
     await page.route(/\/api\/v1\/listings\?sort=newest&page=1$/, async (route) => {
       const response = await route.fetch()
@@ -176,6 +176,16 @@ test.describe('vitrin ve bölümler', () => {
     await page.goto('/')
     await expect(tile(page, cheap.title)).toBeVisible()
     await expect(tile(page, dear.title)).toBeVisible()
+    // Ürün durumu: Sıfır / İkinci el (createListing'in varsayılanı İkinci el)
+    await latest(page).getByRole('button', { name: 'Sıfır', exact: true }).click()
+    await expect(tile(page, cheap.title)).toHaveCount(0)
+    await expect(tile(page, dear.title)).toBeVisible()
+    await latest(page).getByRole('button', { name: 'İkinci el', exact: true }).click()
+    await expect(tile(page, dear.title)).toHaveCount(0)
+    await expect(tile(page, cheap.title)).toBeVisible()
+    await latest(page).getByRole('link', { name: 'Tüm ilanlar' }).click()
+    await expect(page).toHaveURL('/ilanlar?durum=ikinci-el')
+    await page.goBack()
     await latest(page).getByRole('button', { name: '1.000 TL ve altı' }).click()
     await expect(tile(page, dear.title)).toHaveCount(0)
     await expect(tile(page, cheap.title)).toBeVisible()
@@ -223,8 +233,12 @@ test.describe('vitrin ve bölümler', () => {
     const name = `Çalışma masası & <b>${uniq()}</b>`
     await page.goto('/')
     const box = page.getByLabel('Ne satmak istiyorsun?')
+    // Kategori önerisi İlan Ver'in öneri motorundan; ekran okuyucuya da söylenir (kutunun açıklaması)
+    await box.fill('iphone 13')
+    await expect(box).toHaveAccessibleDescription(/^Kategori önerisi: .+ › Telefon$/)
     await box.fill(name)
-    await expect(page.getByRole('status').filter({ hasText: 'İlan taslağın' })).toContainText(name)
+    // Öndeki taslak kartı yazılanla dolar (yalnız göz için; ekran okuyucu kutunun kendisini okur)
+    await expect(page.locator('.sell-draft-title')).toHaveText(name)
     await page.getByRole('button', { name: 'İlanı başlat' }).click()
     await expect(page).toHaveURL('/giris')
     const { accounts, password } = runData()
@@ -349,7 +363,7 @@ test.describe('üye', () => {
     await page.getByRole('dialog').getByRole('button', { name: 'Pasife al', exact: true }).click()
     await expect(page.getByText('İlan pasife alındı.')).toBeVisible()
 
-    await page.getByRole('contentinfo').getByRole('link', { name: 'İlan Ara' }).click()
+    await page.getByRole('contentinfo').getByRole('link', { name: 'Tüm ilanlar' }).click()
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Tüm ilanlar')
     await expect(results.getByRole('article').filter({ hasText: l.title })).toHaveCount(0)
     await goHome(page)
@@ -543,16 +557,18 @@ test.describe('aynı sekmede kullanıcı değişince', () => {
   test.describe('yönetim', () => {
     test.use({ storageState: sessionFile('moderator') })
 
-    test('karar penceresine yazılmış gerekçe başka yetkiliye geçilince kalmaz', async ({ page, context, createListing }) => {
+    test('karar paneline yazılmış gerekçe başka yetkiliye geçilince kalmaz', async ({ page, context, createListing }) => {
       const l = await createListing({ title: `Gerekçe denemesi ${uniq()}`, to: 'PENDING_REVIEW' })
       await page.goto(`/yonetim/ilanlar/${l.id}`)
-      await page.getByRole('complementary', { name: 'İlan özeti ve karar' }).getByRole('button', { name: /^Reddet/ }).click()
-      await page.getByRole('dialog').getByRole('textbox').first().fill('Öncekinin yazdığı gerekçe metni')
+      const panel = page.getByRole('form', { name: 'Karar' })
+      await panel.getByRole('radio', { name: /^Reddet/ }).check()
+      await panel.getByLabel('Ret gerekçesi').fill('Öncekinin yazdığı gerekçe metni')
       await page.waitForLoadState('networkidle')
       await answerInstantly(page)
       await switchSession(context, page, 'admin')
       await expectUser(page, 'admin')
-      await expect(page.getByRole('dialog')).toHaveCount(0)
+      await expect(page.getByText('Öncekinin yazdığı gerekçe metni')).toHaveCount(0)
+      await expect(panel.getByRole('radio', { name: /^Reddet/ })).not.toBeChecked()
     })
   })
 

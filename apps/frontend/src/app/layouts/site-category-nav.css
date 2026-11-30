@@ -7,14 +7,16 @@
  */
 .category-panel {
   --ease: cubic-bezier(0.45, 0.05, 0.15, 1);
-  box-shadow: 0 24px 32px -24px oklch(0.22 0.03 191 / 0.45);
-  clip-path: inset(0 0 100% 0);
+  /* Kapsülün altında, onunla aynı genişlikte yuvarlak kutu: ince çerçeve + yumuşak gölge */
+  box-shadow: 0 0 0 1px color-mix(in oklch, var(--foreground) 8%, transparent), 0 24px 48px -24px oklch(0.22 0.03 191 / 0.4);
+  /* Kırpma yanlarda ve altta gölgeye pay bırakır; yalnız alttan yukarı doğru açılıp kapanır */
+  clip-path: inset(-2px -2rem 100% -2rem);
   visibility: hidden;
   transition: clip-path 320ms var(--ease), visibility 0s linear 320ms;
 }
 .category-panel[data-state='open'] {
   /* Alttaki eksi pay gölgeyi kesmez */
-  clip-path: inset(0 0 -3rem 0);
+  clip-path: inset(-2px -2rem -3rem -2rem);
   visibility: visible;
   transition: clip-path 420ms var(--ease), visibility 0s;
 }

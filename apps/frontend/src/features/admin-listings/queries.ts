@@ -3,10 +3,12 @@ import type {
   AdminListingDetail,
   AdminListingListResponse,
   AdminListingSummary,
+  AdminNextPendingResponse,
   ModerationAction,
   ModerationStatus,
 } from '@sepotto/shared'
-import { api } from '@/lib/api'
+import { listingIdSchema } from '@sepotto/shared'
+import { ApiRequestError, INVALID_RESPONSE, api } from '@/lib/api'
 import { refreshPublicListings } from '@/features/search/queries'
 
 /** İlan yönetimi API çağrıları. Bütün anahtarlar ['admin-listings', ...] altında. */
@@ -81,8 +83,13 @@ export function useRefreshAdminListings() {
   return () => queryClient.invalidateQueries({ queryKey: KEY })
 }
 
-/** Kuyrukta sıradaki bekleyen ilan (karardan sonra "Sıradakine geç" için). Kendi ilanı ve bu ilan hariç. */
-export async function fetchNextPending(excludeId: string, meId: string): Promise<string | null> {
-  const res = await api<AdminListingListResponse>('/admin/listings?status=PENDING_REVIEW&page=1', { expect: 'page' })
-  return res.items.find((i) => i.id !== excludeId && i.owner.id !== meId)?.id ?? null
+/**
+ * Kuyrukta sıradaki bekleyen ilan (karardan sonra "Sıradakine geç" için, karar #76): sunucu bütün kuyrukta arar, moderatörün kendi
+ * ilanı ve bu ilan hariç. Boş kuyruk `null`; istek başarısız olursa HATA fırlatır (ekran "kuyruk boş" ile "bakılamadı"yı ayırır).
+ */
+export async function fetchNextPending(excludeId: string): Promise<string | null> {
+  const res = await api<AdminNextPendingResponse>(`/admin/listings/next?exclude=${encodeURIComponent(excludeId)}`)
+  // Biçimi çalışma anında denetle: kimlik ya da null değilse yanıt bozuk (yanlış ilana gidilmesin)
+  if (res?.id !== null && !listingIdSchema.safeParse(res?.id).success) throw new ApiRequestError(200, INVALID_RESPONSE)
+  return res.id
 }

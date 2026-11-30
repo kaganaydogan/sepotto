@@ -204,6 +204,7 @@ export class ListingsService {
           title: true,
           description: true,
           price: true,
+          currency: true,
           condition: true,
           city: true,
           stock: true,
@@ -221,6 +222,8 @@ export class ListingsService {
           title: l.title,
           description: l.description,
           price: l.price === null ? null : l.price.toNumber(),
+          // Kayıtlı taslak formdan geçmeden de gönderilebilir (İlanlarım): para birimi ve şehir kayıttaki hâlinden denetlenir
+          currency: l.currency,
           condition: l.condition,
           city: l.city,
           stock: l.stock,

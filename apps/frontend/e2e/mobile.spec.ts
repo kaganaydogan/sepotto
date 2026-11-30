@@ -135,15 +135,13 @@ test.describe('yatay taşma yok', () => {
       await visit(page, `/ilan/${longWord.number}`)
       await visit(page, `/ilan/${published.number}`)
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(published.title)
-      // Parmakla sola kaydırınca sonraki fotoğraf gelir; kaydırma büyütme penceresini açmaz
-      const photo = page.getByRole('button', { name: '1. fotoğrafı tam ekran aç' })
-      await photo.evaluate((el) => {
-        const at = (type: string, clientX: number) =>
-          el.dispatchEvent(new PointerEvent(type, { pointerType: 'touch', clientX, clientY: 100, bubbles: true }))
-        at('pointerdown', 300)
-        at('pointerup', 120)
-        el.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-      })
+      // Fotoğraf şeridi kenardan kenara (karar #74); yana kaydırınca sonraki fotoğraf gelir, kaydırma pencere açmaz
+      const strip = page.getByRole('group', { name: 'Fotoğraflar, yana kaydırın' })
+      const box = (await strip.boundingBox())!
+      expect(Math.round(box.x)).toBe(0)
+      expect(Math.round(box.width)).toBe(page.viewportSize()!.width)
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+      await page.mouse.wheel(box.width, 0)
       await expect(page.getByText('2 / 2', { exact: true })).toBeVisible()
       await expect(page.getByRole('dialog')).toHaveCount(0)
       await page.getByRole('button', { name: '2. fotoğrafı tam ekran aç' }).tap()
@@ -188,9 +186,13 @@ test.describe('yatay taşma yok', () => {
       for (const path of ['/yonetim', '/yonetim/ilanlar', '/yonetim/ilanlar?durum=tumu', `/yonetim/ilanlar/${pending.id}`]) {
         await visit(page, path)
       }
-      await page.getByRole('button', { name: 'Reddet', exact: true }).tap()
-      await expect(page.getByRole('dialog', { name: 'İlanı reddet' })).toBeVisible()
-      await expectNoHorizontalOverflow(page, 'İlan inceleme › Reddet penceresi')
+      await page.getByRole('button', { name: 'Karar ver', exact: true }).tap()
+      const sheet = page.getByRole('dialog', { name: 'Karar ver' })
+      await expect(sheet).toBeVisible()
+      await sheet.getByRole('radio', { name: /^Reddet/ }).check()
+      await expect(sheet.getByLabel('Ret gerekçesi')).toBeVisible()
+      await sheet.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+      await expectNoHorizontalOverflow(page, 'İlan inceleme › karar paneli (Reddet)')
     })
   })
 
@@ -406,7 +408,7 @@ test.describe('üye, telefonda', () => {
 
     await page.goto('/')
     await expect(footer).toContainText('site yönetimine başvurabilirsiniz')
-    for (const [link, url, heading] of [...targets, ['İlan Ver', '/ilan-ver', 'Ürününüz hangi kategoride?'], ['İlan Ara', '/ilanlar', 'Tüm ilanlar'], ['İlanlarım', '/ilanlarim', 'İlanlarım']]) {
+    for (const [link, url, heading] of [...targets, ['İlan Ver', '/ilan-ver', 'Ürününüz hangi kategoride?'], ['Tüm ilanlar', '/ilanlar', 'Tüm ilanlar'], ['İlanlarım', '/ilanlarim', 'İlanlarım']]) {
       await page.goto('/')
       await footer.getByRole('link', { name: link, exact: true }).tap()
       await expect(page).toHaveURL(url)
@@ -461,19 +463,22 @@ test.describe('üye, telefonda', () => {
 test.describe('moderatör, telefonda', () => {
   test.use({ storageState: sessionFile('moderator') })
 
-  test('alttaki sabit karar çubuğuyla ilan onaylanır', async ({ page, createListing, myListing }) => {
+  test('alttaki sabit "Karar ver" çubuğuyla ilan onaylanır (karar #75)', async ({ page, createListing, myListing }) => {
     const l = await createListing({ title: `Telefonda onaylanan ${uniq()}`, to: 'PENDING_REVIEW' })
     await page.goto(`/yonetim/ilanlar/${l.id}`)
-    // Alt çubuktaki kısa düğme "Onayla"; karar kartındaki uzun düğmenin adında açıklaması da var
-    const approve = page.getByRole('button', { name: 'Onayla', exact: true })
-    await expect(approve).toBeInViewport()
-    await approve.tap()
-    const dialog = page.getByRole('dialog', { name: 'İlanı onayla' })
-    await expect(dialog).toBeVisible()
-    await expectNoHorizontalOverflow(page, 'İlan inceleme › Onayla penceresi')
-    await dialog.getByRole('button', { name: 'Onayla', exact: true }).tap()
+    const open = page.getByRole('button', { name: 'Karar ver', exact: true })
+    await expect(open).toBeInViewport()
+    await open.tap()
+    const sheet = page.getByRole('dialog', { name: 'Karar ver' })
+    await expect(sheet).toBeVisible()
+    await sheet.getByRole('radio', { name: /^Onayla/ }).check()
+    // Testte aynı ilanda kalınsın (kuyrukta başka testlerin ilanları var)
+    await sheet.getByRole('checkbox', { name: 'Karardan sonra sıradaki ilanı aç' }).uncheck()
+    await expectNoHorizontalOverflow(page, 'İlan inceleme › karar paneli (Onayla)')
+    await sheet.getByRole('button', { name: 'Onayla', exact: true }).tap()
     await expect(page.getByText('İlan onaylandı ve yayına alındı.')).toBeVisible()
+    await expect(sheet).toHaveCount(0)
     expect((await myListing(l.id)).status).toBe('PUBLISHED')
-    await expect(page.getByRole('button', { name: 'Onayla', exact: true })).toHaveCount(0) // çubuk kalktı
+    await expect(page.getByRole('main').getByText('Yayında', { exact: true }).first()).toBeVisible()
   })
 })

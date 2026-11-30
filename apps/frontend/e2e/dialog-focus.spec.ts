@@ -59,11 +59,12 @@ test.describe('üye', () => {
 test.describe('moderatör', () => {
   test.use({ storageState: sessionFile('moderator') })
 
-  test('karar penceresi Reddet düğmesine döner; ikinci açılışta basılan düğme geçerlidir', async ({ page, createListing }) => {
+  test('telefonda karar paneli "Karar ver" düğmesine döner (masaüstünde karar yan panelde, pencere yok)', async ({ page, createListing }) => {
     const listing = await createListing({ title: `Masa lambası ${uniq()}`, to: 'PENDING_REVIEW' })
+    await page.setViewportSize({ width: 390, height: 800 })
     await page.goto(`/yonetim/ilanlar/${listing.id}`)
-    for (const name of ['Reddet', 'Onayla']) {
-      const button = page.getByRole('complementary', { name: 'İlan özeti ve karar' }).getByRole('button', { name: new RegExp(`^${name}`) })
+    const button = page.getByRole('button', { name: 'Karar ver', exact: true })
+    for (let i = 0; i < 2; i++) {
       await openWithKeyboard(page, button)
       await closeAndExpectFocus(page, button)
     }

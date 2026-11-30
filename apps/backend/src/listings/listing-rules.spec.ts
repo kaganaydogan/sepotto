@@ -88,6 +88,14 @@ describe('checkListingForSubmit', () => {
     expect(e).toEqual({ condition: ['Ürün durumunu seçin'], city: ['Şehir seçin'] });
   });
 
+  it('kayıttan gelen şehir 81 il listesinden, para birimi TRY olmalı (karar #69 öncesinin dövizli taslağı)', () => {
+    expect(checkListingForSubmit({ ...complete, city: 'Atlantis' }, fields, limits).city).toEqual(['Şehri listeden seçin']);
+    expect(checkListingForSubmit({ ...complete, currency: 'USD' }, fields, limits).price).toEqual(['Fiyatı TL olarak yeniden girin']);
+    expect(checkListingForSubmit({ ...complete, currency: 'TRY' }, fields, limits)).toEqual({});
+    // Formdan gelen içerikte para birimi yok: form hep TL'dir
+    expect(checkListingForSubmit({ ...complete, currency: undefined }, fields, limits)).toEqual({});
+  });
+
   it('stok: onaya giden ilanda en az 1; verilmezse (yayındaki ilanın düzenlemesi) denetlenmez', () => {
     expect(checkListingForSubmit({ ...complete, stock: 0 }, fields, limits).stock).toEqual([
       'Satışa çıkacak ilanda stok en az 1 olmalı',

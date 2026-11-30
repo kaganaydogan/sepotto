@@ -267,7 +267,7 @@ describe('Yönetim › İlanlar ve İlan İnceleme (e2e)', () => {
   // ── Güvenlik ve kurallar ───────────────────────────────────────────────────
   it('üye ve oturumsuz istek yönetim listesine/detayına/sayaçlara erişemez', async () => {
     const l = await listing('uye', `${runId} Saat`);
-    for (const p of [ADMIN, `${ADMIN}/summary`, `${ADMIN}/${l.id}`]) {
+    for (const p of [ADMIN, `${ADMIN}/summary`, `${ADMIN}/next`, `${ADMIN}/${l.id}`]) {
       await as('uye').get(p).expect(403);
       await http().get(p).expect(401);
     }
@@ -287,6 +287,46 @@ describe('Yönetim › İlanlar ve İlan İnceleme (e2e)', () => {
     const gone = await listing('uye', `${runId} Silinen ilan`);
     await prisma.listing.update({ where: { id: gone.id }, data: { status: 'DELETED' } });
     await mod.get(`${ADMIN}/${gone.id}`).expect(404);
+  });
+
+  it('sıradaki ilan: bütün kuyrukta, kuyruk sırasıyla; moderatörün kendi ilanı ve az önce karar verilen ilan atlanır', async () => {
+    // Kuyruğun EN BAŞINA moderatörün kendi ilanı, hemen arkasına başkasınınki konur (test veritabanındaki öbür ilanlardan da eski)
+    const own = await listing('moderator', `${runId} Sıradaki: moderatörün ilanı`);
+    const other = await listing('uye', `${runId} Sıradaki: başkasının ilanı`);
+    const third = await listing('baska', `${runId} Sıradaki: üçüncü ilan`);
+    await prisma.listing.update({ where: { id: own.id }, data: { updatedAt: new Date('2000-01-01T00:00:00Z') } });
+    await prisma.listing.update({ where: { id: other.id }, data: { updatedAt: new Date('2000-01-01T00:00:01Z') } });
+    await prisma.listing.update({ where: { id: third.id }, data: { updatedAt: new Date('2000-01-01T00:00:02Z') } });
+
+    // Kendi ilanı (karar veremez) atlanır: liste sayfası ne olursa olsun sıradaki başkasının ilk ilanıdır
+    expect((await mod.get(`${ADMIN}/next`).expect(200)).body).toEqual({ id: other.id });
+    // Az önce karar verilen ilan atlanır
+    expect((await mod.get(`${ADMIN}/next?exclude=${other.id}`).expect(200)).body).toEqual({ id: third.id });
+    // Başka moderatör için de kendi ilanı olmayan ilk ilan (moderatörün ilanı ona göre uygundur)
+    expect((await as('moderator2').get(`${ADMIN}/next`).expect(200)).body).toEqual({ id: own.id });
+    // Geçersiz parametre
+    await mod.get(`${ADMIN}/next?exclude=abc`).expect(400);
+    // İnceleme ekranının önceki/sonraki bağlantıları da kendi ilanını atlar (telefondaki "Atla" onda durmasın); yer bütün kuyruğu sayar
+    const q = (await detail(other.id)).queue!;
+    expect(q.prevId).toBeNull();
+    expect(q.position).toBe(2);
+    expect((await detail(other.id, 'moderator2')).queue!.prevId).toBe(own.id);
+  });
+
+  it('satış koşulu: fiyatı TL olmayan ya da şehri listede olmayan bekleyen ilan onaylanamaz; reddedilebilir', async () => {
+    const l = await listing('uye', `${runId} Dövizli bekleyen`);
+    await prisma.listing.update({ where: { id: l.id }, data: { currency: 'USD' } });
+    const d = await detail(l.id);
+    expect(d.allowedActions).not.toContain('APPROVE');
+    const res = await mod.post(`${ADMIN}/${l.id}/approve`, { version: d.updatedAt }).expect(409);
+    expect(res.body.code).toBe('LISTING_INCOMPLETE');
+    expect((await prisma.listing.findUniqueOrThrow({ where: { id: l.id } })).status).toBe('PENDING_REVIEW');
+
+    await prisma.listing.update({ where: { id: l.id }, data: { currency: 'TRY', city: 'Atlantis' } });
+    const d2 = await detail(l.id);
+    expect(d2.allowedActions).not.toContain('APPROVE');
+    await mod.post(`${ADMIN}/${l.id}/approve`, { version: d2.updatedAt }).expect(409);
+    await mod.post(`${ADMIN}/${l.id}/reject`, { version: d2.updatedAt, reason: 'Şehir listede yok, düzeltin.' }).expect(200);
   });
 
   it('yetkili kendi ilanı hakkında karar veremez', async () => {
@@ -390,6 +430,43 @@ describe('Yönetim › İlanlar ve İlan İnceleme (e2e)', () => {
     });
     for (const g of real) expect(counts[g.status as keyof typeof counts]).toBe(g._count._all);
     expect(Object.keys(counts)).not.toContain('DRAFT');
+  });
+
+  it('liste: ürün bilgisi ve satıcının geçmişi (reddedilen / kaldırılan ilan sayısı) satırda gelir', async () => {
+    // Satıcının bir ilanı reddedilir, bir ilanı kaldırılır; yeni ilanı listede bu geçmişle görünür (karar #75)
+    const rejected = await listing('baska', `${runId} Geçmiş ret`);
+    const removed = await listing('baska', `${runId} Geçmiş kaldırma`);
+    const fresh = await listing('baska', `${runId} Geçmişli yeni ilan`);
+    const reason = 'Fotoğraflar ürünü net göstermiyor.';
+    await mod.post(`${ADMIN}/${rejected.id}/reject`, { version: (await detail(rejected.id)).updatedAt, reason }).expect(200);
+    await mod.post(`${ADMIN}/${removed.id}/remove`, { version: (await detail(removed.id)).updatedAt, reason }).expect(200);
+
+    const res = await mod.get(`${ADMIN}?status=PENDING_REVIEW&q=${encodeURIComponent(`${runId} Geçmişli`)}`).expect(200);
+    const item = (res.body as AdminListingListResponse).items.find((i) => i.id === fresh.id)!;
+    expect(item).toMatchObject({ condition: 'USED', city: 'İstanbul', brand: null });
+    // Durum geçmişinden: hiç reddedilmiş / kaldırılmış FARKLI ilan sayısı (bugünkü durumu ne olursa olsun)
+    const real = async (toStatus: 'REJECTED' | 'REMOVED') =>
+      (
+        await prisma.listingStatusHistory.findMany({
+          where: { toStatus, listing: { ownerId: ids.baska } },
+          distinct: ['listingId'],
+          select: { listingId: true },
+        })
+      ).length;
+    const before = { rejected: await real('REJECTED'), removed: await real('REMOVED') };
+    expect(item.owner.past).toEqual(before);
+    expect(before.rejected).toBeGreaterThanOrEqual(1);
+    expect(before.removed).toBeGreaterThanOrEqual(1);
+    // Satıcının e-postası yönetim listesinde zaten var; parola, telefon gibi alanlar eklenmedi
+    expect(Object.keys(item.owner).sort()).toEqual(['email', 'id', 'name', 'past', 'status']);
+    // İnceleme ekranı (Otomatik denetim) aynı sayıyı görür
+    expect((await detail(fresh.id)).owner.past).toEqual(before);
+
+    // Reddedilen ilan düzeltilip yeniden gönderildi (artık "reddedilmiş" durumunda değil): geçmişten silinmez,
+    // tekrarlayan ihlal gizlenmez
+    await prisma.listing.update({ where: { id: rejected.id }, data: { status: 'PENDING_REVIEW' } });
+    const again = await mod.get(`${ADMIN}?status=PENDING_REVIEW&q=${encodeURIComponent(`${runId} Geçmişli`)}`).expect(200);
+    expect((again.body as AdminListingListResponse).items.find((i) => i.id === fresh.id)!.owner.past).toEqual(before);
   });
 
   it('liste: kategori filtresi (ana kategori altındakileri de getirir)', async () => {

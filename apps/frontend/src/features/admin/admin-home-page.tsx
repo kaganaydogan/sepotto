@@ -2,16 +2,9 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import {
   ArrowRightIcon,
-  BanIcon,
   CheckCircle2Icon,
   ChevronRightIcon,
-  ClipboardCheckIcon,
-  ClockIcon,
-  EyeIcon,
   HistoryIcon,
-  InboxIcon,
-  UserCheckIcon,
-  type LucideIcon,
 } from 'lucide-react'
 import type { AdminUserSummary } from '@sepotto/shared'
 import { useMe } from '@/features/auth/use-me'
@@ -26,15 +19,6 @@ import { cn } from '@/lib/utils'
 
 const TZ = 'Europe/Istanbul'
 const todayFormat = new Intl.DateTimeFormat('tr-TR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: TZ })
-const hourFormat = new Intl.DateTimeFormat('tr-TR', { hour: 'numeric', hourCycle: 'h23', timeZone: TZ })
-
-/** Saate göre selamlama (Türkiye saati). */
-function greeting(now: Date): string {
-  const hour = Number(hourFormat.format(now))
-  if (hour >= 5 && hour < 12) return 'Günaydın'
-  if (hour >= 12 && hour < 18) return 'İyi günler'
-  return 'İyi akşamlar'
-}
 
 /**
  * Yönetim › Genel bakış.
@@ -48,12 +32,10 @@ export function AdminHomePage() {
   if (!me) return null
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <header className="space-y-1">
+        <h1 className="text-[1.375rem] leading-tight font-semibold tracking-[-0.02em]">Genel bakış</h1>
         <p className="text-sm text-muted-foreground first-letter:uppercase">{todayFormat.format(now)}</p>
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-[1.75rem]">
-          {greeting(now)}, {me.firstName}
-        </h1>
         <p className="text-sm text-muted-foreground">
           {me.role === 'ADMIN' ? 'Platformdaki hesapların ve ilanların güncel durumu, bekleyen işler.' : 'İlan onay kuyruğu ve yayındaki ilanlar.'}
         </p>
@@ -70,7 +52,7 @@ function AdminOverview() {
   if (summary.isPending) return <OverviewSkeleton />
   if (summary.isError) {
     return (
-      <div className="rounded-xl border bg-card">
+      <div className="rounded-md border bg-card">
         <LoadError message={summary.error.message} onRetry={() => void summary.refetch()} />
       </div>
     )
@@ -82,37 +64,29 @@ function AdminOverview() {
   return (
     <>
       {/* Sayaçlar: her biri ilgili filtreli listeye götürür */}
-      <section aria-label="Sayaçlar" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+      <section aria-label="Sayaçlar" className="grid grid-cols-2 overflow-hidden rounded-md border xl:grid-cols-4">
         <StatTile
           to="/yonetim/kullanicilar"
           label="Doğrulama bekleyen"
           value={s.counts.PENDING}
-          icon={ClockIcon}
-          tone="bg-muted text-muted-foreground"
           note={oldest ? `En eskisi ${formatRelative(oldest.createdAt)} geldi` : 'Bekleyen kayıt yok'}
         />
         <StatTile
           to="/yonetim/kullanicilar?durum=aktif"
           label="Aktif kullanıcı"
           value={s.counts.ACTIVE}
-          icon={UserCheckIcon}
-          tone="bg-emerald-100 text-emerald-700"
           note={`Son 7 günde ${s.newThisWeek} yeni kayıt`}
         />
         <StatTile
           to="/yonetim/kullanicilar?durum=askida"
           label="Askıdaki hesap"
           value={s.counts.SUSPENDED}
-          icon={BanIcon}
-          tone="bg-orange-100 text-orange-700"
           note={`${s.counts.REJECTED} kayıt reddedildi`}
         />
         <StatTile
           to="/yonetim/kullanicilar?durum=tumu&talep=1"
           label="Açık hesap talebi"
           value={s.openRequests}
-          icon={InboxIcon}
-          tone="bg-sky-100 text-sky-700"
           note="Dondurma ve silme talepleri"
         />
       </section>
@@ -145,7 +119,7 @@ function ModeratorOverview() {
   if (summary.isPending) return <OverviewSkeleton />
   if (summary.isError) {
     return (
-      <div className="rounded-xl border bg-card">
+      <div className="rounded-md border bg-card">
         <LoadError message={summary.error.message} onRetry={() => void summary.refetch()} />
       </div>
     )
@@ -153,22 +127,17 @@ function ModeratorOverview() {
   const s = summary.data
   return (
     <>
-      <section aria-label="Sayaçlar" className="grid grid-cols-2 gap-3 sm:gap-4">
+      <section aria-label="Sayaçlar" className="grid grid-cols-2 overflow-hidden rounded-md border">
         <StatTile
           to="/yonetim/ilanlar"
           label="Onay bekleyen ilan"
           value={s.pending}
-          icon={ClipboardCheckIcon}
-          tone="bg-amber-100 text-amber-700"
           note={s.oldestPendingAt ? `En eskisi ${formatRelative(s.oldestPendingAt)} gönderildi` : 'Kuyruk boş'}
-          highlight={s.pending > 0}
         />
         <StatTile
           to="/yonetim/ilanlar?durum=yayinda"
           label="Yayındaki ilan"
           value={s.published}
-          icon={EyeIcon}
-          tone="bg-emerald-100 text-emerald-700"
           note="Herkesin gördüğü ilanlar"
         />
       </section>
@@ -177,46 +146,36 @@ function ModeratorOverview() {
   )
 }
 
-/** Sayaç kartı: etiket + büyük sayı + açıklama. Renk yalnız simgede, sayı normal metin renginde. */
+/**
+ * Sayaç: etiket + sayı + kısa not; ilgili filtreli listeye götürür. Kurumsal görünüm (karar #75): tek çerçevede ince
+ * çizgilerle ayrılır; renkli simge kutusu yok, renk yalnız uyarı notunda.
+ */
 function StatTile({
   to,
   label,
   value,
-  icon: Icon,
-  tone,
   note,
-  highlight = false,
+  warn = false,
 }: {
   to: string
   label: string
   value: number
-  icon: LucideIcon
-  tone: string
   note: string
-  highlight?: boolean
+  warn?: boolean
 }) {
   return (
     <Link
       to={to}
       className={cn(
-        'group flex flex-col gap-2 rounded-xl border bg-card p-4 shadow-xs transition-all sm:gap-3 sm:p-5',
-        'hover:border-primary/30 hover:shadow-md focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none',
-        highlight && 'border-amber-300 ring-1 ring-amber-200',
+        'group flex flex-col gap-1 border-b border-r bg-card px-4 py-3.5 transition-colors sm:px-5',
+        'hover:bg-muted/40 focus-visible:bg-muted/60 focus-visible:outline-none',
       )}
     >
-      <div className="flex items-start justify-between gap-3">
-        <p className="text-sm font-medium text-muted-foreground">{label}</p>
-        <span className={cn('flex size-8 shrink-0 items-center justify-center rounded-lg sm:size-9', tone)}>
-          <Icon className="size-4 sm:size-4.5" aria-hidden />
-        </span>
-      </div>
-      <p className="text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">{value.toLocaleString('tr-TR')}</p>
-      <p className="mt-auto flex items-center justify-between gap-2 text-xs text-muted-foreground">
+      <p className="text-sm text-muted-foreground">{label}</p>
+      <p className="text-2xl font-semibold tracking-tight tabular-nums">{value.toLocaleString('tr-TR')}</p>
+      <p className={cn('flex items-center justify-between gap-2 text-xs text-muted-foreground', warn && 'font-medium text-warning-strong')}>
         <span>{note}</span>
-        <ArrowRightIcon
-          className="size-3.5 shrink-0 opacity-0 transition-all group-hover:translate-x-0.5 group-hover:opacity-100"
-          aria-hidden
-        />
+        <ArrowRightIcon className="size-3.5 shrink-0 opacity-0 transition-opacity group-hover:opacity-100" aria-hidden />
       </p>
     </Link>
   )
@@ -286,14 +245,12 @@ function Panel({
   children: React.ReactNode
 }) {
   return (
-    <section className="overflow-hidden rounded-xl border bg-card shadow-xs">
-      <header className="flex items-center justify-between gap-3 border-b px-4 py-3.5 sm:px-5">
-        <h2 className="flex min-w-0 items-center gap-2 font-semibold">
+    <section className="overflow-hidden rounded-md border bg-card">
+      <header className="flex items-center justify-between gap-3 border-b bg-muted/30 px-4 py-2.5 sm:px-5">
+        <h2 className="flex min-w-0 items-center gap-2 text-sm font-semibold">
           {title}
           {count !== undefined && count > 0 && (
-            <span className="rounded-full bg-amber-100 px-2 py-px text-xs font-semibold text-amber-800 tabular-nums">
-              {count}
-            </span>
+            <span className="text-xs font-semibold text-warning-strong tabular-nums">{count}</span>
           )}
         </h2>
         {action}
@@ -316,12 +273,12 @@ function OverviewSkeleton() {
     <div className="space-y-6" aria-busy="true" aria-label="Yükleniyor">
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {Array.from({ length: 4 }, (_, i) => (
-          <div key={i} className="h-[138px] animate-pulse rounded-xl border bg-card" />
+          <div key={i} className="h-24 animate-pulse rounded-md border bg-card" />
         ))}
       </div>
       <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">
-        <div className="h-72 animate-pulse rounded-xl border bg-card" />
-        <div className="h-72 animate-pulse rounded-xl border bg-card" />
+        <div className="h-72 animate-pulse rounded-md border bg-card" />
+        <div className="h-72 animate-pulse rounded-md border bg-card" />
       </div>
     </div>
   )

@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { PauseIcon, PlayIcon } from 'lucide-react'
 import type { CategoryOption } from '@sepotto/shared'
 import { searchHref } from '@/features/catalog/queries'
+import { useMenuBand } from '@/app/layouts/menu-band'
 import { Button } from '@/components/ui/button'
 import { BRAND } from '@/lib/brand'
 import sofaLg from './images/vitrin-koltuk-lg.webp'
@@ -50,7 +51,7 @@ const SLIDES: Slide[] = [
 ]
 
 /**
- * Ana sayfanın vitrini (karar #67): yazı düz zeminde, fotoğraf yanında. Açılışta (`opening`) ilk fotoğraf yüklenince sağdan
+ * Ana sayfanın vitrini (karar #67; zemin açık vitrin bandı, karar #76): yazı düz zeminde, fotoğraf yanında. Açılışta (`opening`) ilk fotoğraf yüklenince sağdan
  * kayarak girer. Sonra fotoğraflar kendiliğinden kayar; fare yazının
  * üstündeyken, odak içindeyken, sekme arkadayken ya da vitrin ekranda değilken durur. Kayan içerik durdurulabilmelidir
  * (erişilebilirlik): fotoğrafın köşesindeki küçük düğme. Windows'un "animasyon" ayarına bakmaz (karar #60).
@@ -75,6 +76,7 @@ export function HeroCarousel({
   const [stopped, setStopped] = useState(false)
   const [held, setHeld] = useState(false)
   const onScreen = useOnScreen(ref)
+  useMenuBand(ref)
   const firstPhoto = useRef<HTMLImageElement>(null)
   const entered = useEntered(firstPhoto, opening)
   const many = slides.length > 1
@@ -87,7 +89,7 @@ export function HeroCarousel({
   }, [current, many, stopped, held, onScreen, entered, slides.length])
 
   return (
-    <section ref={ref} aria-label="Öne çıkanlar" className="home-hero bg-brand-green text-white">
+    <section ref={ref} aria-label="Öne çıkanlar" className="home-hero text-foreground">
       <div className="home-hero-grid">
         <div
           className="home-hero-text home-rise"
@@ -99,7 +101,7 @@ export function HeroCarousel({
           {slides.map((s, i) => (
             <div key={s.title} className="home-hero-slide" data-on={i === current || undefined} inert={i !== current}>
               <h2 className="text-[clamp(2rem,3.2vw,3.1rem)] leading-[1.06] font-semibold tracking-tight text-balance">{s.title}</h2>
-              <p className="mt-4 mb-7 max-w-[30ch] text-[1.06rem] text-white/80">{s.text}</p>
+              <p className="mt-4 mb-7 max-w-[30ch] text-[1.06rem] text-muted-foreground">{s.text}</p>
               <div className="flex flex-wrap gap-3">
                 <Button asChild variant="cta" className="h-12 px-6 text-[0.94rem] font-semibold">
                   <Link to={s.to}>{s.label}</Link>
@@ -108,12 +110,21 @@ export function HeroCarousel({
                   <Button
                     asChild
                     variant="outline"
-                    className="h-12 border-white/45 bg-transparent px-6 text-[0.94rem] font-semibold text-white hover:border-white hover:bg-white/8 hover:text-white"
+                    className="h-12 border-foreground/25 bg-transparent px-6 text-[0.94rem] font-semibold text-foreground hover:border-foreground hover:bg-white/50 hover:text-foreground"
                   >
                     <Link to="/ilan-ver">Satış yap</Link>
                   </Button>
                 )}
               </div>
+            </div>
+          ))}
+          {/* Yer tutucu: henüz gösterilmeyen slaytlar da yazı alanının yüksekliğine katılır. Kategori sayıları gelip yeni slayt
+              eklenince (telefonda başlığı iki satır olan) alan uzamaz, aşağıdaki içerik itilmez (CLS). Görünmez ve odaklanamaz. */}
+          {SLIDES.filter((s) => !slides.some((x) => x.title === s.title)).map((s) => (
+            <div key={s.title} className="home-hero-slide" aria-hidden inert>
+              <p className="text-[clamp(2rem,3.2vw,3.1rem)] leading-[1.06] font-semibold tracking-tight text-balance">{s.title}</p>
+              <p className="mt-4 mb-7 max-w-[30ch] text-[1.06rem]">{s.text}</p>
+              <div className="h-12" />
             </div>
           ))}
         </div>

@@ -1,0 +1,34 @@
+/*
+ * İlan Detay (karar #74): satın alma alanının vitrin zemini ve stok noktasının nabzı.
+ * Renkler index.css değişkenlerinden; vitrin bandı İlan Ara ile aynı (açık nane → krem, karar #71).
+ * Animasyonlar reduced-motion'a bakmaz (karar #60).
+ */
+.detail-buybox {
+  background: linear-gradient(100deg, var(--showcase-from) 0%, var(--showcase-mid) 55%, var(--showcase-to) 100%);
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--primary) 11%, transparent);
+}
+
+@keyframes detail-pulse {
+  from {
+    transform: scale(1);
+    opacity: 0.6;
+  }
+  to {
+    transform: scale(3);
+    opacity: 0;
+  }
+}
+
+/* Açılışta satın alma alanı satır satır yükselir, ilk fotoğraf yumuşakça oturur */
+.detail-rise > * {
+  animation: detail-rise 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.detail-rise > *:nth-child(2) { animation-delay: 60ms; }
+.detail-rise > *:nth-child(3) { animation-delay: 120ms; }
+.detail-rise > *:nth-child(4) { animation-delay: 180ms; }
+@keyframes detail-rise {
+  from {
+    transform: translateY(12px);
+    opacity: 0;
+  }
+}

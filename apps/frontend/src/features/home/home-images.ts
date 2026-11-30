@@ -10,11 +10,10 @@ import cocuk from './images/derleme-bebek.webp'
 import ev from './images/derleme-berjer.webp'
 import kitaplar from './images/derleme-kitaplar.webp'
 import calisma from './images/derleme-ofis.webp'
-import yatak from './images/derleme-yatak.webp'
 
 /* Ana sayfanın fotoğrafları (Unsplash Lisansı: ücretsiz, kaynak göstermek zorunlu değil). */
 
-export const collectionPhotos = { ev, calisma, kitap: kitaplar, cocuk, yatak }
+export const collectionPhotos = { ev, calisma, kitap: kitaplar, cocuk }
 
 /** Ana kategori adına göre fotoğraf (Türkçe küçük harfle). Eşleşme yoksa kategori simgesi gösterilir; hata değildir. */
 const CATEGORY_PHOTOS: [keyword: string, photo: string][] = [

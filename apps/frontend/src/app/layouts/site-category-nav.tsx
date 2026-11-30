@@ -2,10 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useLocation, useSearchParams } from 'react-router'
 import { ArrowRightIcon, ChevronDownIcon, ImageIcon } from 'lucide-react'
-import { formatPrice, type CategoryOption, type SearchListingItem } from '@sepotto/shared'
+import { ITEM_CONDITION_LABELS, formatPrice, type CategoryOption, type SearchListingItem } from '@sepotto/shared'
+import { CategoryIcon } from '@/features/catalog/category-icon-view'
 import { searchHref, useCategoryOptions } from '@/features/catalog/queries'
-import { useListingPreview } from '@/features/search/queries'
-import { findCategory, listingHref, readFilters, searchPageHref } from '@/features/search/search-params'
+import { useHomeShelves } from '@/features/search/queries'
+import { findCategory, listingHref, readFilters, searchPageHref, type SearchFilters } from '@/features/search/search-params'
 import { cn } from '@/lib/utils'
 import './site-category-nav.css'
 
@@ -16,10 +17,25 @@ const CLOSE_DELAY = 220
 const PANEL_ID = 'kategori-paneli'
 /** "Daha fazla": satıra sığmayan kategoriler */
 const MORE = 'daha-fazla'
+/** Kapsülün alt katında öğeler arası boşluk (ölçü cetveli de aynısını kullanır) */
+const GAP = 'gap-5 xl:gap-[1.6rem]'
+/** Satır sonundaki kısa yollar: alıcının ilk sorduğu iki şey */
+const NO_FILTERS = readFilters(new URLSearchParams())
+const SHORTCUTS: { label: string; durum: SearchFilters['durum'] }[] = [
+  { label: 'Sıfır ürünler', durum: 'NEW' },
+  { label: ITEM_CONDITION_LABELS.USED, durum: 'USED' },
+]
+/** Cetvelde kategorilerden önce ölçülen sabit öğeler: "Tüm ilanlar", ayraç, kısa yollar */
+const FIXED_ITEMS = 2 + SHORTCUTS.length
+/** 1.000 TL ve altı (ana sayfadaki süzgeçle aynı sınır) */
+const CHEAP = 1000
 
 /**
- * Üst menüdeki kategoriler (yalnız geniş ekran). Satıra sığmayanlar "Daha fazla" altına girer. Kategori adı bir bağlantıdır: tıklayınca o kategorinin ilanları açılır.
- * Fareyle üzerine gelince alt kategoriler tam genişlikte bir panelde açılır. Panel TEKTİR: ilk açılış ve kapanış
+ * Üst menüdeki kategoriler (yalnız geniş ekran; kapsülün alt katında, ortalı). Satıra sığmayanlar "Daha fazla"
+ * altına girer; satırın sonunda Sıfır ürünler / İkinci el kısa yolları durur. Kategori adı bir bağlantıdır: tıklayınca o kategorinin ilanları açılır.
+ * Fareyle üzerine gelince kapsülün altında, onunla aynı genişlikte panel açılır: başlık + sayı ve "Bu kategoride" kısa yolları |
+ * alt kategoriler (sayılarıyla) | bu kategoride yeni iki ilan. Sayılar ve ilanlar ana sayfanın tek isteğinden (`GET /listings/home`):
+ * ana sayfada ek istek yok, öteki sayfalarda yalnız panel ilk açılınca istenir. Panel TEKTİR: ilk açılış ve kapanış
  * yumuşaktır, yandaki kategoriye geçince yalnız içeriği değişir (yeniden açılmaz; geçişler: site-category-nav.css).
  * Klavyede ve dokunmatik ekranda paneli adın yanındaki ok düğmesi açar (fare kullananda gizli).
  * Esc, dışarı tıklama ve bağlantıya tıklama kapatır.
@@ -38,13 +54,20 @@ export function CategoryNav({ inert }: { inert: boolean }) {
   const { pathname } = useLocation()
   const [params] = useSearchParams()
   const onSearchPage = pathname === '/ilanlar'
-  const activeId = onSearchPage ? readFilters(params).kategori : undefined
+  const filters = readFilters(params)
+  const activeId = onSearchPage ? filters.kategori : undefined
+  const activeDurum = onSearchPage && !activeId ? filters.durum : undefined
   const active = findCategory(categories, activeId)
   const fit = useFitCount(listRef, rulerRef)
   const visible = categories?.slice(0, fit) ?? []
   const overflow = categories?.slice(fit) ?? []
   // Panel hiç açılmamışken de dolu durur: ilk açılışta içerik o an kurulup takılmasın
   const shown = categories?.find((c) => c.id === shownId) ?? categories?.find((c) => c.children.length > 0)
+  // Panelin sayıları ve son ilanları: panel bir kez açılınca istenir, sonra önbellekte kalır (ana sayfada zaten vardır)
+  // (Effect yerine çizim sırasında: ek bir çizim turu olmaz)
+  const [wanted, setWanted] = useState(false)
+  if (open && !wanted) setWanted(true)
+  const home = useHomeShelves(wanted, true)
 
   const show = useCallback((id: string | null, delay = 0) => {
     clearTimeout(timer.current)
@@ -113,60 +136,77 @@ export function CategoryNav({ inert }: { inert: boolean }) {
       }}
       aria-label="Kategoriler"
       inert={inert}
-      className="site-header-fade hidden min-w-0 flex-1 self-stretch lg:block"
+      className="site-header-fade min-h-0 min-w-0"
       onPointerLeave={(e) => e.pointerType === 'mouse' && show(null, CLOSE_DELAY)}
       onBlur={(e) => {
         if (open && e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) close()
       }}
     >
-      <ul ref={listRef} className="flex h-full items-stretch gap-6 xl:gap-7">
-        <li
-          className="flex shrink-0"
-          onPointerEnter={(e) => e.pointerType === 'mouse' && show(null, SWITCH_DELAY)}
-        >
-          <BarLink to="/ilanlar" current={onSearchPage && !activeId && 'page'} onClick={close}>
-            Tüm ilanlar
-          </BarLink>
-        </li>
-        {isPending ? (
-          // Yüklenirken çubuk zıplamasın: yer tutucular
-          Array.from({ length: 5 }, (_, i) => (
-            <li key={i} className="flex items-center" aria-hidden>
-              <span className="h-3 w-16 animate-pulse rounded bg-muted" />
-            </li>
-          ))
-        ) : isError ? (
-          <li className="flex items-center text-xs text-muted-foreground">Kategoriler yüklenemedi.</li>
-        ) : (
-          visible.map((c) => (
-            <CategoryItem
-              key={c.id}
-              category={c}
-              // Alt kategorideyken ana kategori yalnız "içinde bulunulan" (true), sayfanın kendisi değil
-              current={active?.main.id === c.id && (active.child ? 'true' : 'page')}
-              shown={shownId === c.id}
-              open={open && shownId === c.id}
-              onHover={() => show(c.children.length > 0 ? c.id : null, open ? SWITCH_DELAY : OPEN_DELAY)}
-              onToggle={(byKeyboard) => toggle(c.id, byKeyboard)}
-              onClose={close}
-            />
-          ))
-        )}
-        {overflow.length > 0 && (
-          <MoreItem
-            current={overflow.some((c) => c.id === active?.main.id)}
-            shown={shownId === MORE}
-            open={open && shownId === MORE}
-            onHover={() => show(MORE, open ? SWITCH_DELAY : OPEN_DELAY)}
-            onToggle={(byKeyboard) => toggle(MORE, byKeyboard)}
-          />
-        )}
-      </ul>
+      {/* Kapsül tek kata inerken kategori satırı bu kutuda kesilir; panel kutunun dışında durur, kesilmez */}
+      <div className="site-cats-clip h-full overflow-hidden">
+        <ul ref={listRef} aria-busy={isPending || undefined} className={cn('flex h-[2.125rem] items-stretch justify-center px-4', GAP)}>
+          {/* Satır ortalı: kategoriler gelmeden hiçbir şey çizilmez, gelince hepsi birlikte belirir (yer tutucudan ada geçerken bağlantılar yana kaymasın, CLS) */}
+          {!isPending && (
+            <>
+              <li className="flex shrink-0" onPointerEnter={(e) => e.pointerType === 'mouse' && show(null, SWITCH_DELAY)}>
+                <BarLink to="/ilanlar" current={onSearchPage && !activeId && !activeDurum && 'page'} onClick={close}>
+                  Tüm ilanlar
+                </BarLink>
+              </li>
+              {isError ? (
+                <li className="flex items-center text-xs text-muted-foreground">Kategoriler yüklenemedi.</li>
+              ) : (
+                visible.map((c) => (
+                  <CategoryItem
+                    key={c.id}
+                    category={c}
+                    // Alt kategorideyken ana kategori yalnız "içinde bulunulan" (true), sayfanın kendisi değil
+                    current={active?.main.id === c.id && (active.child ? 'true' : 'page')}
+                    shown={shownId === c.id}
+                    open={open && shownId === c.id}
+                    onHover={() => show(c.children.length > 0 ? c.id : null, open ? SWITCH_DELAY : OPEN_DELAY)}
+                    onToggle={(byKeyboard) => toggle(c.id, byKeyboard)}
+                    onClose={close}
+                  />
+                ))
+              )}
+              {overflow.length > 0 && (
+                <MoreItem
+                  current={overflow.some((c) => c.id === active?.main.id)}
+                  shown={shownId === MORE}
+                  open={open && shownId === MORE}
+                  onHover={() => show(MORE, open ? SWITCH_DELAY : OPEN_DELAY)}
+                  onToggle={(byKeyboard) => toggle(MORE, byKeyboard)}
+                />
+              )}
+              <li aria-hidden className="flex shrink-0 items-center">
+                <span className="h-3.5 w-px bg-foreground/15" />
+              </li>
+              {SHORTCUTS.map((s) => (
+                <li key={s.label} className="flex shrink-0" onPointerEnter={(e) => e.pointerType === 'mouse' && show(null, SWITCH_DELAY)}>
+                  <BarLink
+                    to={searchPageHref({ ...NO_FILTERS, durum: s.durum })}
+                    current={activeDurum === s.durum && 'page'}
+                    onClick={close}
+                    className="font-normal text-foreground/55"
+                  >
+                    {s.label}
+                  </BarLink>
+                </li>
+              ))}
+            </>
+          )}
+        </ul>
+      </div>
 
       {/* Ölçü: bütün adların genişliği (görünmez). Kaçının satıra sığdığı buradan hesaplanır. */}
       <div aria-hidden className="pointer-events-none invisible h-0 overflow-hidden">
-        <ul ref={rulerRef} className="flex w-max gap-6 text-sm font-semibold whitespace-nowrap xl:gap-7">
+        <ul ref={rulerRef} className={cn('flex w-max text-[0.8125rem] font-semibold whitespace-nowrap', GAP)}>
           <li>Tüm ilanlar</li>
+          <li className="w-px" />
+          {SHORTCUTS.map((s) => (
+            <li key={s.label}>{s.label}</li>
+          ))}
           {categories?.map((c) => (
             <li key={c.id} className={cn(c.children.length > 0 && 'pointer-coarse:pr-8')}>
               {c.name}
@@ -184,12 +224,12 @@ export function CategoryNav({ inert }: { inert: boolean }) {
         onKeyDown={onPanelTab}
         // Fare çubuktan panele inince bekleyen kapanma/geçiş iptal olur
         onPointerEnter={(e) => e.pointerType === 'mouse' && open && shownId && show(shownId)}
-        className="category-panel absolute inset-x-0 top-full max-h-[calc(100dvh-4.75rem)] overflow-y-auto overscroll-contain border-t bg-card"
+        className="category-panel absolute inset-x-0 top-[calc(100%+0.45rem)] max-h-[calc(100dvh-8rem)] overflow-y-auto overscroll-contain rounded-[0.625rem] bg-card"
       >
         {shownId === MORE ? (
           <MorePanel categories={overflow} onClose={close} />
         ) : (
-          shown && <PanelContent category={shown} currentChildId={active?.child?.id} open={open} onClose={close} />
+          shown && <PanelContent category={shown} home={home} currentChildId={active?.child?.id} onClose={close} />
         )}
       </div>
 
@@ -218,8 +258,8 @@ function BarLink({
     <Link
       aria-current={current || undefined}
       className={cn(
-        'relative flex min-w-0 items-center text-sm font-medium text-foreground/75 transition-colors outline-none hover:text-foreground focus-visible:rounded-md focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset',
-        'after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:origin-left after:scale-x-0 after:bg-primary after:transition-transform after:duration-200 hover:after:scale-x-100 motion-reduce:after:transition-none',
+        'relative flex min-w-0 items-center text-[0.8125rem] font-medium text-foreground/75 transition-colors outline-none hover:text-foreground focus-visible:rounded-md focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset',
+        'after:absolute after:inset-x-0 after:bottom-1.5 after:h-[1.5px] after:origin-left after:scale-x-0 after:bg-primary after:transition-transform after:duration-200 hover:after:scale-x-100 motion-reduce:after:transition-none',
         (current || open) && 'text-foreground after:scale-x-100',
         current && 'font-semibold text-primary',
         className,
@@ -317,7 +357,7 @@ function MoreItem({
           if (!(open && byMouse)) onToggle(e.detail === 0)
         }}
         className={cn(
-          'flex items-center gap-1 text-sm font-medium whitespace-nowrap text-foreground/75 transition-colors outline-none hover:text-foreground focus-visible:rounded-md focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset',
+          'flex items-center gap-1 text-[0.8125rem] font-medium whitespace-nowrap text-foreground/75 transition-colors outline-none hover:text-foreground focus-visible:rounded-md focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset',
           (open || current) && 'text-foreground',
           current && 'font-semibold text-primary',
         )}
@@ -371,7 +411,11 @@ function useFitCount(list: React.RefObject<HTMLUListElement | null>, ruler: Reac
       const gap = parseFloat(getComputedStyle(ruler.current).columnGap) || 0
       const room = list.current.getBoundingClientRect().width
       const more = widths.pop() ?? 0
-      const [all = 0, ...names] = widths
+      const fixed = widths.slice(0, FIXED_ITEMS)
+      const names = widths.slice(FIXED_ITEMS)
+      // Kapsülün iç boşlukları (px-4) da yer kaplar
+      const pad = parseFloat(getComputedStyle(list.current).paddingLeft) * 2
+      const all = fixed.reduce((sum, w) => sum + w, 0) + gap * (fixed.length - 1) + pad
       const total = all + names.reduce((sum, w) => sum + gap + w, 0)
       if (total <= room) return setCount(Infinity)
       let used = all + gap + more
@@ -391,93 +435,132 @@ function useFitCount(list: React.RefObject<HTMLUListElement | null>, ruler: Reac
   return count
 }
 
+/**
+ * Kategori paneli (karar #76): solda kategorinin adı, yayındaki ilan sayısı ve "Bu kategoride" kısa yolları; ortada alt
+ * kategoriler (sayısıyla; ilanı yoksa soluk ve "—"); sağda bu kategoriye en son eklenen iki ilan. Alt kategorinin küçük görseli
+ * oradaki fotoğraflı en yeni ilanın kapağıdır (sunucu `covers`, rafın beş ilanından bağımsız), yoksa kategori simgesi (gerçek verisi
+ * olmayan fotoğraf gösterilmez, karar #67).
+ */
 function PanelContent({
   category,
+  home,
   currentChildId,
-  open,
   onClose,
 }: {
   category: CategoryOption
+  home: ReturnType<typeof useHomeShelves>
   currentChildId: string | undefined
-  open: boolean
   onClose: () => void
 }) {
+  const counts = home.data?.counts
+  const total = counts?.[category.id] ?? 0
+  const items = home.data?.shelves.find((s) => s.categoryId === category.id)?.items ?? []
   return (
     // En az yükseklik sabit: kategoriler arasında geçerken panelin boyu oynamaz
-    <div className="category-panel-content flex min-h-72 gap-12 px-4 pt-7 pb-8 sm:px-6 xl:gap-16 xl:px-10">
-      <div className="min-w-40 shrink-0 max-xl:max-w-96 xl:max-w-128">
-        <p className="text-xs text-muted-foreground">{category.name}</p>
-        {/* Dörtten çok alt kategori yan sütuna geçer: panel aşağı doğru uzamaz */}
-        <ul className="mt-2 grid auto-cols-[minmax(0,max-content)] grid-flow-col grid-rows-[repeat(4,auto)] gap-x-14">
-          {category.children.map((child) => (
-            <li key={child.id} className="min-w-0">
-              <Link
-                to={searchHref({ kategori: child.id })}
-                onClick={onClose}
-                aria-current={child.id === currentChildId ? 'page' : undefined}
-                className="-mx-2 block rounded-md px-2 py-1.5 text-xl font-semibold tracking-tight break-words text-foreground transition-colors outline-none hover:text-primary hover:underline hover:decoration-2 hover:underline-offset-6 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset aria-[current=page]:text-primary"
-              >
-                {child.name}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </div>
-      <div className="w-48 shrink-0">
-        <p className="text-xs text-muted-foreground">Hızlı seçimler</p>
-        <ul className="mt-2 space-y-0.5">
+    <div className="category-panel-content grid min-h-72 grid-cols-[10.5rem_minmax(0,1fr)_minmax(0,18rem)] gap-7 p-6 xl:grid-cols-[12rem_minmax(0,1fr)_21rem] xl:gap-9">
+      <div className="min-w-0">
+        <p className="text-lg leading-tight font-semibold tracking-tight break-words">{category.name}</p>
+        <p className="mt-1 min-h-5 text-[0.8125rem] text-muted-foreground">
+          {counts && (total ? `${total.toLocaleString('tr-TR')} ilan yayında` : 'Henüz ilan yok')}
+        </p>
+        <p className="mt-5 text-xs text-muted-foreground">Bu kategoride</p>
+        <ul className="mt-1">
           {quickPicks(category).map(({ to, label }) => (
             <li key={to}>
               <Link
                 to={to}
                 onClick={onClose}
-                className="group -mx-2 flex items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium text-foreground/80 transition-colors outline-none hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
+                className="group flex items-center justify-between gap-2 border-b border-border/70 py-2 text-[0.85rem] text-foreground/85 transition-colors outline-none hover:text-primary focus-visible:rounded-sm focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
               >
                 <span className="min-w-0 break-words">{label}</span>
-                <ArrowRightIcon className="size-3.5 shrink-0 opacity-0 transition-opacity group-hover:opacity-100" aria-hidden />
+                <ArrowRightIcon
+                  className="size-3.5 shrink-0 text-muted-foreground/70 transition-transform group-hover:translate-x-0.5 group-hover:text-primary"
+                  aria-hidden
+                />
               </Link>
             </li>
           ))}
         </ul>
+        <Link
+          to={searchHref({ kategori: category.id })}
+          onClick={onClose}
+          className="mt-4 inline-flex items-center gap-1 rounded-sm text-[0.85rem] font-semibold break-words text-primary outline-none hover:underline hover:underline-offset-4 focus-visible:ring-3 focus-visible:ring-ring/50"
+        >
+          Tüm {category.name} ilanları
+          <ArrowRightIcon className="size-3.5 shrink-0" aria-hidden />
+        </Link>
       </div>
-      <LatestInCategory category={category} open={open} onClose={onClose} />
-    </div>
-  )
-}
 
-/** Panelin sağı: kategorinin en yeni ilanları. Sığmayan kart görünmez (tek satır kalır). */
-function LatestInCategory({ category, open, onClose }: { category: CategoryOption; open: boolean; onClose: () => void }) {
-  const { data, isError } = useListingPreview({ kategori: category.id }, open)
-  return (
-    <div className="min-w-0 flex-1 border-l pl-12 xl:pl-16">
-      <p className="text-xs text-muted-foreground">{category.name} · son eklenenler</p>
-      {data && data.items.length === 0 ? (
-        <div className="mt-3 max-w-md space-y-3 rounded-2xl bg-primary/6 p-6">
-          <p className="text-sm">{category.name} kategorisinde henüz yayında ilan yok.</p>
-          <Link
-            to="/ilan-ver"
-            onClick={onClose}
-            className="inline-flex items-center gap-1.5 rounded-md text-sm font-semibold text-primary outline-none hover:underline hover:underline-offset-4 focus-visible:ring-3 focus-visible:ring-ring/50"
-          >
-            İlk ilanı sen ver
-            <ArrowRightIcon className="size-4" aria-hidden />
-          </Link>
-        </div>
-      ) : isError && !data ? (
-        <p className="mt-3 text-sm text-muted-foreground">İlanlar yüklenemedi.</p>
-      ) : (
-        // Tek satır: ikinci satıra düşen kartların yüksekliği 0 olur, taşan kısım kesilir
-        <ul className="mt-3 grid auto-rows-[0] grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] grid-rows-[auto] gap-x-5 overflow-hidden">
-          {data
-            ? data.items.slice(0, 4).map((l) => <LatestCard key={l.id} listing={l} onClose={onClose} />)
-            : Array.from({ length: 4 }, (_, i) => (
-                <li key={i} aria-hidden>
-                  <div className="aspect-[4/3] animate-pulse rounded-xl bg-muted" />
-                  <div className="mt-2.5 h-4 w-1/2 animate-pulse rounded bg-muted" />
-                </li>
-              ))}
+      <div className="min-w-0">
+        <p className="text-xs text-muted-foreground">Alt kategoriler</p>
+        <ul className="mt-2 grid grid-cols-2 gap-x-6 gap-y-0.5">
+          {category.children.map((child) => {
+            const n = counts?.[child.id] ?? 0
+            const photo = home.data?.covers?.[child.id]
+            return (
+              <li key={child.id} className="min-w-0">
+                <Link
+                  to={searchHref({ kategori: child.id })}
+                  onClick={onClose}
+                  aria-current={child.id === currentChildId ? 'page' : undefined}
+                  className={cn(
+                    '-mx-2 flex items-center gap-3 rounded-md px-2 py-1.5 text-[0.875rem] transition-colors outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset aria-[current=page]:font-semibold aria-[current=page]:text-primary',
+                    counts && !n ? 'text-muted-foreground' : 'text-foreground/85',
+                  )}
+                >
+                  <span
+                    className={cn(
+                      'grid size-8 shrink-0 place-items-center overflow-hidden rounded-md bg-muted text-primary',
+                      counts && !n && 'opacity-60',
+                    )}
+                  >
+                    {photo ? (
+                      <img src={photo} alt="" decoding="async" className="size-full object-cover" />
+                    ) : (
+                      <CategoryIcon name={child.name} className="size-4" />
+                    )}
+                  </span>
+                  <span className="min-w-0 flex-1 break-words">{child.name}</span>
+                  {/* Sayı yalnız göz için: bağlantının adı kategorinin adıdır (İlan Ara ile aynı) */}
+                  <span aria-hidden className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                    {counts && (n ? n.toLocaleString('tr-TR') : '—')}
+                  </span>
+                </Link>
+              </li>
+            )
+          })}
         </ul>
-      )}
+      </div>
+
+      <div className="min-w-0 border-l pl-7 xl:pl-9">
+        <p className="text-xs text-muted-foreground">Bu kategoride yeni</p>
+        {home.isError && !home.data ? (
+          <p className="mt-3 text-sm text-muted-foreground">İlanlar yüklenemedi.</p>
+        ) : home.data && items.length === 0 ? (
+          <div className="mt-3 space-y-2">
+            <p className="text-sm text-muted-foreground">Bu kategoride henüz ilan yok. Satacak bir şeyin varsa ilk ilanı sen ver.</p>
+            <Link
+              to="/ilan-ver"
+              onClick={onClose}
+              className="inline-flex items-center gap-1.5 rounded-sm text-sm font-semibold text-primary outline-none hover:underline hover:underline-offset-4 focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+              İlk ilanı sen ver
+              <ArrowRightIcon className="size-4" aria-hidden />
+            </Link>
+          </div>
+        ) : (
+          <ul className="mt-2 grid grid-cols-2 gap-4">
+            {home.data
+              ? items.slice(0, 2).map((l) => <LatestCard key={l.id} listing={l} onClose={onClose} />)
+              : Array.from({ length: 2 }, (_, i) => (
+                  <li key={i} aria-hidden>
+                    <div className="aspect-[4/3] animate-pulse rounded-md bg-muted" />
+                    <div className="mt-2.5 h-4 w-1/2 animate-pulse rounded bg-muted" />
+                  </li>
+                ))}
+          </ul>
+        )}
+      </div>
     </div>
   )
 }
@@ -488,15 +571,15 @@ function LatestCard({ listing: l, onClose }: { listing: SearchListingItem; onClo
       <Link
         to={listingHref(l.number)}
         onClick={onClose}
-        className="group block rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
+        className="group block rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-offset-2"
       >
-        <span className="block aspect-[4/3] overflow-hidden rounded-xl bg-muted">
+        <span className="block aspect-[4/3] overflow-hidden rounded-md bg-muted">
           {l.coverThumbUrl ? (
             <img
               src={l.coverThumbUrl}
               alt=""
               decoding="async"
-              className="size-full object-cover transition-transform duration-500 group-hover:scale-105"
+              className="size-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
             />
           ) : (
             <span className="grid size-full place-items-center text-muted-foreground">
@@ -504,19 +587,28 @@ function LatestCard({ listing: l, onClose }: { listing: SearchListingItem; onClo
             </span>
           )}
         </span>
-        <span className="mt-2 block font-bold text-primary">{formatPrice(l.price, l.currency)}</span>
-        <span className="block truncate text-sm">{l.title}</span>
+        <span className="mt-2 block text-[0.94rem] font-bold tracking-tight">{formatPrice(l.price, l.currency)}</span>
+        <span className="block truncate text-[0.8125rem] text-foreground/85 group-hover:underline group-hover:underline-offset-2">
+          {l.title}
+        </span>
+        {l.city && <span className="block truncate text-xs text-muted-foreground">{l.city}</span>}
       </Link>
     </li>
   )
 }
 
-/** Hızlı seçimler: İlan Ara'nın hazır filtreleri (adresteki adlar `search-params.ts` ile aynı) */
+/** "Bu kategoride" kısa yolları: İlan Ara'nın hazır filtreleri (adresteki adlar `search-params.ts` ile aynı) */
 function quickPicks(category: CategoryOption) {
-  const base = { ...readFilters(new URLSearchParams()), kategori: category.id }
+  const base = { ...NO_FILTERS, kategori: category.id }
   return [
-    { to: searchPageHref(base), label: `Tüm ${category.name} ilanları` },
-    { to: searchPageHref({ ...base, tarih: 7 }), label: 'Son 7 günde eklenenler' },
-    { to: searchPageHref({ ...base, sirala: 'price_asc' }), label: 'Fiyatı en düşükten başla' },
+    { to: searchPageHref({ ...base, durum: 'NEW' }), label: 'Sıfır ürünler' },
+    {
+      to: searchPageHref({ ...base, durum: 'USED' }),
+      label: ITEM_CONDITION_LABELS.USED,
+    },
+    {
+      to: searchPageHref({ ...base, max: CHEAP }),
+      label: `${CHEAP.toLocaleString('tr-TR')} TL ve altı`,
+    },
   ]
 }

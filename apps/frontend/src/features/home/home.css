@@ -7,9 +7,26 @@
   --slide: cubic-bezier(0.45, 0.05, 0.15, 1);
 }
 
-/* Vitrin: telefonda fotoğraf üstte, yazı altta; tablet ve üstünde yan yana */
-.home-hero { container-type: inline-size; overflow: hidden; }
-.home-hero-grid { display: grid; grid-template-columns: minmax(0, 1fr); }
+/* Vitrin: telefonda fotoğraf üstte, yazı altta; tablet ve üstünde yan yana.
+   Zemin: koyu yeşil yerine vitrin bandı (açık nane → krem, karar #71), yazının arkasında silik petrol ızgara. */
+.home-hero {
+  position: relative;
+  container-type: inline-size;
+  overflow: hidden;
+  background: linear-gradient(100deg, var(--showcase-from) 0%, var(--showcase-mid) 55%, var(--showcase-to) 100%);
+}
+.home-hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(color-mix(in oklch, var(--primary) 7%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in oklch, var(--primary) 7%, transparent) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: linear-gradient(90deg, #000 0%, transparent 38%);
+}
+.home-hero-grid { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); }
 .home-hero-text { display: grid; align-items: center; padding: 1.75rem 1.25rem; }
 .home-hero-slide {
   grid-area: 1 / 1;
@@ -61,3 +78,259 @@
 /* Kaydırdıkça beliren bölümler */
 .home-reveal { transition: opacity 600ms ease-out, transform 700ms var(--spring); }
 .home-reveal[data-waiting] { opacity: 0; transform: translateY(0.9rem); }
+
+/*
+ * Satış şeridi (sell-strip.tsx): vitrinle aynı açık zemin ve ızgara, iki yavaş ışık, kelime kelime yükselen başlık, dolan adım
+ * çizgileri ve kart yığını. Sürekli hareketler şerit ekranda değilken durur (`data-paused`).
+ */
+.sell-strip {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: linear-gradient(100deg, var(--showcase-from) 0%, var(--showcase-mid) 55%, var(--showcase-to) 100%);
+  border-top: 1px solid color-mix(in oklch, var(--primary) 11%, transparent);
+}
+.sell-strip::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image:
+    linear-gradient(color-mix(in oklch, var(--primary) 8%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in oklch, var(--primary) 8%, transparent) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(80% 90% at 70% 20%, #000 30%, transparent 75%);
+}
+.sell-strip[data-paused] *,
+.sell-strip[data-paused] { animation-play-state: paused !important; }
+.sell-light {
+  position: absolute;
+  z-index: -1;
+  right: -12rem;
+  top: -20rem;
+  width: 46rem;
+  height: 46rem;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in oklch, white 70%, transparent), transparent 62%);
+  animation: sell-drift 14s ease-in-out infinite alternate;
+}
+.sell-light-warm {
+  left: -10rem;
+  right: auto;
+  top: auto;
+  bottom: -14rem;
+  width: 30rem;
+  height: 30rem;
+  background: radial-gradient(circle, color-mix(in oklch, var(--cta) 22%, transparent), transparent 65%);
+  animation-duration: 18s;
+}
+@keyframes sell-drift { to { transform: translate(-6rem, 4rem) scale(1.08); } }
+
+.sell-inner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: center;
+  padding: 3.5rem 1rem 4rem;
+}
+@media (min-width: 40rem) { .sell-inner { padding-inline: 1.5rem; } }
+@media (min-width: 64rem) {
+  .sell-inner {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+    gap: 3rem;
+    padding: 4.25rem max(2.5rem, (100vw - 90rem) / 2) 4.5rem;
+  }
+}
+
+/* Başlık: kelimeler sırayla aşağıdan yükselir */
+/* Üst sınır 11vw: dar ekranda ve tarayıcıda büyük yazı seçilince "Kullanmadığın" tek parça ekrana sığsın (kelime bölünmez) */
+.sell-title { font-size: min(clamp(2.2rem, 4vw, 3.6rem), 11vw); font-weight: 650; letter-spacing: -0.04em; line-height: 1.04; text-wrap: balance; }
+.sell-word { display: inline-block; overflow: hidden; vertical-align: bottom; padding: 0.16em 0.02em 0.06em 0; margin-top: -0.16em; }
+.sell-word > span { display: inline-block; transform: translateY(105%); transition: transform 900ms var(--spring); transition-delay: calc(var(--n) * 70ms); }
+.sell-strip[data-seen] .sell-word > span { transform: none; }
+
+.sell-lead,
+.sell-form {
+  opacity: 0;
+  transform: translateY(0.6rem);
+  transition: opacity 700ms, transform 700ms var(--spring);
+}
+.sell-lead { margin-top: 1rem; max-width: 34rem; color: var(--muted-foreground); transition-delay: 350ms; }
+.sell-form { display: flex; gap: 0.6rem; margin-top: 1.75rem; max-width: 34rem; transition-delay: 500ms; }
+.sell-strip[data-seen] .sell-lead,
+.sell-strip[data-seen] .sell-form { opacity: 1; transform: none; }
+@media (max-width: 47.99rem) { .sell-form { flex-direction: column; } }
+
+.sell-field { position: relative; flex: 1; min-width: 0; }
+.sell-field-icon {
+  position: absolute;
+  left: 1rem;
+  top: 50%;
+  translate: 0 -50%;
+  width: 1.15rem;
+  height: 1.15rem;
+  color: var(--muted-foreground);
+  pointer-events: none;
+}
+.sell-field input {
+  width: 100%;
+  height: 3.4rem;
+  padding: 0 1rem 0 2.8rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in oklch, var(--foreground) 15%, transparent);
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 1rem;
+  outline: none;
+  transition: border-color 200ms, box-shadow 250ms;
+}
+.sell-field input:hover { border-color: color-mix(in oklch, var(--foreground) 35%, transparent); }
+.sell-field input:focus-visible { border-color: var(--primary); box-shadow: 0 0 0 4px color-mix(in oklch, var(--primary) 18%, transparent); }
+.sell-typed {
+  position: absolute;
+  left: 2.8rem;
+  right: 1rem;
+  top: 50%;
+  translate: 0 -50%;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.sell-typed::after {
+  content: '';
+  display: inline-block;
+  width: 1px;
+  height: 1.1em;
+  margin-left: 2px;
+  vertical-align: -0.15em;
+  background: currentColor;
+  animation: sell-caret 1s steps(1) infinite;
+}
+@keyframes sell-caret { 50% { opacity: 0; } }
+
+.sell-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  height: 3.4rem;
+  padding: 0 1.5rem;
+  border-radius: 999px;
+  background: var(--cta);
+  color: var(--cta-foreground);
+  font-weight: 650;
+  white-space: nowrap;
+  box-shadow: 0 10px 24px -12px color-mix(in oklch, var(--cta) 80%, black);
+  outline: none;
+  transition: filter 200ms, transform 200ms var(--spring);
+}
+.sell-button:hover { filter: brightness(0.96); }
+.sell-button:active { transform: scale(0.97); }
+.sell-button:focus-visible { box-shadow: 0 0 0 3px var(--background), 0 0 0 5px var(--primary); }
+.sell-button svg { width: 1rem; height: 1rem; transition: transform 300ms var(--spring); }
+.sell-button:hover svg { transform: translateX(3px); }
+
+.sell-hint { display: flex; align-items: center; gap: 0.35rem; margin-top: 0.7rem; min-height: 1.4rem; font-size: 0.85rem; color: var(--muted-foreground); }
+.sell-hint svg { width: 0.95rem; height: 0.95rem; flex: none; color: var(--primary); stroke-width: 2.5; }
+
+/* Üç adım: çizgiler sırayla dolar */
+.sell-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; max-width: 34rem; margin-top: 2.25rem; font-size: 0.75rem; }
+@media (min-width: 64rem) { .sell-steps { gap: 1.25rem; font-size: 0.82rem; } }
+.sell-steps li { color: color-mix(in oklch, var(--foreground) 85%, transparent); }
+.sell-steps b { display: block; margin-bottom: 0.3rem; font-size: 0.72rem; letter-spacing: 0.1em; color: var(--primary); }
+.sell-steps i { position: relative; display: block; height: 2px; margin-top: 0.7rem; overflow: hidden; border-radius: 2px; background: color-mix(in oklch, var(--foreground) 10%, transparent); }
+.sell-steps i::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, var(--primary), var(--cta));
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 1s var(--spring);
+  transition-delay: calc(0.8s + var(--n) * 0.25s);
+}
+.sell-strip[data-seen] .sell-steps i::after { transform: none; }
+
+/* Kart yığını: arkada iki gerçek ilan, önde yazdıkça dolan taslak */
+.sell-stack { position: relative; height: 19.5rem; perspective: 1400px; }
+@media (min-width: 64rem) { .sell-stack { height: 25rem; } }
+.sell-card {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 15rem;
+  margin: -9.5rem 0 0 -7.5rem;
+  opacity: 0;
+  transition: opacity 800ms var(--spring), transform 1.1s var(--spring);
+}
+@media (min-width: 64rem) { .sell-card { width: 17.5rem; margin: -10.5rem 0 0 -8.75rem; } }
+.sell-card-left { z-index: 1; transform: translate(-58%, 18%) rotate(-9deg) scale(0.82); transition-delay: 200ms; }
+.sell-card-right { z-index: 1; transform: translate(60%, 10%) rotate(8deg) scale(0.86); transition-delay: 350ms; }
+.sell-card-front { z-index: 2; transform: translateY(40px) rotateY(-10deg) rotateX(6deg); transition-delay: 500ms; }
+@media (max-width: 63.99rem) { .sell-card-left, .sell-card-right { display: none; } }
+.sell-strip[data-seen] .sell-card { opacity: 1; }
+.sell-strip[data-seen] .sell-card-left { transform: translate(-52%, calc(6% + var(--sell-py, 0px))) rotate(-9deg) scale(0.82); }
+.sell-strip[data-seen] .sell-card-right { transform: translate(54%, calc(-2% - var(--sell-py, 0px))) rotate(8deg) scale(0.86); }
+.sell-strip[data-seen] .sell-card-front {
+  transform: rotateY(var(--sell-ry, -10deg)) rotateX(var(--sell-rx, 6deg));
+  transition: opacity 800ms 500ms var(--spring), transform 800ms var(--spring);
+}
+.sell-face {
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: 0 26px 50px -24px color-mix(in oklch, var(--brand-green) 55%, transparent), 0 0 0 1px color-mix(in oklch, var(--foreground) 6%, transparent);
+  animation: sell-float 6s ease-in-out infinite alternate;
+}
+.sell-card-left .sell-face { animation-delay: -2s; opacity: 0.92; }
+.sell-card-right .sell-face { animation-delay: -4s; opacity: 0.92; }
+@keyframes sell-float { to { translate: 0 -10px; } }
+.sell-photo { position: relative; aspect-ratio: 4 / 3; overflow: hidden; background: var(--muted); }
+.sell-photo img { width: 100%; height: 100%; object-fit: cover; }
+.sell-photo-empty,
+.sell-skeleton {
+  background: linear-gradient(100deg, var(--muted) 30%, var(--card) 50%, var(--muted) 70%);
+  background-size: 250% 100%;
+  animation: sell-shine 1.8s linear infinite;
+}
+.sell-photo-empty { display: grid; place-items: center; }
+@keyframes sell-shine { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+.sell-camera { display: flex; align-items: center; gap: 0.4rem; font-size: 0.78rem; font-weight: 600; color: var(--muted-foreground); }
+.sell-camera svg { width: 1rem; height: 1rem; }
+.sell-badge {
+  position: absolute;
+  left: 0.6rem;
+  top: 0.6rem;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  background: color-mix(in oklch, var(--card) 92%, transparent);
+  font-size: 0.7rem;
+  font-weight: 650;
+}
+.sell-badge-draft { left: auto; right: 0.6rem; background: var(--cta); color: var(--cta-foreground); }
+.sell-body { padding: 0.85rem 1rem 1rem; }
+.sell-body b { display: block; font-size: 1.2rem; font-weight: 700; letter-spacing: -0.02em; }
+.sell-body small { display: block; margin-top: 0.35rem; font-size: 0.75rem; color: var(--muted-foreground); }
+.sell-body .sell-eyebrow { margin: 0 0 0.35rem; font-size: 0.74rem; }
+.sell-skeleton { display: block; width: 45%; height: 1.2rem; border-radius: 4px; }
+.sell-draft-title {
+  margin-top: 0.1rem;
+  min-height: 1.35em;
+  overflow: hidden;
+  font-size: 0.85rem;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  animation: sell-draft 350ms var(--spring);
+}
+@keyframes sell-draft { from { opacity: 0.3; transform: translateY(4px); } }
+
+/* Geniş ekranda üst menü kapsülü vitrinin üstünde yüzer (karar #76): vitrin kapsülün yerini tutan boşluğun altına
+   uzanır, yazı kapsülün altından başlar. Fotoğraf da sayfanın en üstüne kadar çıkar. */
+@media (min-width: 64rem) {
+  .home-hero { margin-top: calc(-1 * var(--header-space)); }
+  .home-hero-grid { height: calc(23.5rem + var(--header-space)); }
+  .home-hero-text { padding-top: var(--header-space); }
+}

@@ -18,12 +18,12 @@ export function ListingQueuePanel() {
   const items = queue.data?.items.slice(0, QUEUE_PREVIEW) ?? []
 
   return (
-    <section className="overflow-hidden rounded-xl border bg-card shadow-xs">
-      <header className="flex items-center justify-between gap-3 border-b px-4 py-3.5 sm:px-5">
-        <h2 className="flex min-w-0 items-center gap-2 font-semibold">
+    <section className="overflow-hidden rounded-md border bg-card">
+      <header className="flex items-center justify-between gap-3 border-b bg-muted/30 px-4 py-2.5 sm:px-5">
+        <h2 className="flex min-w-0 items-center gap-2 text-sm font-semibold">
           Onay bekleyen ilanlar
           {total > 0 && (
-            <span className="rounded-full bg-amber-100 px-2 py-px text-xs font-semibold text-amber-800 tabular-nums">
+            <span className="text-xs font-semibold text-warning-strong tabular-nums">
               {total}
             </span>
           )}
@@ -42,7 +42,7 @@ export function ListingQueuePanel() {
         <ul className="divide-y" aria-busy="true" aria-label="Yükleniyor">
           {Array.from({ length: 3 }, (_, i) => (
             <li key={i} className="flex items-center gap-3 px-5 py-3.5">
-              <span className="size-12 animate-pulse rounded-lg bg-muted" />
+              <span className="size-11 animate-pulse rounded-sm bg-muted" />
               <span className="h-3.5 w-48 animate-pulse rounded bg-muted" />
             </li>
           ))}
@@ -64,7 +64,7 @@ export function ListingQueuePanel() {
                   to={`/yonetim/ilanlar/${l.id}`}
                   className="group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/50 focus-visible:bg-muted/60 focus-visible:outline-none sm:px-5"
                 >
-                  <span className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-lg bg-muted ring-1 ring-border">
+                  <span className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-sm bg-muted ring-1 ring-border">
                     {l.coverThumbUrl ? (
                       <img src={l.coverThumbUrl} alt="" loading="lazy" className="size-full object-cover" />
                     ) : (

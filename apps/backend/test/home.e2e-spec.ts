@@ -201,6 +201,22 @@ describe('Ana Sayfa (e2e)', () => {
       // Satıcı bilgisi yok
       expect(all).not.toContain(userId.satici);
       expect(all).not.toContain(testEmail('satici'));
+
+      // Kategori görseli (üst menünün paneli, karar #76): en yeni fotoğraflı ilanın kapağı
+      expect(r.covers[categoryId]).toBe(s.items[0].coverThumbUrl);
+      // Rafın 5 ilanından bağımsız: bir alt kategorinin tek ilanı raf dışında kalsa da kapağı gelir
+      const other = await prisma.category.create({ data: { name: `E2E ${runId} Tablet`, parentId: mainId } });
+      const oldest = made[5];
+      await prisma.listing.update({ where: { id: oldest }, data: { categoryId: other.id } });
+      const cover = await prisma.listingPhoto.findFirstOrThrow({ where: { listingId: oldest }, orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }] });
+      const r2 = await home();
+      expect(shelf(r2)!.items.map((i) => i.id)).not.toContain(oldest);
+      expect(r2.covers[other.id]).toContain(cover.id);
+      // Görünmeyen ilanın (onay bekleyen, kaldırılan, pasif) fotoğrafı kapak olmaz
+      const hidden = await prisma.listingPhoto.findMany({ where: { listingId: { in: [waiting.id, removed.id, inactive.id] } }, select: { id: true } });
+      for (const p of hidden) expect(JSON.stringify(r2.covers)).not.toContain(p.id);
+      await prisma.listing.update({ where: { id: oldest }, data: { categoryId } });
+      await prisma.category.delete({ where: { id: other.id } });
     });
 
     it('misafir de görür; "Sizin ilanınız" yalnız sahibinde; ara sunucular saklamaz', async () => {

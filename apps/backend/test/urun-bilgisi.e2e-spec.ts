@@ -204,6 +204,31 @@ describe('Ürün bilgisi (e2e)', () => {
     expect(res.body.fieldErrors.price).toEqual(['Fiyat en az 1 TL olmalı']);
   });
 
+  it('1. kayıtlı taslak formdan geçmeden (İlanlarım) gönderilse de şehir listeden, fiyat TL olmalı; durum ve geçmiş değişmez', async () => {
+    const l = await listing(`${word('eskitaslak')} telefon`, 'DRAFT');
+    await me.upload(`${MY}/${l.id}/photos`, await jpeg()).expect(201);
+    const history = () => prisma.listingStatusHistory.count({ where: { listingId: l.id } });
+    const before = await history();
+
+    // Karar #69 öncesinin dövizli taslağını taklit et (uygulama artık yazamaz)
+    await prisma.listing.update({ where: { id: l.id }, data: { currency: 'USD' } });
+    let res = await me.post(`${MY}/${l.id}/submit`).expect(400);
+    expect(res.body).toMatchObject({ code: 'LISTING_INCOMPLETE', fieldErrors: { price: ['Fiyatı TL olarak yeniden girin'] } });
+
+    // Liste dışı şehir (eski ya da elle bozulmuş kayıt)
+    await prisma.listing.update({ where: { id: l.id }, data: { currency: 'TRY', city: 'Atlantis' } });
+    res = await me.post(`${MY}/${l.id}/submit`).expect(400);
+    expect(res.body).toMatchObject({ code: 'LISTING_INCOMPLETE', fieldErrors: { city: ['Şehri listeden seçin'] } });
+
+    // Reddedilen gönderimler hiçbir şey yazmaz
+    expect((await mine(l.id)).status).toBe('DRAFT');
+    expect(await history()).toBe(before);
+
+    // Geçerli TL kaydı geçer
+    await prisma.listing.update({ where: { id: l.id }, data: { city: 'Ankara' } });
+    expect((await me.post(`${MY}/${l.id}/submit`).expect(200)).body).toMatchObject({ status: 'PENDING_REVIEW', currency: 'TRY' });
+  });
+
   it('1. Karar #69 öncesinin dolar ilanı (artık verilemez) TL listelerine ve fiyat sıralamasına karışmaz; ilan sayfası açılır', async () => {
     const w = word('doviz');
     const tl = await listing(`${w} TL`, 'PUBLISHED', { price: 5000 });

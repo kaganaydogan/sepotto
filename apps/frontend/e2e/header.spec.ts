@@ -4,8 +4,8 @@ import { expectNoHorizontalOverflow } from './support/layout.ts'
 import { runData, sessionFile } from './support/run-data.ts'
 
 /**
- * Üst menü (karar #61): her hedefin tek yeri var; kategoriler fareyle, klavyeyle ve dokunarak açılır; arama odak modu ve
- * önerileri; kaydırınca gizlenme. Telefon çekmecesi ve telefonda arama mobile.spec'te.
+ * Üst menü (karar #61; geniş ekranda iki katlı kapsül, karar #76): her hedefin tek yeri var; kategoriler fareyle, klavyeyle ve
+ * dokunarak açılır; arama odak modu ve önerileri; kaydırınca kategori katı katlanır. Telefon çekmecesi ve telefonda arama mobile.spec'te.
  */
 const banner = (page: Page) => page.getByRole('banner')
 const bar = (page: Page) => page.getByRole('navigation', { name: 'Kategoriler' })
@@ -24,7 +24,8 @@ const accountAnywhere = async (page: Page) =>
   (await bottomNav(page).isVisible()) ? bottomNav(page).getByRole('button', { name: /^Hesabım/ }) : account(page)
 const postAdAnywhere = async (page: Page) =>
   ((await bottomNav(page).isVisible()) ? bottomNav(page) : banner(page)).getByRole('link', { name: 'İlan Ver' })
-const headerBottom = (page: Page) => page.locator('header').evaluate((el) => Math.round(el.getBoundingClientRect().bottom))
+/** Kapsülün alt katının (kategoriler) yüksekliği: kayınca 0'a iner */
+const categoryRow = (page: Page) => page.locator('.site-capsule-cats').evaluate((el) => Math.round(el.getBoundingClientRect().height))
 
 test.describe('üye', () => {
   // Geniş ekran: test kategorisi (listede en son) satıra sığsın
@@ -184,24 +185,34 @@ test.describe('üye', () => {
     await card.click()
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(l.title)
 
-    await page.route('**/api/v1/listings?*', (route) => route.fulfill({ json: { items: [], total: 0, page: 1, pageSize: 24 } }))
+    await page.route('**/api/v1/listings/home', (route) => route.fulfill({ json: { shelves: [], counts: {}, covers: {} } }))
     await page.goto('/ilanlarim')
     await moveAway(page)
     await category(page).hover()
-    await expect(bar(page).getByText('henüz yayında ilan yok')).toBeVisible()
+    await expect(panel(page).getByText('Bu kategoride henüz ilan yok.')).toBeVisible()
+    // Sayı yoksa alt kategoriler soluk ve "—"
+    await expect(panel(page).getByRole('link', { name: runData().category.children.kitap.name, exact: true })).toContainText('—')
     await bar(page).getByRole('link', { name: 'İlk ilanı sen ver' }).click()
     await expect(page).toHaveURL('/ilan-ver')
   })
 
-  test('hızlı seçim İlan Ara’yı hazır filtreyle açar', async ({ page }) => {
+  test('"Bu kategoride" kısa yolları ve satırdaki Sıfır ürünler / İkinci el İlan Ara’yı hazır filtreyle açar', async ({ page }) => {
     await page.goto('/ilanlarim')
     await category(page).hover()
-    await bar(page).getByRole('link', { name: 'Son 7 günde eklenenler' }).click()
-    await expect(page).toHaveURL(/\/ilanlar\?kategori=[0-9a-f-]+&tarih=7$/)
+    await panel(page).getByRole('link', { name: 'Sıfır ürünler' }).click()
+    await expect(page).toHaveURL(/\/ilanlar\?kategori=[0-9a-f-]+&durum=sifir$/)
     await moveAway(page)
     await category(page).hover()
-    await bar(page).getByRole('link', { name: 'Fiyatı en düşükten başla' }).click()
-    await expect(page).toHaveURL(/\/ilanlar\?kategori=[0-9a-f-]+&sirala=fiyat-artan$/)
+    await panel(page).getByRole('link', { name: '1.000 TL ve altı' }).click()
+    await expect(page).toHaveURL(/\/ilanlar\?kategori=[0-9a-f-]+&max=1000$/)
+    // Satırın sonundaki kısa yol: seçiliyken o sayfada olduğu belli
+    // Panel de kategori menüsünün içinde (orada da "İkinci el" var): satırın kendisi ilk liste
+    const row = bar(page).locator('ul').first()
+    const used = row.getByRole('link', { name: 'İkinci el', exact: true })
+    await used.click()
+    await expect(page).toHaveURL('/ilanlar?durum=ikinci-el')
+    await expect(used).toHaveAttribute('aria-current', 'page')
+    await expect(row.getByRole('link', { name: 'Tüm ilanlar', exact: true })).not.toHaveAttribute('aria-current')
   })
 
   test('kategoriler klavyeyle: ok düğmesi açar, odak panele girer, sonra sıradaki öğeye geçer; Esc odağı geri verir', async ({ page }) => {
@@ -235,6 +246,9 @@ test.describe('üye', () => {
   test('satıra sığmayan kategoriler "Daha fazla" altında; panel taşmaz, alçak ekranda kendi içinde kayar', async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 320 })
     await page.goto('/ilanlarim')
+    // Kapsülün alt katı geniş: deneme kategorileriyle satır dolmaz. Kategori çoğalınca olacağı gibi satırın yerini daraltırız
+    // (sığan sayısı satırın iç boşluğunu da hesaba katar)
+    await page.addStyleTag({ content: '.site-cats-clip > ul { padding-inline: 18rem !important; }' })
     await expect(bar(page).getByRole('button', { name: 'Daha fazla' })).toBeVisible()
     await expect(category(page)).toBeHidden()
     await bar(page).getByRole('button', { name: 'Daha fazla' }).hover()
@@ -249,6 +263,9 @@ test.describe('üye', () => {
     await page.mouse.move(400, 200)
     // Alçak ekranda panel kendi içinde kayar: tekerlek paneli kaydırır (sayfa değil), sonra başa dönülür
     const scrollTop = () => panel(page).evaluate((el) => el.scrollTop)
+    // Panel açılırken alttan aşağı açılır (clip-path); henüz kırpılmış kısım fareyi almaz, tekerlek sayfaya gider.
+    // İnsan da paneli açıldıktan sonra kaydırır: hareketin bitmesi beklenir
+    await panel(page).evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
     await page.mouse.wheel(0, 300)
     await expect.poll(scrollTop).toBeGreaterThan(0)
     await page.mouse.wheel(0, -2000)
@@ -273,7 +290,7 @@ test.describe('üye', () => {
     await expect(searchBox(page)).toBeVisible()
     const width = async () => (await searchForm(page).first().boundingBox())!.width
     const closed = await width()
-    expect(closed, 'kutu açılışta küçük (tam genişlikten küçülerek gelmez)').toBeLessThan(260)
+    expect(closed, 'kutu açılışta kapsüldeki yerinde (tam genişlikten küçülerek gelmez)').toBeLessThan(400)
     await searchBox(page).click()
     await expect(suggestions(page, 'Kategorilerde gez').getByRole('link').first()).toBeVisible()
     await expect(suggestions(page, 'Yeni eklenenler')).toBeVisible()
@@ -359,20 +376,47 @@ test.describe('üye', () => {
     await expect(suggestions(page, 'İlanlar')).toContainText('Öneriler yüklenemedi', { timeout: 15_000 })
   })
 
-  test('aşağı kaydırınca gizlenir, yukarı kaydırınca ve klavyeyle gelince görünür', async ({ page }) => {
+  test('geniş ekran: aşağı kayınca kapsül tek kata iner (arama ve simgeler görünür kalır), yukarı kayınca ve klavyeyle gelince açılır', async ({ page }) => {
     await page.setViewportSize({ width: 1366, height: 500 })
     await page.goto('/')
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await expect.poll(() => categoryRow(page)).toBeGreaterThan(30)
     await page.mouse.move(683, 350)
     await page.mouse.wheel(0, 700)
-    await expect.poll(() => headerBottom(page)).toBeLessThanOrEqual(0)
+    await expect.poll(() => categoryRow(page)).toBeLessThanOrEqual(1)
+    await expect(searchBox(page)).toBeInViewport()
+    await expect(account(page)).toBeInViewport()
     await page.mouse.wheel(0, -150)
-    await expect.poll(() => headerBottom(page)).toBeGreaterThan(60)
+    await expect.poll(() => categoryRow(page)).toBeGreaterThan(30)
     await page.mouse.wheel(0, 300)
-    await expect.poll(() => headerBottom(page)).toBeLessThanOrEqual(0)
-    // preventScroll: tarayıcı odak için sayfayı kaydırınca menü zaten gelir; burada menünün kendi kuralı ölçülür
-    await account(page).evaluate((el) => (el as HTMLElement).focus({ preventScroll: true }))
-    await expect.poll(() => headerBottom(page)).toBeGreaterThan(60)
+    await expect.poll(() => categoryRow(page)).toBeLessThanOrEqual(1)
+    // preventScroll: tarayıcı odak için sayfayı kaydırınca menü zaten açılır; burada menünün kendi kuralı ölçülür
+    await bar(page).getByRole('link', { name: 'Tüm ilanlar' }).evaluate((el) => (el as HTMLElement).focus({ preventScroll: true }))
+    await expect.poll(() => categoryRow(page)).toBeGreaterThan(30)
+  })
+
+  test('geniş ekran: kapsülün rengi altındaki zemine göre (renkli bantta beyaz, beyaz içerikte açık nane); sayfa kaymaz', async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 700 })
+    const capsule = () => page.locator('.site-capsule').evaluate((el) => getComputedStyle(el).backgroundColor)
+    await page.goto('/')
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    // Vitrin (renkli bant) kapsülün altında: beyaz
+    await expect.poll(capsule).toBe('oklch(1 0 0)')
+    // Beyaz içerik: Yeni eklenenler bölümü kapsülün altında
+    await page.getByRole('heading', { name: 'Yeni eklenenler' }).evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 40))
+    await expect.poll(capsule).not.toBe('oklch(1 0 0)')
+    // Satış şeridi de renkli bant
+    await page.getByRole('heading', { name: /Kullanmadığın/ }).evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY))
+    await expect.poll(capsule).toBe('oklch(1 0 0)')
+    // Kapsül sabit, yerini bir boşluk tutar: kategoriler katlanırken içerik yerinden oynamaz
+    await page.goto('/ilanlarim')
+    const title = page.getByRole('heading', { level: 1 })
+    const top = async () => Math.round((await title.boundingBox())!.y + (await page.evaluate(() => window.scrollY)))
+    const before = await top()
+    await page.mouse.move(683, 400)
+    await page.mouse.wheel(0, 400)
+    await expect.poll(() => categoryRow(page)).toBeLessThanOrEqual(1)
+    expect(await top()).toBe(before)
   })
 })
 

@@ -1,6 +1,7 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
 import {
   adminListingListQuerySchema,
+  adminNextPendingQuerySchema,
   approveListingSchema,
   listingIdSchema,
   rejectListingSchema,
@@ -8,6 +9,8 @@ import {
   type AdminListingListQuery,
   type AdminListingListResponse,
   type AdminListingSummary,
+  type AdminNextPendingQuery,
+  type AdminNextPendingResponse,
   type ApproveListingInput,
   type RejectListingInput,
 } from '@sepotto/shared';
@@ -33,6 +36,15 @@ export class ModerationController {
   @Get('summary')
   summary(): Promise<AdminListingSummary> {
     return this.moderation.summary();
+  }
+
+  /** GET /admin/listings/next?exclude=<id> — karardan sonra sıradaki ilan (":id"den önce tanımlı olmalı) */
+  @Get('next')
+  next(
+    @CurrentUser() viewer: AuthUser,
+    @Query({ schema: adminNextPendingQuerySchema }) query: AdminNextPendingQuery,
+  ): Promise<AdminNextPendingResponse> {
+    return this.moderation.nextPending(viewer, query.exclude);
   }
 
   @Get(':id')

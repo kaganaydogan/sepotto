@@ -1,28 +1,26 @@
-import { HourglassIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { waitInfo, type WaitLevel } from './wait'
 
 /** İlan yönetimine özel küçük parçalar. Genel parçalar: features/admin/page-parts.tsx, durum rozeti: components/listing-status-badge.tsx */
 
 const WAIT_STYLES: Record<WaitLevel, string> = {
-  fresh: 'bg-muted text-muted-foreground ring-border',
-  late: 'bg-amber-50 text-amber-800 ring-amber-600/25',
-  overdue: 'bg-red-50 text-red-700 ring-red-600/25',
+  fresh: 'text-muted-foreground',
+  late: 'font-semibold text-warning-strong',
+  overdue: 'font-semibold text-destructive-strong',
 }
 
-/** "2 gün bekliyor" rozeti: 1 günü geçen sarı, 2 günü geçen kırmızı. */
+/** "2 gün bekliyor": düz yazı; 1 günü geçen uyarı, 2 günü geçen hata renginde (kurumsal görünüm, karar #75). */
 export function WaitBadge({ since, className }: { since: string; className?: string }) {
   const { label, level } = waitInfo(since)
   return (
     <span
       title={level === 'overdue' ? '2 günden uzun süredir bekliyor' : level === 'late' ? '1 günden uzun süredir bekliyor' : undefined}
       className={cn(
-        'inline-flex h-6 w-fit shrink-0 items-center gap-1 rounded-full px-2 text-xs font-medium whitespace-nowrap tabular-nums ring-1 ring-inset',
+        'inline-flex w-fit shrink-0 items-center gap-1 text-sm whitespace-nowrap tabular-nums',
         WAIT_STYLES[level],
         className,
       )}
     >
-      <HourglassIcon className="size-3" aria-hidden />
       {label === 'az önce' ? 'Az önce geldi' : `${label} bekliyor`}
     </span>
   )

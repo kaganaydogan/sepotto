@@ -8,15 +8,16 @@ import { useHomeShelves } from '@/features/search/queries'
 import { BRAND } from '@/lib/brand'
 import { cn } from '@/lib/utils'
 import { HeroCarousel } from './hero-carousel'
-import { Budgets, CategoryCircles, CategoryShelf, Collections, LatestListings, Reveal, SellBox, TrustNotes } from './home-sections'
+import { Budgets, CategoryCircles, CategoryShelf, Collections, LatestListings, Reveal, TrustNotes } from './home-sections'
+import { SellStrip } from './sell-strip'
 import './home.css'
 
 /** Bu sayfa yüklemesinde ana sayfa açıldı mı? (Yenilemede ve ilk girişte de gezinme türü POP'tur) */
 let opened = false
 
 /**
- * Ana Sayfa (karar #36, #55, #67). Herkese açık (karar #63).
- * Sıra: vitrin, kategoriler, yeni eklenenler, derlemeler, bütçeye göre, kategoride son ilanlar, satış alanı, güven notları.
+ * Ana Sayfa (karar #36, #55, #67; #76). Herkese açık (karar #63).
+ * Sıra: vitrin, kategoriler, yeni eklenenler, derlemeler, bütçeye göre, kategoride son ilanlar, satış şeridi, güven notları.
  * İlanı olmayan bölüm gösterilmez (GET /listings/home). Arama üst menüdedir.
  */
 export function HomePage() {
@@ -53,7 +54,7 @@ function Home() {
         <Budgets show={Object.keys(counts).length > 0} />
         <CategoryShelf categories={list} shelves={shelves.data?.shelves ?? []} />
       </div>
-      <SellBox categories={list} />
+      <SellStrip categories={list} />
       <Reveal className={WIDE}>
         <TrustNotes />
       </Reveal>

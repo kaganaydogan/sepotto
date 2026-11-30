@@ -155,9 +155,13 @@
 .site-header {
   transition: transform 380ms cubic-bezier(0.45, 0.05, 0.15, 1), background-color 340ms ease-in-out, border-color 340ms;
 }
-.site-header[data-hidden] { transform: translateY(-102%); }
+/* Telefon ve tablet: aşağı kayınca bütün menü çekilir. Geniş ekranda kapsül yalnız alt katını katlar (site-header.css). */
+@media (max-width: 63.99rem) {
+  .site-header[data-hidden] { transform: translateY(-102%); }
+}
 .site-header-fade { transition: opacity 250ms; }
-@media (min-width: 48rem) {
+/* Tablette arama açılınca menü koyulaşır; geniş ekrandaki kapsül beyaz kalır (logo koyu zeminde kaybolmasın) */
+@media (min-width: 48rem) and (max-width: 63.99rem) {
   .site-header[data-searching] {
     background: var(--brand-deep);
     border-color: transparent;

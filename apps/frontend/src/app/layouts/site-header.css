@@ -1,0 +1,87 @@
+/*
+ * Üst menü kapsülü (karar #76), yalnız geniş ekranda (64rem+): sayfanın ortasında, kenarlardan içeride yüzen iki katlı
+ * kapsül. Üst kat logo, arama ve simgeler; alt kat kategoriler. Aşağı kayınca alt kat katlanır (kapsül tek kata iner), yukarı
+ * kayınca açılır. Renk: renkli bandın üstünde beyaz, beyaz içeriğin üstünde açık nane (menu-band.ts); arama açıkken beyaz.
+ * Telefon ve tablet menüsü değişmez (site-search.css'teki eski kurallar 64rem altında geçerli).
+ * Yalnız grid satırı, opacity ve renk geçer; sayfa yeniden yerleşmez (kapsül sabit, yerini `--header-space` boşluğu tutar).
+ * Windows'un "animasyon efektleri" ayarına bakmaz (karar #60).
+ */
+@media (min-width: 64rem) {
+  .site-header {
+    --ease: cubic-bezier(0.45, 0.05, 0.15, 1);
+    --capsule-line: color-mix(in oklch, var(--primary) 20%, transparent);
+  }
+  .site-capsule {
+    background: var(--capsule);
+    box-shadow:
+      0 0 0 1px var(--capsule-line),
+      0 10px 28px -18px oklch(0.22 0.03 191 / 0.35);
+    transition:
+      background-color 400ms ease,
+      box-shadow 400ms ease;
+  }
+  .site-header[data-on-band] .site-capsule,
+  .site-header[data-searching] .site-capsule {
+    --capsule-line: color-mix(in oklch, var(--foreground) 8%, transparent);
+    background: var(--card);
+  }
+
+  /* Alt kat: kategoriler. Katlanırken yükseklik yumuşakça 0'a iner, yazılar solar */
+  .site-capsule-cats {
+    display: grid;
+    grid-template-rows: 1fr;
+    border-top: 1px solid color-mix(in oklch, var(--primary) 11%, transparent);
+    transition:
+      grid-template-rows 380ms var(--ease),
+      border-color 300ms;
+  }
+  .site-header[data-on-band] .site-capsule-cats,
+  .site-header[data-searching] .site-capsule-cats { border-top-color: color-mix(in oklch, var(--foreground) 7%, transparent); }
+  .site-header[data-hidden] .site-capsule-cats {
+    grid-template-rows: 0fr;
+    border-top-color: transparent;
+  }
+  .site-header[data-hidden] .site-capsule-cats .site-cats-clip > ul { opacity: 0; }
+  .site-capsule-cats .site-cats-clip > ul { transition: opacity 250ms; }
+
+  /* Kayınca kapsülün arkasında, sayfanın üstünde ince beyaz geçiş: içerik kapsülün kenarında kesik görünmez */
+  .site-header::before {
+    content: '';
+    position: fixed;
+    z-index: -1;
+    inset: 0 0 auto;
+    height: 2.75rem;
+    background: linear-gradient(var(--background) 35%, transparent);
+    opacity: 0;
+    transition: opacity 300ms;
+    pointer-events: none;
+  }
+  .site-header[data-scrolled]::before { opacity: 1; }
+
+  /* Arama açıkken simgeler ve kategoriler çekilir (bugünkü gibi): kutu ortada büyür, göz yalnız aramaya gider */
+  .site-header[data-searching] .site-header-fade { opacity: 0; }
+
+  /* Arama kutusu kapsülün ince satırına göre */
+  .site-capsule .site-search[data-wide] {
+    height: 2rem;
+    margin-top: -1rem;
+  }
+  .site-capsule .site-search[data-wide] .site-search-input,
+  .site-capsule .site-search[data-wide] .site-search-hint { font-size: 0.8125rem; }
+  .site-capsule .site-search[data-open][data-wide] .site-search-box {
+    height: 2.5rem;
+    margin: -0.25rem 0;
+  }
+}
+
+/* Kategoriler gelince satır yumuşakça belirir; arama açıkken alt kat da katlanır (kapsül tek kat, kutu ortada) */
+@media (min-width: 64rem) {
+  .site-capsule-cats .site-cats-clip > ul > li { animation: capsule-in 300ms ease-out both; }
+  .site-header[data-searching] .site-capsule-cats {
+    grid-template-rows: 0fr;
+    border-top-color: transparent;
+  }
+}
+@keyframes capsule-in {
+  from { opacity: 0; }
+}

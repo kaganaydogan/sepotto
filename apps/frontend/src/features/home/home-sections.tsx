@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link } from 'react-router'
 import { PackageOpenIcon, PlusIcon } from 'lucide-react'
-import { HOME_SHELF_SIZE, LISTING_TITLE_MAX, type CategoryOption, type HomeShelvesResponse, type SearchListingItem } from '@sepotto/shared'
+import { HOME_SHELF_SIZE, ITEM_CONDITION_LABELS, type CategoryOption, type HomeShelvesResponse, type SearchListingItem } from '@sepotto/shared'
 import { LoadError } from '@/features/admin/page-parts'
 import { CategoryIcon } from '@/features/catalog/category-icon-view'
 import { searchHref, type useCategoryOptions } from '@/features/catalog/queries'
@@ -157,10 +157,12 @@ const LATEST_COUNT = 10
 const MIN_FOR_CHOICES = 6
 const CHEAP = 1000
 
-type LatestFilter = 'tumu' | 'hafta' | 'ucuz'
+/** Alıcının ilk sorduğu iki şey: ürün sıfır mı, bütçeye uyar mı */
+type LatestFilter = 'tumu' | 'sifir' | 'ikinci-el' | 'ucuz'
 const LATEST_FILTERS: { value: LatestFilter; label: string; change: Partial<SearchFilters> }[] = [
   { value: 'tumu', label: 'Tümü', change: {} },
-  { value: 'hafta', label: 'Son 7 gün', change: { tarih: 7 } },
+  { value: 'sifir', label: ITEM_CONDITION_LABELS.NEW, change: { durum: 'NEW' } },
+  { value: 'ikinci-el', label: ITEM_CONDITION_LABELS.USED, change: { durum: 'USED' } },
   { value: 'ucuz', label: `${CHEAP.toLocaleString('tr-TR')} TL ve altı`, change: { max: CHEAP } },
 ]
 const NO_FILTERS = readFilters(new URLSearchParams())
@@ -358,77 +360,6 @@ export function CategoryShelf({ categories, shelves }: { categories: CategoryOpt
           count={HOME_SHELF_SIZE}
           className="max-md:[&>li:nth-child(n+5)]:hidden md:max-lg:[&>li:nth-child(n+4)]:hidden"
         />
-      </section>
-    </Reveal>
-  )
-}
-
-/** Yazılan üründen alt kategori önerisi; kategori sitede yoksa öneri çıkmaz */
-const HINTS: [words: RegExp, category: string][] = [
-  [/koltuk|masa|sandalye|dolap|kitaplık|yatak|lamba/, 'Mobilya'],
-  [/buzdolabı|çamaşır|bulaşık|fırın|ütü/, 'Beyaz Eşya'],
-  [/telefon|iphone|galaxy/, 'Telefon'],
-  [/bilgisayar|laptop|dizüstü|monitör|klavye/, 'Bilgisayar'],
-  [/bisiklet/, 'Bisiklet'],
-  [/kitap|roman/, 'Kitap'],
-  [/bebek|çocuk|oyuncak|puset/, 'Bebek ve Çocuk'],
-]
-
-/** Satış alanı: yazılan başlıkla ilan formu açılır (`/ilan-ver?baslik=`; misafir girişten sonra aynı yere döner). */
-export function SellBox({ categories }: { categories: CategoryOption[] }) {
-  const navigate = useNavigate()
-  const [text, setText] = useState('')
-  const title = text.trim()
-  const lower = title.toLocaleLowerCase('tr')
-  const hint = HINTS.find(([words, name]) => words.test(lower) && categories.some((c) => c.children.some((x) => x.name === name)))?.[1]
-  const main = categories.find((c) => c.children.some((x) => x.name === hint))
-
-  return (
-    <Reveal>
-      <section aria-labelledby="satis" className="grid grid-cols-1 bg-muted lg:grid-cols-2">
-        <div className="min-w-0 self-center px-4 py-10 sm:px-6 lg:py-16 xl:pr-16 xl:pl-[max(2.5rem,calc((100vw-90rem)/2))]">
-          <h2 id="satis" className="text-[clamp(1.8rem,2.6vw,2.5rem)] leading-[1.1] font-semibold tracking-tight text-balance">
-            Kullanmadığın şeyin bir değeri var.
-          </h2>
-          <p className="mt-3.5 mb-7 max-w-[42ch] text-[1.02rem] text-muted-foreground">
-            Ne sattığını yaz, gerisini adım adım tamamla. İlanın onaylanınca herkes görür.
-          </p>
-          <form
-            aria-label="Satışa başla"
-            onSubmit={(e) => {
-              e.preventDefault()
-              void navigate(title ? `/ilan-ver?baslik=${encodeURIComponent(title)}` : '/ilan-ver')
-            }}
-          >
-            <label htmlFor="ne-satiyorsun" className="mb-1.5 block text-sm font-semibold">
-              Ne satmak istiyorsun?
-            </label>
-            <div className="flex max-w-120 flex-wrap gap-2">
-              <input
-                id="ne-satiyorsun"
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                maxLength={LISTING_TITLE_MAX}
-                autoComplete="off"
-                placeholder="Örn. çalışma masası"
-                className="h-12 min-w-40 flex-1 rounded-lg border border-input bg-card px-4 text-base outline-none placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-3 focus-visible:ring-ring/50"
-              />
-              <Button type="submit" className="h-12 px-6 text-[0.94rem] font-semibold">
-                İlanı başlat
-              </Button>
-            </div>
-          </form>
-        </div>
-        <div className="relative min-h-72 overflow-hidden lg:min-h-100">
-          <img src={collectionPhotos.yatak} alt="" loading="lazy" decoding="async" className="absolute inset-0 size-full object-cover" />
-          <div className="absolute bottom-6 left-4 w-62 max-w-[calc(100%-2rem)] rounded-lg bg-card p-4 shadow-xl sm:left-8" role="status">
-            <p className="text-xs text-muted-foreground">İlan taslağın</p>
-            <p className="mt-0.5 line-clamp-2 font-semibold break-words">{title || 'Ürün adı'}</p>
-            <p className="mt-3 border-t pt-3 text-sm text-muted-foreground">
-              {hint && main ? `Önerilen kategori: ${main.name} › ${hint}` : 'Kategoriyi sonraki adımda seçersin'}
-            </p>
-          </div>
-        </div>
       </section>
     </Reveal>
   )

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router'
 import {
   ChevronRightIcon,
@@ -10,17 +10,21 @@ import {
   SearchXIcon,
   XIcon,
 } from 'lucide-react'
-import { formatPrice, type AdminListingListItem, type ModerationStatus } from '@sepotto/shared'
-import { ListingStatusBadge } from '@/components/listing-status-badge'
+import {
+  ITEM_CONDITION_LABELS,
+  LISTING_STATUS_LABELS,
+  formatPrice,
+  type AdminListingListItem,
+  type ListingStatus,
+  type ModerationStatus,
+} from '@sepotto/shared'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { UserAvatar } from '@/components/user-avatar'
 import { cn } from '@/lib/utils'
 import { useMe } from '@/features/auth/use-me'
 import { useCategoryOptions } from '@/features/catalog/queries'
 import { Breadcrumb, EmptyState, LoadError, PageHeader, Pager } from '@/features/admin/page-parts'
 import { formatDateTime, formatRelative } from '@/features/admin-users/format'
-import { splitName } from './decision-meta'
 import { WaitBadge } from './parts'
 import { useAdminListings, useListingSummary } from './queries'
 import { waitInfo } from './wait'
@@ -75,19 +79,19 @@ export function AdminListingsPage() {
         <Breadcrumb items={[{ label: 'Yönetim', to: '/yonetim' }, { label: 'İlanlar' }]} />
         <PageHeader
           title="İlanlar"
-          description="Onay bekleyen ilanları sırayla inceleyin; yayındaki ilanları gerekirse gerekçeyle kaldırın."
+          description="Onay bekleyenler en eski gönderilen en üstte. Hedef: her ilan 1 iş günü içinde karara bağlanır."
         >
           <QueueSummary />
         </PageHeader>
       </div>
 
-      <section aria-label="İlan listesi" className="overflow-hidden rounded-xl border bg-card shadow-xs">
+      <section aria-label="İlan listesi">
         {/* Telefonda sekmeler yana kayar (sağdaki solma devamı olduğunu gösterir); tablet ve üstünde sığmayan alta iner */}
         <nav
           aria-label="İlan durumu"
           className="overflow-x-auto border-b [scrollbar-width:none] max-md:[mask-image:linear-gradient(to_right,black_80%,transparent)]"
         >
-          <ul className="flex w-max min-w-full gap-x-1 px-2 sm:px-4 md:w-auto md:flex-wrap">
+          <ul className="flex w-max min-w-full gap-x-6 md:w-auto md:flex-wrap">
             {TABS.map((t) => {
               const count = counts
                 ? t.status
@@ -101,11 +105,11 @@ export function AdminListingsPage() {
                     to={hrefWith({ durum: t === DEFAULT_TAB ? null : t.slug })}
                     aria-current={active ? 'page' : undefined}
                     className={cn(
-                      'relative flex h-12 items-center gap-2 px-3 text-sm font-medium whitespace-nowrap transition-colors',
+                      'relative flex h-11 items-center gap-1.5 text-sm font-medium whitespace-nowrap transition-colors',
                       'focus-visible:bg-muted focus-visible:outline-none',
-                      'after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full',
+                      'after:absolute after:inset-x-0 after:-bottom-px after:h-0.5',
                       active
-                        ? 'text-primary after:bg-primary'
+                        ? 'text-foreground after:bg-foreground'
                         : 'text-muted-foreground after:bg-transparent hover:text-foreground',
                     )}
                   >
@@ -113,9 +117,9 @@ export function AdminListingsPage() {
                     {count !== undefined && (
                       <span
                         className={cn(
-                          'min-w-6 rounded-full px-1.5 py-px text-center text-xs tabular-nums',
-                          active ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground',
-                          t.status === 'PENDING_REVIEW' && !active && count > 0 && 'bg-amber-100 text-amber-800',
+                          'text-xs tabular-nums',
+                          active ? 'text-foreground' : 'text-muted-foreground/80',
+                          t.status === 'PENDING_REVIEW' && count > 0 && 'font-semibold text-warning-strong',
                         )}
                       >
                         {count}
@@ -129,11 +133,11 @@ export function AdminListingsPage() {
         </nav>
 
         {/* Arama + kategori filtresi */}
-        <div className="flex flex-col gap-2.5 border-b bg-muted/30 p-3 sm:p-4 md:flex-row">
+        <div className="flex flex-col gap-2.5 py-3.5 md:flex-row">
           <SearchBox key={q} initial={q} onSearch={(value) => setParams(hrefWith({ ara: value || null }))} />
           <CategoryFilter value={categoryId ?? ''} onChange={(id) => setParams(hrefWith({ kategori: id || null }))} />
           {filtered && (
-            <Button asChild variant="ghost" size="lg" className="h-10 shrink-0 px-3 text-muted-foreground">
+            <Button asChild variant="ghost" className="h-9 shrink-0 px-3 text-muted-foreground">
               <Link to={hrefWith({ ara: null, kategori: null })}>
                 <FilterXIcon aria-hidden /> Temizle
               </Link>
@@ -144,9 +148,12 @@ export function AdminListingsPage() {
         {listings.isPending ? (
           <ListSkeleton />
         ) : listings.isError ? (
-          <LoadError message={listings.error.message} onRetry={() => void listings.refetch()} />
+          <div className="rounded-md border">
+            <LoadError message={listings.error.message} onRetry={() => void listings.refetch()} />
+          </div>
         ) : listings.data.items.length === 0 ? (
-          page > 1 ? (
+          <div className="rounded-md border">
+          {page > 1 ? (
             <EmptyState icon={ClipboardListIcon} title="Bu sayfada kayıt yok">
               <Button asChild variant="outline" size="sm">
                 <Link to={hrefForPage(1)}>İlk sayfaya dön</Link>
@@ -165,14 +172,15 @@ export function AdminListingsPage() {
           ) : (
             <EmptyState
               icon={ClipboardListIcon}
-              title={tab.status === 'PENDING_REVIEW' ? 'Kuyruk boş, tebrikler!' : `"${tab.label}" durumunda ilan yok`}
+              title={tab.status === 'PENDING_REVIEW' ? 'Onay bekleyen ilan yok' : `"${tab.label}" durumunda ilan yok`}
               description={
                 tab.status === 'PENDING_REVIEW'
-                  ? 'Onay bekleyen ilan yok. Üyeler ilan gönderdiğinde burada, ilk gelen en üstte listelenir.'
+                  ? 'Üyeler ilan gönderdiğinde burada, ilk gelen en üstte listelenir.'
                   : undefined
               }
             />
-          )
+          )}
+          </div>
         ) : (
           <div className={cn('transition-opacity', listings.isPlaceholderData && 'opacity-60')}>
             <ListingList items={listings.data.items} listSearch={location.search} pendingTab={tab.status === 'PENDING_REVIEW'} />
@@ -181,7 +189,7 @@ export function AdminListingsPage() {
               pageSize={listings.data.pageSize}
               total={listings.data.total}
               hrefFor={hrefForPage}
-              className="border-t px-4 py-3"
+              className="pt-3"
             />
           </div>
         )}
@@ -190,32 +198,24 @@ export function AdminListingsPage() {
   )
 }
 
-/** Başlığın sağında kuyruk özeti: kaç ilan bekliyor, en eskisi ne zamandır bekliyor. */
+/** Başlığın sağında kuyruk özeti: kaç ilan bekliyor, en eskisi ne zamandır bekliyor (düz yazı; renk yalnız gecikmede). */
 function QueueSummary() {
   const summary = useListingSummary().data
   if (!summary) return null
-  if (summary.pending === 0) {
-    return (
-      <p className="flex h-10 items-center gap-2 rounded-lg border bg-card px-3 text-sm text-muted-foreground">
-        <span className="size-2 rounded-full bg-emerald-500" aria-hidden /> Kuyruk boş
-      </p>
-    )
-  }
+  if (summary.pending === 0) return <p className="text-sm text-muted-foreground">Onay bekleyen ilan yok</p>
   const oldest = summary.oldestPendingAt ? waitInfo(summary.oldestPendingAt) : null
   return (
-    <p className="flex h-10 items-center gap-2 rounded-lg border bg-card px-3 text-sm">
-      <span
-        className={cn(
-          'size-2 rounded-full',
-          oldest?.level === 'overdue' ? 'bg-red-500' : oldest?.level === 'late' ? 'bg-amber-500' : 'bg-emerald-500',
-        )}
-        aria-hidden
-      />
-      <span>
-        <span className="font-semibold tabular-nums">{summary.pending}</span> bekleyen
-      </span>
+    <p className="text-sm">
+      <span className="font-semibold tabular-nums">{summary.pending}</span> ilan bekliyor
       {oldest && (
-        <span className="text-muted-foreground">
+        <span
+          className={cn(
+            'text-muted-foreground',
+            oldest.level === 'overdue' && 'font-medium text-destructive-strong',
+            oldest.level === 'late' && 'font-medium text-warning-strong',
+          )}
+        >
+          {' '}
           · en eskisi <span className="tabular-nums">{oldest.label}</span>
         </span>
       )}
@@ -244,7 +244,7 @@ function SearchBox({ initial, onSearch }: { initial: string; onSearch: (value: s
           value={value}
           maxLength={100}
           onChange={(e) => setValue(e.target.value)}
-          className="h-10 bg-card pr-9 pl-9"
+          className="h-9 bg-card pr-9 pl-9"
         />
         {value && (
           <button
@@ -260,7 +260,7 @@ function SearchBox({ initial, onSearch }: { initial: string; onSearch: (value: s
           </button>
         )}
       </div>
-      <Button type="submit" size="lg" className="h-10 px-4">
+      <Button type="submit" variant="outline" className="h-9 px-4">
         Ara
       </Button>
     </form>
@@ -281,7 +281,7 @@ function CategoryFilter({ value, onChange }: { value: string; onChange: (id: str
         value={value}
         onChange={(e) => onChange(e.target.value)}
         className={cn(
-          'h-10 w-full appearance-none rounded-md border border-input bg-card pr-9 pl-9 text-sm shadow-xs outline-none',
+          'h-9 w-full appearance-none rounded-md border border-input bg-card pr-9 pl-9 text-sm shadow-xs outline-none',
           'focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50',
           !value && 'text-muted-foreground',
         )}
@@ -307,10 +307,70 @@ function CategoryFilter({ value, onChange }: { value: string; onChange: (id: str
 }
 
 /**
- * Geniş liste sütunları: İlan | İlan sahibi | Durum | Tarih. Ekrana değil listenin kendi genişliğine bakılır
- * (`@4xl`, 56rem): yan menü açıkken 1024 px ekranda listeye 700 px kalır, dört sütun sığmaz → kart düzeni.
+ * Geniş liste sütunları (kurumsal tablo, karar #75): İlan | Ürün | Fiyat | Satıcı | Durum / bekleme (altında tarih).
+ * Ekrana değil listenin kendi genişliğine bakılır (`@5xl`, 64rem): yan menü açıkken dar kalırsa satırlar kart düzenine döner.
  */
-const COLUMNS = '@4xl:grid @4xl:grid-cols-[minmax(0,1fr)_12rem_9rem_7.5rem] @4xl:items-center @4xl:gap-4'
+const COLUMNS =
+  '@5xl:grid @5xl:grid-cols-[minmax(0,1fr)_minmax(8rem,12rem)_6.5rem_10.5rem_9.5rem] @5xl:items-center @5xl:gap-4'
+
+/** Durum: renkli nokta + düz yazı (rozet yok; renk yalnız anlam taşıyınca) */
+const STATUS_DOT: Partial<Record<ListingStatus, string>> = {
+  PUBLISHED: 'bg-success',
+  PENDING_REVIEW: 'bg-warning',
+  REJECTED: 'bg-destructive',
+  REMOVED: 'bg-destructive',
+}
+function StatusText({ status }: { status: ListingStatus }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 text-sm whitespace-nowrap">
+      <span aria-hidden className={cn('size-1.5 rounded-full', STATUS_DOT[status] ?? 'bg-muted-foreground/60')} />
+      {LISTING_STATUS_LABELS[status]}
+    </span>
+  )
+}
+
+/** Satıcının altındaki tek satır: askıdaki hesap, kaldırılmış / reddedilmiş ilan geçmişi ya da e-posta */
+function OwnerNote({ owner }: { owner: AdminListingListItem['owner'] }) {
+  if (owner.status === 'SUSPENDED') return <span className="font-medium text-destructive-strong">Hesabı askıda</span>
+  if (owner.past.removed > 0)
+    return <span className="font-medium text-destructive-strong">{owner.past.removed} ilanı kaldırılmış</span>
+  if (owner.past.rejected > 0)
+    return <span className="font-medium text-warning-strong">{owner.past.rejected} ilanı reddedilmiş</span>
+  return <span className="truncate">{owner.email}</span>
+}
+
+const productLine = (l: AdminListingListItem) =>
+  [l.condition && ITEM_CONDITION_LABELS[l.condition], l.brand, l.city].filter(Boolean).join(' · ')
+
+/**
+ * Klavye: J / ↓ sonraki satır, K / ↑ önceki satır, Enter açar (bağlantının kendisi). Yazı kutusundayken çalışmaz;
+ * yalnız ince işaretçili (fare) cihazda ipucu gösterilir.
+ */
+function useRowKeys(list: React.RefObject<HTMLUListElement | null>) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return
+      // Pencere, çekmece ya da açılır menü açıkken (telefondaki yönetim menüsü, hesap menüsü, zil) satırlar arkada kalır: kısayol
+      // odağı oraya çekmesin, menünün kendi harfle gezinmesini bozmasın
+      if (document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]')) return
+      const t = e.target as HTMLElement | null
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return
+      const down = e.key === 'j' || e.key === 'J' || e.key === 'ArrowDown'
+      const up = e.key === 'k' || e.key === 'K' || e.key === 'ArrowUp'
+      if (!down && !up) return
+      const rows = [...(list.current?.querySelectorAll<HTMLAnchorElement>('a[data-row]') ?? [])]
+      if (rows.length === 0) return
+      // Ok tuşları yalnız listede bir satır seçiliyken satır değiştirir; sayfa kaydırmasını bozmaz
+      const at = rows.indexOf(document.activeElement as HTMLAnchorElement)
+      if (at === -1 && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) return
+      e.preventDefault()
+      const next = at === -1 ? 0 : Math.min(rows.length - 1, Math.max(0, at + (down ? 1 : -1)))
+      rows[next].focus()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [list])
+}
 
 function ListingList({
   items,
@@ -323,129 +383,124 @@ function ListingList({
 }) {
   const state: ListingListState = { listSearch }
   const meId = useMe().data?.id
+  const list = useRef<HTMLUListElement>(null)
+  useRowKeys(list)
   return (
     <div className="@container">
-      <div
-        aria-hidden
-        className="hidden items-center gap-3 border-b bg-muted/20 px-4 py-2.5 text-xs font-medium tracking-wide text-muted-foreground uppercase @4xl:flex"
-      >
-        <div className={cn('flex-1', COLUMNS)}>
-          <span>İlan</span>
-          <span>İlan sahibi</span>
-          <span>Durum</span>
-          <span>{pendingTab ? 'Gönderildi' : 'Son değişiklik'}</span>
+      <div className="overflow-hidden rounded-md border">
+        <div
+          aria-hidden
+          className="hidden items-center gap-3 border-b bg-muted/40 px-4 py-2 text-xs font-medium text-muted-foreground @5xl:flex"
+        >
+          <div className={cn('flex-1', COLUMNS)}>
+            <span>İlan</span>
+            <span>Ürün</span>
+            <span className="text-right">Fiyat</span>
+            <span className="pl-7">Satıcı</span>
+            <span>{pendingTab ? 'Bekliyor' : 'Durum'}</span>
+          </div>
+          <span className="size-4" />
         </div>
-        <span className="size-4" />
-      </div>
-      <ul className="divide-y">
-        {items.map((l) => {
-          const own = l.owner.id === meId
-          const { firstName, lastName } = splitName(l.owner.name)
-          return (
-            <li key={l.id}>
-              <Link
-                to={`/yonetim/ilanlar/${l.id}`}
-                state={state}
-                className="group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/50 focus-visible:bg-muted/60 focus-visible:outline-none"
-              >
-                <div className={cn('min-w-0 flex-1', COLUMNS)}>
-                  {/* İlan: kapak + başlık + kategori + fiyat */}
-                  <div className="flex min-w-0 items-center gap-3.5">
-                    <span className="relative grid size-16 shrink-0 place-items-center overflow-hidden rounded-lg bg-muted ring-1 ring-border sm:size-[4.5rem]">
-                      {l.coverThumbUrl ? (
-                        <img
-                          src={l.coverThumbUrl}
-                          alt=""
-                          loading="lazy"
-                          className="size-full object-cover transition-transform duration-300 group-hover:scale-105"
-                        />
-                      ) : (
-                        <ImageIcon className="size-5 text-muted-foreground" aria-hidden />
-                      )}
-                      {l.photoCount > 1 && (
-                        <span className="absolute right-1 bottom-1 flex items-center gap-0.5 rounded bg-black/65 px-1 text-[10px] leading-4 font-medium text-white tabular-nums">
-                          <ImageIcon className="size-2.5" aria-hidden />
-                          {l.photoCount}
-                        </span>
-                      )}
-                    </span>
-                    <div className="min-w-0 space-y-0.5">
-                      {/* Başlık iki satıra kadar; uzunsa "Sizin ilanınız" alta iner, başlığın yerini yemez */}
-                      <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-                        <span className="line-clamp-2 min-w-0 font-medium break-words group-hover:text-primary">
-                          {l.title || 'Başlıksız ilan'}
-                        </span>
-                        {own && (
-                          <span className="shrink-0 rounded-full bg-primary/10 px-2 py-px text-[11px] font-medium text-primary">
-                            Sizin ilanınız
-                          </span>
+        <ul ref={list} className="divide-y">
+          {items.map((l) => {
+            const own = l.owner.id === meId
+            const product = productLine(l)
+            return (
+              <li key={l.id}>
+                <Link
+                  to={`/yonetim/ilanlar/${l.id}`}
+                  state={state}
+                  data-row
+                  className="group flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-muted/50 focus-visible:bg-muted/70 focus-visible:shadow-[inset_2px_0_0_var(--primary)] focus-visible:outline-none"
+                >
+                  <div className={cn('min-w-0 flex-1', COLUMNS)}>
+                    {/* İlan: kapak + başlık + no · kategori · fotoğraf sayısı */}
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-sm bg-muted ring-1 ring-border">
+                        {l.coverThumbUrl ? (
+                          <img src={l.coverThumbUrl} alt="" loading="lazy" className="size-full object-cover" />
+                        ) : (
+                          <ImageIcon className="size-4 text-muted-foreground" aria-hidden />
                         )}
-                      </p>
+                      </span>
+                      <div className="min-w-0">
+                        <p className="flex min-w-0 flex-wrap items-center gap-x-2">
+                          <span className="line-clamp-2 min-w-0 font-medium break-words">
+                            {l.title || 'Başlıksız ilan'}
+                          </span>
+                          {own && <span className="shrink-0 text-xs font-medium text-info-strong">Sizin ilanınız</span>}
+                        </p>
+                        <p className="truncate text-xs text-muted-foreground">
+                          <span className="tabular-nums">No {l.number}</span>
+                          {l.categoryPath && <> · {l.categoryPath}</>}
+                          {l.photoCount > 0 && ` · ${l.photoCount} fotoğraf`}
+                        </p>
+                        {/* Dar listede (kart düzeni) ürün, fiyat ve satıcı başlığın altında */}
+                        <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground @5xl:hidden">
+                          <span className="font-semibold text-foreground tabular-nums">{formatPrice(l.price, l.currency)}</span>
+                          {product && <span>{product}</span>}
+                        </p>
+                        <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground @5xl:hidden">
+                          <span className="text-foreground/80">{l.owner.name}</span>
+                          {(l.owner.status === 'SUSPENDED' || l.owner.past.removed > 0 || l.owner.past.rejected > 0) && (
+                            <OwnerNote owner={l.owner} />
+                          )}
+                        </p>
+                      </div>
+                    </div>
+
+                    <p className="hidden truncate text-sm text-foreground/85 @5xl:block">{product || '—'}</p>
+                    <p className="hidden text-right text-sm font-semibold tabular-nums @5xl:block">
+                      {formatPrice(l.price, l.currency)}
+                    </p>
+                    <div className="hidden min-w-0 pl-7 text-sm @5xl:block">
+                      <p className="truncate">{l.owner.name}</p>
                       <p className="truncate text-xs text-muted-foreground">
-                        <span className="tabular-nums">No {l.number}</span>
-                        {l.categoryPath && <> · {l.categoryPath}</>}
+                        <OwnerNote owner={l.owner} />
                       </p>
-                      <p className="text-[15px] font-bold text-primary">{formatPrice(l.price, l.currency)}</p>
+                    </div>
+
+                    {/* Bekleyende süre (renk yalnız 1 / 2 günü geçince), diğerlerinde durum; altında tarih */}
+                    <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2 pl-15 @5xl:mt-0 @5xl:block @5xl:pl-0">
+                      {l.status === 'PENDING_REVIEW' ? <WaitBadge since={l.updatedAt} /> : <StatusText status={l.status} />}
+                      <time
+                        dateTime={l.updatedAt}
+                        title={formatDateTime(l.updatedAt)}
+                        className="block text-xs text-muted-foreground tabular-nums"
+                      >
+                        {l.status === 'PENDING_REVIEW' ? formatDateTime(l.updatedAt) : formatRelative(l.updatedAt)}
+                      </time>
                     </div>
                   </div>
-
-                  {/* İlan sahibi (geniş liste) */}
-                  <div className="hidden min-w-0 items-center gap-2.5 @4xl:flex">
-                    <UserAvatar firstName={firstName} lastName={lastName} size="sm" />
-                    <div className="min-w-0 text-sm">
-                      <p className="truncate font-medium">{l.owner.name}</p>
-                      {l.owner.status === 'SUSPENDED' ? (
-                        <p className="text-xs font-medium text-red-700">Hesabı askıda</p>
-                      ) : (
-                        <p className="truncate text-xs text-muted-foreground">{l.owner.email}</p>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Durum (+ bekleme süresi) — kart düzeninde başlığın altında, sahibiyle tek satır */}
-                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5 pl-[4.875rem] sm:pl-[5.375rem] @4xl:mt-0 @4xl:flex-col @4xl:items-start @4xl:pl-0">
-                    {l.status === 'PENDING_REVIEW' ? (
-                      <WaitBadge since={l.updatedAt} />
-                    ) : (
-                      <ListingStatusBadge status={l.status} />
-                    )}
-                    <span className="min-w-0 text-xs break-words text-muted-foreground @4xl:hidden">
-                      {l.owner.name}
-                      {l.owner.status === 'SUSPENDED' && (
-                        <span className="font-medium text-destructive-strong"> · Hesabı askıda</span>
-                      )}
-                      {l.status !== 'PENDING_REVIEW' && <> · {formatRelative(l.updatedAt)}</>}
-                    </span>
-                  </div>
-
-                  {/* Bekleyende süre rozette yazılı; burada kesin tarih. Diğerlerinde "3 saat önce" gibi. */}
-                  <time
-                    dateTime={l.updatedAt}
-                    title={formatDateTime(l.updatedAt)}
-                    className="hidden text-sm text-muted-foreground tabular-nums @4xl:block"
-                  >
-                    {l.status === 'PENDING_REVIEW' ? formatDateTime(l.updatedAt) : formatRelative(l.updatedAt)}
-                  </time>
-                </div>
-                <ChevronRightIcon
-                  className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary"
-                  aria-hidden
-                />
-              </Link>
-            </li>
-          )
-        })}
-      </ul>
+                  <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground/70 group-hover:text-foreground" aria-hidden />
+                </Link>
+              </li>
+            )
+          })}
+        </ul>
+      </div>
+      <p className="mt-2 hidden items-center gap-1.5 text-xs text-muted-foreground pointer-fine:flex">
+        <Kbd>J</Kbd>
+        <Kbd>K</Kbd> satırlar arasında gezin · <Kbd>Enter</Kbd> ilanı açar
+      </p>
     </div>
+  )
+}
+
+function Kbd({ children }: { children: React.ReactNode }) {
+  return (
+    <kbd className="inline-grid h-5 min-w-5 place-items-center rounded border border-b-2 bg-card px-1 font-sans text-[0.6875rem] font-semibold text-muted-foreground">
+      {children}
+    </kbd>
   )
 }
 
 function ListSkeleton() {
   return (
-    <ul className="divide-y" aria-busy="true" aria-label="Yükleniyor">
+    <ul className="divide-y rounded-md border" aria-busy="true" aria-label="Yükleniyor">
       {Array.from({ length: 6 }, (_, i) => (
-        <li key={i} className="flex items-center gap-3.5 px-4 py-3">
-          <span className="size-[4.5rem] animate-pulse rounded-lg bg-muted" />
+        <li key={i} className="flex items-center gap-3 px-4 py-2.5">
+          <span className="size-12 animate-pulse rounded-sm bg-muted" />
           <span className="flex-1 space-y-2">
             <span className="block h-3.5 w-56 animate-pulse rounded bg-muted" />
             <span className="block h-3 w-36 animate-pulse rounded bg-muted/70" />

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { hasAtMostTwoDecimals } from '../locale-number.js';
 import { canTransition, type ListingStatus } from '../listing-status.js';
-import { CITY_NAMES } from '../cities.js';
+import { CITY_NAMES, cityByName } from '../cities.js';
 import { foldForSearch } from '../search-text.js';
 import type { CategoryFieldOption } from './categories.js';
 
@@ -375,6 +375,11 @@ export interface ListingForSubmit {
   title: string;
   description: string;
   price: number | null;
+  /**
+   * Kayıtlı ilanın para birimi (veritabanından gönderimde). Karar #69'dan beri yalnız TRY yazılır; karar #69 öncesinde dövizle kaydedilmiş taslak
+   * yeniden yazılmadan onaya giderse fiyat TL olarak yeniden istenir (karar #69). Formdan gelen içerikte verilmez (form hep TL'dir).
+   */
+  currency?: string;
   condition: string | null;
   city: string | null;
   /** Yayındaki ilanın düzenlemesinde verilmez: stok ayrı uçtan değişir ve yeniden onaya bağlı değildir */
@@ -406,11 +411,15 @@ export function checkListingForSubmit(
     errors.description = [`Açıklama en fazla ${limits.maxDescriptionLength} karakter olabilir`];
 
   if (l.price === null) errors.price = ['Fiyat girin'];
+  // Karar #69 öncesinin dövizli taslağı: tutar TL değildir, olduğu gibi onaya gidemez
+  else if (l.currency !== undefined && l.currency !== 'TRY') errors.price = ['Fiyatı TL olarak yeniden girin'];
   // Eski "Ücretsiz" (0) ilan yeniden onaya giderken fiyat istenir (karar #69)
   else if (l.price < LISTING_PRICE_MIN) errors.price = [`Fiyat en az ${LISTING_PRICE_MIN} TL olmalı`];
 
   if (!l.condition) errors.condition = ['Ürün durumunu seçin'];
   if (!l.city) errors.city = ['Şehir seçin'];
+  // Kayıtlı değer de 81 il listesinden olmalı (form ve şema zaten listeden yazar; eski ya da elle bozulmuş kayıt geçmesin)
+  else if (!cityByName(l.city)) errors.city = ['Şehri listeden seçin'];
   if (l.stock !== undefined && l.stock < 1) errors.stock = ['Satışa çıkacak ilanda stok en az 1 olmalı'];
 
   if (l.photoCount < 1) errors.photos = ['En az bir fotoğraf ekleyin'];

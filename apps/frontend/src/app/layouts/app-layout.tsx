@@ -73,7 +73,9 @@ export function AppFrame({
         className={cn(
           'flex-1 outline-none',
           !fullBleed && 'mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-10',
-          compactFooter && 'flex min-h-0 flex-col',
+          // Büyük alt bilgi açılışta ekranda görünmez (karar #76): içerik en az bir ekran boyu. Yoksa liste yüklenince alt bilgi
+          // aşağı itilir, sayfa zıplar (CLS). Kaydırmasız yasal sayfaların ince alt bilgisi bunun dışında.
+          compactFooter ? 'flex min-h-0 flex-col' : 'min-h-svh',
         )}
       >
         {children}

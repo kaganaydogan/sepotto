@@ -69,7 +69,7 @@ test.describe('üye', () => {
     ['dizüstü', 1366],
     ['geniş ekran', 1920],
   ] as const) {
-    test(`${label} (${width} px): yazı tam boy; içerik ve alt bilgi aynı hizada, üst menü tam genişlikte`, async ({ page }) => {
+    test(`${label} (${width} px): yazı tam boy; içerik ve alt bilgi aynı hizada, üst menü (geniş ekranda ortalı kapsül) doğru yerde`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 })
       await page.goto('/ilanlar')
       const title = page.getByRole('heading', { level: 1 })
@@ -79,8 +79,15 @@ test.describe('üye', () => {
       const left = (await title.boundingBox())?.x ?? 0
       const logo = await page.getByRole('banner').getByRole('link', { name: /Ana Sayfa$/ }).boundingBox()
       const footer = await page.getByRole('contentinfo').getByRole('img').or(page.getByRole('contentinfo').locator('img')).first().boundingBox()
-      // Üst menü ekranın kenarına yakın durur, içerik daha içeride (karar #61); tablette logonun solunda menü düğmesi var
-      if (width >= 1024) expect(logo?.x ?? 0, 'üst menü tam genişlikte').toBeLessThanOrEqual(40)
+      // Tablette üst menü tam genişlikte, logonun solunda menü düğmesi var (karar #61). Geniş ekranda iki katlı kapsül sayfanın
+      // ortasında, kenarlardan içeride (karar #76): iki yandaki boşluk eşit, logo kapsülün içinde
+      if (width >= 1024) {
+        const capsule = (await page.locator('.site-capsule').boundingBox())!
+        const page_ = await page.evaluate(() => document.documentElement.clientWidth)
+        expect(Math.abs(capsule.x - (page_ - capsule.x - capsule.width)), 'kapsül ortalı').toBeLessThanOrEqual(2)
+        expect(capsule.x, 'kapsül kenardan içeride').toBeGreaterThanOrEqual(39)
+        expect(logo!.x, 'logo kapsülün içinde').toBeGreaterThan(capsule.x)
+      }
       expect(Math.abs((footer?.x ?? 0) - left), 'alt bilgi ile içerik aynı hizada').toBeLessThanOrEqual(2)
 
       // Dizüstü ve masaüstünde iki yanda boşluk; tablet ve küçük dizüstünde ekran tam kullanılır
@@ -164,7 +171,8 @@ test.describe('yönetim', () => {
         const hidden = await title.evaluate((el) => Math.max(el.scrollHeight - el.clientHeight, el.scrollWidth - el.clientWidth))
         // 360 px altında en uzun adlar iki satırdan sonra kısalabilir
         if (width >= 360) expect.soft(hidden, `${where}: ad kesilmez`).toBeLessThanOrEqual(1)
-        const price = row.getByText('1.234.567 TL')
+        // Fiyat dar düzende başlığın altında, geniş tabloda kendi sütununda: görünen hangisiyse
+        const price = row.getByText('1.234.567 TL').filter({ visible: true })
         const name = row.getByText(owner).filter({ visible: true })
         await expect(name, where).toHaveCount(1)
         await expect(row.getByText('Hesabı askıda').filter({ visible: true }), where).toHaveCount(1)

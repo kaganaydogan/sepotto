@@ -7,18 +7,21 @@ import {
   MODERATION_ACTIONS,
   MODERATION_STATUSES,
   canTransition,
+  cityByName,
   foldForSearch,
   type AdminListingDetail,
   type AdminListingListItem,
   type AdminListingListQuery,
   type AdminListingListResponse,
   type AdminListingSummary,
+  type AdminNextPendingResponse,
   type AttributeValue,
   type Currency,
   type ListingHistoryEntry,
   type ListingStatus,
   type ModerationAction,
   type ModerationStatus,
+  type OwnerPast,
 } from '@sepotto/shared';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -35,6 +38,12 @@ const AUDIT_TARGET = 'listing';
 /** Yönetimde yalnız bu durumlar görünür: taslak sahibinin özel çalışması (karar #40), silinen görünümden kalkmış. */
 const VISIBLE: Prisma.ListingWhereInput = { status: { in: [...MODERATION_STATUSES] } };
 
+/** Satış koşulu (karar #69): fiyat TL, şehir 81 il listesinden. Onaya gönderme (checkListingForSubmit) ile aynı kural. */
+const isSellable = (l: { currency: string; city: string | null }) => l.currency === 'TRY' && !!l.city && !!cityByName(l.city);
+
+/** Reddi ve kaldırması olmayan satıcı */
+const NO_PAST: OwnerPast = { rejected: 0, removed: 0 };
+
 const PHOTO_ORDER: Prisma.ListingPhotoOrderByWithRelationInput[] = [{ sortOrder: 'asc' }, { id: 'asc' }];
 
 /** Yanıta giren alanlar AÇIKÇA seçilir: sahibin parolası, oturumları, telefonu hiçbir zaman seçilmez. */
@@ -47,6 +56,9 @@ const LIST_SELECT = {
   status: true,
   price: true,
   currency: true,
+  condition: true,
+  brand: true,
+  city: true,
   updatedAt: true,
   category: { select: { name: true, parent: { select: { name: true } } } },
   photos: { orderBy: PHOTO_ORDER, take: 1, select: { id: true } },
@@ -137,7 +149,31 @@ export class ModerationService {
     for (const g of groups) if (isModerationStatus(g.status)) counts[g.status] = g._count._all;
     const total = query.status ? counts[query.status] : Object.values(counts).reduce((a, b) => a + b, 0);
 
-    return { items: rows.map(toListItem), total, page: query.page, pageSize, counts };
+    // Satıcının geçmişi (karar #75): sayfadaki bütün satıcılar için tek sorguda (satır başına sorgu yok)
+    const past = await this.ownerPast([...new Set(rows.map((r) => r.owner.id))]);
+    return { items: rows.map((r) => toListItem(r, past.get(r.owner.id) ?? NO_PAST)), total, page: query.page, pageSize, counts };
+  }
+
+  /**
+   * Satıcıların geçmişi (karar #75): durum geçmişinden HİÇ reddedilmiş ve yayından kaldırılmış FARKLI ilan sayısı. İlanın bugünkü
+   * durumuna bakılmaz: reddedilip düzeltilen ve yeniden gönderilen ya da sonradan silinen ilan da sayılır (tekrarlayan ihlal
+   * gizlenmesin). Aynı ilan iki kez reddedildiyse bir kez sayılır. Tek sorgu; liste sayfasında en çok ADMIN_LISTINGS_PAGE_SIZE satıcı.
+   */
+  private async ownerPast(ownerIds: string[]): Promise<Map<string, OwnerPast>> {
+    const out = new Map<string, OwnerPast>();
+    if (!ownerIds.length) return out;
+    const rows = await this.prisma.listingStatusHistory.findMany({
+      where: { toStatus: { in: ['REJECTED', 'REMOVED'] }, listing: { ownerId: { in: ownerIds } } },
+      distinct: ['listingId', 'toStatus'],
+      select: { toStatus: true, listing: { select: { ownerId: true } } },
+    });
+    for (const h of rows) {
+      const p = out.get(h.listing.ownerId) ?? { ...NO_PAST };
+      if (h.toStatus === 'REJECTED') p.rejected++;
+      else p.removed++;
+      out.set(h.listing.ownerId, p);
+    }
+    return out;
   }
 
   /** Yönetim paneli sayacı, yan menü rozeti, bildirim zili. Liste ucuyla aynı koşullardan hesaplanır. */
@@ -161,14 +197,15 @@ export class ModerationService {
 
     // Durum geçmişindeki kişilerin adları (geçmiş tablosu yalnız kimlik tutar), sahibin ilan sayıları, kuyruk yeri
     const actorIds = [...new Set(row.statusHistory.map((h) => h.actorId))];
-    const [actors, ownerGroups, queue] = await Promise.all([
+    const [actors, ownerGroups, queue, past] = await Promise.all([
       this.prisma.user.findMany({ where: { id: { in: actorIds } }, select: { id: true, firstName: true, lastName: true } }),
       this.prisma.listing.groupBy({
         by: ['status'],
         where: { AND: [VISIBLE, { ownerId: row.ownerId }] },
         _count: { _all: true },
       }),
-      row.status === 'PENDING_REVIEW' ? this.queuePosition(row.id, row.updatedAt) : null,
+      row.status === 'PENDING_REVIEW' ? this.queuePosition(viewer.id, row.id, row.updatedAt) : null,
+      this.ownerPast([row.ownerId]),
     ]);
     const listingCounts = Object.fromEntries(MODERATION_STATUSES.map((s) => [s, 0])) as Record<ModerationStatus, number>;
     for (const g of ownerGroups) if (isModerationStatus(g.status)) listingCounts[g.status] = g._count._all;
@@ -212,6 +249,7 @@ export class ModerationService {
         status: row.owner.status,
         memberSince: row.owner.createdAt.toISOString(),
         listingCounts,
+        past: past.get(row.ownerId) ?? NO_PAST,
       },
       queue,
       publishedAt: row.publishedAt?.toISOString() ?? null,
@@ -233,17 +271,32 @@ export class ModerationService {
       ),
       allowedActions: isOwnListing
         ? []
-        : MODERATION_ACTIONS.filter((a) => canTransition(a, row.status) && (a !== 'APPROVE' || categoryActive)),
+        : MODERATION_ACTIONS.filter((a) => canTransition(a, row.status) && (a !== 'APPROVE' || (categoryActive && isSellable(row)))),
       isOwnListing,
     };
   }
 
   /**
-   * Onay bekleyen ilanın kuyruktaki yeri. Sıra listeyle aynı: önce gönderilme zamanı (updatedAt), eşitse kimlik.
-   * Önceki/sonraki bağlantıları moderatörün listeye dönmeden sırayla ilerlemesi içindir.
+   * Karardan sonra sıradaki ilan (karar #75, #76): onay kuyruğunda, liste ile aynı sırayla (ilk gönderilen önce), moderatörün
+   * kendi ilanı (karar veremez) ve az önce karar verilen ilan dışındaki ilk ilan. Tek sorgu; sayfalamaya bağlı değil.
    */
-  private async queuePosition(id: string, updatedAt: Date) {
+  async nextPending(viewer: AuthUser, exclude: string | undefined): Promise<AdminNextPendingResponse> {
+    const row = await this.prisma.listing.findFirst({
+      where: { status: 'PENDING_REVIEW', ownerId: { not: viewer.id }, ...(exclude && { id: { not: exclude } }) },
+      orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }],
+      select: { id: true },
+    });
+    return { id: row?.id ?? null };
+  }
+
+  /**
+   * Onay bekleyen ilanın kuyruktaki yeri. Sıra listeyle aynı: önce gönderilme zamanı (updatedAt), eşitse kimlik.
+   * Önceki/sonraki bağlantıları moderatörün listeye dönmeden sırayla ilerlemesi içindir: "sıradaki ilan" (`nextPending`) gibi
+   * moderatörün KENDİ ilanını atlar (karar veremez; telefondaki "Atla" onda durmasın). Yer ve toplam bütün kuyruğu sayar.
+   */
+  private async queuePosition(viewerId: string, id: string, updatedAt: Date) {
     const pending: Prisma.ListingWhereInput = { status: 'PENDING_REVIEW' };
+    const others: Prisma.ListingWhereInput = { ownerId: { not: viewerId } };
     const before: Prisma.ListingWhereInput = {
       OR: [{ updatedAt: { lt: updatedAt } }, { updatedAt, id: { lt: id } }],
     };
@@ -254,12 +307,12 @@ export class ModerationService {
       this.prisma.listing.count({ where: pending }),
       this.prisma.listing.count({ where: { AND: [pending, before] } }),
       this.prisma.listing.findFirst({
-        where: { AND: [pending, before] },
+        where: { AND: [pending, others, before] },
         orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
         select: { id: true },
       }),
       this.prisma.listing.findFirst({
-        where: { AND: [pending, after] },
+        where: { AND: [pending, others, after] },
         orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }],
         select: { id: true },
       }),
@@ -297,6 +350,8 @@ export class ModerationService {
           ownerId: true,
           publishedAt: true,
           updatedAt: true,
+          currency: true,
+          city: true,
           owner: { select: { firstName: true, lastName: true, email: true } },
           category: { select: { isActive: true, parent: { select: { isActive: true } } } },
         },
@@ -314,6 +369,15 @@ export class ModerationService {
           409,
           'CATEGORY_INACTIVE',
           'Bu ilanın kategorisi kapatılmış; onaylanırsa kimse göremez. İlanı gerekçesiyle reddedin, sahibi yeni kategori seçip yeniden göndersin.',
+        );
+      }
+      // Satış koşulu (karar #69, #76): fiyat TL, şehir 81 il listesinden. Onaya gönderme bunu denetler; karar #69 öncesinden kuyrukta kalmış
+      // ilan onaylansa "Yayında" görünür ama hiçbir listede çıkmazdı (LISTED_WHERE TL ister)
+      if (action === 'APPROVE' && !isSellable(l)) {
+        throw new ApiException(
+          409,
+          'LISTING_INCOMPLETE',
+          'İlan satış koşullarını karşılamıyor: fiyat TL, şehir listeden olmalı. İlanı gerekçesiyle reddedin, sahibi düzeltip yeniden göndersin.',
         );
       }
 
@@ -406,7 +470,10 @@ function labelAttributes(
   ];
 }
 
-function toListItem(row: Prisma.ListingGetPayload<{ select: typeof LIST_SELECT }>): AdminListingListItem {
+function toListItem(
+  row: Prisma.ListingGetPayload<{ select: typeof LIST_SELECT }>,
+  past: AdminListingListItem['owner']['past'],
+): AdminListingListItem {
   const cover = row.photos[0];
   return {
     id: row.id,
@@ -415,6 +482,9 @@ function toListItem(row: Prisma.ListingGetPayload<{ select: typeof LIST_SELECT }
     status: row.status,
     price: row.price === null ? null : row.price.toNumber(),
     currency: row.currency as Currency,
+    condition: row.condition,
+    brand: row.brand,
+    city: row.city,
     categoryPath: row.category
       ? [row.category.parent?.name, row.category.name].filter(Boolean).join(' › ')
       : null,
@@ -425,6 +495,7 @@ function toListItem(row: Prisma.ListingGetPayload<{ select: typeof LIST_SELECT }
       name: `${row.owner.firstName} ${row.owner.lastName}`,
       email: row.owner.email,
       status: row.owner.status,
+      past,
     },
     updatedAt: row.updatedAt.toISOString(),
   };

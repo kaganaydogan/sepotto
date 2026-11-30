@@ -107,6 +107,8 @@ export const router = createBrowserRouter([
           {
             // İlan Detay (ilan numarasıyla, karar #53). Yalnız yayındaki ilan açılır.
             path: '/ilan/:no',
+            // Beyaz zemin (vitrin dili, karar #71, #74); genişlik sitenin ana kapsayıcısı
+            handle: { plain: true },
             lazy: () =>
               import('@/features/listing-detail/listing-detail-page').then((m) => ({ Component: m.ListingDetailPage })),
           },

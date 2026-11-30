@@ -228,20 +228,46 @@ export class SearchService {
       }
       if (total > 0) counts[main.id] = total;
     }
-    const shelves = await Promise.all(
-      mains
-        .filter((main) => counts[main.id])
-        .map(async (main) => {
-          const rows = await this.prisma.listing.findMany({
-            where: { AND: [LISTED_WHERE, { categoryId: { in: [main.id, ...main.children.map((c) => c.id)] } }] },
-            select: SEARCH_ITEM_SELECT,
-            orderBy: ORDER.newest,
-            take: HOME_SHELF_SIZE,
-          });
-          return { categoryId: main.id, total: counts[main.id], items: rows.map((r) => toSearchItem(r, viewer)) };
-        }),
+    const [shelves, covers] = await Promise.all([
+      Promise.all(
+        mains
+          .filter((main) => counts[main.id])
+          .map(async (main) => {
+            const rows = await this.prisma.listing.findMany({
+              where: { AND: [LISTED_WHERE, { categoryId: { in: [main.id, ...main.children.map((c) => c.id)] } }] },
+              select: SEARCH_ITEM_SELECT,
+              orderBy: ORDER.newest,
+              take: HOME_SHELF_SIZE,
+            });
+            return { categoryId: main.id, total: counts[main.id], items: rows.map((r) => toSearchItem(r, viewer)) };
+          }),
+      ),
+      this.categoryCovers(),
+    ]);
+    return { shelves, counts, covers };
+  }
+
+  /**
+   * Kategori görseli (üst menünün kategori paneli, karar #76): her kategoride fotoğrafı olan EN YENİ listelenen ilanın kapağı. Rafın
+   * beş ilanından bağımsızdır. Kategori sayısından bağımsız iki sorgu: önce kategori başına en yeni yayın tarihi, sonra o ilanların
+   * kapakları. Görünürlük kuralı aramayla aynı (`LISTED_WHERE`): yalnız herkesin görebildiği ilanın fotoğrafı.
+   */
+  private async categoryCovers(): Promise<Record<string, string>> {
+    const withPhoto: Prisma.ListingWhereInput = { AND: [LISTED_WHERE, { photos: { some: {} } }] };
+    const latest = await this.prisma.listing.groupBy({ by: ['categoryId'], where: withPhoto, _max: { publishedAt: true } });
+    const pairs = latest.flatMap((g) =>
+      g.categoryId && g._max.publishedAt ? [{ categoryId: g.categoryId, publishedAt: g._max.publishedAt }] : [],
     );
-    return { shelves, counts };
+    if (pairs.length === 0) return {};
+    const rows = await this.prisma.listing.findMany({
+      where: { AND: [withPhoto, { OR: pairs }] },
+      orderBy: ORDER.newest,
+      select: { categoryId: true, photos: { orderBy: PHOTO_ORDER, take: 1, select: { id: true } } },
+    });
+    const covers: Record<string, string> = {};
+    // Aynı anda yayımlanmış iki ilan varsa sıralamadaki ilki (aramadaki "en yeni" ile aynı)
+    for (const r of rows) if (r.categoryId && !covers[r.categoryId] && r.photos[0]) covers[r.categoryId] = photoUrl(r.photos[0].id, 'sm');
+    return covers;
   }
 }
 

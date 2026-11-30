@@ -93,6 +93,10 @@
     --showcase-from: oklch(0.951 0.019 172.4);
     --showcase-mid: oklch(0.970 0.017 128.5);
     --showcase-to: oklch(0.973 0.037 84.6);
+    /* Üst menü kapsülü (karar #76): beyaz içeriğin üstünde açık nane (#E8F2EE), renkli bandın üstünde beyaz (card).
+       --header-space: geniş ekranda kapsülün sayfanın üstünde kapladığı yer (üst boşluk + iki kat + ara çizgi); menu-band.ts aynı hesabı kullanır */
+    --capsule: oklch(0.954 0.012 167);
+    --header-space: calc(0.75rem + 2.875rem + 2.125rem + 1px);
     --secondary: oklch(0.962 0.012 192);
     --secondary-foreground: oklch(0.437 0.072 193.5);
     --muted: oklch(0.973 0.004 192);

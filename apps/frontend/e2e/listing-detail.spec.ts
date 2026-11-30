@@ -4,7 +4,8 @@ import { expect, REMOVE_REASON, test, uniq } from './support/fixtures.ts'
 import { runData, sessionFile } from './support/run-data.ts'
 
 /**
- * İlan Detay — temel akış kullanıcının gördüğü hâliyle (karar #53).
+ * İlan Detay — temel akış kullanıcının gördüğü hâliyle (karar #53); ürün
+ * bilgisi, stok ve "Tükendi" (karar #69, #74).
  * İlanı "owner" (Ayla Sınar) verir, "other" (Kerem Öztürk) bakar. Görünürlük kurallarının bütün durumları
  * (taslak, bekleyen, pasif, askıdaki sahip...) backend testinde: `apps/backend/test/listing-detail.e2e-spec.ts`.
  */
@@ -12,11 +13,13 @@ import { runData, sessionFile } from './support/run-data.ts'
 test.use({ storageState: sessionFile('other') })
 
 const summary = (page: Page) => page.getByRole('complementary', { name: 'İlan özeti' })
-const facts = (page: Page) => page.getByRole('region', { name: 'İlan bilgileri' })
+const facts = (page: Page) => page.getByRole('region', { name: 'Ürün bilgileri' })
 /** Bilgi tablosundaki bir satırın değeri ("Hafıza" → "128 GB") */
 const fact = (page: Page, label: string) =>
   facts(page).locator('div').filter({ has: page.getByRole('term').getByText(label, { exact: true }) }).getByRole('definition')
-const mainPhoto = (page: Page) => page.getByRole('button', { name: /fotoğrafı tam ekran aç$/ }).getByRole('img')
+/** Kapak (geniş ekranda alt alta fotoğrafların ilki, telefonda şeridin ilki: hangisi görünüyorsa) */
+const mainPhoto = (page: Page) => page.getByRole('button', { name: '1. fotoğrafı tam ekran aç' }).getByRole('img')
+const addToCart = (page: Page) => summary(page).getByRole('button', { name: /^Sepete ekle/ })
 
 /** Görselin tarayıcıda gerçekten çizildiği (kırık resim değil) */
 async function expectLoaded(img: ReturnType<Page['locator']>) {
@@ -66,9 +69,10 @@ test('1. aramadan kart açılır: başlık, fiyat ve özellikler aynı ilana ait
   await expect(seller).toContainText('Üyelik tarihi:')
   await expect(page.getByText(runData().accounts.owner.email)).toHaveCount(0)
 
-  // Başkasının ilanı: mesaj/favori/şikâyet düğmeleri var (o görevlere kadar pasif), "sizin ilanınız" yok
-  await expect(summary(page).getByRole('button', { name: 'Mesaj Gönder' })).toBeDisabled()
-  await expect(summary(page).getByRole('button', { name: 'Şikâyet Et' })).toBeDisabled()
+  // Başkasının ilanı: sepet ve şikâyet düğmeleri var (o görevlere kadar pasif, nedeni yazılı), "sizin ilanınız" yok
+  await expect(addToCart(page)).toBeDisabled()
+  await expect(addToCart(page)).toHaveAccessibleDescription(/çok yakında/)
+  await expect(summary(page).getByRole('button', { name: 'Şikâyet et' })).toBeDisabled()
   await expect(summary(page).getByText('Bu sizin ilanınız')).toHaveCount(0)
 
   // Benzer ilanlar: aynı alt kategoriden diğer ilan, bu ilan değil
@@ -77,25 +81,25 @@ test('1. aramadan kart açılır: başlık, fiyat ve özellikler aynı ilana ait
   await expect(similar.getByRole('link', { name: listing.title })).toHaveCount(0)
 })
 
-test('2. kapak ve küçük fotoğraflar açılır; büyütme penceresi açılıp kapanır', async ({ page, createListing }) => {
+test('2. fotoğraflar alt alta açılır; büyüteç çalışır; büyütme penceresi açılıp kapanır', async ({ page, createListing }) => {
   const listing = await createListing({ title: `Galerili ilan ${uniq()}`, photos: 2 })
   await page.goto(`/ilan/${listing.number}`)
 
-  // Kapak ilk fotoğraf
-  await expect(page.getByText('1 / 2Kapak')).toBeVisible()
-  await expectLoaded(mainPhoto(page))
+  // İki fotoğraf da sayfada, kendi oranında; altyazıda sıra ve kapak
+  const photos = page.getByRole('list', { name: 'Fotoğraflar' })
+  await expect(photos.getByRole('img')).toHaveCount(2)
+  for (const img of await photos.getByRole('img').all()) await expectLoaded(img)
   await expect(mainPhoto(page)).toHaveAccessibleName(`${listing.title} — 1. fotoğraf`)
-  // Küçük resimler süs görseli (alt=""): düğmenin adı "2. fotoğrafı göster"
-  const thumbs = page.getByRole('list', { name: 'Fotoğraflar' }).locator('img')
-  await expect(thumbs).toHaveCount(2)
-  for (const t of await thumbs.all()) await expectLoaded(t)
+  await expect(photos.getByRole('listitem').first()).toContainText('01 / 02 · Kapak')
+  await expect(photos.getByRole('listitem').nth(1)).toContainText('02 / 02')
 
-  // Küçük fotoğrafa tıklayınca büyük fotoğraf değişir
-  const firstSrc = await mainPhoto(page).getAttribute('src')
-  await page.getByRole('button', { name: '2. fotoğrafı göster' }).click()
-  await expect(page.getByText('2 / 2', { exact: true })).toBeVisible()
-  await expect(mainPhoto(page)).not.toHaveAttribute('src', firstSrc!)
-  await expectLoaded(mainPhoto(page))
+  // Büyüteç: fare fotoğrafın üstündeyken resim büyür, çıkınca eski boyuna döner
+  const first = page.getByRole('button', { name: '1. fotoğrafı tam ekran aç' })
+  const lens = first.locator('span').first()
+  await first.hover()
+  await expect(lens).toHaveAttribute('style', /scale\(2\.1\)/)
+  await page.mouse.move(0, 0)
+  await expect(lens).not.toHaveAttribute('style', /scale/)
 
   // Büyütme penceresi: tıklayınca açılır, ok tuşuyla geçilir, Kapat ve Esc ile kapanır
   await page.getByRole('button', { name: '2. fotoğrafı tam ekran aç' }).click()
@@ -107,7 +111,7 @@ test('2. kapak ve küçük fotoğraflar açılır; büyütme penceresi açılıp
   await viewer.getByRole('button', { name: 'Kapat' }).click()
   await expect(viewer).toBeHidden()
 
-  await page.getByRole('button', { name: '1. fotoğrafı tam ekran aç' }).click()
+  await first.click()
   await expect(viewer).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(viewer).toBeHidden()
@@ -123,7 +127,8 @@ test.describe('3. bağlantı paylaşılır', () => {
     // Sahibi kendi ilanında: düğmeler yerine "Bu sizin ilanınız" ve Düzenle
     await page.goto(`/ilan/${listing.number}?kaynak=arama`)
     await expect(summary(page).getByText('Bu sizin ilanınız')).toBeVisible()
-    await expect(summary(page).getByRole('button', { name: 'Mesaj Gönder' })).toHaveCount(0)
+    await expect(addToCart(page)).toHaveCount(0)
+    await expect(summary(page).getByRole('button', { name: 'Şikâyet et' })).toHaveCount(0)
     await expect(summary(page).getByRole('link', { name: 'Düzenle' })).toHaveAttribute('href', `/ilanlarim/${listing.id}/duzenle`)
     await expect(page.getByRole('region', { name: 'Satıcı özetiniz' })).toContainText('Ayla S.')
 
@@ -140,7 +145,7 @@ test.describe('3. bağlantı paylaşılır', () => {
     await expect(other.getByRole('heading', { level: 1 })).toHaveText(listing.title)
     await expect(summary(other)).toContainText('750 TL')
     await expect(summary(other).getByText('Bu sizin ilanınız')).toHaveCount(0)
-    await expect(summary(other).getByRole('button', { name: 'Mesaj Gönder' })).toBeVisible()
+    await expect(addToCart(other)).toBeVisible()
     await expectLoaded(mainPhoto(other))
     await otherContext.close()
   })
@@ -186,6 +191,48 @@ test('4. ilan kaldırılınca eski ilan ve fotoğraf bağlantıları ikinci hesa
     const res = await page.goto(url)
     expect(res?.status(), url).toBe(404)
   }
+})
+
+test('5. ürün bilgisi: durum, marka, şehir ve stok görünür, aramaya bağlanır; stok bitince "Tükendi"', async ({
+  page,
+  api,
+  browser,
+  createListing,
+}) => {
+  const listing = await createListing({ title: `Ürün bilgili ilan ${uniq()}`, condition: 'NEW', brand: 'Bianchi', city: 'İzmir', stock: 3 })
+  await page.goto(`/ilan/${listing.number}`)
+
+  // Satın alma alanı: "● Sıfır · Bianchi", az kalan stok, şehir; marka ve şehir o süzgeçle aramayı açar
+  await expect(summary(page).getByRole('link', { name: 'Sıfır' })).toHaveAttribute('href', '/ilanlar?durum=sifir')
+  await expect(summary(page).getByRole('link', { name: 'Bianchi' })).toHaveAttribute('href', '/ilanlar?marka=bianchi')
+  await expect(summary(page).getByRole('link', { name: 'İzmir' })).toHaveAttribute('href', '/ilanlar?sehir=35')
+  await expect(summary(page)).toContainText('Son 3 adet')
+  await expect(fact(page, 'Durum')).toHaveText('Sıfır')
+  await expect(fact(page, 'Marka')).toHaveText('Bianchi')
+  await expect(fact(page, 'Şehir')).toHaveText('İzmir')
+  await expect(fact(page, 'Stok')).toHaveText('3 adet')
+  await expect(addToCart(page)).toBeDisabled()
+
+  // Satıcı stoğu 0'a indirir: sayfa açık kalır (paylaşılmış bağlantı ölmez), "Tükendi" yazar, ana eylem benzer ilanlar
+  const owner = await api('owner')
+  expect((await owner.patch(`/api/v1/my/listings/${listing.id}/stock`, { data: { stock: 0 } })).ok()).toBe(true)
+  await page.reload()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(listing.title)
+  await expect(summary(page)).toContainText('Tükendi')
+  await expect(summary(page)).toContainText('Satıcı stok eklerse yeniden satışa çıkar')
+  await expect(summary(page).getByRole('link', { name: 'Benzer ilanları gör' })).toBeVisible()
+  await expect(addToCart(page)).toHaveCount(0)
+  await expect(fact(page, 'Stok')).toHaveText('Tükendi')
+  await expect(page.getByText('Tükendi', { exact: true }).first()).toBeVisible()
+
+  // Sahibi kendi ilanında: stok bitti notu ve stok ekleme yolu (yeniden onay gerekmez)
+  const ownerContext = await browser.newContext({ storageState: sessionFile('owner') })
+  const mine = await ownerContext.newPage()
+  await mine.goto(`/ilan/${listing.number}`)
+  await expect(summary(mine)).toContainText('Stoğunuz bitti')
+  await expect(summary(mine)).toContainText('yeniden onay gerekmez')
+  await expect(summary(mine).getByRole('link', { name: 'Stok ekle' })).toHaveAttribute('href', '/ilanlarim?durum=yayinda')
+  await ownerContext.close()
 })
 
 test('bozuk veya olmayan ilan adresi "İlan bulunamadı" der', async ({ page }) => {

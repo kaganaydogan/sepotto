@@ -46,14 +46,18 @@ export function useLatestListings() {
 }
 
 /**
- * Ana sayfanın kategori rafları ve bölümlerin görünüp görünmeyeceği (karar #67), tek istek. Anahtarı aramayla aynı aileden:
+ * Ana sayfanın kategori rafları ve bölümlerin görünüp görünmeyeceği (karar #67), tek istek; üst menünün kategori paneli de bunu okur. Anahtarı aramayla aynı aileden:
  * `refreshPublicListings` bunu da yeniler. `staleTime: 0`: kaldırılan ilan önbellekten gelmesin.
+ * `menu`: üst menünün kategori paneli (karar #76): yalnız panel ilk açılınca istenir; sayfa ana sayfa değilken her sekme dönüşünde
+ * bütün rafları yeniden istemesin diye 1 dakika taze sayılır (yayın değişince `refreshPublicListings` yine yeniler).
  */
-export function useHomeShelves() {
+export function useHomeShelves(enabled = true, menu = false) {
   return useQuery({
     queryKey: [KEY, 'home'],
     queryFn: () => api<HomeShelvesResponse>('/listings/home'),
-    staleTime: 0,
+    staleTime: menu ? 60_000 : 0,
+    refetchOnWindowFocus: !menu,
+    enabled,
   })
 }
 

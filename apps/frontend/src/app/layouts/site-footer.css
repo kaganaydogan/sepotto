@@ -1,0 +1,26 @@
+/*
+ * Alt bilginin en altındaki büyük marka yazısı (karar #76): zemine çok az açık, sayfanın altından taşar (harflerin
+ * alt kısmı kesilir). Fareyle bir harfin üzerine gelince o harf hafifçe kalkar. Yalnız transform ve renk geçer.
+ * Windows'un "animasyon efektleri" ayarına bakmaz (karar #60).
+ */
+.footer-word {
+  display: flex;
+  justify-content: center;
+  margin-bottom: -0.2em;
+  font-size: clamp(3.5rem, 22vw, 21rem); /* dar telefonda da yazının tamamı sığar */
+  font-weight: 800;
+  letter-spacing: -0.07em;
+  line-height: 0.8;
+  color: color-mix(in oklch, white 6%, transparent);
+  user-select: none;
+}
+.footer-word span {
+  display: inline-block;
+  transition:
+    transform 600ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 300ms;
+}
+.footer-word span:hover {
+  transform: translateY(-0.12em);
+  color: color-mix(in oklch, white 16%, transparent);
+}

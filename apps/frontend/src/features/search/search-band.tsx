@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef } from 'react'
 import { Link } from 'react-router'
 import { ChevronLeftIcon } from 'lucide-react'
 import type { CategoryOption } from '@sepotto/shared'
+import { useMenuBand } from '@/app/layouts/menu-band'
 import { cn } from '@/lib/utils'
 import { findCategory, searchPageHref, withFilter, type SearchFilters } from './search-params'
 import { useCountUp } from './search-motion'
@@ -25,11 +26,13 @@ export function SearchBand({
   counts: Record<string, number> | undefined
 }) {
   const shown = useCountUp(total)
+  const ref = useRef<HTMLElement>(null)
+  useMenuBand(ref)
   const selected = findCategory(categories, filters.kategori)
   const href = (kategori: string | undefined) => searchPageHref(withFilter(filters, { kategori }))
 
   return (
-    <section aria-label="Arama başlığı" className="search-band">
+    <section ref={ref} aria-label="Arama başlığı" className="search-band">
       <Glow />
       <div className="mx-auto w-full max-w-7xl px-4 py-5 sm:px-6 sm:py-7">
         <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-2">

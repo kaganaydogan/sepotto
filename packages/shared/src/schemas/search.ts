@@ -246,4 +246,9 @@ export interface HomeShelvesResponse {
   shelves: { categoryId: string; total: number; items: SearchListingItem[] }[];
   /** Yayında ilanı olan ana ve alt kategoriler: kimlik → ilan sayısı */
   counts: Record<string, number>;
+  /**
+   * Kategori görseli (üst menünün kategori paneli, karar #76): kimlik → o kategoride fotoğrafı olan en yeni listelenen ilanın kapağı
+   * (küçük boy). Rafın beş ilanından bağımsızdır; fotoğraflı ilanı olmayan kategori yoktur (simge gösterilir).
+   */
+  covers: Record<string, string>;
 }
