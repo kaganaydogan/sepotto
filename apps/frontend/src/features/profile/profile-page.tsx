@@ -35,7 +35,7 @@ export function ProfilePage() {
             <EmptyState
               icon={UserXIcon}
               title="Profil bulunamadı"
-              description={`Hesabınıza ulaşılamadı. Sorun sürerse: ${BRAND.support}`}
+              description={`Hesabınıza ulaşılamadı. Sorun sürerse ${BRAND.supportEmail} adresine yazın.`}
             >
               <Button asChild variant="outline">
                 <Link to="/">

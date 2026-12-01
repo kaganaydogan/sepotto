@@ -190,7 +190,7 @@ function RulesDialog() {
         <DialogFooter className="items-center gap-3 sm:justify-between">
           <p className="text-sm text-muted-foreground">
             Ayrıntılar:{' '}
-            <Link to="/kullanim-kosullari" target="_blank" className="font-semibold text-foreground underline underline-offset-[.28em] hover:text-primary">
+            <Link to="/kullanim-kosullari#ilan-kurallari" target="_blank" className="font-semibold text-foreground underline underline-offset-[.28em] hover:text-primary">
               Kullanım Koşulları
             </Link>
           </p>

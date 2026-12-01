@@ -42,7 +42,7 @@ async function openDialog(page: Page, button: string, title: string) {
   await dialog.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)))
 }
 
-test('Kayıt Ol metin penceresi: bölümler menüden seçilir, kaymaz, taşmaz; onay kutuyu işaretler', async ({ page }) => {
+test('Kayıt Ol metin penceresi: tam metin pencerenin içinde parmakla kayar, düğmeler yerinde kalır, taşmaz; onay kutuyu işaretler', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 })
   await page.goto('/kayit')
   for (const [name, confirm, checked] of [
@@ -51,22 +51,18 @@ test('Kayıt Ol metin penceresi: bölümler menüden seçilir, kaymaz, taşmaz; 
   ] as const) {
     await openDialog(page, name, name)
     const dialog = page.getByRole('dialog', { name })
-    const menu = dialog.getByRole('button', { name: /^Bölüm seç/ })
-    for (let i = 0; i < 6; i++) {
-      await menu.tap()
-      const item = page.getByRole('menuitem').nth(i)
-      const title = (await item.textContent()) ?? ''
-      await item.tap()
-      await expect(dialog.getByRole('heading', { level: 3 })).toHaveText(title)
-      await expect(page.getByRole('menu')).toHaveCount(0)
-      await dialog.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)))
-      await expectNoHorizontalOverflow(page, `Kayıt Ol › ${name} › ${title}`)
-      await expectNoBrokenWords(page, `Kayıt Ol › ${name} › ${title}`)
-      const extra = await dialog.evaluate((el) => Math.max(...[el, ...el.querySelectorAll('[aria-live] > div')].map((e) => e.scrollHeight - e.clientHeight)))
-      expect.soft(extra, `${name} › ${title}: kaydırma yok`).toBeLessThanOrEqual(0)
-    }
+    const text = dialog.getByRole('region', { name: `${name} metni` })
+    await expectNoHorizontalOverflow(page, `Kayıt Ol › ${name}`)
+    await expectNoBrokenWords(page, `Kayıt Ol › ${name}`)
+    // Parmakla kaydırma: sayfa değil pencerenin metni kayar, son bölüme ulaşılır
+    const box = (await text.boundingBox())!
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + 20)
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Input.synthesizeScrollGesture', { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height - 20), yDistance: -4000, speed: 4000 })
+    await expect.poll(() => text.evaluate((el) => el.scrollTop)).toBeGreaterThan(200)
+    await expect(dialog.getByRole('button', { name: confirm })).toBeInViewport({ ratio: 1 })
     // Parmakla basılan düğmeler yeterince büyük
-    for (const target of [dialog.getByRole('button', { name: confirm }), dialog.getByRole('button', { name: 'Pencereyi kapat' }), menu]) {
+    for (const target of [dialog.getByRole('button', { name: confirm }), dialog.getByRole('button', { name: 'Pencereyi kapat' })]) {
       expect((await target.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
     }
     await dialog.getByRole('button', { name: confirm }).tap()
@@ -77,7 +73,8 @@ test('Kayıt Ol metin penceresi: bölümler menüden seçilir, kaymaz, taşmaz; 
 
 test.describe('yatay taşma yok', () => {
   test('ziyaretçi ekranları', async ({ page }) => {
-    for (const path of ['/giris', '/kayit', '/sifremi-unuttum', '/eposta-dogrula', '/kullanim-kosullari', '/aydinlatma-metni']) await visit(page, path)
+    for (const path of ['/giris', '/kayit', '/sifremi-unuttum', '/eposta-dogrula', '/kullanim-kosullari', '/aydinlatma-metni', '/cerez-politikasi', '/satis-ve-iade'])
+      await visit(page, path)
     // Şifremi Unuttum'un sonuç ekranı (uzun e-posta adresiyle) ve Yeni Şifre'nin "bağlantı geçersiz" ekranı
     await visit(page, '/sifremi-unuttum')
     await page.getByLabel('E-posta').fill(`ui-test-${runData().runId}-cok-uzun-bir-ad-soyad-adresi@sepotto.test`)
@@ -392,11 +389,13 @@ test.describe('üye, telefonda', () => {
     }
     await openMenu()
     await expectNoHorizontalOverflow(page, 'Ana sayfa › mobil menü')
-    await expect(menu).toContainText('site yönetimine başvurabilirsiniz')
+    await expect(menu).toContainText('destek.sepotto@gmail.com')
 
     const targets: [string, string, string][] = [
       ['Kullanım Koşulları', '/kullanim-kosullari', 'Kullanım Koşulları'],
       ['Aydınlatma Metni', '/aydinlatma-metni', 'Aydınlatma Metni'],
+      ['Çerez Politikası', '/cerez-politikasi', 'Çerez Politikası'],
+      ['Satış ve İade Koşulları', '/satis-ve-iade', 'Satış ve İade Koşulları'],
     ]
     for (const [link, url, heading] of targets) {
       await openMenu()
@@ -407,7 +406,7 @@ test.describe('üye, telefonda', () => {
     }
 
     await page.goto('/')
-    await expect(footer).toContainText('site yönetimine başvurabilirsiniz')
+    await expect(footer).toContainText('destek.sepotto@gmail.com')
     for (const [link, url, heading] of [...targets, ['İlan Ver', '/ilan-ver', 'Ürününüz hangi kategoride?'], ['Tüm ilanlar', '/ilanlar', 'Tüm ilanlar'], ['İlanlarım', '/ilanlarim', 'İlanlarım']]) {
       await page.goto('/')
       await footer.getByRole('link', { name: link, exact: true }).tap()

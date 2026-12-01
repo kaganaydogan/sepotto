@@ -2,7 +2,7 @@
  * Kayıt formu şeması (@sepotto/shared). Aynı şemayı web formu da kullandığı için
  * buradaki her kural tarayıcıda da aynen geçerlidir.
  */
-import { registerSchema } from '@sepotto/shared';
+import { LEGAL_VERSION, registerRequestSchema, registerSchema } from '@sepotto/shared';
 
 const valid = {
   firstName: '  Ayşe Nur ',
@@ -82,5 +82,20 @@ describe('kayıt şeması', () => {
     expect(errorsOf({ ...valid, acceptTerms: false }).acceptTerms).toEqual([
       'Kullanım koşullarını kabul etmelisiniz',
     ]);
+  });
+});
+
+describe('kayıt isteği şeması (karar #77)', () => {
+  it('formun gösterdiği metin sürümünü ister; form şeması istemez (form ekranında böyle bir alan yok)', () => {
+    expect(registerSchema.safeParse(valid).success).toBe(true);
+    expect(registerRequestSchema.safeParse(valid).success).toBe(false);
+    const data = registerRequestSchema.parse({ ...valid, termsVersion: LEGAL_VERSION, termsAcceptedAt: '1999-01-01' });
+    expect(data.termsVersion).toBe(LEGAL_VERSION);
+    expect(data).not.toHaveProperty('termsAcceptedAt'); // kabul zamanını yalnız sunucu yazar
+  });
+
+  it('şifre eşleşmesi istek şemasında da denetlenir', () => {
+    const result = registerRequestSchema.safeParse({ ...valid, termsVersion: LEGAL_VERSION, passwordConfirm: 'Baska1234' });
+    expect(result.success).toBe(false);
   });
 });

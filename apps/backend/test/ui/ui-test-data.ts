@@ -248,7 +248,7 @@ async function setup(dir: string, ownerPid: number) {
   };
   // Kayıt testleri bu adresleri formdan açar (auth.spec.ts: kayıt + "şifreler uyuşmuyor"); temizlik onları da tam adresle bulur
   const registerEmail = email('kayit');
-  const formEmails = [registerEmail, email('uyusmaz')];
+  const formEmails = [registerEmail, email('uyusmaz'), email('eski-surum')];
 
   const manifest: Manifest = {
     runId,

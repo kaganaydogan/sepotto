@@ -4,7 +4,7 @@ import type { Request, Response } from 'express';
 import {
   forgotPasswordSchema,
   loginSchema,
-  registerSchema,
+  registerRequestSchema,
   resendVerificationSchema,
   resetPasswordSchema,
   resetTokenSchema,
@@ -12,7 +12,7 @@ import {
   verifyTokenSchema,
   type ForgotPasswordInput,
   type LoginInput,
-  type RegisterInput,
+  type RegisterRequest,
   type ResendVerificationInput,
   type ResetPasswordInput,
   type ResetTokenInfo,
@@ -73,7 +73,7 @@ export class AuthController {
   @Public()
   @Throttle({ default: REGISTER_THROTTLE })
   @Post('register')
-  register(@Body({ schema: registerSchema }) body: RegisterInput) {
+  register(@Body({ schema: registerRequestSchema }) body: RegisterRequest) {
     return this.auth.register(body);
   }
 

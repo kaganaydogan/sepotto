@@ -438,3 +438,21 @@ test('fiyat yardımcısı: kategoride yeterli ilan varsa benzer ilanların fiyat
   await expect(note).toContainText(/\d[\d.]* – [\d.]+ TL/)
   await expect(note).toContainText(/\(.+, \d+ ilan\)/)
 })
+
+test('canlı kart kısa dizüstü ekranında da kaydırırken yanında kalır, alt çubuğun arkasına girmez', async ({ page }) => {
+  // 1366×657: dizüstünde tarayıcı çubukları düşülünce kalan alan; 1280×560: kart sığmaz, sayfayla kayıp çubuğun üstünde durur
+  for (const height of [657, 560]) {
+    await page.setViewportSize({ width: height === 657 ? 1366 : 1280, height })
+    await page.goto('/ilan-ver')
+    await pickCategory(page, 'telefon')
+    const card = page.getByRole('complementary', { name: 'İlanın aramadaki görünümü' })
+    await expect(card).toBeInViewport()
+    await page.mouse.move(400, 300)
+    await page.mouse.wheel(0, 900)
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(600)
+    const box = await card.boundingBox()
+    const bar = await actionBar(page).boundingBox()
+    expect(box!.y + box!.height, `${height}: kartın altı çubuğun üstünde`).toBeLessThanOrEqual(bar!.y + 1)
+    expect(box!.y + box!.height, `${height}: kart ekranda`).toBeGreaterThan(height / 2)
+  }
+})

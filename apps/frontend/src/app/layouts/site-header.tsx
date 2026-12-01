@@ -62,7 +62,7 @@ export function SiteHeader({ bottomNav = true }: { bottomNav?: boolean }) {
   return (
     <>
       {/* Geniş ekranda kapsül sabittir (sayfanın akışında değil): yerini bu boşluk tutar, alt katı katlanınca sayfa kaymaz */}
-      <div aria-hidden className="hidden h-(--header-space) lg:block" />
+      <div aria-hidden className="hidden h-(--header-space) lg:block print:hidden" />
       <header
         ref={headerRef}
         data-hidden={(hidden && !searching) || undefined}
@@ -73,7 +73,7 @@ export function SiteHeader({ bottomNav = true }: { bottomNav?: boolean }) {
         // oradaki odak üst menüyü geri getirmesin
         onFocus={(e) => e.currentTarget.contains(e.target) && show()}
         // Geniş ekranda menü kapsülün kendisi kadar: sabit, ortalı (iki yanı sayfaya açık kalır)
-        className="site-header sticky top-0 z-40 border-b bg-card lg:fixed lg:inset-x-0 lg:top-3 lg:mx-auto lg:w-[min(66rem,calc(100%-5rem))] lg:border-b-0 lg:bg-transparent"
+        className="site-header sticky top-0 z-40 print:hidden border-b bg-card lg:fixed lg:inset-x-0 lg:top-3 lg:mx-auto lg:w-[min(66rem,calc(100%-5rem))] lg:border-b-0 lg:bg-transparent"
       >
         <div className="site-capsule relative lg:rounded-[0.625rem]">
           <div className="relative flex h-16 items-center gap-3 px-4 max-[18em]:gap-1 max-[18em]:px-2 sm:px-6 lg:h-[2.875rem] lg:gap-4 lg:pr-1.5 lg:pl-3.5">

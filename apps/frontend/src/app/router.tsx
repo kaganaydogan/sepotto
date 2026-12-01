@@ -5,6 +5,7 @@ import { AdminLayout } from './layouts/admin-layout'
 import { GuestOnly } from './guards/guest-only'
 import { RequireAuth } from './guards/require-auth'
 import { RouteErrorPage } from './route-error'
+import { LEGAL_LINKS } from './layouts/legal-links'
 
 /**
  * Bütün sayfalar burada tanımlanır. Adresler:
@@ -86,16 +87,13 @@ export const router = createBrowserRouter([
             handle: { fullBleed: true, wide: true },
             lazy: () => import('@/features/home/home-page').then((m) => ({ Component: m.HomePage })),
           },
-          {
-            path: '/kullanim-kosullari',
-            handle: { fullBleed: true, compactFooter: true },
-            lazy: () => import('@/features/legal/legal-pages').then((m) => ({ Component: m.TermsPage })),
-          },
-          {
-            path: '/aydinlatma-metni',
-            handle: { fullBleed: true, compactFooter: true },
-            lazy: () => import('@/features/legal/legal-pages').then((m) => ({ Component: m.PrivacyNoticePage })),
-          },
+          // Yasal bilgiler (karar #77): bant kenardan kenara, beyaz zemin; dört belge tek sayfa bileşeniyle (adresten seçilir)
+          // Belge adresten değil rotadan seçilir (`legalPath`): sonda "/" ya da büyük harfle yazılan adres de doğru belgeyi açar
+          ...LEGAL_LINKS.map(({ path }) => ({
+            path,
+            handle: { fullBleed: true, plain: true, legalPath: path },
+            lazy: () => import('@/features/legal/legal-pages').then((m) => ({ Component: m.LegalDocPage })),
+          })),
           // Herkese açık vitrin (karar #63): arama ve ilan sayfası giriş istemez
           {
             // İlan Ara (?q=&kategori=&min=&max=&durum=&sehir=&marka=&tarih=&sirala=&sayfa=, karar #36, #52, #69)

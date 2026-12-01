@@ -234,11 +234,12 @@
   animation: lf-draw 0.5s 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
-/* Canlı kart kaydırırken yanında kalır; ama ekran kısaysa (dizüstü ≈650 px) kartın altı alt çubuğun arkasına girmesin diye
-   yapışmaz, sayfayla birlikte kayar */
-@media (min-width: 64rem) and (min-height: 46rem) {
+/* Canlı kart kaydırırken yanında kalır. Üstten uzaklığı (--lf-aside-top) betik hesaplar: sığıyorsa üstte durur, ekran
+   kısaysa (dizüstü ≈650 px) negatif olur; kart sayfayla kayar, altı alt çubuğun üstüne gelince orada yapışır (useStickyAside) */
+@media (min-width: 64rem) {
   .lf-aside {
     position: sticky;
+    top: var(--lf-aside-top, 1.25rem);
   }
 }
 

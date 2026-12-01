@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useBlocker, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { useForm, useWatch, type Path } from 'react-hook-form'
 import { useQueryClient } from '@tanstack/react-query'
@@ -131,6 +131,7 @@ export function ListingEditor({ formKey, startTitle = '', initial, categories, l
   }
   /** Bu ekranın şu an sildirdiği yeni fotoğraflar: "buradayım" yanıtında yoklar ama kendisi siliyor, kayıp sayılmaz */
   const discardingRef = useRef(new Set<string>())
+  const [asideRef, asideTop] = useStickyAside()
   /**
    * Başka yerde değişti uyarısı çıktı: kendiliğinden kayıt durur (her tuşta aynı 409 alınmasın). Elle kayıt da aynı sürümle
    * gideceği için yine 409 alır; uyarı yazılanları not edip sayfayı yenilemeyi söyler.
@@ -931,7 +932,13 @@ export function ListingEditor({ formKey, startTitle = '', initial, categories, l
           )}
         </div>
 
-        <aside id="canli-kart" aria-label="İlanın aramadaki görünümü" className={cn('lf-aside scroll-mt-6 space-y-3 lg:top-5 lg:-mt-[15.5rem]', step === 1 && 'max-lg:hidden')}>
+        <aside
+          ref={asideRef}
+          id="canli-kart"
+          aria-label="İlanın aramadaki görünümü"
+          style={asideTop === null ? undefined : ({ '--lf-aside-top': `${asideTop}px` } as CSSProperties)}
+          className={cn('lf-aside scroll-mt-6 space-y-3 lg:-mt-[15.5rem]', step === 1 && 'max-lg:hidden')}
+        >
           <LiveCard card={card} done={selected ? ready.done : 0} total={total} />
           <Tip step={step} values={values} photoCount={photos.length} categoryName={selected?.child.name ?? null} />
         </aside>
@@ -999,6 +1006,40 @@ function headingFor(mode: EditorMode, step: Step): { title: Heading; intro?: str
   return fresh
     ? { title: [['Yayına'], ['hazır', 'mı?*']], intro: 'İlanınız yayımlandığında böyle görünecek. Son bir kez kontrol edin.' }
     : { title: [['Değişiklikleri'], ['gözden', 'geçirin.*']], intro: 'İlan sayfası kaydettiğinizde böyle görünecek.' }
+}
+
+/** Kartın üstten boşluğu ve alt çubukla arasındaki pay, rem (büyük yazıda pay da büyür) */
+const ASIDE_GAP_REM = 1.25
+
+/**
+ * Canlı kartın yapışma noktası (editor.css › .lf-aside). Kart, alt çubuğun üstünde kalan yere sığıyorsa üstten 1,25rem'de
+ * durur; sığmıyorsa `top` negatif olur: kart sayfayla kayar, altı çubuğun üstüne gelince yapışır. Böylece kısa ekranda da
+ * kart gözden kaybolmaz, ipucu çubuğun arkasına girmez (İlan Ara'daki useStickyAside ile aynı yöntem).
+ */
+function useStickyAside() {
+  const ref = useRef<HTMLElement>(null)
+  // Ölçülene kadar boş: CSS'teki varsayılan (1.25rem) geçerli
+  const [top, setTop] = useState<number | null>(null)
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const bar = document.querySelector<HTMLElement>('[data-editor-bar]')
+    const place = () => {
+      const gap = ASIDE_GAP_REM * parseFloat(getComputedStyle(document.documentElement).fontSize)
+      const room = window.innerHeight - (bar?.offsetHeight ?? 0) - gap
+      setTop(Math.min(gap, room - el.offsetHeight))
+    }
+    place()
+    const size = new ResizeObserver(place)
+    size.observe(el)
+    if (bar) size.observe(bar)
+    window.addEventListener('resize', place)
+    return () => {
+      size.disconnect()
+      window.removeEventListener('resize', place)
+    }
+  }, [])
+  return [ref, top] as const
 }
 
 /** Kartın altındaki tek satırlık ipucu: sıradaki eksik öneri (zorunlu değil). Hepsi tamamsa kısa bir onay. */

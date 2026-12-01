@@ -1,11 +1,12 @@
 import { useId, useState } from 'react'
 import { Link } from 'react-router'
-import { ArrowUpIcon, HandshakeIcon, ShieldCheckIcon, UsersIcon } from 'lucide-react'
+import { ArrowUpIcon } from 'lucide-react'
 import { useMe } from '@/features/auth/use-me'
 import { readFilters, searchPageHref } from '@/features/search/search-params'
 import { BrandLogo } from '@/components/brand-logo'
 import { BRAND } from '@/lib/brand'
 import { cn } from '@/lib/utils'
+import { LEGAL_LINKS } from './legal-links'
 import { WIDE } from './wide'
 import './site-footer.css'
 
@@ -21,7 +22,7 @@ export function SiteFooter({ wide = false }: { wide?: boolean }) {
   const all = readFilters(new URLSearchParams())
 
   return (
-    <footer className="relative overflow-hidden bg-footer text-sm text-white">
+    <footer className="relative overflow-hidden bg-footer text-sm text-white print:hidden">
       <div className={cn(area, 'grid grid-cols-2 gap-x-8 gap-y-9 pt-14 lg:grid-cols-[minmax(0,1.4fr)_repeat(4,minmax(0,1fr))]')}>
         <div className="col-span-full lg:col-span-1">
           <BrandLogo tone="inverse" className="h-10" />
@@ -58,8 +59,11 @@ export function SiteFooter({ wide = false }: { wide?: boolean }) {
           )}
         </FooterColumn>
         <FooterColumn title="Yasal">
-          <FooterLink to="/kullanim-kosullari">Kullanım Koşulları</FooterLink>
-          <FooterLink to="/aydinlatma-metni">Aydınlatma Metni</FooterLink>
+          {LEGAL_LINKS.map(({ path, title }) => (
+            <FooterLink key={path} to={path}>
+              {title}
+            </FooterLink>
+          ))}
         </FooterColumn>
       </div>
 
@@ -68,7 +72,12 @@ export function SiteFooter({ wide = false }: { wide?: boolean }) {
           <p>
             © {year} {BRAND.name}
           </p>
-          <p>{BRAND.support}</p>
+          <p>
+            Sorularınız için{' '}
+            <a href={`mailto:${BRAND.supportEmail}`} className="font-semibold text-white/80 hover:text-white hover:underline">
+              {BRAND.supportEmail}
+            </a>
+          </p>
         </div>
       </div>
 
@@ -86,37 +95,6 @@ export function SiteFooter({ wide = false }: { wide?: boolean }) {
 function backToTop() {
   window.scrollTo({ top: 0, behavior: 'smooth' })
   document.getElementById('icerik')?.focus({ preventScroll: true })
-}
-
-const FACTS = [
-  { icon: UsersIcon, text: 'Doğrulanmış üyeler' },
-  { icon: ShieldCheckIcon, text: 'Moderatör onaylı' },
-  { icon: HandshakeIcon, text: 'Güvenli alışveriş' },
-]
-
-/** İnce alt bilgi: kaydırmasız sayfalarda (yasal metinler) büyük alt bilginin yerine tek satır. */
-export function CompactFooter() {
-  const [year] = useState(() => new Date().getFullYear())
-
-  return (
-    <footer className="border-t border-white/10 bg-footer text-xs text-white">
-      <div className="mx-auto flex max-w-7xl flex-col items-center gap-x-6 gap-y-1 px-4 py-2.5 short:py-1.5 sm:px-6 sm:not-short:py-3 xl:flex-row xl:justify-between">
-        <BrandLogo tone="inverse" className="hidden h-7 xl:block" />
-        <ul className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-white/80 max-[359px]:gap-x-2 max-[359px]:text-[0.6875rem] sm:gap-x-7">
-          {FACTS.map(({ icon: Icon, text }) => (
-            <li key={text} className="flex items-center gap-2 whitespace-nowrap">
-              <Icon className="hidden size-4 text-cta sm:block" aria-hidden />
-              {text}
-            </li>
-          ))}
-        </ul>
-        <p className="text-center text-white/60 xl:text-right">
-          © {year} {BRAND.name}
-          <span className="mt-0.5 hidden xl:block">{BRAND.support}</span>
-        </p>
-      </div>
-    </footer>
-  )
 }
 
 function FooterColumn({ title, children }: { title: string; children: React.ReactNode }) {

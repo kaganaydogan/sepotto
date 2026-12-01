@@ -18,11 +18,12 @@ test.describe('misafir', () => {
       ['Alışveriş', ['Tüm ilanlar', 'Sıfır ürünler', 'İkinci el']],
       ['Satış', ['İlan Ver', 'İlanlarım']],
       ['Hesap', ['Giriş Yap', 'Kayıt Ol']],
-      ['Yasal', ['Kullanım Koşulları', 'Aydınlatma Metni']],
+      ['Yasal', ['Kullanım Koşulları', 'Aydınlatma Metni', 'Çerez Politikası', 'Satış ve İade Koşulları']],
     ] as const) {
       await expect(column(page, name).getByRole('link')).toHaveText([...links])
     }
     await expect(footer(page)).toContainText(/© \d{4} Sepotto/)
+    await expect(footer(page).getByRole('link', { name: 'destek.sepotto@gmail.com' })).toHaveAttribute('href', 'mailto:destek.sepotto@gmail.com')
     await column(page, 'Alışveriş').getByRole('link', { name: 'Sıfır ürünler' }).click()
     await expect(page).toHaveURL('/ilanlar?durum=sifir')
     await column(page, 'Alışveriş').getByRole('link', { name: 'İkinci el' }).click()

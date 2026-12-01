@@ -59,7 +59,11 @@ export function EditorBar({
     </Button>
   )
   return (
-    <section aria-label="İlan işlemleri" className="sticky bottom-0 z-30 mt-auto border-t bg-background/90 backdrop-blur-md backdrop-saturate-150">
+    <section
+      aria-label="İlan işlemleri"
+      data-editor-bar
+      className="sticky bottom-0 z-30 mt-auto border-t bg-background/90 backdrop-blur-md backdrop-saturate-150"
+    >
       <i
         aria-hidden
         className="absolute inset-x-0 -top-px block h-0.5 origin-left bg-linear-to-r from-primary via-primary to-cta transition-transform duration-800 ease-[cubic-bezier(.22,1,.36,1)]"

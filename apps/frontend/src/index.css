@@ -4,10 +4,6 @@
 @import "@fontsource-variable/libre-franklin";
 
 @custom-variant dark (&:is(.dark *));
-/* Kaydırmasız sayfalar (yasal metinler): alçak ekranda sıkışık düzen (740 px altı); çok alçakta (440 px altı, yan
-   telefon) ekrana kilitlenmez. Ölçüler em: tarayıcıda büyük yazı seçen kullanıcıda eşikler de büyür. */
-@custom-variant short (@media (max-height: 46.25em));
-@custom-variant lockable (@media (min-height: 27.5em));
 
 @theme inline {
     --font-heading: var(--font-sans);

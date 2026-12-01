@@ -33,6 +33,8 @@ erDiagram
         string phone "isteğe bağlı"
         bool showPhone "satıcı özetinde göster (yalnız giriş yapmış üyelere, #63)"
         datetime emailVerifiedAt "e-postasını doğruladığı an (#62)"
+        string termsVersion "kayıtta kabul edilen yasal metin sürümü (#77)"
+        datetime termsAcceptedAt "o sürümün kabul edildiği an"
     }
     Listing {
         uuid id

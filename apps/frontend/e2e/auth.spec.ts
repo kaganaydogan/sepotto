@@ -207,6 +207,30 @@ test.describe('Kayıt Ol', () => {
     await expect(page.getByRole('heading', { name: 'E-postanı kontrol et' })).toHaveCount(0)
   })
 
+  test('metin güncellendiyse (eski sekme) hesap açılmaz; onay kutusu boşalır, hata altında (karar #77)', async ({ page }) => {
+    // Sayfa açıkken yeni metin yayımlanmış gibi: istekteki sürümü eskisiyle değiştir
+    await page.route('**/api/v1/auth/register', (route) =>
+      route.continue({ postData: JSON.stringify({ ...route.request().postDataJSON(), termsVersion: '2026-01-01' }) }),
+    )
+    const email = runData().registerEmail.replace('-kayit@', '-eski-surum@')
+    await fillForm(page, { email, password: 'Kayit1234' })
+    await submit(page)
+
+    const consent = page.getByRole('checkbox')
+    await expect(consent).not.toBeChecked()
+    await expect(consent).toHaveAttribute('aria-invalid', 'true')
+    await expect(consent).toHaveAccessibleDescription(/Kullanım koşulları güncellendi/)
+    await expect(page.getByRole('heading', { name: 'E-postanı kontrol et' })).toHaveCount(0)
+    await expect(page).toHaveURL('/kayit')
+
+    // Güncel metin yeniden onaylanınca kayıt tamamlanır (form verisi yerinde, yalnız kutu yeniden işaretlenir)
+    await page.unroute('**/api/v1/auth/register')
+    await consent.check()
+    await submit(page)
+    await expect(page.getByRole('heading', { name: 'E-postanı kontrol et' })).toBeVisible()
+    await expect(page.getByText(email)).toBeVisible()
+  })
+
   test('şifre tekrarı uyuşmazsa hata o alanda; sunucuya istek gitmez', async ({ page }) => {
     const sent: string[] = []
     page.on('request', (req) => req.url().includes('/auth/register') && sent.push(req.method()))

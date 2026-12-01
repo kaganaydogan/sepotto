@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import type { LoginInput, RegisterInput, RegisterResponse, SessionUser, UserStatus } from '@sepotto/shared';
+import type { LoginInput, RegisterRequest, RegisterResponse, SessionUser, UserStatus } from '@sepotto/shared';
+import { LEGAL_VERSION } from '@sepotto/shared';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ApiException } from '../common/api-exception.js';
@@ -33,7 +34,10 @@ export class AuthService {
    * Kayıt Ol. Hesap her zaman ÜYE rolü ve DOĞRULAMA BEKLİYOR durumuyla oluşur; oturum açılmaz.
    * Doğrulama bağlantısı e-postayla gider; hesap bağlantı + şifreyle etkinleşir (karar #62).
    */
-  async register(input: RegisterInput): Promise<RegisterResponse> {
+  async register(input: RegisterRequest): Promise<RegisterResponse> {
+    // Onaylanan metin güncel mi (karar #77)? Eski sekmede açılmış form yeni sürüme kabul yazdıramaz; hesap açılmaz,
+    // kullanıcı güncel metni görüp yeniden onaylar. İlk kontrol: ucuz, veritabanına ve parola özetine ulaşmadan.
+    if (input.termsVersion !== LEGAL_VERSION) throw termsOutdated();
     this.assertAllowedDomain(input.email);
 
     // Önce ucuz kontrol: kayıtlı e-posta için pahalı parola özetini hiç hesaplama.
@@ -53,6 +57,9 @@ export class AuthService {
           // İstekten gelen değer KULLANILMAZ; veritabanı varsayılanına da güvenilmez, açıkça yazılır.
           role: 'MEMBER',
           status: 'PENDING',
+          // Kabul kaydı (karar #77): sürümü sunucu yazar. acceptTerms şemada zorunlu, buraya ancak işaretliyse gelinir.
+          termsVersion: LEGAL_VERSION,
+          termsAcceptedAt: new Date(),
         },
         select: { id: true },
       });
@@ -152,6 +159,15 @@ export class AuthService {
 function emailTaken() {
   const message = 'Bu e-posta adresiyle daha önce kayıt olunmuş. Giriş yapmayı deneyin ya da Şifremi Unuttum’u kullanın.';
   return new ApiException(409, 'EMAIL_TAKEN', message, { email: [message] });
+}
+
+/**
+ * Formun gösterdiği yasal metin sürümü güncel değil (karar #77): sekme metin güncellenmeden önce açılmış. Hata onay kutusunun
+ * altına yazılır; form kutuyu boşaltır, kullanıcı sayfayı yenileyip güncel metni onaylar.
+ */
+function termsOutdated() {
+  const message = 'Kullanım koşulları güncellendi. Sayfayı yenileyip güncel metni okuyun ve yeniden onaylayın.';
+  return new ApiException(409, 'TERMS_OUTDATED', message, { acceptTerms: [message] });
 }
 
 /** "firma.com, Firma.com.tr" → ["firma.com", "firma.com.tr"] */

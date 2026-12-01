@@ -13,6 +13,7 @@ import { configureApp } from '../src/app.setup.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { Mailer } from '../src/mail/mailer.js';
 import { RESEND_THROTTLE } from '../src/auth/auth.controller.js';
+import { LEGAL_VERSION } from '@sepotto/shared';
 import { EmailVerificationService } from '../src/auth/email-verification.service.js';
 import { LOGIN_LOCK, LoginAttempts } from '../src/auth/login-attempts.js';
 import { PasswordResetService } from '../src/auth/password-reset.service.js';
@@ -68,7 +69,7 @@ describe('E-posta doğrulama (e2e, karar #62)', () => {
 
   it('kayıt: her alan adıyla olur, bağlantı gider; bağlantı + şifre hesabı etkinleştirir ve oturum açar', async () => {
     const email = testEmail('kayit');
-    const form = { firstName: 'Ayşe', lastName: 'Kayıt', email, password: PASSWORD, passwordConfirm: PASSWORD, acceptTerms: true };
+    const form = { firstName: 'Ayşe', lastName: 'Kayıt', email, password: PASSWORD, passwordConfirm: PASSWORD, acceptTerms: true, termsVersion: LEGAL_VERSION };
     await post('register', { ...form, role: 'ADMIN', status: 'ACTIVE', emailVerifiedAt: new Date() }).expect(201, { status: 'PENDING' });
     await verification.whenIdle();
     expect(await userOf('kayit')).toMatchObject({ status: 'PENDING', role: 'MEMBER', emailVerifiedAt: null });
@@ -156,7 +157,7 @@ describe('E-posta doğrulama (e2e, karar #62)', () => {
   it('başkasının e-postasıyla açılan kayıt: gerçek sahip şifre yenileyince hesap onun olur, öncekinin şifresi ve bağlantısı ölür', async () => {
     const attackersLink = await pending('calinan', 'Saldirgan1');
     // Aynı e-postayla yeniden kayıt bekleyen hesabın şifresini değiştiremez
-    const form = { firstName: 'Gerçek', lastName: 'Sahip', password: 'Sahip12345', passwordConfirm: 'Sahip12345', acceptTerms: true };
+    const form = { firstName: 'Gerçek', lastName: 'Sahip', password: 'Sahip12345', passwordConfirm: 'Sahip12345', acceptTerms: true, termsVersion: LEGAL_VERSION };
     await post('register', { ...form, email: testEmail('calinan') }).expect(409);
 
     reset.requestLink(testEmail('calinan'));

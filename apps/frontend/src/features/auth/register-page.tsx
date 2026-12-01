@@ -3,8 +3,8 @@ import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Link } from 'react-router'
 import { MailCheckIcon } from 'lucide-react'
-import { registerSchema, VERIFY_LINK_TTL_HOURS, type RegisterResponse } from '@sepotto/shared'
-import { api } from '@/lib/api'
+import { LEGAL_VERSION, registerSchema, VERIFY_LINK_TTL_HOURS, type RegisterRequest, type RegisterResponse } from '@sepotto/shared'
+import { api, ApiRequestError } from '@/lib/api'
 import { applyApiErrors } from '@/lib/form-errors'
 import { FormField } from '@/components/form-field'
 import { FormNotice } from '@/components/form-notice'
@@ -49,10 +49,14 @@ export function RegisterPage() {
   const onSubmit = form.handleSubmit(async (values) => {
     setFormError(null)
     try {
-      await api<RegisterResponse>('/auth/register', { method: 'POST', body: values })
+      // Bu sayfanın gösterdiği yasal metin sürümü de gider: metin bu arada güncellendiyse sunucu kabulü reddeder (karar #77)
+      const body: RegisterRequest = { ...values, termsVersion: LEGAL_VERSION }
+      await api<RegisterResponse>('/auth/register', { method: 'POST', body })
       setRegisteredEmail(values.email)
       form.reset() // şifreler tarayıcı belleğinde kalmasın
     } catch (error) {
+      // Eski metne verilen onay geçersiz: kutu boşalır, hata altında yazar (sayfayı yenileyip güncel metni onaylar)
+      if (error instanceof ApiRequestError && error.code === 'TERMS_OUTDATED') form.setValue('acceptTerms', false)
       setFormError(applyApiErrors(error, form.setError, FIELDS))
     }
   })

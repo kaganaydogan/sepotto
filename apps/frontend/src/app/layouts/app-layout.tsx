@@ -1,12 +1,11 @@
 import { Outlet, useMatches } from 'react-router'
 import { cn } from '@/lib/utils'
-import { CompactFooter, SiteFooter } from './site-footer'
+import { SiteFooter } from './site-footer'
 import { SiteHeader } from './site-header'
 
 /**
  * Rota `handle: { fullBleed: true }` verirse sayfa tam genişlikte çizilir (ör. ana sayfa vitrini).
  * `wide: true`: beyaz zemin ve geniş alan (ana sayfa, karar #67); alt bilgi de aynı hizaya gelir.
- * `compactFooter: true`: ince alt bilgi; sayfa ekran yüksekliğine kilitlenir (kaydırmasız yasal metinler).
  * `bottomNav: false`: telefondaki alt çubuk (karar #68) kurulmaz; sayfanın kendi alt çubuğu var (İlan Ver formu).
  * `plain: true`: zemin ana sayfadaki gibi beyaz (genişlik değişmez); ana sayfanın diliyle yenilenen sayfalar.
  * `focus: true`: odak ekranı (İlan Ver): üst menü, alt bilgi ve alt çubuk yok; sayfa kendi sade şeridini çizer
@@ -15,7 +14,6 @@ import { SiteHeader } from './site-header'
 interface RouteHandle {
   fullBleed?: boolean
   wide?: boolean
-  compactFooter?: boolean
   bottomNav?: boolean
   plain?: boolean
   focus?: boolean
@@ -31,7 +29,6 @@ export function AppLayout() {
       fullBleed={handles.some((h) => h?.fullBleed)}
       wide={handles.some((h) => h?.wide)}
       plain={handles.some((h) => h?.plain)}
-      compactFooter={handles.some((h) => h?.compactFooter)}
       bottomNav={!handles.some((h) => h?.bottomNav === false)}
     >
       <Outlet />
@@ -44,20 +41,16 @@ export function AppFrame({
   children,
   fullBleed = false,
   wide = false,
-  compactFooter = false,
   bottomNav = true,
   plain = false,
 }: RouteHandle & { children: React.ReactNode }) {
-  // Kaydırmasız sayfa ekrana kilitli: altına sabit çubuk binerse içerik kesilir
-  const withBottomNav = bottomNav && !compactFooter
   return (
     <div
       className={cn(
         'flex min-h-svh flex-col',
         wide || plain ? 'bg-background' : 'bg-muted/60',
-        compactFooter && 'lockable:h-svh lockable:overflow-hidden',
         // Alt çubuğun yüksekliği kadar boşluk: sayfanın sonu (alt bilgi) çubuğun altında kalmasın
-        withBottomNav && 'max-md:pb-[calc(3.6rem+1px)]',
+        bottomNav && 'max-md:pb-[calc(3.6rem+1px)]',
       )}
     >
       <a
@@ -66,21 +59,20 @@ export function AppFrame({
       >
         İçeriğe geç
       </a>
-      <SiteHeader bottomNav={withBottomNav} />
+      <SiteHeader bottomNav={bottomNav} />
       <main
         id="icerik"
         tabIndex={-1}
         className={cn(
-          'flex-1 outline-none',
+          // Büyük alt bilgi açılışta ekranda görünmez (karar #76): içerik en az bir ekran boyu (min-h-svh). Yoksa liste
+          // yüklenince alt bilgi aşağı itilir, sayfa zıplar (CLS).
+          'min-h-svh flex-1 outline-none',
           !fullBleed && 'mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-10',
-          // Büyük alt bilgi açılışta ekranda görünmez (karar #76): içerik en az bir ekran boyu. Yoksa liste yüklenince alt bilgi
-          // aşağı itilir, sayfa zıplar (CLS). Kaydırmasız yasal sayfaların ince alt bilgisi bunun dışında.
-          compactFooter ? 'flex min-h-0 flex-col' : 'min-h-svh',
         )}
       >
         {children}
       </main>
-      {compactFooter ? <CompactFooter /> : <SiteFooter wide={wide} />}
+      <SiteFooter wide={wide} />
     </div>
   )
 }

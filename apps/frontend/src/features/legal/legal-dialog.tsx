@@ -1,9 +1,8 @@
-import { useState } from 'react'
-import { CheckIcon, XIcon } from 'lucide-react'
+import { CheckIcon, ExternalLinkIcon, XIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { LegalArticle } from './legal-article'
 import { LEGAL_UPDATED, type LegalDoc } from './legal-content'
-import { SectionList, SectionMenu, SectionPanel } from './legal-sections'
 
 interface LegalDialogProps {
   doc: LegalDoc
@@ -16,64 +15,63 @@ interface LegalDialogProps {
 }
 
 /**
- * Yasal metni sayfadan ayrılmadan okutan pencere (Kayıt Ol, karar #59). Yasal sayfalarla aynı düzen: bölümler listede
- * (dar ekranda açılır menü), yalnız seçilen bölüm görünür, pencere kaymaz. Boyu sabittir: bölüm değişince oynamaz.
- * Çok alçak ekranda (yan tutulan telefon) boy kilitlenmez, pencere içinde kayar; hiçbir şey ulaşılmaz kalmaz.
+ * Yasal metni sayfadan ayrılmadan okutan pencere (Kayıt Ol). Karar #77'den beri sayfayla aynı tam metin: başlık ve düğmeler
+ * yerinde durur, arada metin kayar. Metindeki bağlantılar ve "Sayfada aç" yeni sekmede açılır: yarım kalan kayıt formu kaybolmaz.
+ * Pencere kapanınca içerik kaldırılır: her açılışta metnin başından başlanır.
  */
 export function LegalDialog({ doc, open, onClose, description, confirmLabel, onConfirm }: LegalDialogProps) {
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent
         showCloseButton={false}
-        className="max-h-[calc(100svh-1rem)] w-[calc(100%-1rem)] max-w-4xl gap-0 p-0 sm:w-[calc(100%-2rem)] lockable:h-160 lockable:overflow-hidden sm:lockable:h-144 sm:not-short:max-h-[calc(100svh-2rem)]"
+        className="flex max-h-[calc(100svh-1rem)] w-[calc(100%-1rem)] max-w-3xl flex-col gap-0 p-0 sm:max-h-[min(46rem,calc(100svh-3rem))] sm:w-[calc(100%-2rem)]"
       >
-        <DialogHeader className="shrink-0 space-y-0.5 border-b py-3 pr-14 pl-3.5 not-lockable:py-1.5 sm:pl-6 sm:not-short:py-4">
-          <DialogTitle>{doc.title}</DialogTitle>
-          <DialogDescription className="text-xs not-lockable:sr-only sm:text-sm">
-            <span className="max-sm:short:sr-only">{description} </span>
+        <DialogHeader className="shrink-0 space-y-1 border-b py-3.5 pr-14 pl-4 text-left sm:py-4 sm:pl-6">
+          <DialogTitle className="text-lg">{doc.title}</DialogTitle>
+          <DialogDescription className="text-xs sm:text-sm">
+            <span>{description} </span>
             <span className="whitespace-nowrap">Son güncelleme: {LEGAL_UPDATED}</span>
           </DialogDescription>
         </DialogHeader>
 
-        {/* Pencere kapanınca içerik kaldırılır: her açılışta ilk bölümden başlanır */}
-        <Sections doc={doc} />
+        {/* Kayan metin klavyeyle de kaydırılabilsin diye odaklanabilir; adı ekran okuyucuda bölge olarak duyulur */}
+        <div
+          role="region"
+          aria-label={`${doc.title} metni`}
+          tabIndex={0}
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset sm:px-6 sm:py-6"
+        >
+          <LegalArticle doc={doc} headingAs="h3" newTab />
+        </div>
 
-        <DialogFooter className="shrink-0 flex-row justify-end border-t bg-muted/50 px-3.5 py-2.5 not-lockable:py-1 sm:px-6 sm:not-short:py-3">
-          {/* Telefonda yalnız çarpı: onay düğmesi tek satırda kalsın */}
-          <DialogClose asChild>
-            <Button variant="outline" size="lg" className="max-sm:hidden">
-              Kapat
-            </Button>
-          </DialogClose>
-          <DialogClose asChild>
-            <Button size="lg" className="max-sm:h-11 max-sm:flex-1" onClick={onConfirm}>
-              <CheckIcon aria-hidden />
-              {confirmLabel}
-            </Button>
-          </DialogClose>
+        <DialogFooter className="shrink-0 flex-row items-center justify-between gap-2 border-t bg-muted/50 px-4 py-2.5 sm:px-6 sm:py-3">
+          <Button asChild variant="link" className="px-0 max-sm:hidden">
+            <a href={doc.path} target="_blank" rel="noreferrer">
+              Sayfada aç <ExternalLinkIcon aria-hidden />
+            </a>
+          </Button>
+          <div className="flex flex-1 justify-end gap-2">
+            {/* Telefonda yalnız çarpı: onay düğmesi tek satırda kalsın */}
+            <DialogClose asChild>
+              <Button variant="outline" size="lg" className="max-sm:hidden">
+                Kapat
+              </Button>
+            </DialogClose>
+            <DialogClose asChild>
+              <Button size="lg" className="max-sm:h-11 max-sm:flex-1" onClick={onConfirm}>
+                <CheckIcon aria-hidden />
+                {confirmLabel}
+              </Button>
+            </DialogClose>
+          </div>
         </DialogFooter>
 
         <DialogClose asChild>
-          <Button variant="ghost" className="absolute top-1.5 right-1.5 size-11 p-0 text-muted-foreground not-lockable:top-0" aria-label="Pencereyi kapat">
+          <Button variant="ghost" className="absolute top-1.5 right-1.5 size-11 p-0 text-muted-foreground" aria-label="Pencereyi kapat">
             <XIcon aria-hidden />
           </Button>
         </DialogClose>
       </DialogContent>
     </Dialog>
-  )
-}
-
-function Sections({ doc }: { doc: LegalDoc }) {
-  const [current, setCurrent] = useState(doc.sections[0])
-  return (
-    <div className="flex shrink-0 flex-col lockable:min-h-0 lockable:flex-1">
-      <div className="shrink-0 px-3.5 pt-2.5 not-lockable:pt-1.5 sm:px-6 lg:hidden">
-        <SectionMenu doc={doc} current={current} onPick={setCurrent} />
-      </div>
-      <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-1 lg:grid-cols-[16rem_minmax(0,1fr)]">
-        <SectionList doc={doc} current={current} onPick={setCurrent} />
-        <SectionPanel doc={doc} current={current} onPick={setCurrent} headingAs="h3" />
-      </div>
-    </div>
   )
 }

@@ -25,7 +25,7 @@ export function SiteBottomNav({ onOpenCategories }: { onOpenCategories: () => vo
     <nav
       aria-label="Alt menü"
       data-typing={typing || undefined}
-      className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t bg-card transition-transform duration-200 data-[typing]:translate-y-full motion-reduce:transition-none md:hidden"
+      className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t bg-card transition-transform duration-200 data-[typing]:translate-y-full motion-reduce:transition-none md:hidden print:hidden"
     >
       <BarLink to="/" icon={HomeIcon} label="Ana sayfa" active={pathname === '/'} />
       <button type="button" onClick={onOpenCategories} data-active={onSearch || undefined} className={barItemClass}>

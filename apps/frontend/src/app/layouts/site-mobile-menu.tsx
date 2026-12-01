@@ -7,6 +7,7 @@ import { searchHref, useCategoryOptions } from '@/features/catalog/queries'
 import { BrandLogo } from '@/components/brand-logo'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { BRAND } from '@/lib/brand'
+import { LEGAL_LINKS } from './legal-links'
 import { cn } from '@/lib/utils'
 
 const linkClass =
@@ -63,12 +64,11 @@ function MenuBody({ close }: { close: () => void }) {
 
       <div className="space-y-2 border-t px-3 pt-3 text-xs text-muted-foreground">
         <div className="flex flex-wrap gap-x-4">
-          <Link to="/kullanim-kosullari" onClick={close} className="py-3 hover:text-foreground hover:underline">
-            Kullanım Koşulları
-          </Link>
-          <Link to="/aydinlatma-metni" onClick={close} className="py-3 hover:text-foreground hover:underline">
-            Aydınlatma Metni
-          </Link>
+          {LEGAL_LINKS.map(({ path, title }) => (
+            <Link key={path} to={path} onClick={close} className="py-3 hover:text-foreground hover:underline">
+              {title}
+            </Link>
+          ))}
         </div>
         <p className="leading-relaxed">{BRAND.support}</p>
       </div>

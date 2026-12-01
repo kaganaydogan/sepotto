@@ -72,6 +72,24 @@ export const registerSchema = registerFields.refine((d) => d.password === d.pass
 });
 export type RegisterInput = z.infer<typeof registerSchema>;
 
+/**
+ * Kayıt isteği (karar #77): formun alanları + formun gösterdiği yasal metin sürümü (`LEGAL_VERSION`, istemci kendi derlemesinden
+ * koyar). Sunucu bunu güncel sürümle karşılaştırır: eski sekmeden gelen onay, görülmemiş yeni metne kabul sayılmaz. Kaydedilen
+ * sürüm yine sunucunun kendi değeridir. Form ekranı bu alanı göstermez; `registerSchema` ile doğrulanır.
+ */
+export const registerRequestSchema = registerFields
+  .extend({
+    termsVersion: z
+      .string({ error: 'Sayfayı yenileyip yeniden deneyin' })
+      .max(32, 'Sayfayı yenileyip yeniden deneyin'),
+  })
+  .refine((d) => d.password === d.passwordConfirm, {
+    path: ['passwordConfirm'],
+    message: 'Şifreler eşleşmiyor',
+    when: (payload) => passwordPair.safeParse(payload.value).success,
+  });
+export type RegisterRequest = z.infer<typeof registerRequestSchema>;
+
 /** Kayıt başarılı yanıtı: hesap e-posta doğrulaması bekliyor (karar #62). Kimlik veya oturum bilgisi dönmez. */
 export interface RegisterResponse {
   status: 'PENDING';

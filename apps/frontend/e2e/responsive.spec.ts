@@ -27,7 +27,7 @@ const everything = async (page: Page, where: string) => {
 }
 
 test('misafir: giriş, kayıt, şifre ve yasal sayfalar her ekran boyunda sığar', async ({ page }) => {
-  await sweep(page, ['/', '/giris', '/kayit', '/sifremi-unuttum', '/eposta-dogrula', '/kullanim-kosullari#yasakli-ilanlar', '/aydinlatma-metni#haklariniz'], everything)
+  await sweep(page, ['/', '/giris', '/kayit', '/sifremi-unuttum', '/eposta-dogrula', '/kullanim-kosullari#yasakli-urunler', '/aydinlatma-metni#haklariniz', '/cerez-politikasi#kullandigimiz-cerezler', '/satis-ve-iade'], everything)
 })
 
 test('misafir, tarayıcıda yazıyı %150 büyütünce dar telefonda üst menü yine sığar', async ({ page }) => {
@@ -37,7 +37,9 @@ test('misafir, tarayıcıda yazıyı %150 büyütünce dar telefonda üst menü 
     await page.setViewportSize({ width, height: 640 })
     await page.goto('/kullanim-kosullari')
     await expect(page.locator('html')).toHaveCSS('font-size', '24px') // deneme anlamlı: yazı gerçekten büyüdü
-    await expect(page.getByRole('banner').getByRole('button', { name: 'Giriş yap veya kayıt ol' })).toBeInViewport({ ratio: 1 })
+    // Üst menü (logo, sepet) ve alt çubuktaki Hesabım (misafirin giriş yolu, karar #68) tam görünür
+    await expect(page.getByRole('banner').getByRole('link').first()).toBeInViewport({ ratio: 1 })
+    await expect(page.getByRole('navigation', { name: 'Alt menü' }).getByRole('button', { name: /^Hesabım/ })).toBeInViewport({ ratio: 1 })
     await expectNoHorizontalOverflow(page, `/kullanim-kosullari @ ${width} px, yazı %150`)
   }
 })
@@ -47,7 +49,7 @@ test.describe('üye', () => {
 
   test('üye ekranları her ekran boyunda sığar', async ({ page, createListing }) => {
     const listing = await createListing({ title: 'Az kullanılmış çocuk bisikleti, 20 jant' })
-    await sweep(page, ['/', '/ilanlar', `/ilan/${listing.number}`, '/ilanlarim', '/ilan-ver', '/profilim', '/kullanim-kosullari#hesap'], everything)
+    await sweep(page, ['/', '/ilanlar', `/ilan/${listing.number}`, '/ilanlarim', '/ilan-ver', '/profilim', '/kullanim-kosullari#uyelik-ve-hesap'], everything)
   })
 
   test('İlanlarım: tablet ve üstünde bütün durum sekmeleri görünür', async ({ page, createListing }) => {

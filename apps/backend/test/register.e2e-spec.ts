@@ -14,6 +14,7 @@ import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { REGISTER_THROTTLE } from '../src/auth/auth.controller.js';
+import { LEGAL_VERSION } from '@sepotto/shared';
 
 loadEnv();
 // Test .env içeriğine bağlı kalmasın: isteğe bağlı alan adı kısıtlaması burada açılır (karar #62; kısıtlamasız kayıt
@@ -30,6 +31,7 @@ const form = (name: string) => ({
   password: 'Guclu1234',
   passwordConfirm: 'Guclu1234',
   acceptTerms: true,
+  termsVersion: LEGAL_VERSION, // formun gösterdiği yasal metin sürümü (karar #77)
 });
 
 async function createApp() {
@@ -56,7 +58,8 @@ describe('Kayıt Ol (e2e)', () => {
   const register = (body: object) => request(app.getHttpServer()).post('/api/v1/auth/register').send(body);
   const countByEmail = (email: string) => prisma.user.count({ where: { email } });
 
-  it('1. geçerli form → hesap Doğrulama bekliyor durumunda, üye rolüyle kaydedilir', async () => {
+  it('1. geçerli form → hesap Doğrulama bekliyor durumunda, üye rolüyle kaydedilir; kabul edilen yasal metin sürümü yazılır', async () => {
+    const before = Date.now();
     const res = await register({ ...form('gecerli'), email: `  ${testEmail('gecerli').toUpperCase()} ` }).expect(201);
 
     // Yanıtta kimlik, parola özeti veya oturum yok
@@ -71,6 +74,10 @@ describe('Kayıt Ol (e2e)', () => {
     expect(user.passwordHash).not.toContain('Guclu1234');
     expect(user.passwordHash.startsWith('$argon2id$')).toBe(true);
     expect(await prisma.session.count({ where: { userId: user.id } })).toBe(0);
+    // Kabul kaydı (karar #77): hangi sürüm, ne zaman
+    expect(user.termsVersion).toBe(LEGAL_VERSION);
+    expect(user.termsAcceptedAt!.getTime()).toBeGreaterThanOrEqual(before - 1000);
+    expect(user.termsAcceptedAt!.getTime()).toBeLessThanOrEqual(Date.now() + 1000);
   });
 
   it('2. aynı e-postayla tekrar kayıt → ikinci hesap oluşmaz, hata e-posta alanında', async () => {
@@ -114,13 +121,21 @@ describe('Kayıt Ol (e2e)', () => {
     expect(await countByEmail(testEmail('uyusmayan'))).toBe(0);
   });
 
-  it('4. istekte rol/durum gönderilse de hesap üye ve doğrulama bekliyor olarak kalır', async () => {
-    await register({ ...form('rol'), role: 'ADMIN', status: 'ACTIVE', statusReason: 'x' }).expect(201);
+  it('4. istekte rol/durum/kabul zamanı gönderilse de hesap üye ve doğrulama bekliyor olarak kalır, kabul zamanını sunucu yazar', async () => {
+    await register({
+      ...form('rol'),
+      role: 'ADMIN',
+      status: 'ACTIVE',
+      statusReason: 'x',
+      termsAcceptedAt: '1999-01-01T00:00:00Z',
+    }).expect(201);
 
     const user = await prisma.user.findUniqueOrThrow({ where: { email: testEmail('rol') } });
     expect(user.role).toBe('MEMBER');
     expect(user.status).toBe('PENDING');
     expect(user.statusReason).toBeNull();
+    expect(user.termsVersion).toBe(LEGAL_VERSION);
+    expect(user.termsAcceptedAt!.getFullYear()).toBeGreaterThan(2000);
   });
 
   it('alan adı kısıtlaması açıksa başka alan adı reddedilir, kayıt oluşmaz', async () => {
@@ -129,6 +144,25 @@ describe('Kayıt Ol (e2e)', () => {
 
     expect(res.body.fieldErrors.email[0]).toContain('@sepotto.test');
     expect(await countByEmail(email)).toBe(0);
+  });
+
+  it('eski sekmeden gelen onay (metin sürümü güncel değil) hesap açmaz; sürüm hiç yoksa istek geçersizdir', async () => {
+    // Ayrı uygulama: kayıt ucunun istek sınırı (15 dakikada 10) yukarıdaki testlerle paylaşılmasın
+    const fresh = await createApp();
+    try {
+      const send = (body: object) => request(fresh.getHttpServer()).post('/api/v1/auth/register').send(body);
+      const outdated = await send({ ...form('eski-surum'), termsVersion: '2026-01-01' }).expect(409);
+      expect(outdated.body.code).toBe('TERMS_OUTDATED');
+      expect(outdated.body.fieldErrors.acceptTerms[0]).toContain('güncellendi');
+      expect(await countByEmail(testEmail('eski-surum'))).toBe(0);
+
+      const { termsVersion: _, ...withoutVersion } = form('surumsuz');
+      const missing = await send(withoutVersion).expect(400);
+      expect(missing.body.fieldErrors).toHaveProperty('termsVersion');
+      expect(await countByEmail(testEmail('surumsuz'))).toBe(0);
+    } finally {
+      await fresh.close();
+    }
   });
 
   it('istek sınırı aşılınca 429 döner', async () => {

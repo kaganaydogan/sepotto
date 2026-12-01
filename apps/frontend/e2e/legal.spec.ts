@@ -1,218 +1,246 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures.ts'
-import { sessionFile } from './support/run-data.ts'
+import { expectNoHorizontalOverflow } from './support/layout.ts'
 
 /**
- * Kullanım Koşulları ve Aydınlatma Metni (karar #15, #59): oturumsuz açılır, iki metin arasında geçilir, sayfa kaydırmasızdır
- * (yalnız seçilen bölüm görünür), bölüm bağlantısı paylaşılabilir. Kayıt Ol'daki pencere aynı düzendedir. Telefon: mobile.spec.
+ * Yasal bilgiler (karar #77; #15): Kullanım Koşulları, Aydınlatma Metni, Çerez Politikası, Satış ve İade Koşulları. Oturumsuz
+ * açılır; tam metin baştan sona okunur; belge listesinden geçilir; "Bu sayfada" bölüme götürür ve okunan bölümü işaretler; bölüm
+ * adresi paylaşılabilir; yazdırırken yalnız belge çıkar. Kayıt Ol penceresi aynı metni gösterir. Telefon: mobile.spec,
+ * taşma: responsive.spec.
  */
-const list = (page: Page) => page.getByRole('navigation', { name: 'Bölümler', exact: true })
-const tabs = (page: Page) => page.getByRole('navigation', { name: 'Yasal metin seçimi' })
-const heading = (page: Page) => page.getByRole('heading', { level: 2 })
-const step = (page: Page) => page.getByRole('navigation', { name: 'Bölümler arası' })
+const DOCS = [
+  ['/kullanim-kosullari', 'Kullanım Koşulları'],
+  ['/aydinlatma-metni', 'Aydınlatma Metni'],
+  ['/cerez-politikasi', 'Çerez Politikası'],
+  ['/satis-ve-iade', 'Satış ve İade Koşulları'],
+] as const
 
-const TERMS = ['1. Kapsam', '2. Hesap', '3. Yasaklı ilanlar', '4. Onay ve denetim', '5. Mesajlaşma ve davranış', '6. Sorumluluk']
-const PRIVACY = ['Giriş', 'İşlenen veriler', 'İşleme amaçları', 'Kimler görebilir?', 'Aktarım ve saklama', 'Haklarınız']
+const docNav = (page: Page) => page.getByRole('navigation', { name: 'Yasal bilgiler' })
+const toc = (page: Page) => page.getByRole('navigation', { name: 'Bu sayfada' })
+/** Numaralı bölüm başlıkları ("Kısaca" kutusu hariç) */
+const sectionHeadings = (page: Page) => page.locator('article section[id]').getByRole('heading', { level: 2 })
 
-const expectNoScroll = async (page: Page) => {
-  const extra = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)
-  expect(extra, 'sayfa aşağı kaymamalı').toBeLessThanOrEqual(0)
-  await expect(page.getByRole('contentinfo')).toBeInViewport({ ratio: 1 }) // alt bilgi de aynı ekranda
-}
+test.use({ viewport: { width: 1440, height: 900 } })
 
-/**
- * Küçük telefonda sığmayan bölüm: son maddeye kullanıcı gibi (fare tekerleği) ulaşılır. scrollIntoView kullanılmaz: o,
- * kullanıcının kaydıramadığı (overflow: hidden) alanı da kaydırır ve kesilmiş içeriği gizler.
- */
-const expectLastItemReachable = async (page: Page) => {
-  const region = page.getByRole('region', { name: '3. Yasaklı ilanlar' })
-  const last = region.getByRole('listitem').last()
-  const bottomGap = async () => {
-    const [item, buttons] = [await last.boundingBox(), await step(page).boundingBox()]
-    return (buttons?.y ?? 0) - ((item?.y ?? 0) + (item?.height ?? 0))
-  }
-  expect(await bottomGap(), 'deneme anlamlı: bölüm gerçekten sığmıyor').toBeLessThan(0)
-  await region.getByRole('listitem').first().hover()
-  await page.mouse.wheel(0, 2000)
-  await expect.poll(bottomGap, { message: 'son madde düğmelerin altında kalmaz' }).toBeGreaterThanOrEqual(-1)
-}
-
-test('oturumsuz açılır; iki metnin bütün bölümleri tek ekranda, kaydırmadan okunur', async ({ page }) => {
-  await page.setViewportSize({ width: 1366, height: 657 }) // tarayıcı çubukları düşülmüş dizüstü
+test('dört belge oturumsuz açılır; her birinde başlık, son güncelleme, Kısaca ve numaralı bölümler; liste ile belgeler arasında geçilir', async ({
+  page,
+}) => {
   await page.goto('/kullanim-kosullari')
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Kullanım Koşulları')
-  await expect(list(page).getByRole('link')).toHaveText(TERMS)
-  for (const title of TERMS) {
-    await list(page).getByRole('link', { name: title }).click()
-    await expect(heading(page)).toHaveText(title) // yalnız seçilen bölüm
-    await expect(list(page).getByRole('link', { name: title })).toHaveAttribute('aria-current', 'location')
-    await expectNoScroll(page)
-  }
-
-  await tabs(page).getByRole('link', { name: 'Aydınlatma Metni' }).click()
-  await expect(page).toHaveURL('/aydinlatma-metni')
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Aydınlatma Metni')
-  await expect(page.getByText('6698 sayılı Kişisel Verilerin Korunması Kanunu')).toBeVisible()
-  await expect(list(page).getByRole('link')).toHaveText(PRIVACY)
-  for (const title of PRIVACY) {
-    await list(page).getByRole('link', { name: title }).click()
-    await expect(heading(page)).toHaveText(title)
-    await expectNoScroll(page)
+  await expect(docNav(page).getByRole('link')).toHaveText(DOCS.map(([, title]) => new RegExp(`^${title}`)))
+  for (const [path, title] of DOCS) {
+    await docNav(page)
+      .getByRole('link', { name: new RegExp(`^${title}`) })
+      .click()
+    await expect(page).toHaveURL(path)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(title)
+    await expect(docNav(page).getByRole('link', { name: new RegExp(`^${title}`) })).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByText(/^Son güncelleme: \d{1,2} \S+ \d{4}$/)).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Kısaca' })).toBeVisible()
+    // "Bu sayfada" ile metnin bölümleri bire bir aynı ve aynı sırada
+    const titles = await toc(page).getByRole('link').allTextContents()
+    expect(titles.length, title).toBeGreaterThanOrEqual(5)
+    await expect(sectionHeadings(page)).toHaveText(titles.map((t, i) => `${i + 1}.${t}`))
+    await expect(page).toHaveTitle(/Sepotto/)
   }
 })
 
-test.describe('girişli üye, ana sayfadan', () => {
-  test.use({ storageState: sessionFile('owner') })
-
-  // Kategori çubuğu ve tarayıcının yer imleri çubuğu yükseklik yer: alçak ekranda da kaymaz, hiçbir şey kesilmez
-  for (const [width, height] of [[1366, 657], [1366, 580], [1093, 500]] as const) {
-    test(`alt bilgiden açılır, ${width}x${height} ekranda kaymaz ve kesilmez`, async ({ page }) => {
-      await page.setViewportSize({ width, height })
-      await page.goto('/')
-      await page.getByRole('contentinfo').getByRole('link', { name: 'Kullanım Koşulları' }).click()
-      for (const title of TERMS) {
-        await list(page).getByRole('link', { name: title }).click()
-        await expect(heading(page)).toHaveText(title)
-        await expectNoScroll(page)
-        await expect(step(page)).toBeInViewport({ ratio: 1 })
-        const hidden = await page
-          .getByRole('region', { name: title })
-          .evaluate((el) =>
-            Math.max(...[...el.querySelectorAll('div')].filter((d) => getComputedStyle(d).overflowY === 'auto').map((d) => d.scrollHeight - d.clientHeight)),
-          )
-        expect(hidden, `${title}: kartın içinde de kaydırma yok`).toBeLessThanOrEqual(0)
-      }
-    })
+test('adres sonda "/" ile ya da büyük harfle yazılsa da doğru belge açılır', async ({ page }) => {
+  for (const [path, title] of [
+    ['/cerez-politikasi/', 'Çerez Politikası'],
+    ['/Satis-ve-Iade', 'Satış ve İade Koşulları'],
+  ]) {
+    await page.goto(path)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(title)
+    await expect(docNav(page).getByRole('link', { name: new RegExp(`^${title}`) })).toHaveAttribute('aria-current', 'page')
   }
 })
 
-test('Sonraki ve Önceki bölümleri sırayla gezer, sonda öteki metne geçilir; geri tuşu bölüm bölüm dönmez', async ({ page }) => {
-  await page.goto('/kayit')
-  await page.getByRole('navigation', { name: 'Yasal metinler' }).getByRole('link', { name: 'Kullanım Koşulları' }).click()
-  await expect(heading(page)).toHaveText('1. Kapsam')
-  await expect(step(page).getByRole('link', { name: 'Önceki' })).toHaveCount(0)
-  for (const title of TERMS.slice(1)) {
-    await step(page).getByRole('link', { name: 'Sonraki' }).click()
-    await expect(heading(page)).toHaveText(title)
+test('Kullanım Koşulları: ilan kuralları (fotoğraf ürünün kendisi, iletişim bilgisi yok) ve yasaklı ürünler yazılı; aracı rolü belirtilir', async ({
+  page,
+}) => {
+  await page.goto('/kullanim-kosullari')
+  const rules = page.getByRole('region', { name: /İlan verme kuralları/ })
+  await expect(rules).toContainText('Fotoğraflar satılan ürünün kendisine ait olmalıdır')
+  await expect(rules).toContainText('telefon numarası, e-posta, adres')
+  await expect(page.getByRole('region', { name: /Yasaklı ürünler/ }).getByRole('listitem')).toHaveCount(8)
+  await expect(page.getByRole('region', { name: /rolü/ })).toContainText('aracı hizmet sağlayıcı')
+})
+
+test("Satış ve İade: cayma 14 gün, geri gönderme bildirimden itibaren 14 gün, olağan deneme hakkı düşürmez; Aydınlatma: KVKK md. 11'in dokuz hakkı", async ({
+  page,
+}) => {
+  await page.goto('/satis-ve-iade')
+  const withdrawal = page.getByRole('region', { name: /^Cayma hakkı$/ })
+  await expect(withdrawal).toContainText('ticari amaçla satış yapan satıcıdan alınan her üründe (ikinci el dahil)')
+  await expect(withdrawal).toContainText('cayma bildiriminizi gönderdiğiniz tarihten itibaren 14 gün içinde satıcıya geri gönderirsiniz')
+  await expect(withdrawal).toContainText('cayma hakkınızı ortadan kaldırmaz')
+  await expect(page.locator('article')).not.toContainText('10 gün')
+  await expect(page.locator('article')).not.toContainText('kullanılmamış')
+
+  await page.goto('/aydinlatma-metni')
+  const rights = page.getByRole('region', { name: /^Haklarınız$/ }).getByRole('listitem')
+  await expect(rights).toHaveCount(9)
+  await expect(rights.filter({ hasText: 'silinmesini veya yok edilmesini isteme' })).toHaveCount(1)
+  await expect(rights.filter({ hasText: 'aktarıldığı üçüncü kişilere bildirilmesini isteme' })).toHaveCount(1)
+})
+
+test('"Bu sayfada" bölüme götürür, adres paylaşılabilir olur, okunan bölüm işaretlenir; geri tuşu bölüm bölüm dönmez', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('contentinfo').getByRole('link', { name: 'Kullanım Koşulları' }).click()
+  await expect(page).toHaveURL('/kullanim-kosullari')
+  const first = toc(page).getByRole('link').first()
+  await expect(first).toHaveAttribute('aria-current', 'location')
+
+  for (const name of ['Yasaklı ürünler', 'Fikri mülkiyet']) {
+    await toc(page).getByRole('link', { name }).click()
+    await expect(page.getByRole('heading', { level: 2, name: new RegExp(name) })).toBeInViewport()
+    await expect(toc(page).getByRole('link', { name })).toHaveAttribute('aria-current', 'location')
+    await expect(first).not.toHaveAttribute('aria-current')
   }
-  await expect(page).toHaveURL('/kullanim-kosullari#sorumluluk')
-  await step(page).getByRole('link', { name: 'Önceki' }).click()
-  await expect(heading(page)).toHaveText('5. Mesajlaşma ve davranış')
+  await expect(page).toHaveURL('/kullanim-kosullari#fikri-mulkiyet')
+
+  // Kullanıcı gibi tekerlekle başa dönünce işaret de ilk bölüme döner
+  await page.mouse.move(700, 500)
+  await page.mouse.wheel(0, -20000)
+  await expect(first).toHaveAttribute('aria-current', 'location')
+  // Sonuna inince son bölüm işaretlenir (kısa son bölüm ekranın üstüne hiç çıkamaz)
+  await page.mouse.wheel(0, 40000)
+  await expect(toc(page).getByRole('link').last()).toHaveAttribute('aria-current', 'location')
 
   await page.goBack()
-  await expect(page).toHaveURL('/kayit')
-  await page.goto('/kullanim-kosullari#sorumluluk')
-  await step(page).getByRole('link', { name: 'Aydınlatma Metni' }).click()
-  await expect(page).toHaveURL('/aydinlatma-metni')
-  await expect(heading(page)).toHaveText('Giriş')
+  await expect(page).toHaveURL('/')
 })
 
-test('çok küçük telefonda sayfa yine kaymaz; sığmayan bölüm kartın içinde kayar, hiçbir madde ulaşılmaz kalmaz', async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 568 })
-  await page.goto('/kullanim-kosullari#yasakli-ilanlar')
-  await expect(heading(page)).toHaveText('3. Yasaklı ilanlar')
-  await expectNoScroll(page)
-  await expect(step(page)).toBeInViewport({ ratio: 1 })
+test('paylaşılan bölüm adresi o bölümü açar; bilinmeyen bölümde sayfa baştan açılır', async ({ page }) => {
+  await page.goto('/aydinlatma-metni#haklariniz')
+  const rights = page.getByRole('heading', { level: 2, name: /Haklarınız/ })
+  await expect(rights).toBeInViewport()
+  // Üst menünün altında kalmaz
+  const menuBottom = await page.getByRole('banner').evaluate((el) => el.getBoundingClientRect().bottom)
+  expect((await rights.boundingBox())!.y).toBeGreaterThan(menuBottom)
 
-  await expectLastItemReachable(page)
-  await expectNoScroll(page)
+  for (const hash of ['#boyle-bir-bolum-yok', '#%E0%A4%A']) {
+    // Bozuk kodlanmış adres de sayfayı çökertmez
+    await page.goto('about:blank')
+    await page.goto(`/aydinlatma-metni${hash}`)
+    await expect(page.getByRole('heading', { level: 1 })).toBeInViewport()
+  }
 })
 
-test('klavyeyle gezerken odak kaybolmaz; yeni bölüm ekran okuyucuya bildirilir', async ({ page }) => {
-  await page.goto('/kullanim-kosullari#hesap')
-  const next = step(page).getByRole('link', { name: 'Sonraki' })
-  await next.focus()
-  await page.keyboard.press('Enter')
-  await expect(heading(page)).toHaveText('3. Yasaklı ilanlar')
-  await expect(next).toBeFocused() // art arda Enter ile ilerlenebilir
-  await page.keyboard.press('Enter')
-  await expect(heading(page)).toHaveText('4. Onay ve denetim')
-  await expect(next).toBeFocused()
-  await expect(page.locator('[aria-live="polite"]').filter({ has: heading(page) })).toHaveCount(1)
+test('sonda önceki / sonraki belgeye geçilir; metindeki bağlantılar öteki belgeyi, destek adresi e-postayı açar', async ({ page }) => {
+  await page.goto('/aydinlatma-metni')
+  const pager = page.getByRole('navigation', { name: 'Diğer belgeler' })
+  await expect(pager.getByRole('link')).toHaveText([/Önceki\s*Kullanım Koşulları/, /Sonraki\s*Çerez Politikası/])
+  await pager.getByRole('link', { name: /Sonraki/ }).click()
+  await expect(page).toHaveURL('/cerez-politikasi')
+  await expect(page.getByRole('heading', { level: 1 })).toBeInViewport() // yeni belge baştan açılır
+  await page.goto('/satis-ve-iade')
+  await expect(page.getByRole('navigation', { name: 'Diğer belgeler' }).getByRole('link')).toHaveText([/Önceki\s*Çerez Politikası/])
 
-  // İlk bölümde "Önceki" kaybolur: odak sayfanın başına düşmez, bölüm başlığına geçer
-  await page.goto('/kullanim-kosullari#hesap')
-  await step(page).getByRole('link', { name: 'Önceki' }).focus()
-  await page.keyboard.press('Enter')
-  await expect(heading(page)).toHaveText('1. Kapsam')
-  await expect(heading(page)).toBeFocused()
+  await page.goto('/kullanim-kosullari')
+  await page.locator('article').getByRole('link', { name: 'Satış ve İade Koşulları' }).first().click()
+  await expect(page).toHaveURL('/satis-ve-iade')
+  for (const link of await page.getByRole('link', { name: 'destek.sepotto@gmail.com' }).all()) {
+    await expect(link).toHaveAttribute('href', 'mailto:destek.sepotto@gmail.com')
+  }
 })
 
-test('paylaşılan bölüm bağlantısı o bölümü açar; bilinmeyen bölümde ilk bölüm gelir', async ({ page }) => {
-  await page.goto('/kullanim-kosullari#yasakli-ilanlar')
-  await expect(heading(page)).toHaveText('3. Yasaklı ilanlar')
-  await expect(page.getByRole('region', { name: '3. Yasaklı ilanlar' }).getByRole('listitem')).toHaveCount(5)
+test('Çerez Politikası kullanılan tek çerezi (sid) ve süresini yazar; telefonda tablo yerine alt alta gösterilir', async ({ page }) => {
+  await page.goto('/cerez-politikasi')
+  const table = page.getByRole('table', { name: 'Sitede kullanılan çerezler' })
+  await expect(table.getByRole('row')).toHaveCount(2) // başlık + sid
+  await expect(table.getByRole('row').nth(1)).toContainText('sid')
+  await expect(table.getByRole('row').nth(1)).toContainText('7 gün')
 
-  await page.goto('about:blank')
-  await page.goto('/kullanim-kosullari#boyle-bir-bolum-yok')
-  await expect(heading(page)).toHaveText('1. Kapsam')
+  await page.setViewportSize({ width: 360, height: 740 })
+  await expect(table).toBeHidden()
+  const list = page.getByRole('region', { name: /Kullandığımız çerezler/ }).locator('dl')
+  await expect(list).toBeVisible()
+  await expect(list).toContainText('sid')
+  await expectNoHorizontalOverflow(page, 'Çerez Politikası @ 360 px')
+})
+
+test('dar ekranda belgeler yana kayan sekmeler, "Bu sayfada" açılır liste olur', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/satis-ve-iade')
+  await expect(docNav(page).getByRole('link', { name: /^Satış ve İade Koşulları/ })).toHaveAttribute('aria-current', 'page')
+  await expect(toc(page)).toBeHidden()
+  const menu = page.locator('article details')
+  await menu.getByText('Bu sayfada').click()
+  await menu.getByRole('link', { name: 'İade nasıl yapılır?' }).click()
+  await expect(page).toHaveURL('/satis-ve-iade#iade-nasil-yapilir')
+  await expect(page.getByRole('heading', { level: 2, name: /İade nasıl yapılır/ })).toBeInViewport()
+  await expectNoHorizontalOverflow(page, 'Satış ve İade @ 390 px')
+})
+
+test('yazdırınca yalnız belge çıkar: menü, alt bilgi, listeler ve Yazdır düğmesi basılmaz', async ({ page }) => {
+  await page.goto('/kullanim-kosullari')
+  await page.emulateMedia({ media: 'print' })
+  for (const hidden of [
+    page.getByRole('banner'),
+    page.getByRole('contentinfo'),
+    docNav(page),
+    toc(page),
+    page.getByRole('button', { name: 'Yazdır' }),
+  ]) {
+    await expect(hidden).toBeHidden()
+  }
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 2, name: /Uygulanacak hukuk/ })).toBeAttached()
 })
 
 test.describe('Kayıt Ol penceresi', () => {
   const dialog = (page: Page) => page.getByRole('dialog')
   const consent = (page: Page) => page.getByRole('checkbox')
-  const sectionTitle = (page: Page) => dialog(page).getByRole('heading', { level: 3 })
   const button = (page: Page, name: string) => dialog(page).getByRole('button', { name, exact: true })
   const openDoc = (page: Page, name: string) => page.locator('form').getByRole('button', { name, exact: true }).click()
+  const text = (page: Page) => dialog(page).getByRole('region', { name: / metni$/ })
 
-  /** Pencerenin hiçbir yeri kaymaz (bölüm, liste, pencerenin kendisi) ve düğmeler ekrandadır */
-  const expectDialogFits = async (page: Page, where: string) => {
-    await expect
-      .poll(
-        () =>
-          dialog(page).evaluate((el) =>
-            Math.max(
-              ...[el, ...el.querySelectorAll('*')]
-                .filter((e) => e.matches('[aria-live] > div') || ['auto', 'scroll'].includes(getComputedStyle(e).overflowY))
-                .map((e) => e.scrollHeight - e.clientHeight),
-            ),
-          ),
-        { message: `${where}: kaydırma ve kesilme yok` },
-      )
-      .toBeLessThanOrEqual(0)
-    await expect(dialog(page)).toBeInViewport({ ratio: 1 })
-    await expect(dialog(page).getByRole('button', { name: /^Okudum/ })).toBeInViewport({ ratio: 1 })
-    await expect(step(page)).toBeInViewport({ ratio: 1 })
-  }
-
-  for (const [width, height] of [[1366, 657], [1366, 580], [1093, 500], [1920, 950], [820, 1180], [740, 360], [640, 360]] as const) {
-    test(`${width}x${height}: iki metnin bütün bölümleri kaydırmadan okunur`, async ({ page }) => {
+  for (const [width, height] of [
+    [1366, 657],
+    [1093, 500],
+    [1920, 950],
+    [740, 360],
+  ] as const) {
+    test(`${width}x${height}: tam metin pencerenin içinde kayar; başlık ve düğmeler ekranda kalır`, async ({ page }) => {
       await page.setViewportSize({ width, height })
       await page.goto('/kayit')
-      for (const [name, titles] of [['Kullanım Koşulları', TERMS], ['Aydınlatma Metni', PRIVACY]] as const) {
+      for (const name of ['Kullanım Koşulları', 'Aydınlatma Metni']) {
         await openDoc(page, name)
         await expect(dialog(page)).toHaveAccessibleName(name)
-        for (const [i, title] of titles.entries()) {
-          if (i) await button(page, 'Sonraki').click()
-          await expect(sectionTitle(page)).toHaveText(title) // yalnız seçilen bölüm
-          await expectDialogFits(page, `${name} › ${title}`)
-        }
-        await expect(button(page, 'Sonraki')).toHaveCount(0) // son bölüm
+        await expect(dialog(page)).toBeInViewport({ ratio: 1 })
+        const pageY = await page.evaluate(() => scrollY) // düğmeye basarken sayfa kaymış olabilir (alçak ekran)
+        await text(page).hover()
+        await page.mouse.wheel(0, 50000)
+        await expect.poll(() => text(page).evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThanOrEqual(1) // sona ulaşıldı
+        await expect(dialog(page).getByRole('heading', { level: 3 }).last()).toBeInViewport()
+        await expect(dialog(page).getByRole('heading', { level: 2, name })).toBeInViewport({ ratio: 1 })
+        await expect(dialog(page).getByRole('button', { name: /^Okudum/ })).toBeInViewport({ ratio: 1 })
+        expect(await page.evaluate(() => scrollY), 'arkadaki sayfa kaymaz').toBe(pageY)
         await button(page, 'Pencereyi kapat').click()
         await expect(dialog(page)).toHaveCount(0)
       }
     })
   }
 
-  test('bölüm seçmek formu ve adresi değiştirmez; yalnız "Okudum, kabul ediyorum" kutuyu işaretler', async ({ page }) => {
+  test('yalnız "Okudum, kabul ediyorum" kutuyu işaretler; metindeki bağlantılar yeni sekmede açılır, form yerinde kalır', async ({
+    page,
+  }) => {
     await page.goto('/kayit')
     await page.getByLabel('Ad', { exact: true }).fill('Ayşe')
 
     // Aydınlatma metni kabul edilmez, yalnız okunur
     await openDoc(page, 'Aydınlatma Metni')
-    await button(page, 'Haklarınız').click()
-    await expect(sectionTitle(page)).toHaveText('Haklarınız')
-    await expect(button(page, 'Haklarınız')).toHaveAttribute('aria-current', 'location')
     await button(page, 'Okudum, anladım').click()
     await expect(dialog(page)).toHaveCount(0)
     await expect(consent(page)).not.toBeChecked()
 
-    // Kapat, çarpı ve Esc kabul sayılmaz
+    // Kapat, çarpı ve Esc kabul sayılmaz; her açılışta metin baştan başlar
     for (const close of ['Kapat', 'Pencereyi kapat', 'Esc']) {
       await openDoc(page, 'Kullanım Koşulları')
-      await expect(sectionTitle(page)).toHaveText('1. Kapsam') // her açılışta ilk bölüm
-      await button(page, '3. Yasaklı ilanlar').click()
-      await expect(dialog(page).getByRole('region', { name: '3. Yasaklı ilanlar' }).getByRole('listitem')).toHaveCount(5)
+      await expect.poll(() => text(page).evaluate((el) => el.scrollTop)).toBe(0)
+      await text(page).hover()
+      await page.mouse.wheel(0, 3000)
       if (close === 'Esc') await page.keyboard.press('Escape')
       else await button(page, close).click()
       await expect(dialog(page)).toHaveCount(0)
@@ -220,6 +248,13 @@ test.describe('Kayıt Ol penceresi', () => {
     }
 
     await openDoc(page, 'Kullanım Koşulları')
+    for (const link of await text(page).getByRole('link', { name: 'Satış ve İade Koşulları' }).all()) {
+      await expect(link).toHaveAttribute('target', '_blank')
+    }
+    const [tab] = await Promise.all([page.waitForEvent('popup'), dialog(page).getByRole('link', { name: 'Sayfada aç' }).click()])
+    await expect(tab).toHaveURL(/\/kullanim-kosullari$/)
+    await tab.close()
+
     await button(page, 'Okudum, kabul ediyorum').click()
     await expect(dialog(page)).toHaveCount(0)
     await expect(consent(page)).toBeChecked()
@@ -227,34 +262,19 @@ test.describe('Kayıt Ol penceresi', () => {
     await expect(page.getByLabel('Ad', { exact: true })).toHaveValue('Ayşe')
   })
 
-  test('klavyeyle: odak pencerede kalır, son bölümde başlığa geçer, kapanınca basılan bağlantıya döner', async ({ page }) => {
+  test('klavyeyle: metin ok tuşlarıyla kayar, odak pencerede kalır, kapanınca basılan bağlantıya döner', async ({ page }) => {
     await page.goto('/kayit')
     const link = page.locator('form').getByRole('button', { name: 'Kullanım Koşulları', exact: true })
     await link.focus()
     await page.keyboard.press('Enter')
-    const next = button(page, 'Sonraki')
-    await next.focus()
-    for (const title of TERMS.slice(1, -1)) {
-      await page.keyboard.press('Enter')
-      await expect(sectionTitle(page)).toHaveText(title)
-      await expect(next).toBeFocused()
-    }
-    await page.keyboard.press('Enter')
-    await expect(sectionTitle(page)).toHaveText('6. Sorumluluk')
-    await expect(sectionTitle(page)).toBeFocused() // "Sonraki" kayboldu
+    await text(page).focus()
+    await page.keyboard.press('PageDown')
+    await page.keyboard.press('PageDown')
+    await expect.poll(() => text(page).evaluate((el) => el.scrollTop)).toBeGreaterThan(100)
+    for (let i = 0; i < 12; i++) await page.keyboard.press('Tab')
+    await expect(dialog(page).locator(':focus')).toHaveCount(1) // odak pencerenin dışına çıkmaz
     await page.keyboard.press('Escape')
     await expect(dialog(page)).toHaveCount(0)
     await expect(link).toBeFocused()
-  })
-
-  test('çok küçük telefonda sığmayan bölüm pencerenin içinde kayar, hiçbir madde ulaşılmaz kalmaz', async ({ page }) => {
-    await page.setViewportSize({ width: 320, height: 460 })
-    await page.goto('/kayit')
-    await openDoc(page, 'Kullanım Koşulları')
-    await button(page, 'Sonraki').click()
-    await button(page, 'Sonraki').click()
-    await expect(sectionTitle(page)).toHaveText('3. Yasaklı ilanlar')
-    await expectLastItemReachable(page)
-    await expect(button(page, 'Okudum, kabul ediyorum')).toBeInViewport({ ratio: 1 })
   })
 })

@@ -53,10 +53,9 @@ test.describe('yarım kalmış metin yok', () => {
   }
 
   test('misafir ekranları', async ({ page }) => {
-    const paths = ['/', '/ilanlar', '/giris', '/kayit', '/sifremi-unuttum', '/eposta-dogrula', '/kullanim-kosullari']
-    const sections = ['hesap', 'yasakli-ilanlar', 'sorumluluk'].map((id) => `/kullanim-kosullari#${id}`)
-    const privacy = ['', '#kimler-gorebilir', '#aktarim-ve-saklama', '#haklariniz'].map((id) => `/aydinlatma-metni${id}`)
-    for (const path of [...paths, ...sections, ...privacy]) await clean(page, path)
+    const paths = ['/', '/ilanlar', '/giris', '/kayit', '/sifremi-unuttum', '/eposta-dogrula']
+    const legal = ['/kullanim-kosullari', '/aydinlatma-metni', '/cerez-politikasi', '/satis-ve-iade']
+    for (const path of [...paths, ...legal]) await clean(page, path)
   })
 
   test.describe('üye', () => {

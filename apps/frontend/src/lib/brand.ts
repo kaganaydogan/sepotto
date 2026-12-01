@@ -9,5 +9,7 @@ export const BRAND = {
   mark: '/sepotto-simge.svg',
   /** Koyu zeminde süs olarak kullanılan beyaz simge */
   markInverse: '/sepotto-simge-beyaz.svg',
-  support: 'Hesap ve teknik sorunlar için site yönetimine başvurabilirsiniz.',
+  /** Destek ve yasal başvuru adresi (yasal metinler, alt bilgi) */
+  supportEmail: 'destek.sepotto@gmail.com',
+  support: 'Sorularınız için destek.sepotto@gmail.com adresine yazabilirsiniz.',
 } as const
