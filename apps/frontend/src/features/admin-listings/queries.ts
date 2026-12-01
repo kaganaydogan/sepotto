@@ -10,6 +10,7 @@ import type {
 import { listingIdSchema } from '@sepotto/shared'
 import { ApiRequestError, INVALID_RESPONSE, api } from '@/lib/api'
 import { refreshPublicListings } from '@/features/search/queries'
+import { INBOX_KEY } from '@/features/admin/inbox'
 
 /** İlan yönetimi API çağrıları. Bütün anahtarlar ['admin-listings', ...] altında. */
 const KEY = ['admin-listings'] as const
@@ -35,6 +36,9 @@ export function useAdminListings(params: ListingListParams) {
     refetchInterval: 30_000,
   })
 }
+
+/** Genel bakıştaki onay kuyruğu ve İlanlar sayıları aynı istekten (İlanlar ekranının "Onay bekleyen" sekmesiyle aynı uç). */
+export const usePendingQueue = () => useAdminListings({ q: '', status: 'PENDING_REVIEW', page: 1 })
 
 /** Yan menü rozeti, panel sayacı ve bildirim zili. 30 sn'de bir ve sekmeye dönünce yenilenir. */
 export function useListingSummary(enabled = true) {
@@ -72,6 +76,7 @@ export function useListingDecision(listing: Pick<AdminListingDetail, 'id' | 'upd
       queryClient.setQueryData([...KEY, 'detail', listing.id], detail)
       void queryClient.invalidateQueries({ queryKey: [...KEY, 'list'] })
       void queryClient.invalidateQueries({ queryKey: [...KEY, 'summary'] })
+      void queryClient.invalidateQueries({ queryKey: INBOX_KEY })
       refreshPublicListings(queryClient)
     },
   })

@@ -249,7 +249,7 @@ function FieldFormBody({
               />
               <p className="text-right text-xs text-muted-foreground tabular-nums">{optionCount} seçenek</p>
               {removedOptions.length > 0 && (
-                <p className="text-xs text-amber-800">
+                <p className="text-xs text-warning-strong">
                   Kaldırılan seçenek ({removedOptions.join(', ')}) yeni ilanlarda görünmez; eski ilanlarda olduğu gibi
                   kalır.
                 </p>

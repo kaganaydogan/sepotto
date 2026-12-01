@@ -52,6 +52,8 @@ test('bekleyen ilan kuyrukta; açınca fotoğrafları, ürün bilgileri, otomati
   await expect(row).toContainText('İkinci el · Lenovo · İzmir')
   await expect(row).toContainText('3.200 TL')
   await list.getByRole('search').getByRole('textbox').blur()
+  // Arama sonucu gelmeden basılırsa J önceki listenin ilk satırına gider (yanıt gelince o satır kalkar): önce liste daralsın
+  await expect(list.locator('a[data-row]')).toHaveCount(1)
   await page.keyboard.press('j')
   await expect(row).toBeFocused()
   await page.keyboard.press('Enter')

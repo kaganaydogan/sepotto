@@ -14,5 +14,6 @@ export * from './schemas/my-listings.js';
 export * from './schemas/search.js';
 export * from './schemas/listing-detail.js';
 export * from './schemas/profile.js';
+export * from './schemas/staff-inbox.js';
 export * from './contact-info.js';
 export * from './legal.js';

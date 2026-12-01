@@ -68,7 +68,7 @@ export function AdminListingReviewPage() {
       {listing.isPending ? (
         <DetailSkeleton />
       ) : listing.isError ? (
-        <div className="rounded-xl border bg-card">
+        <div className="rounded-md border bg-card">
           {isMissing(listing.error) ? (
             <EmptyState
               icon={FileSearchIcon}
@@ -894,14 +894,14 @@ function Card({
 function DetailSkeleton() {
   return (
     <div className="space-y-5" aria-busy="true" aria-label="Yükleniyor">
-      <div className="space-y-3 rounded-xl border bg-card p-6">
+      <div className="space-y-3 rounded-md border bg-card p-6">
         <span className="block h-5 w-40 animate-pulse rounded-full bg-muted" />
         <span className="block h-7 w-96 max-w-full animate-pulse rounded bg-muted" />
         <span className="block h-7 w-32 animate-pulse rounded bg-muted/70" />
       </div>
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="aspect-[4/3] animate-pulse rounded-xl border bg-card" />
-        <div className="h-96 animate-pulse rounded-xl border bg-card" />
+        <div className="aspect-[4/3] animate-pulse rounded-md border bg-card" />
+        <div className="h-96 animate-pulse rounded-md border bg-card" />
       </div>
     </div>
   )

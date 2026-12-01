@@ -35,6 +35,7 @@ erDiagram
         datetime emailVerifiedAt "e-postasını doğruladığı an (#62)"
         string termsVersion "kayıtta kabul edilen yasal metin sürümü (#77)"
         datetime termsAcceptedAt "o sürümün kabul edildiği an"
+        datetime staffInboxSeenAt "yetkilinin bildirim zilini son açtığı an (#78)"
     }
     Listing {
         uuid id

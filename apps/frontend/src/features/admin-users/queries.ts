@@ -10,6 +10,7 @@ import type {
 } from '@sepotto/shared'
 import { api } from '@/lib/api'
 import { refreshPublicListings } from '@/features/search/queries'
+import { INBOX_KEY } from '@/features/admin/inbox'
 
 /** Kullanıcı yönetimi API çağrıları. Bütün anahtarlar ['admin-users', ...] altında. */
 const KEY = ['admin-users'] as const
@@ -91,6 +92,7 @@ export function useUserDecision(id: string) {
       void queryClient.invalidateQueries({ queryKey: [...KEY, 'list'] })
       void queryClient.invalidateQueries({ queryKey: [...KEY, 'history'] })
       void queryClient.invalidateQueries({ queryKey: [...KEY, 'summary'] })
+      void queryClient.invalidateQueries({ queryKey: INBOX_KEY })
       // Askıya alınanın ilanları listelerden çıkar, etkinleştirilince geri gelir (karar #23)
       refreshPublicListings(queryClient)
     },

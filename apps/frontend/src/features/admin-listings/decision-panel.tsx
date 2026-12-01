@@ -308,7 +308,7 @@ export function DecisionPanel({
             type="submit"
             size="lg"
             disabled={!action || isSubmitting}
-            className={cn('h-11 w-full', copy?.destructive && 'bg-destructive text-white hover:bg-destructive/90')}
+            className={cn('h-11 w-full', copy?.destructive && 'bg-destructive-solid text-white hover:bg-destructive-solid/90')}
           >
             {isSubmitting && copy ? copy.submitting : action ? SUBMIT_LABELS[action] : 'Bir karar seçin'}
           </Button>

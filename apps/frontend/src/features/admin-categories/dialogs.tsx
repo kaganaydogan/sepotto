@@ -278,7 +278,7 @@ function MoveForm({
               <label
                 key={t.id}
                 className={cn(
-                  'flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition-colors',
+                  'flex cursor-pointer items-center gap-3 rounded-md border px-3 py-2.5 text-sm transition-colors',
                   'has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50',
                   selected === t.id ? 'border-primary bg-accent' : 'hover:bg-muted/60',
                 )}
@@ -295,13 +295,13 @@ function MoveForm({
                   className="size-4 accent-primary"
                 />
                 <span className="min-w-0 flex-1 truncate font-medium">{t.name}</span>
-                {!t.isActive && <span className="text-xs text-amber-700">pasif</span>}
+                {!t.isActive && <span className="text-xs font-medium text-warning-strong">pasif</span>}
               </label>
             ))}
           </div>
         )}
         {selected && targets.find((t) => t.id === selected)?.isActive === false && (
-          <p className="text-xs text-amber-800">
+          <p className="text-xs text-warning-strong">
             Seçilen ana kategori pasif: taşınan kategori, ana kategori aktifleşene kadar yeni ilanlarda seçilemez.
           </p>
         )}
@@ -396,9 +396,9 @@ function ConfirmForm({
         icon={copy.icon}
         title={copy.title}
         description={<strong className="break-words text-foreground">{copy.subject}</strong>}
-        tone={copy.destructive ? 'bg-amber-50 text-amber-700 ring-amber-600/20' : undefined}
+        tone={copy.destructive ? 'bg-destructive-soft text-destructive-strong ring-destructive/20' : undefined}
       />
-      <ul className="space-y-2 rounded-lg border bg-muted/40 px-4 py-3 text-sm">
+      <ul className="space-y-2 rounded-md border bg-surface px-4 py-3 text-sm">
         {copy.effects.map((effect) => (
           <li key={effect} className="flex gap-2">
             <span className="mt-2 size-1.5 shrink-0 rounded-full bg-muted-foreground/60" aria-hidden />
@@ -407,8 +407,8 @@ function ConfirmForm({
         ))}
       </ul>
       {copy.warning && (
-        <p className="flex gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
-          <CircleAlertIcon className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden />
+        <p className="flex gap-2 rounded-md border-l-3 border-warning bg-warning-soft px-3 py-2.5 text-sm text-warning-strong">
+          <CircleAlertIcon className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
           {copy.warning}
         </p>
       )}
@@ -422,7 +422,7 @@ function ConfirmForm({
           size="lg"
           autoFocus
           disabled={submitting}
-          className={cn(copy.destructive && 'bg-amber-600 text-white hover:bg-amber-700')}
+          className={cn(copy.destructive && 'bg-destructive-solid text-white hover:bg-destructive-solid/90')}
         >
           {submitting ? copy.confirming : copy.confirm}
         </Button>

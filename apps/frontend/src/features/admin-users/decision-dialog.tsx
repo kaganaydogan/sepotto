@@ -19,7 +19,6 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } f
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
-import { ACTION_META } from './action-meta'
 import { UserAvatar } from '@/components/user-avatar'
 import { useRefreshAdminUsers, useUserDecision } from './queries'
 
@@ -29,6 +28,8 @@ interface Copy {
   effect: string
   reasonLabel?: string
   reasonPlaceholder?: string
+  /** Sık kullanılan gerekçeler: tıklayınca kutuya yazılır, istenirse düzenlenir (moderatör panelindeki gibi, karar #75) */
+  quickReasons?: string[]
   submitting: string
   success: string
   destructive?: boolean
@@ -46,6 +47,7 @@ const COPY: Record<UserAction, Copy> = {
     effect: 'Ret kesindir: bu e-posta adresiyle yeniden kayıt olunamaz.',
     reasonLabel: 'Ret gerekçesi',
     reasonPlaceholder: 'Ör. Sahte kayıt olduğu anlaşıldı.',
+    quickReasons: ['Sahte kayıt olduğu anlaşıldı.', 'E-posta adresi geçersiz ya da başkasına ait.'],
     submitting: 'Reddediliyor…',
     success: 'Kayıt reddedildi.',
     destructive: true,
@@ -55,6 +57,7 @@ const COPY: Record<UserAction, Copy> = {
     effect: 'Kullanıcının açık oturumları hemen kapanır; hesap yeniden etkinleştirilene kadar giriş yapamaz.',
     reasonLabel: 'Askı gerekçesi',
     reasonPlaceholder: 'Ör. Kurallara aykırı ilan paylaşımı.',
+    quickReasons: ['Kurallara aykırı ilan paylaşımı.', 'İlanda telefon veya e-posta paylaşımı.', 'Sahte veya yanıltıcı ilan.'],
     submitting: 'Askıya alınıyor…',
     success: 'Hesap askıya alındı, açık oturumları kapatıldı.',
     destructive: true,
@@ -112,7 +115,6 @@ function DecisionForm({
   onClose: () => void
 }) {
   const copy = COPY[action]
-  const { icon: Icon, tone } = ACTION_META[action]
   const reasonRule = USER_TRANSITIONS[action].reason
   const decision = useUserDecision(user.id)
   const refresh = useRefreshAdminUsers()
@@ -159,17 +161,9 @@ function DecisionForm({
 
   return (
     <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
-      <div className="flex gap-4 pr-6">
-        <span className={cn('flex size-10 shrink-0 items-center justify-center rounded-full ring-1', tone)}>
-          <Icon className="size-5" aria-hidden />
-        </span>
-        <div className="space-y-1.5">
-          <DialogTitle>{copy.title}</DialogTitle>
-          <DialogDescription>{copy.effect}</DialogDescription>
-        </div>
-      </div>
+      <DialogTitle className="pr-6">{copy.title}</DialogTitle>
 
-      <div className="flex items-center gap-3 rounded-lg border bg-muted/40 px-3 py-2.5">
+      <div className="flex items-center gap-3 rounded-md border px-3 py-2.5">
         <UserAvatar firstName={user.firstName} lastName={user.lastName} size="sm" />
         <div className="min-w-0 text-sm">
           <p className="truncate font-medium">
@@ -178,6 +172,18 @@ function DecisionForm({
           <p className="truncate text-muted-foreground">{user.email}</p>
         </div>
       </div>
+
+      {/* İşlemin sonucu: geri alınamaz / oturumu kapatır gibi etkiler okunmadan geçilmesin */}
+      <DialogDescription
+        className={cn(
+          'rounded-r-md border-l-[3px] px-3 py-2.5 text-sm',
+          copy.destructive
+            ? 'border-destructive bg-destructive-soft text-destructive-strong'
+            : 'border-warning bg-warning-soft text-warning-strong',
+        )}
+      >
+        {copy.effect}
+      </DialogDescription>
 
       {notice && <FormNotice notice={{ tone: 'error', message: notice }} />}
 
@@ -193,6 +199,23 @@ function DecisionForm({
               </span>
             )}
           </FieldLabel>
+          {copy.quickReasons && (
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Hazır gerekçeler">
+              {copy.quickReasons.map((text) => (
+                <button
+                  key={text}
+                  type="button"
+                  onClick={() => {
+                    form.setValue('reason', text, { shouldValidate: true, shouldDirty: true })
+                    form.setFocus('reason')
+                  }}
+                  className="rounded-md border bg-card px-2 py-1 text-xs transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                >
+                  {text}
+                </button>
+              ))}
+            </div>
+          )}
           <Textarea
             id="reason"
             rows={4}
@@ -227,7 +250,7 @@ function DecisionForm({
           type="submit"
           size="lg"
           disabled={isSubmitting}
-          className={cn(copy.destructive && 'bg-destructive text-white hover:bg-destructive/90')}
+          className={cn(copy.destructive && 'bg-destructive-solid text-white hover:bg-destructive-solid/90')}
         >
           {isSubmitting ? copy.submitting : USER_ACTION_LABELS[action]}
         </Button>

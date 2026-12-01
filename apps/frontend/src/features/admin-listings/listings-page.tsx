@@ -1,15 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useRef } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router'
-import {
-  ChevronRightIcon,
-  ClipboardListIcon,
-  FilterXIcon,
-  ImageIcon,
-  LayersIcon,
-  SearchIcon,
-  SearchXIcon,
-  XIcon,
-} from 'lucide-react'
+import { ChevronRightIcon, ClipboardListIcon, FilterXIcon, ImageIcon, LayersIcon, SearchXIcon } from 'lucide-react'
 import {
   ITEM_CONDITION_LABELS,
   LISTING_STATUS_LABELS,
@@ -19,11 +10,12 @@ import {
   type ModerationStatus,
 } from '@sepotto/shared'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { useMe } from '@/features/auth/use-me'
 import { useCategoryOptions } from '@/features/catalog/queries'
 import { Breadcrumb, EmptyState, LoadError, PageHeader, Pager } from '@/features/admin/page-parts'
+import { ListSearch, RowKeysHint, StatusTabs, StatusText } from '@/features/admin/list-parts'
+import { useRowKeys } from '@/features/admin/use-row-keys'
 import { formatDateTime, formatRelative } from '@/features/admin-users/format'
 import { WaitBadge } from './parts'
 import { useAdminListings, useListingSummary } from './queries'
@@ -86,55 +78,27 @@ export function AdminListingsPage() {
       </div>
 
       <section aria-label="İlan listesi">
-        {/* Telefonda sekmeler yana kayar (sağdaki solma devamı olduğunu gösterir); tablet ve üstünde sığmayan alta iner */}
-        <nav
-          aria-label="İlan durumu"
-          className="overflow-x-auto border-b [scrollbar-width:none] max-md:[mask-image:linear-gradient(to_right,black_80%,transparent)]"
-        >
-          <ul className="flex w-max min-w-full gap-x-6 md:w-auto md:flex-wrap">
-            {TABS.map((t) => {
-              const count = counts
-                ? t.status
-                  ? counts[t.status]
-                  : Object.values(counts).reduce((a, b) => a + b, 0)
-                : undefined
-              const active = t === tab
-              return (
-                <li key={t.slug}>
-                  <Link
-                    to={hrefWith({ durum: t === DEFAULT_TAB ? null : t.slug })}
-                    aria-current={active ? 'page' : undefined}
-                    className={cn(
-                      'relative flex h-11 items-center gap-1.5 text-sm font-medium whitespace-nowrap transition-colors',
-                      'focus-visible:bg-muted focus-visible:outline-none',
-                      'after:absolute after:inset-x-0 after:-bottom-px after:h-0.5',
-                      active
-                        ? 'text-foreground after:bg-foreground'
-                        : 'text-muted-foreground after:bg-transparent hover:text-foreground',
-                    )}
-                  >
-                    {t.label}
-                    {count !== undefined && (
-                      <span
-                        className={cn(
-                          'text-xs tabular-nums',
-                          active ? 'text-foreground' : 'text-muted-foreground/80',
-                          t.status === 'PENDING_REVIEW' && count > 0 && 'font-semibold text-warning-strong',
-                        )}
-                      >
-                        {count}
-                      </span>
-                    )}
-                  </Link>
-                </li>
-              )
-            })}
-          </ul>
-        </nav>
+        <StatusTabs
+          label="İlan durumu"
+          tabs={TABS.map((t) => ({
+            key: t.slug,
+            label: t.label,
+            href: hrefWith({ durum: t === DEFAULT_TAB ? null : t.slug }),
+            active: t === tab,
+            count: counts ? (t.status ? counts[t.status] : Object.values(counts).reduce((a, b) => a + b, 0)) : undefined,
+            attention: t.status === 'PENDING_REVIEW',
+          }))}
+        />
 
         {/* Arama + kategori filtresi */}
         <div className="flex flex-col gap-2.5 py-3.5 md:flex-row">
-          <SearchBox key={q} initial={q} onSearch={(value) => setParams(hrefWith({ ara: value || null }))} />
+          <ListSearch
+            key={q}
+            initial={q}
+            onSearch={(value) => setParams(hrefWith({ ara: value || null }))}
+            label="Başlık, ilan numarası veya ilan sahibi ile ara"
+            placeholder="Başlık, ilan no veya ilan sahibi"
+          />
           <CategoryFilter value={categoryId ?? ''} onChange={(id) => setParams(hrefWith({ kategori: id || null }))} />
           {filtered && (
             <Button asChild variant="ghost" className="h-9 shrink-0 px-3 text-muted-foreground">
@@ -153,44 +117,36 @@ export function AdminListingsPage() {
           </div>
         ) : listings.data.items.length === 0 ? (
           <div className="rounded-md border">
-          {page > 1 ? (
-            <EmptyState icon={ClipboardListIcon} title="Bu sayfada kayıt yok">
-              <Button asChild variant="outline" size="sm">
-                <Link to={hrefForPage(1)}>İlk sayfaya dön</Link>
-              </Button>
-            </EmptyState>
-          ) : filtered ? (
-            <EmptyState
-              icon={SearchXIcon}
-              title="Sonuç bulunamadı"
-              description="Aramanıza veya kategori filtrenize uyan ilan yok. Başlıktan bir kelime, ilan numarası veya ilan sahibinin adını deneyin."
-            >
-              <Button asChild variant="outline" size="sm">
-                <Link to={hrefWith({ ara: null, kategori: null })}>Filtreleri temizle</Link>
-              </Button>
-            </EmptyState>
-          ) : (
-            <EmptyState
-              icon={ClipboardListIcon}
-              title={tab.status === 'PENDING_REVIEW' ? 'Onay bekleyen ilan yok' : `"${tab.label}" durumunda ilan yok`}
-              description={
-                tab.status === 'PENDING_REVIEW'
-                  ? 'Üyeler ilan gönderdiğinde burada, ilk gelen en üstte listelenir.'
-                  : undefined
-              }
-            />
-          )}
+            {page > 1 ? (
+              <EmptyState icon={ClipboardListIcon} title="Bu sayfada kayıt yok">
+                <Button asChild variant="outline" size="sm">
+                  <Link to={hrefForPage(1)}>İlk sayfaya dön</Link>
+                </Button>
+              </EmptyState>
+            ) : filtered ? (
+              <EmptyState
+                icon={SearchXIcon}
+                title="Sonuç bulunamadı"
+                description="Aramanıza veya kategori filtrenize uyan ilan yok. Başlıktan bir kelime, ilan numarası veya ilan sahibinin adını deneyin."
+              >
+                <Button asChild variant="outline" size="sm">
+                  <Link to={hrefWith({ ara: null, kategori: null })}>Filtreleri temizle</Link>
+                </Button>
+              </EmptyState>
+            ) : (
+              <EmptyState
+                icon={ClipboardListIcon}
+                title={tab.status === 'PENDING_REVIEW' ? 'Onay bekleyen ilan yok' : `"${tab.label}" durumunda ilan yok`}
+                description={
+                  tab.status === 'PENDING_REVIEW' ? 'Üyeler ilan gönderdiğinde burada, ilk gelen en üstte listelenir.' : undefined
+                }
+              />
+            )}
           </div>
         ) : (
           <div className={cn('transition-opacity', listings.isPlaceholderData && 'opacity-60')}>
             <ListingList items={listings.data.items} listSearch={location.search} pendingTab={tab.status === 'PENDING_REVIEW'} />
-            <Pager
-              page={page}
-              pageSize={listings.data.pageSize}
-              total={listings.data.total}
-              hrefFor={hrefForPage}
-              className="pt-3"
-            />
+            <Pager page={page} pageSize={listings.data.pageSize} total={listings.data.total} hrefFor={hrefForPage} className="pt-3" />
           </div>
         )}
       </section>
@@ -223,59 +179,12 @@ function QueueSummary() {
   )
 }
 
-function SearchBox({ initial, onSearch }: { initial: string; onSearch: (value: string) => void }) {
-  const [value, setValue] = useState(initial)
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
-    onSearch(value.trim())
-  }
-  return (
-    <form role="search" onSubmit={submit} className="flex flex-1 gap-2">
-      <div className="relative flex-1">
-        <SearchIcon
-          className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-          aria-hidden
-        />
-        <Input
-          type="text"
-          enterKeyHint="search"
-          aria-label="Başlık, ilan numarası veya ilan sahibi ile ara"
-          placeholder="Başlık, ilan no veya ilan sahibi"
-          value={value}
-          maxLength={100}
-          onChange={(e) => setValue(e.target.value)}
-          className="h-9 bg-card pr-9 pl-9"
-        />
-        {value && (
-          <button
-            type="button"
-            onClick={() => {
-              setValue('')
-              onSearch('')
-            }}
-            className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-          >
-            <XIcon className="size-4" aria-hidden />
-            <span className="sr-only">Aramayı temizle</span>
-          </button>
-        )}
-      </div>
-      <Button type="submit" variant="outline" className="h-9 px-4">
-        Ara
-      </Button>
-    </form>
-  )
-}
-
 /** Kategori seçimi: ana kategori (altındakiler dahil) veya tek alt kategori. Değişince hemen uygulanır. */
 function CategoryFilter({ value, onChange }: { value: string; onChange: (id: string) => void }) {
   const options = useCategoryOptions().data ?? []
   return (
     <div className="relative md:w-60">
-      <LayersIcon
-        className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-        aria-hidden
-      />
+      <LayersIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
       <select
         aria-label="Kategoriye göre filtrele"
         value={value}
@@ -310,8 +219,7 @@ function CategoryFilter({ value, onChange }: { value: string; onChange: (id: str
  * Geniş liste sütunları (kurumsal tablo, karar #75): İlan | Ürün | Fiyat | Satıcı | Durum / bekleme (altında tarih).
  * Ekrana değil listenin kendi genişliğine bakılır (`@5xl`, 64rem): yan menü açıkken dar kalırsa satırlar kart düzenine döner.
  */
-const COLUMNS =
-  '@5xl:grid @5xl:grid-cols-[minmax(0,1fr)_minmax(8rem,12rem)_6.5rem_10.5rem_9.5rem] @5xl:items-center @5xl:gap-4'
+const COLUMNS = '@5xl:grid @5xl:grid-cols-[minmax(0,1fr)_minmax(8rem,12rem)_6.5rem_10.5rem_9.5rem] @5xl:items-center @5xl:gap-4'
 
 /** Durum: renkli nokta + düz yazı (rozet yok; renk yalnız anlam taşıyınca) */
 const STATUS_DOT: Partial<Record<ListingStatus, string>> = {
@@ -320,67 +228,22 @@ const STATUS_DOT: Partial<Record<ListingStatus, string>> = {
   REJECTED: 'bg-destructive',
   REMOVED: 'bg-destructive',
 }
-function StatusText({ status }: { status: ListingStatus }) {
-  return (
-    <span className="inline-flex items-center gap-1.5 text-sm whitespace-nowrap">
-      <span aria-hidden className={cn('size-1.5 rounded-full', STATUS_DOT[status] ?? 'bg-muted-foreground/60')} />
-      {LISTING_STATUS_LABELS[status]}
-    </span>
-  )
+function ListingStatusText({ status }: { status: ListingStatus }) {
+  return <StatusText dot={STATUS_DOT[status] ?? 'bg-muted-foreground/60'} label={LISTING_STATUS_LABELS[status]} />
 }
 
 /** Satıcının altındaki tek satır: askıdaki hesap, kaldırılmış / reddedilmiş ilan geçmişi ya da e-posta */
 function OwnerNote({ owner }: { owner: AdminListingListItem['owner'] }) {
   if (owner.status === 'SUSPENDED') return <span className="font-medium text-destructive-strong">Hesabı askıda</span>
-  if (owner.past.removed > 0)
-    return <span className="font-medium text-destructive-strong">{owner.past.removed} ilanı kaldırılmış</span>
-  if (owner.past.rejected > 0)
-    return <span className="font-medium text-warning-strong">{owner.past.rejected} ilanı reddedilmiş</span>
+  if (owner.past.removed > 0) return <span className="font-medium text-destructive-strong">{owner.past.removed} ilanı kaldırılmış</span>
+  if (owner.past.rejected > 0) return <span className="font-medium text-warning-strong">{owner.past.rejected} ilanı reddedilmiş</span>
   return <span className="truncate">{owner.email}</span>
 }
 
 const productLine = (l: AdminListingListItem) =>
   [l.condition && ITEM_CONDITION_LABELS[l.condition], l.brand, l.city].filter(Boolean).join(' · ')
 
-/**
- * Klavye: J / ↓ sonraki satır, K / ↑ önceki satır, Enter açar (bağlantının kendisi). Yazı kutusundayken çalışmaz;
- * yalnız ince işaretçili (fare) cihazda ipucu gösterilir.
- */
-function useRowKeys(list: React.RefObject<HTMLUListElement | null>) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return
-      // Pencere, çekmece ya da açılır menü açıkken (telefondaki yönetim menüsü, hesap menüsü, zil) satırlar arkada kalır: kısayol
-      // odağı oraya çekmesin, menünün kendi harfle gezinmesini bozmasın
-      if (document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]')) return
-      const t = e.target as HTMLElement | null
-      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return
-      const down = e.key === 'j' || e.key === 'J' || e.key === 'ArrowDown'
-      const up = e.key === 'k' || e.key === 'K' || e.key === 'ArrowUp'
-      if (!down && !up) return
-      const rows = [...(list.current?.querySelectorAll<HTMLAnchorElement>('a[data-row]') ?? [])]
-      if (rows.length === 0) return
-      // Ok tuşları yalnız listede bir satır seçiliyken satır değiştirir; sayfa kaydırmasını bozmaz
-      const at = rows.indexOf(document.activeElement as HTMLAnchorElement)
-      if (at === -1 && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) return
-      e.preventDefault()
-      const next = at === -1 ? 0 : Math.min(rows.length - 1, Math.max(0, at + (down ? 1 : -1)))
-      rows[next].focus()
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [list])
-}
-
-function ListingList({
-  items,
-  listSearch,
-  pendingTab,
-}: {
-  items: AdminListingListItem[]
-  listSearch: string
-  pendingTab: boolean
-}) {
+function ListingList({ items, listSearch, pendingTab }: { items: AdminListingListItem[]; listSearch: string; pendingTab: boolean }) {
   const state: ListingListState = { listSearch }
   const meId = useMe().data?.id
   const list = useRef<HTMLUListElement>(null)
@@ -425,9 +288,7 @@ function ListingList({
                       </span>
                       <div className="min-w-0">
                         <p className="flex min-w-0 flex-wrap items-center gap-x-2">
-                          <span className="line-clamp-2 min-w-0 font-medium break-words">
-                            {l.title || 'Başlıksız ilan'}
-                          </span>
+                          <span className="line-clamp-2 min-w-0 font-medium break-words">{l.title || 'Başlıksız ilan'}</span>
                           {own && <span className="shrink-0 text-xs font-medium text-info-strong">Sizin ilanınız</span>}
                         </p>
                         <p className="truncate text-xs text-muted-foreground">
@@ -450,9 +311,7 @@ function ListingList({
                     </div>
 
                     <p className="hidden truncate text-sm text-foreground/85 @5xl:block">{product || '—'}</p>
-                    <p className="hidden text-right text-sm font-semibold tabular-nums @5xl:block">
-                      {formatPrice(l.price, l.currency)}
-                    </p>
+                    <p className="hidden text-right text-sm font-semibold tabular-nums @5xl:block">{formatPrice(l.price, l.currency)}</p>
                     <div className="hidden min-w-0 pl-7 text-sm @5xl:block">
                       <p className="truncate">{l.owner.name}</p>
                       <p className="truncate text-xs text-muted-foreground">
@@ -462,7 +321,7 @@ function ListingList({
 
                     {/* Bekleyende süre (renk yalnız 1 / 2 günü geçince), diğerlerinde durum; altında tarih */}
                     <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2 pl-15 @5xl:mt-0 @5xl:block @5xl:pl-0">
-                      {l.status === 'PENDING_REVIEW' ? <WaitBadge since={l.updatedAt} /> : <StatusText status={l.status} />}
+                      {l.status === 'PENDING_REVIEW' ? <WaitBadge since={l.updatedAt} /> : <ListingStatusText status={l.status} />}
                       <time
                         dateTime={l.updatedAt}
                         title={formatDateTime(l.updatedAt)}
@@ -479,19 +338,8 @@ function ListingList({
           })}
         </ul>
       </div>
-      <p className="mt-2 hidden items-center gap-1.5 text-xs text-muted-foreground pointer-fine:flex">
-        <Kbd>J</Kbd>
-        <Kbd>K</Kbd> satırlar arasında gezin · <Kbd>Enter</Kbd> ilanı açar
-      </p>
+      <RowKeysHint opens="ilanı açar" />
     </div>
-  )
-}
-
-function Kbd({ children }: { children: React.ReactNode }) {
-  return (
-    <kbd className="inline-grid h-5 min-w-5 place-items-center rounded border border-b-2 bg-card px-1 font-sans text-[0.6875rem] font-semibold text-muted-foreground">
-      {children}
-    </kbd>
   )
 }
 

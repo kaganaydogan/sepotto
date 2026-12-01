@@ -1,6 +1,8 @@
+import { useState } from 'react'
 import { Link } from 'react-router'
 import { BellIcon, CheckCircle2Icon, ClipboardCheckIcon, InboxIcon, type LucideIcon } from 'lucide-react'
-import { isStaff, type SessionUser } from '@sepotto/shared'
+import { isStaff, type SessionUser, type StaffInbox } from '@sepotto/shared'
+import { waitInfo } from '@/features/admin-listings/wait'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -10,10 +12,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { useAdminSummary } from '@/features/admin-users/queries'
-import { useListingSummary } from '@/features/admin-listings/queries'
-import { formatRelative } from '@/features/admin-users/format'
 import { cn } from '@/lib/utils'
+import { newCount, useMarkInboxSeen, useStaffInbox } from './inbox'
 
 interface Task {
   key: string
@@ -21,63 +21,78 @@ interface Task {
   tone: string
   title: string
   detail?: string
+  /** Zil açıldığında bu işten kaç tanesi yeniydi */
+  fresh: number
   to: string
 }
 
-/**
- * Bildirim zili: yetkilinin bekleyen işleri. Moderatör ve yönetici: onay bekleyen ilanlar.
- * Yalnız yönetici: açık hesap talebi. E-postasını doğrulamamış kayıt yöneticinin işi değildir (karar #62). Veri yönetim paneliyle aynı özetlerden gelir.
- * Şikâyetler · kişisel bildirimler bu zile eklenecek.
- */
-export function NotificationBell({ me }: { me: SessionUser }) {
-  const isAdmin = me.role === 'ADMIN'
-  // Zil yalnız yetkililerde. Üyede istek hiç atılmaz (yönetim uçları zaten 403 döner); kişisel bildirimler sonra eklenecek.
-  const staff = isStaff(me.role)
-  const summary = useAdminSummary(isAdmin)
-  const listings = useListingSummary(staff)
-  if (!staff) return null
-
-  const data = isAdmin ? summary.data : undefined
-  const listingData = listings.data
-  const ready = !!listingData && (!isAdmin || !!data)
+function tasksOf(inbox: StaffInbox, fresh: { listings: number; requests: number }): Task[] {
   const tasks: Task[] = []
-  if (listingData && listingData.pending > 0) {
+  if (inbox.listings.pending > 0) {
     tasks.push({
       key: 'listings',
       icon: ClipboardCheckIcon,
-      tone: 'bg-amber-100 text-amber-700',
-      title: `${listingData.pending} ilan onay bekliyor`,
-      detail: listingData.oldestPendingAt ? `En eskisi ${formatRelative(listingData.oldestPendingAt)} gönderildi` : undefined,
+      tone: 'bg-warning-soft text-warning-strong',
+      title: `${inbox.listings.pending} ilan onay bekliyor`,
+      detail: inbox.listings.oldestPendingAt ? `En eskisi ${waitInfo(inbox.listings.oldestPendingAt).label} bekliyor` : undefined,
+      fresh: fresh.listings,
       to: '/yonetim/ilanlar',
     })
   }
-  if (data && data.openRequests > 0) {
+  if (inbox.requests && inbox.requests.open > 0) {
     tasks.push({
       key: 'requests',
       icon: InboxIcon,
-      tone: 'bg-sky-100 text-sky-700',
-      title: `${data.openRequests} hesapta açık dondurma/silme talebi var`,
+      tone: 'bg-info-soft text-info-strong',
+      title: `${inbox.requests.open} hesapta açık dondurma/silme talebi var`,
+      fresh: fresh.requests,
       to: '/yonetim/kullanicilar?durum=tumu&talep=1',
     })
   }
-  const count = (listingData?.pending ?? 0) + (data?.openRequests ?? 0)
-  const badge = count > 99 ? '99+' : String(count)
+  return tasks
+}
+
+/**
+ * Bildirim zili (karar #78): yetkilinin bekleyen işleri. Rozet zil en son açıldıktan SONRA gelen işleri sayar ve zil açılınca
+ * söner (iş bitmese de); işin kendisi yan menüde ve Genel bakışta bekleyen olarak durur, iş bitince azalır.
+ * Moderatör ve yönetici: onay bekleyen ilanlar. Yalnız yönetici: açık hesap talepleri. E-postasını doğrulamamış kayıt
+ * yöneticinin işi değildir (karar #62). Şikâyetler · kişisel bildirimler bu zile eklenecek.
+ */
+export function NotificationBell({ me }: { me: SessionUser }) {
+  // Zil yalnız yetkililerde. Üyede istek hiç atılmaz (yönetim uçları zaten 403 döner); kişisel bildirimler sonra eklenecek.
+  const staff = isStaff(me.role)
+  const inbox = useStaffInbox(staff)
+  const markSeen = useMarkInboxSeen()
+  // Açılış anında hangi işlerin yeni olduğu: rozet hemen söner ama açık menüde "yeni" işareti kalır
+  const [freshAtOpen, setFreshAtOpen] = useState({ listings: 0, requests: 0 })
+  if (!staff) return null
+
+  const data = inbox.data
+  const fresh = newCount(data)
+  const badge = fresh > 99 ? '99+' : String(fresh)
+  const tasks = data ? tasksOf(data, freshAtOpen) : []
+
+  const onOpenChange = (open: boolean) => {
+    if (!open || !data) return
+    setFreshAtOpen({ listings: data.listings.new, requests: data.requests?.new ?? 0 })
+    if (fresh > 0) markSeen.mutate(data.asOf)
+  }
 
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
           size="icon-lg"
           className="relative rounded-full text-muted-foreground hover:text-foreground data-[state=open]:bg-muted"
-          // Veri gelmeden "bekleyen iş yok" denmez
-          aria-label={!ready ? 'Bildirimler' : count > 0 ? `Bildirimler: ${count} bekleyen iş` : 'Bildirimler: bekleyen iş yok'}
+          // Veri gelmeden "yeni iş yok" denmez
+          aria-label={!data ? 'Bildirimler' : fresh > 0 ? `Bildirimler: ${fresh} yeni iş` : 'Bildirimler: yeni iş yok'}
         >
           <BellIcon className="size-5" aria-hidden />
-          {count > 0 && (
+          {fresh > 0 && (
             <span
               aria-hidden
-              className="absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] leading-none font-semibold text-white ring-2 ring-card tabular-nums"
+              className="absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] leading-none font-semibold text-primary-foreground ring-2 ring-background tabular-nums"
             >
               {badge}
             </span>
@@ -88,30 +103,33 @@ export function NotificationBell({ me }: { me: SessionUser }) {
       <DropdownMenuContent align="end" sideOffset={8} className="w-80 p-0">
         <DropdownMenuLabel className="flex items-baseline justify-between px-4 py-3">
           <span className="text-sm font-semibold text-foreground">Bildirimler</span>
-          {count > 0 && <span className="text-xs font-normal text-muted-foreground">{count} bekleyen iş</span>}
+          {tasks.length > 0 && <span className="text-xs font-normal text-muted-foreground">Bekleyen işler</span>}
         </DropdownMenuLabel>
         <DropdownMenuSeparator className="m-0" />
 
         <div className="p-1.5">
-          {summary.isError || listings.isError ? (
+          {inbox.isError && !data ? (
             <p className="px-3 py-4 text-sm text-muted-foreground">Bildirimler yüklenemedi.</p>
+          ) : !data ? (
+            <p className="px-3 py-4 text-sm text-muted-foreground">Yükleniyor…</p>
           ) : tasks.length === 0 ? (
             <div className="flex flex-col items-center gap-2 px-3 py-6 text-center">
-              <CheckCircle2Icon className="size-7 text-emerald-600" aria-hidden />
+              <CheckCircle2Icon className="size-7 text-success" aria-hidden />
               <p className="text-sm font-medium">Bekleyen iş yok</p>
               <p className="text-xs text-muted-foreground">Yeni ilan veya talep gelince burada görünür.</p>
             </div>
           ) : (
-            tasks.map(({ key, icon: Icon, tone, title, detail, to }) => (
+            tasks.map(({ key, icon: Icon, tone, title, detail, fresh: n, to }) => (
               <DropdownMenuItem key={key} asChild className="items-start gap-3 px-2.5 py-2.5">
                 <Link to={to}>
                   <span className={cn('flex size-8 shrink-0 items-center justify-center rounded-full', tone)}>
                     <Icon className="size-4" aria-hidden />
                   </span>
-                  <span className="min-w-0 leading-snug">
+                  <span className="min-w-0 flex-1 leading-snug">
                     <span className="block text-sm font-medium">{title}</span>
                     {detail && <span className="block text-xs text-muted-foreground">{detail}</span>}
                   </span>
+                  {n > 0 && <span className="shrink-0 pt-0.5 text-xs font-semibold text-primary tabular-nums">{n} yeni</span>}
                 </Link>
               </DropdownMenuItem>
             ))

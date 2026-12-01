@@ -518,10 +518,13 @@ test.describe('aynı sekmede kullanıcı değişince', () => {
       }
     })
   }
-  /** Üst menüde yeni kullanıcı (pencere açıkken menü ekran okuyucuya kapalıdır, o yüzden rolüyle aranmaz) */
+  /**
+   * Menüde yeni kullanıcı: sitede üst menüde, yönetimde yan menünün altında (karar #78). Pencere açıkken menü ekran okuyucuya
+   * kapalıdır, o yüzden rolüyle aranmaz.
+   */
   const expectUser = (page: Page, who: Who) => {
     const { firstName, lastName } = runData().accounts[who]
-    return expect(page.locator('header').getByText(`${firstName} ${lastName}`).first()).toBeAttached()
+    return expect(page.locator('header, #yonetim-menu').getByText(`${firstName} ${lastName}`).first()).toBeAttached()
   }
 
   for (const [where, path, field] of [

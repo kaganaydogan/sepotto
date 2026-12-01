@@ -57,7 +57,7 @@ test.describe('Yönetim › Kategoriler', () => {
     await expect(addRoot).toBeHidden()
 
     // Yeni ana kategori seçili açılır (adres ?ana=<id>)
-    await expect(rootPanel(page).getByRole('heading', { name: root })).toBeVisible()
+    await expect(rootPanel(page).getByRole('heading', { name: root, exact: true })).toBeVisible()
     await expect(page).toHaveURL(/[?&]ana=/)
     const rootId = new URL(page.url()).searchParams.get('ana')!
     await expect(rootPanel(page)).toContainText('Bu ana kategoride alt kategori yok')
@@ -75,7 +75,7 @@ test.describe('Yönetim › Kategoriler', () => {
     // Listeyi yenile: alt kategori doğru ana kategorinin altında
     await page.goto(`/yonetim/kategoriler?ana=${rootId}`)
     await page.reload()
-    await expect(rootPanel(page).getByRole('heading', { name: root })).toBeVisible()
+    await expect(rootPanel(page).getByRole('heading', { name: root, exact: true })).toBeVisible()
     await expect(rootPanel(page).getByRole('listitem')).toHaveCount(1)
     await expect(rootPanel(page).getByRole('link', { name: child })).toBeVisible()
     await expect(rootsPane(page).getByRole('link', { name: new RegExp(`^${root}`) })).toContainText('1 alt kategori')

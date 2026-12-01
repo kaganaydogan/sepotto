@@ -40,6 +40,8 @@ model User {
   emailVerifiedAt DateTime? // e-postanın bu kişiye ait olduğu kanıtlandı (doğrulama bağlantısı ya da şifre yenileme)
   termsVersion    String? // kayıtta kabul edilen yasal metin sürümü (LEGAL_VERSION, karar #77); eski hesaplarda boş
   termsAcceptedAt DateTime? // o sürümün kabul edildiği an
+  // Yetkilinin bildirim zilini en son açtığı an (karar #78): zildeki sayı bundan SONRA gelen işleri sayar. Yalnız ileri gider.
+  staffInboxSeenAt DateTime?
   notifyMessages  Boolean    @default(true)
   notifyListing   Boolean    @default(true)
   createdAt       DateTime   @default(now())

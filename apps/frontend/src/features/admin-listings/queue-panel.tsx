@@ -1,47 +1,53 @@
 import { Link } from 'react-router'
-import { ArrowRightIcon, CheckCircle2Icon, ChevronRightIcon, ImageIcon } from 'lucide-react'
+import { CheckCircle2Icon, ChevronRightIcon, ImageIcon } from 'lucide-react'
 import { formatPrice } from '@sepotto/shared'
-import { EmptyState, LoadError } from '@/features/admin/page-parts'
+import { LoadError, Panel, PanelLink } from '@/features/admin/page-parts'
+import { formatDateTime } from '@/features/admin-users/format'
+import { Button } from '@/components/ui/button'
 import { WaitBadge } from './parts'
-import { useAdminListings } from './queries'
+import { usePendingQueue } from './queries'
 
 /** Panelde gösterilen bekleyen ilan sayısı. Tamamı İlanlar ekranında. */
 const QUEUE_PREVIEW = 5
 
 /**
- * Yönetim paneli: onay kuyruğunun başı (ilk gönderilen en üstte). Moderatör ve yönetici görür.
- * Veri İlanlar ekranındaki "Onay bekleyen" sekmesiyle aynı uçtan gelir; sayılar birbirini tutar.
+ * Genel bakış: onay kuyruğunun başı (ilk gönderilen en üstte). Moderatör ve yönetici görür.
+ * "İncelemeye başla" kuyruğun en eski ilanını açar; karardan sonra sıradaki ilana geçilir (karar #75).
  */
 export function ListingQueuePanel() {
-  const queue = useAdminListings({ q: '', status: 'PENDING_REVIEW', page: 1 })
+  const queue = usePendingQueue()
   const total = queue.data?.total ?? 0
   const items = queue.data?.items.slice(0, QUEUE_PREVIEW) ?? []
+  const first = items[0]
 
   return (
-    <section className="overflow-hidden rounded-md border bg-card">
-      <header className="flex items-center justify-between gap-3 border-b bg-muted/30 px-4 py-2.5 sm:px-5">
-        <h2 className="flex min-w-0 items-center gap-2 text-sm font-semibold">
-          Onay bekleyen ilanlar
-          {total > 0 && (
-            <span className="text-xs font-semibold text-warning-strong tabular-nums">
-              {total}
-            </span>
-          )}
-        </h2>
-        {total > 0 && (
-          <Link
-            to="/yonetim/ilanlar"
-            className="flex shrink-0 items-center gap-1 text-sm font-medium whitespace-nowrap text-primary hover:underline"
-          >
-            Kuyruğa git <ArrowRightIcon className="size-3.5" aria-hidden />
-          </Link>
-        )}
-      </header>
-
+    <Panel
+      title="Onay bekleyen ilanlar"
+      count={total}
+      hint="hedef 1 iş günü"
+      aria-label="Onay bekleyen ilanlar"
+      action={
+        first && (
+          <Button asChild size="sm">
+            <Link to={`/yonetim/ilanlar/${first.id}`}>
+              İncelemeye başla <ChevronRightIcon aria-hidden />
+            </Link>
+          </Button>
+        )
+      }
+      footer={
+        items.length > 0 && (
+          <>
+            <span>{total > items.length ? `En eski ${items.length} ilan · toplam ${total}` : 'İlk gönderilen en üstte'}</span>
+            <PanelLink to="/yonetim/ilanlar">Bütün kuyruk</PanelLink>
+          </>
+        )
+      }
+    >
       {queue.isPending ? (
         <ul className="divide-y" aria-busy="true" aria-label="Yükleniyor">
           {Array.from({ length: 3 }, (_, i) => (
-            <li key={i} className="flex items-center gap-3 px-5 py-3.5">
+            <li key={i} className="flex items-center gap-3 px-4 py-3 sm:px-5">
               <span className="size-11 animate-pulse rounded-sm bg-muted" />
               <span className="h-3.5 w-48 animate-pulse rounded bg-muted" />
             </li>
@@ -50,49 +56,58 @@ export function ListingQueuePanel() {
       ) : queue.isError ? (
         <LoadError message={queue.error.message} onRetry={() => void queue.refetch()} />
       ) : items.length === 0 ? (
-        <EmptyState
-          icon={CheckCircle2Icon}
-          title="Onay bekleyen ilan yok"
-          description="Üyeler ilan gönderdiğinde burada, ilk gelen en üstte sıralanır."
-        />
+        <p className="flex items-center gap-2.5 px-4 py-4 text-sm text-muted-foreground sm:px-5">
+          <CheckCircle2Icon className="size-4 text-success" aria-hidden />
+          Onay bekleyen ilan yok. Üyeler ilan gönderdiğinde burada, ilk gelen en üstte sıralanır.
+        </p>
       ) : (
-        <>
-          <ul className="divide-y">
-            {items.map((l) => (
-              <li key={l.id}>
-                <Link
-                  to={`/yonetim/ilanlar/${l.id}`}
-                  className="group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/50 focus-visible:bg-muted/60 focus-visible:outline-none sm:px-5"
-                >
-                  <span className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-sm bg-muted ring-1 ring-border">
-                    {l.coverThumbUrl ? (
-                      <img src={l.coverThumbUrl} alt="" loading="lazy" className="size-full object-cover" />
-                    ) : (
-                      <ImageIcon className="size-4 text-muted-foreground" aria-hidden />
-                    )}
+        <ul className="divide-y">
+          {items.map((l) => (
+            <li key={l.id}>
+              <Link
+                to={`/yonetim/ilanlar/${l.id}`}
+                className="group grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 px-4 py-3 transition-colors hover:bg-muted/50 focus-visible:bg-muted/60 focus-visible:outline-none sm:grid-cols-[auto_minmax(0,1fr)_auto_auto_auto] sm:px-5"
+              >
+                <span className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-sm bg-muted ring-1 ring-border">
+                  {l.coverThumbUrl ? (
+                    <img src={l.coverThumbUrl} alt="" loading="lazy" className="size-full object-cover" />
+                  ) : (
+                    <ImageIcon className="size-4 text-muted-foreground" aria-hidden />
+                  )}
+                </span>
+                <span className="min-w-0">
+                  <span className="block truncate font-medium">{l.title}</span>
+                  <span className="block truncate text-xs text-muted-foreground">
+                    No {l.number} · {l.categoryPath ?? 'Kategorisiz'} · {l.owner.name}
                   </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium">{l.title}</span>
-                    <span className="block truncate text-sm text-muted-foreground">
-                      {formatPrice(l.price, l.currency)} · {l.owner.name}
-                    </span>
-                  </span>
-                  <WaitBadge since={l.updatedAt} className="hidden sm:inline-flex" />
-                  <ChevronRightIcon
-                    className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
-                    aria-hidden
-                  />
-                </Link>
-              </li>
-            ))}
-          </ul>
-          {total > items.length && (
-            <p className="border-t px-5 py-3 text-xs text-muted-foreground">
-              En eski {items.length} ilan gösteriliyor; toplam {total}.
-            </p>
-          )}
-        </>
+                  {l.owner.past.removed + l.owner.past.rejected > 0 && (
+                    <span className="block truncate text-xs font-medium text-destructive-strong">{pastText(l.owner.past)}</span>
+                  )}
+                </span>
+                <span className="hidden text-right font-semibold whitespace-nowrap tabular-nums sm:block">
+                  {formatPrice(l.price, l.currency)}
+                </span>
+                <span className="hidden min-w-28 text-right sm:block">
+                  <WaitBadge since={l.updatedAt} className="ml-auto" />
+                  <span className="block text-xs text-muted-foreground tabular-nums">{formatDateTime(l.updatedAt)}</span>
+                </span>
+                <ChevronRightIcon
+                  className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
+                  aria-hidden
+                />
+              </Link>
+            </li>
+          ))}
+        </ul>
       )}
-    </section>
+    </Panel>
   )
+}
+
+/** Satıcının geçmişi (karar #75): tekrarlayan ihlal kuyrukta da görünsün */
+function pastText(past: { rejected: number; removed: number }) {
+  const parts = []
+  if (past.removed) parts.push(`${past.removed} ilanı kaldırılmış`)
+  if (past.rejected) parts.push(`${past.rejected} ilanı reddedilmiş`)
+  return parts.join(', ')
 }

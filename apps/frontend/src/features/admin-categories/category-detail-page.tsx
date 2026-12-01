@@ -5,14 +5,12 @@ import {
   EllipsisVerticalIcon,
   EyeIcon,
   EyeOffIcon,
-  FolderIcon,
   FolderInputIcon,
   FolderSearchIcon,
   ListChecksIcon,
   MonitorSmartphoneIcon,
   PencilIcon,
   PlusIcon,
-  TagIcon,
 } from 'lucide-react'
 import {
   CATEGORY_FIELDS_MAX,
@@ -31,7 +29,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
-import { CategoryStatusBadge, FieldTypeIcon, ReorderButtons, StepLabel } from './parts'
+import { CategoryStatusText, FieldTypeIcon, ReorderButtons } from './parts'
 import { reportActionError } from './actions'
 import { CategoryNameDialog, ConfirmDialog, MoveCategoryDialog, type ConfirmCopy, type NameDialogMode } from './dialogs'
 import { FieldDialog } from './field-dialog'
@@ -62,7 +60,7 @@ export function AdminCategoryDetailPage() {
     return (
       <div className="space-y-6">
         <Breadcrumb items={[{ label: 'Yönetim', to: '/yonetim' }, { label: 'Kategoriler', to: '/yonetim/kategoriler' }]} />
-        <section className="rounded-xl border bg-card shadow-xs">
+        <section className="rounded-md border bg-card">
           {notFound ? (
             <EmptyState icon={FolderSearchIcon} title="Kategori bulunamadı" description="Bağlantı hatalı olabilir.">
               <Button asChild variant="outline" size="sm">
@@ -117,7 +115,7 @@ function SubcategoryDetail({
     })
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div className="space-y-4">
         <Breadcrumb
           items={[
@@ -128,48 +126,41 @@ function SubcategoryDetail({
           ]}
         />
 
-        {/* Hiyerarşi: hangi ana kategorinin hangi alt kategorisindeyiz */}
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <Link
-            to={listHref(parent.id)}
-            className="inline-flex items-center gap-2 rounded-lg border bg-card px-2.5 py-1.5 shadow-xs transition-colors hover:bg-muted/60"
-          >
-            <FolderIcon className="size-4 text-primary" aria-hidden />
-            <span className="text-muted-foreground">Ana kategori:</span>
-            <span className="font-medium">{parent.name}</span>
-          </Link>
-          <ChevronRightIcon className="size-4 text-muted-foreground max-sm:hidden" aria-hidden />
-          <span className="inline-flex items-center gap-2 rounded-lg border border-primary/20 bg-accent px-2.5 py-1.5">
-            <TagIcon className="size-4 text-primary" aria-hidden />
-            <span className="text-muted-foreground">Alt kategori:</span>
-            <span className="font-medium">{category.name}</span>
-          </span>
-        </div>
-
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0 space-y-1.5">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-              <h1 className="text-2xl font-semibold tracking-tight break-words sm:text-[1.75rem]">{category.name}</h1>
-              <CategoryStatusBadge isActive={category.isActive} parentActive={parent.isActive} />
+          <div className="min-w-0">
+            {/* Hiyerarşi: hangi ana kategorinin alt kategorisi (üst şeritteki konum satırı geniş ekranda da var) */}
+            <Link
+              to={listHref(parent.id)}
+              className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground hover:underline hover:underline-offset-3"
+            >
+              Ana kategori: <span className="font-medium">{parent.name}</span>
+            </Link>
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+              <h1 className="text-[1.375rem] leading-tight font-semibold tracking-[-0.02em] break-words">{category.name}</h1>
+              <CategoryStatusText isActive={category.isActive} parentActive={parent.isActive} />
             </div>
-            <p className="text-sm text-muted-foreground">
-              {category.activeFieldCount} özel alan · {category.listingCount} ilan
+            <p className="mt-1 text-sm text-muted-foreground tabular-nums">
+              Alt kategori · {category.activeFieldCount} özel alan · {category.listingCount} ilan, {category.publishedCount} yayında
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
             <Button
               variant="outline"
+              size="sm"
               onClick={() => setNameDialog({ kind: 'rename', category: { id: category.id, name: category.name } })}
             >
               <PencilIcon aria-hidden /> Yeniden adlandır
             </Button>
-            <Button variant="outline" onClick={() => setMoving(true)}>
+            <Button variant="outline" size="sm" onClick={() => setMoving(true)}>
               <FolderInputIcon aria-hidden /> Taşı
             </Button>
             <Button
               variant="outline"
+              size="sm"
               onClick={askCategoryStatus}
-              className={cn(category.isActive && 'text-amber-700 hover:text-amber-800')}
+              className={cn(
+                category.isActive && 'border-destructive/40 text-destructive-strong hover:bg-destructive-soft hover:text-destructive-strong',
+              )}
             >
               {category.isActive ? <EyeOffIcon aria-hidden /> : <EyeIcon aria-hidden />}
               {category.isActive ? 'Pasife al' : 'Aktifleştir'}
@@ -178,13 +169,13 @@ function SubcategoryDetail({
         </div>
 
         {!parent.isActive && category.isActive && (
-          <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          <p className="rounded-md bg-warning-soft px-3 py-2 text-sm text-warning-strong">
             Ana kategori ({parent.name}) pasif olduğu için bu alt kategori yeni ilanlarda seçilemez.
           </p>
         )}
       </div>
 
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
         <FieldsPanel
           category={category}
           onAdd={() => setFieldDialog({ field: null })}
@@ -229,17 +220,17 @@ function FieldsPanel({
   const full = category.fields.length >= CATEGORY_FIELDS_MAX
 
   return (
-    <section aria-labelledby="ozel-alanlar" className="overflow-hidden rounded-xl border bg-card shadow-xs">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-4 sm:px-5">
-        <div className="min-w-48 flex-1 space-y-1">
-          <h2 id="ozel-alanlar">
-            <StepLabel step={3}>Özel alanlar</StepLabel>
+    <section aria-labelledby="ozel-alanlar" className="overflow-hidden rounded-md border bg-card">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 sm:px-5">
+        <div className="min-w-48 flex-1 space-y-0.5">
+          <h2 id="ozel-alanlar" className="text-sm font-semibold">
+            Özel alanlar <span className="ml-1 text-muted-foreground tabular-nums">{category.fields.length}</span>
           </h2>
-          <p className="text-sm text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             Bu alt kategoride ilan verirken başlık, açıklama ve fiyatın yanında sorulacak bilgiler. Bu sırayla sorulur.
           </p>
         </div>
-        <Button onClick={onAdd} disabled={full} title={full ? `En fazla ${CATEGORY_FIELDS_MAX} alan` : undefined}>
+        <Button size="sm" onClick={onAdd} disabled={full} title={full ? `En fazla ${CATEGORY_FIELDS_MAX} alan` : undefined}>
           <PlusIcon aria-hidden /> Alan ekle
         </Button>
       </div>
@@ -263,11 +254,11 @@ function FieldsPanel({
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span className={cn('font-medium', !field.isActive && 'text-muted-foreground')}>{field.label}</span>
                   {field.required ? (
-                    <span className="rounded-md bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary">Zorunlu</span>
+                    <span className="rounded-sm bg-accent px-1.5 py-0.5 text-xs font-medium text-accent-foreground">Zorunlu</span>
                   ) : (
                     <span className="text-xs text-muted-foreground">İsteğe bağlı</span>
                   )}
-                  {!field.isActive && <CategoryStatusBadge isActive={false} />}
+                  {!field.isActive && <CategoryStatusText isActive={false} className="text-xs" />}
                 </div>
                 <p className="text-sm text-muted-foreground">{FIELD_TYPE_LABELS[field.type]}</p>
                 {field.options.length > 0 && (
@@ -301,7 +292,7 @@ function FieldsPanel({
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   {field.isActive ? (
-                    <DropdownMenuItem onSelect={() => onToggle(field)} className="text-amber-700 focus:text-amber-800">
+                    <DropdownMenuItem onSelect={() => onToggle(field)} className="text-destructive-strong focus:text-destructive-strong">
                       <EyeOffIcon aria-hidden /> Pasife al
                     </DropdownMenuItem>
                   ) : (
@@ -333,16 +324,14 @@ function FieldsPanel({
 function FormPreview({ category, parentName }: { category: AdminCategoryDetail; parentName: string }) {
   const active = category.fields.filter((f) => f.isActive)
   return (
-    <aside aria-labelledby="onizleme" className="rounded-xl border bg-card shadow-xs xl:sticky xl:top-24">
-      <div className="flex items-start gap-3 border-b px-4 py-4">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent text-primary">
-          <MonitorSmartphoneIcon className="size-4" aria-hidden />
-        </span>
+    <aside aria-labelledby="onizleme" className="rounded-md border bg-card xl:sticky xl:top-20">
+      <div className="flex items-start gap-3 border-b px-4 py-3">
+        <MonitorSmartphoneIcon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
         <div className="space-y-0.5">
-          <h2 id="onizleme" className="font-semibold">
+          <h2 id="onizleme" className="text-sm font-semibold">
             İlan formunda önizleme
           </h2>
-          <p className="text-sm text-muted-foreground">Üye ilan verirken bu alanları böyle görür.</p>
+          <p className="text-xs text-muted-foreground">Üye ilan verirken bu alanları böyle görür.</p>
         </div>
       </div>
 
@@ -414,9 +403,9 @@ function DetailSkeleton() {
     <div className="space-y-6" aria-hidden>
       <div className="h-4 w-56 animate-pulse rounded bg-muted" />
       <div className="h-8 w-72 animate-pulse rounded bg-muted" />
-      <div className="grid gap-5 xl:grid-cols-[1fr_22rem]">
-        <div className="h-64 animate-pulse rounded-xl bg-muted" />
-        <div className="h-64 animate-pulse rounded-xl bg-muted max-xl:hidden" />
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1fr_22rem]">
+        <div className="h-64 animate-pulse rounded-md bg-muted" />
+        <div className="h-64 animate-pulse rounded-md bg-muted max-xl:hidden" />
       </div>
     </div>
   )

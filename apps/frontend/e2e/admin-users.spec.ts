@@ -80,7 +80,9 @@ test.describe('Yönetim › Kullanıcılar', () => {
     await expect(header(page).getByText('Aktif', { exact: true })).toBeVisible()
     await expect(header(page).getByRole('button')).toHaveText(['Askıya Al'])
     await expect(historyPanel(page).getByRole('listitem')).toHaveCount(1)
-    await expect(historyPanel(page).getByRole('listitem')).toContainText(`${fullName(accounts.admin)} kaydı onayladı`)
+    // Hesabın kendi akışı cümle biçiminde (karar #78): ne oldu, altında kim yaptı
+    await expect(historyPanel(page).getByRole('listitem')).toContainText('Kayıt elle onaylandı')
+    await expect(historyPanel(page).getByRole('listitem')).toContainText(fullName(accounts.admin))
 
     expect((await serverUser(await api('admin'), applicant)).status).toBe('ACTIVE')
     expect((await tryLogin(applicant)).status).toBe(200)
@@ -118,7 +120,8 @@ test.describe('Yönetim › Kullanıcılar', () => {
     await expect(page.getByText('Ret gerekçesi', { exact: true }).locator('..')).toContainText(REJECT_REASON)
     const entry = historyPanel(page).getByRole('listitem')
     await expect(entry).toHaveCount(1)
-    await expect(entry).toContainText(`${fullName(accounts.admin)} kaydı reddetti`)
+    await expect(entry).toContainText('Kayıt reddedildi')
+    await expect(entry).toContainText(fullName(accounts.admin))
     await expect(entry.getByRole('blockquote')).toContainText(REJECT_REASON)
 
     const { id, status } = await serverUser(await api('admin'), applicant)
@@ -128,10 +131,16 @@ test.describe('Yönetim › Kullanıcılar', () => {
     // Genel işlem geçmişinde de: kim, hangi hesaba, ne yaptı, gerekçe
     await page.goto(`/yonetim/kullanicilar/islem-gecmisi?kullanici=${id}`)
     const records = page.getByRole('region', { name: 'İşlem kayıtları' })
-    await expect(records.getByRole('listitem')).toHaveCount(1)
-    await expect(records).toContainText(`${fullName(accounts.admin)} kaydı reddetti`)
-    await expect(records.getByRole('link', { name: fullName(applicant) })).toBeVisible()
-    await expect(records.getByRole('blockquote')).toContainText(REJECT_REASON)
+    // Geniş ekranda günlere bölünmüş tablo: Saat | İşlem | Hesap | Yapan | Gerekçe
+    const row = records.getByRole('row').filter({ has: page.getByRole('link', { name: fullName(applicant) }) })
+    await expect(row).toHaveCount(1)
+    const cells = row.getByRole('cell')
+    await expect(cells.nth(0)).toHaveText(/^\d{2}:\d{2}$/)
+    await expect(cells.nth(1)).toHaveText('Kaydı reddetti')
+    await expect(cells.nth(2)).toContainText(applicant.email)
+    await expect(cells.nth(3)).toHaveText(fullName(accounts.admin))
+    await expect(cells.nth(4)).toHaveText(REJECT_REASON)
+    await expect(records.locator('th[scope=colgroup]').first()).toHaveText(/^Bugün · /)
   })
 
   test('aktif hesap askıya alınınca açık oturumu kapanır; etkinleştirilince yeniden girer', async ({ page, browser, baseURL, api }) => {
@@ -182,9 +191,9 @@ test.describe('Yönetim › Kullanıcılar', () => {
     // İşlem geçmişi yeniden eskiye: etkinleştirme (notuyla) üstte, askı (gerekçesiyle) altta
     const entries = historyPanel(page).getByRole('listitem')
     await expect(entries).toHaveCount(2)
-    await expect(entries.nth(0)).toContainText('hesabı etkinleştirdi')
+    await expect(entries.nth(0)).toContainText('Yeniden etkinleştirildi')
     await expect(entries.nth(0)).toContainText(ACTIVATE_NOTE)
-    await expect(entries.nth(1)).toContainText('hesabı askıya aldı')
+    await expect(entries.nth(1)).toContainText('Askıya alındı')
     await expect(entries.nth(1)).toContainText(SUSPEND_REASON)
     await memberCtx.close()
   })

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
-import { ChevronDownIcon, HomeIcon, LayoutDashboardIcon, ListIcon, LogInIcon, LogOutIcon, UserIcon, UserPlusIcon } from 'lucide-react'
+import { LayoutDashboardIcon, ListIcon, LogInIcon, LogOutIcon, UserIcon, UserPlusIcon } from 'lucide-react'
 import { ROLE_LABELS, isStaff, type SessionUser } from '@sepotto/shared'
 import type { LoginRedirectState } from '@/features/auth/redirect'
 import { useLogout } from '@/features/auth/use-logout'
@@ -13,7 +13,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { cn } from '@/lib/utils'
 import { barItemClass, barLabelClass } from './bottom-nav-item'
 
 /** Menünün yeri: üst menü (site ya da yönetim) ya da telefondaki alt çubuk (karar #68) */
@@ -24,32 +23,21 @@ const HOVER_OPEN = 110
 const HOVER_CLOSE = 260
 
 /**
- * Hesap menüsü. Sitede düğme yalnız simgedir (ad menüde yazar) ve fareyle üzerine gelince de açılır; yönetim alanında
- * düğmede "ad + rol" yazar, tıklayınca açılır. Ad düğmede yazıyorsa menüde tekrar edilmez.
+ * Sitenin hesap menüsü. Düğme yalnız simgedir (ad menüde yazar) ve fareyle üzerine gelince de açılır.
  * Çıkış menünün içinde: yanlışlıkla tıklanma riski azalır, üst menü sade kalır.
- * Hem üye ekranlarının üst menüsünde hem yönetim alanında kullanılır; telefonda sitedeki yeri alt çubuktur ("Hesabım",
- * menü yukarı açılır). `active`: hesaba ait bir sayfadayız (Profilim, İlanlarım), çubukta seçili görünür.
+ * Telefonda yeri alt çubuktur ("Hesabım", menü yukarı açılır). `active`: hesaba ait bir sayfadayız (Profilim, İlanlarım),
+ * çubukta seçili görünür. Yönetim alanının kendi menüsü var (`admin-account-menu.tsx`, karar #78).
  */
-export function AccountMenu({
-  me,
-  inAdmin = false,
-  placement = 'header',
-  active = false,
-}: {
-  me: SessionUser
-  inAdmin?: boolean
-  placement?: Placement
-  active?: boolean
-}) {
+export function AccountMenu({ me, placement = 'header', active = false }: { me: SessionUser; placement?: Placement; active?: boolean }) {
   const logout = useLogout()
   const inBar = placement === 'bar'
-  const { open, onOpenChange, byHover, hoverProps } = useHoverMenu(!inAdmin && !inBar)
+  const { open, onOpenChange, byHover, hoverProps } = useHoverMenu(!inBar)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const fullName = `${me.firstName} ${me.lastName}`
 
   return (
     // Sitede modal değil: fare menüden çıkınca kapanabilsin, sayfa kilitlenmesin
-    <DropdownMenu open={open} onOpenChange={onOpenChange} modal={inAdmin}>
+    <DropdownMenu open={open} onOpenChange={onOpenChange} modal={false}>
       <DropdownMenuTrigger asChild>
         {inBar ? (
           <button type="button" ref={triggerRef} data-active={active || undefined} className={barItemClass}>
@@ -65,26 +53,10 @@ export function AccountMenu({
             {...hoverProps}
             // Üzerine gelince açılmış menü tıklayınca kapanmasın
             onPointerDown={(e) => byHover.current && e.preventDefault()}
-            className={cn(
-              'group flex items-center gap-2.5 rounded-full p-1 transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none data-[state=open]:bg-muted',
-              inAdmin && 'sm:pr-2.5',
-            )}
+            className="group flex items-center gap-2.5 rounded-full p-1 transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none data-[state=open]:bg-muted"
           >
             <UserAvatar firstName={me.firstName} lastName={me.lastName} size="sm" />
-            {inAdmin ? (
-              <>
-                <span className="hidden max-w-44 text-left leading-tight sm:block">
-                  <span className="block truncate text-sm font-medium">{fullName}</span>
-                  <span className="block truncate text-xs text-muted-foreground">{ROLE_LABELS[me.role]}</span>
-                </span>
-                <ChevronDownIcon
-                  className="hidden size-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-180 sm:block"
-                  aria-hidden
-                />
-              </>
-            ) : (
-              <span className="sr-only">{fullName}</span>
-            )}
+            <span className="sr-only">{fullName}</span>
           </button>
         )}
       </DropdownMenuTrigger>
@@ -92,7 +64,7 @@ export function AccountMenu({
       <DropdownMenuContent
         side={inBar ? 'top' : 'bottom'}
         align="end"
-        sideOffset={inAdmin || inBar ? 8 : 12}
+        sideOffset={inBar ? 8 : 12}
         collisionPadding={8}
         className="w-72 rounded-2xl p-1.5 shadow-xl duration-200"
         {...hoverProps}
@@ -102,11 +74,11 @@ export function AccountMenu({
         onCloseAutoFocus={(e) => byHover.current && e.preventDefault()}
       >
         <DropdownMenuLabel className="flex items-center gap-3 px-2 py-2 font-normal">
-          <UserAvatar firstName={me.firstName} lastName={me.lastName} className={cn(inAdmin && 'sm:hidden')} />
+          <UserAvatar firstName={me.firstName} lastName={me.lastName} />
           <span className="min-w-0 leading-tight">
-            <span className={cn('block truncate text-sm font-semibold text-foreground', inAdmin && 'sm:hidden')}>{fullName}</span>
+            <span className="block truncate text-sm font-semibold text-foreground">{fullName}</span>
             <span className="block truncate text-xs text-muted-foreground">{me.email}</span>
-            {!inAdmin && isStaff(me.role) && (
+            {isStaff(me.role) && (
               <span className="mt-1.5 inline-flex rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
                 {ROLE_LABELS[me.role]}
               </span>
@@ -114,40 +86,29 @@ export function AccountMenu({
           </span>
         </DropdownMenuLabel>
 
-        {!inAdmin && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem asChild className="px-2 py-2">
-              <Link to="/profilim">
-                <UserIcon className="text-muted-foreground" aria-hidden />
-                Profilim
-              </Link>
-            </DropdownMenuItem>
-            <DropdownMenuItem asChild className="px-2 py-2">
-              <Link to="/ilanlarim">
-                <ListIcon className="text-muted-foreground" aria-hidden />
-                İlanlarım
-              </Link>
-            </DropdownMenuItem>
-          </>
-        )}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem asChild className="px-2 py-2">
+          <Link to="/profilim">
+            <UserIcon className="text-muted-foreground" aria-hidden />
+            Profilim
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild className="px-2 py-2">
+          <Link to="/ilanlarim">
+            <ListIcon className="text-muted-foreground" aria-hidden />
+            İlanlarım
+          </Link>
+        </DropdownMenuItem>
 
-        {/* Yetkili: yönetimdeyken siteye, sitedeyken yönetime kısayol */}
+        {/* Yetkili: sitedeyken yönetime kısayol */}
         {isStaff(me.role) && (
           <>
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild className="px-2 py-2">
-              {inAdmin ? (
-                <Link to="/">
-                  <HomeIcon className="text-muted-foreground" aria-hidden />
-                  Siteye dön
-                </Link>
-              ) : (
-                <Link to="/yonetim">
-                  <LayoutDashboardIcon className="text-muted-foreground" aria-hidden />
-                  Yönetim paneli
-                </Link>
-              )}
+              <Link to="/yonetim">
+                <LayoutDashboardIcon className="text-muted-foreground" aria-hidden />
+                Yönetim paneli
+              </Link>
             </DropdownMenuItem>
           </>
         )}

@@ -2,16 +2,16 @@ import { BanIcon, CheckIcon, RotateCcwIcon, XIcon, type LucideIcon } from 'lucid
 import { USER_AUDIT_ACTIONS, type UserAction } from '@sepotto/shared'
 
 /**
- * Her işlemin simgesi ve rengi. Karar penceresi ve işlem geçmişi aynı görünümü kullanır,
- * böylece "kırmızı çarpı = ret" gibi bir dil oluşur.
+ * Her işlemin simgesi ve rengi (renk değişkenlerinden: koyu temada da okunur). Karar düğmeleri, işlem akışı ve işlem geçmişi
+ * aynı simgeleri kullanır: "kırmızı çarpı = ret" gibi tutarlı bir dil oluşur.
  */
 export const ACTION_META: Record<UserAction, { icon: LucideIcon; tone: string }> = {
-  APPROVE: { icon: CheckIcon, tone: 'bg-emerald-100 text-emerald-700 ring-emerald-600/15' },
-  REJECT: { icon: XIcon, tone: 'bg-red-100 text-red-700 ring-red-600/15' },
-  SUSPEND: { icon: BanIcon, tone: 'bg-orange-100 text-orange-700 ring-orange-600/15' },
-  ACTIVATE: { icon: RotateCcwIcon, tone: 'bg-sky-100 text-sky-700 ring-sky-600/15' },
+  APPROVE: { icon: CheckIcon, tone: 'text-success' },
+  REJECT: { icon: XIcon, tone: 'text-destructive' },
+  SUSPEND: { icon: BanIcon, tone: 'text-warning' },
+  ACTIVATE: { icon: RotateCcwIcon, tone: 'text-success' },
 }
 
-/** İşlem geçmişindeki "user.approve" → APPROVE */
+/** İşlem geçmişindeki "user.suspend" → SUSPEND */
 export const actionFromAudit = (audit: string): UserAction | undefined =>
   (Object.keys(USER_AUDIT_ACTIONS) as UserAction[]).find((a) => USER_AUDIT_ACTIONS[a] === audit)

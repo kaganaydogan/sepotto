@@ -21,6 +21,7 @@
     --color-chart-3: var(--chart-3);
     --color-chart-2: var(--chart-2);
     --color-chart-1: var(--chart-1);
+    --color-surface: var(--surface);
     --color-cta: var(--cta);
     --color-cta-foreground: var(--cta-foreground);
     --color-brand-deep: var(--brand-deep);
@@ -30,6 +31,7 @@
     --color-input: var(--input);
     --color-border: var(--border);
     --color-destructive: var(--destructive);
+    --color-destructive-solid: var(--destructive-solid);
     --color-destructive-soft: var(--destructive-soft);
     --color-destructive-strong: var(--destructive-strong);
     --color-success: var(--success);
@@ -108,6 +110,8 @@
        warning = bekleyen/dikkat (amber), info = bilgi/tamamlandı (mavi).
        Değerler Tailwind'in red/emerald/amber/sky 600 · 50 · 800 tonlarıyla aynıdır. */
     --destructive-soft: oklch(0.971 0.013 17.38);
+    /* Dolu tehlike düğmesi (beyaz yazı): açıkta destructive'in kendisi, koyu temada beyaz yazı okunsun diye koyu kırmızı */
+    --destructive-solid: oklch(0.577 0.245 27.325);
     --destructive-strong: oklch(0.444 0.177 26.899);
     --success: oklch(0.596 0.145 163.225);
     --success-soft: oklch(0.979 0.021 166.113);
@@ -128,60 +132,73 @@
     --chart-5: oklch(0.269 0 0);
     /* 6 px (karar #67): düğme, kutu ve fotoğraf köşesi. Arama, hesap ve kategori yuvarlakları ayrı (rounded-full). */
     --radius: 0.375rem;
-    --sidebar: oklch(0.985 0 0);
+    /* Yönetim paneli (karar #78): tablo başlığı ve panel notu zemini (surface); yan menü zemini, üzerine gelince ve seçili öğe */
+    --surface: oklch(0.985 0.002 192);
+    --sidebar: oklch(0.975 0.004 192);
     --sidebar-foreground: oklch(0.285 0.037 192.5);
     --sidebar-primary: oklch(0.501 0.083 193.7);
     --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.950 0.016 192.1);
-    --sidebar-accent-foreground: oklch(0.437 0.072 193.5);
+    --sidebar-accent: oklch(0.945 0.008 192);
+    --sidebar-accent-foreground: oklch(0.285 0.037 192.5);
     --sidebar-border: oklch(0.908 0.011 189.8);
     --sidebar-ring: oklch(0.62 0.1 193);
 }
 
+/*
+ * Koyu tema (karar #78): YALNIZ yönetim panelinde, kullanıcı hesap menüsünden seçerse (site her zaman açık temadır).
+ * Simsiyah değil, yumuşak koyu petrol (uzun süre bakınca göz yormasın); marka rengi koyu zeminde okunsun diye açılır.
+ * Her yazı/zemin çifti WCAG AA'yı (4.5:1) geçer; değişiklikten sonra kontrast ölçümü yeniden yapılır.
+ */
 .dark {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.922 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.704 0.191 22.216);
-    /* Koyu tema henüz kullanılmıyor; değerler hazır dursun diye 400 · 950 · 200 tonları. */
-    --destructive-soft: oklch(0.258 0.092 26.042);
-    --destructive-strong: oklch(0.885 0.062 18.334);
-    --success: oklch(0.765 0.177 163.223);
-    --success-soft: oklch(0.262 0.051 172.552);
-    --success-strong: oklch(0.905 0.093 164.15);
-    --warning: oklch(0.828 0.189 84.429);
-    --warning-soft: oklch(0.279 0.077 45.635);
-    --warning-strong: oklch(0.924 0.12 95.746);
-    --info: oklch(0.746 0.16 232.661);
-    --info-soft: oklch(0.293 0.066 243.157);
-    --info-strong: oklch(0.901 0.058 230.902);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
+    /*
+     * Panelin koyu teması (karar #78): nötr koyu gri, tam siyah değil; yazı kırık beyaz. Akşam kullanımında göz yormasın diye
+     * zemin ile yazı arasındaki fark yumuşak tutulur; renk tonu yok denecek kadar az (yeşil/mavi yansımasın).
+     */
+    color-scheme: dark;
+    --background: oklch(0.235 0.003 260);
+    --foreground: oklch(0.92 0.003 260);
+    --card: oklch(0.265 0.003 260);
+    --card-foreground: oklch(0.92 0.003 260);
+    --popover: oklch(0.285 0.003 260);
+    --popover-foreground: oklch(0.92 0.003 260);
+    --primary: oklch(0.74 0.09 186);
+    --primary-foreground: oklch(0.2 0.01 200);
+    --secondary: oklch(0.31 0.003 260);
+    --secondary-foreground: oklch(0.9 0.003 260);
+    --muted: oklch(0.3 0.003 260);
+    --muted-foreground: oklch(0.76 0.004 260);
+    --accent: oklch(0.33 0.004 260);
+    --accent-foreground: oklch(0.94 0.003 260);
+    --destructive: oklch(0.7 0.16 25);
+    --destructive-soft: oklch(0.31 0.05 25);
+    --destructive-solid: oklch(0.53 0.17 25);
+    --destructive-strong: oklch(0.85 0.08 25);
+    --success: oklch(0.74 0.12 163);
+    --success-soft: oklch(0.31 0.04 165);
+    --success-strong: oklch(0.85 0.09 163);
+    --warning: oklch(0.79 0.13 72);
+    --warning-soft: oklch(0.32 0.045 70);
+    --warning-strong: oklch(0.87 0.09 80);
+    --info: oklch(0.74 0.11 240);
+    --info-soft: oklch(0.31 0.04 240);
+    --info-strong: oklch(0.86 0.06 240);
+    --border: oklch(0.34 0.003 260);
+    --input: oklch(0.41 0.004 260);
+    --ring: oklch(0.72 0.09 188);
     --chart-1: oklch(0.87 0 0);
     --chart-2: oklch(0.556 0 0);
     --chart-3: oklch(0.439 0 0);
     --chart-4: oklch(0.371 0 0);
     --chart-5: oklch(0.269 0 0);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.488 0.243 264.376);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.556 0 0);
+    --surface: oklch(0.285 0.003 260);
+    --sidebar: oklch(0.215 0.003 260);
+    --sidebar-foreground: oklch(0.92 0.003 260);
+    --sidebar-primary: oklch(0.74 0.09 186);
+    --sidebar-primary-foreground: oklch(0.2 0.01 200);
+    --sidebar-accent: oklch(0.29 0.003 260);
+    --sidebar-accent-foreground: oklch(0.94 0.003 260);
+    --sidebar-border: oklch(0.32 0.003 260);
+    --sidebar-ring: oklch(0.72 0.09 188);
 }
 
 /*

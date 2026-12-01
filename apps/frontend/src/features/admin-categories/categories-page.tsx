@@ -1,22 +1,17 @@
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import {
-  ArrowLeftIcon,
-  ArrowRightIcon,
+  ChevronLeftIcon,
   ChevronRightIcon,
   EllipsisVerticalIcon,
   EyeIcon,
   EyeOffIcon,
-  FolderIcon,
   FolderInputIcon,
-  FolderOpenIcon,
   FolderTreeIcon,
+  InfoIcon,
   ListChecksIcon,
-  ListPlusIcon,
   PencilIcon,
   PlusIcon,
-  TagIcon,
-  XIcon,
 } from 'lucide-react'
 import type { AdminCategoryNode } from '@sepotto/shared'
 import { Breadcrumb, EmptyState, LoadError, PageHeader } from '@/features/admin/page-parts'
@@ -29,7 +24,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
-import { CategoryStatusBadge, ReorderButtons, StepLabel } from './parts'
+import { CategoryStatusText, ReorderButtons } from './parts'
 import { reportActionError } from './actions'
 import { CategoryNameDialog, ConfirmDialog, MoveCategoryDialog, type NameDialogMode } from './dialogs'
 import { categoryStatusCopy, type StatusTarget } from './status-copy'
@@ -134,52 +129,21 @@ export function AdminCategoriesPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="space-y-3">
-        <Breadcrumb items={[{ label: 'Yönetim', to: '/yonetim' }, { label: 'Kategoriler' }]} />
-        <PageHeader
-          title="Kategoriler"
-          description="Üyeler ilan verirken önce ana kategoriyi, sonra alt kategoriyi seçer ve o alt kategorinin özel alanlarını doldurur."
-        >
-          {counts && (
-            <nav aria-label="Durum süzgeci" className="inline-flex rounded-lg border bg-card p-1 shadow-xs">
-              {FILTERS.map((f) => {
-                const active = f.slug === filter
-                return (
-                  <Link
-                    key={f.slug}
-                    to={hrefWith({ durum: f.slug === 'tumu' ? null : f.slug })}
-                    aria-current={active ? 'page' : undefined}
-                    title={`${f.label}: ana ve alt kategoriler birlikte ${counts[f.slug]}`}
-                    className={cn(
-                      'flex h-8 items-center gap-1.5 rounded-md px-3 text-sm font-medium transition-colors',
-                      'focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none',
-                      active ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground',
-                    )}
-                  >
-                    {f.label}
-                    <span className={cn('text-xs tabular-nums', active ? 'text-primary-foreground/80' : 'text-muted-foreground')}>
-                      {counts[f.slug]}
-                    </span>
-                  </Link>
-                )
-              })}
-            </nav>
-          )}
-        </PageHeader>
-      </div>
-
-      {/* Telefonda alt kategoriler açıkken gizlenir (yer kaplamasın) */}
-      <HowItWorks items={all} className={cn(chosen && 'max-lg:hidden')} />
+    <div className="space-y-5">
+      <Breadcrumb items={[{ label: 'Yönetim', to: '/yonetim' }, { label: 'Kategoriler' }]} />
+      <PageHeader
+        title="Kategoriler"
+        description="Üye ilan verirken önce ana kategoriyi, sonra alt kategoriyi seçer ve o alt kategorinin özel alanlarını doldurur."
+      />
 
       {tree.isPending ? (
         <PanesSkeleton />
       ) : tree.isError ? (
-        <section className="rounded-xl border bg-card shadow-xs">
+        <section className="rounded-md border bg-card">
           <LoadError message={tree.error.message} onRetry={() => void tree.refetch()} />
         </section>
       ) : all.length === 0 ? (
-        <section className="rounded-xl border bg-card shadow-xs">
+        <section className="rounded-md border bg-card">
           <EmptyState
             icon={FolderTreeIcon}
             title="Henüz kategori yok"
@@ -191,34 +155,37 @@ export function AdminCategoriesPage() {
           </EmptyState>
         </section>
       ) : (
-        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,19rem)_minmax(0,1fr)]">
-          {/* ① Ana kategoriler. Telefonda bir ana kategori seçiliyse gizlenir (alt kategoriler görünür). */}
+        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,19rem)_minmax(0,1fr)]">
+          {/* Ana kategoriler. Telefonda bir ana kategori seçiliyse gizlenir (alt kategoriler görünür). */}
           <section
             aria-labelledby="ana-kategoriler"
-            className={cn('overflow-hidden rounded-xl border bg-card shadow-xs lg:sticky lg:top-24', chosen && 'max-lg:hidden')}
+            className={cn('overflow-hidden rounded-md border bg-card lg:sticky lg:top-20', chosen && 'max-lg:hidden')}
           >
-            <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
-              <h2 id="ana-kategoriler">
-                <StepLabel step={1}>Ana kategoriler</StepLabel>
+            <div className="flex min-h-12 items-center justify-between gap-3 border-b px-4 py-2">
+              <h2 id="ana-kategoriler" className="text-sm font-semibold">
+                Ana kategoriler
               </h2>
-              <Button size="sm" variant="outline" onClick={open.addRoot} title="Yeni ana kategori ekle">
-                <PlusIcon aria-hidden /> Ekle
-              </Button>
+              {counts && <FilterSwitch filter={filter} counts={counts} hrefFor={(f) => hrefWith({ durum: f === 'tumu' ? null : f })} />}
             </div>
             {visible.length === 0 ? (
               <p className="px-4 py-8 text-center text-sm text-muted-foreground">
                 {filter === 'aktif' ? 'Aktif kategori yok.' : 'Pasif kategori yok.'}
               </p>
             ) : (
-              <ul className="space-y-0.5 p-2">
+              <ul className="space-y-0.5 p-1.5">
                 {visible.map((root) => (
                   <RootItem key={root.id} root={root} selected={root.id === shown?.id} href={hrefWith({ ana: root.id })} />
                 ))}
               </ul>
             )}
+            <div className="border-t px-2 py-1.5">
+              <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground" onClick={open.addRoot}>
+                <PlusIcon aria-hidden /> Ana kategori ekle
+              </Button>
+            </div>
           </section>
 
-          {/* ② Seçilen ana kategori ve alt kategorileri */}
+          {/* Seçilen ana kategori ve alt kategorileri */}
           {shown ? (
             <RootPanel
               key={shown.id}
@@ -234,15 +201,16 @@ export function AdminCategoriesPage() {
               open={open}
             />
           ) : (
-            <section className="rounded-xl border bg-card shadow-xs max-lg:hidden">
+            <section className="rounded-md border bg-card max-lg:hidden">
               <EmptyState icon={FolderTreeIcon} title={filter === 'aktif' ? 'Aktif kategori yok' : 'Pasif kategori yok'} />
             </section>
           )}
         </div>
       )}
 
-      <p className="text-sm text-muted-foreground">
-        Kategoriler silinmez, pasife alınır: pasif kategori yeni ilanlarda seçilemez, eski ilanlar kategorisini korur.
+      <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
+        <InfoIcon className="mt-px size-3.5 shrink-0" aria-hidden />
+        Kategoriler silinmez, pasife alınır: pasif kategori yeni ilanda seçilemez, eski ilanlar kategorisini korur.
       </p>
 
       <CategoryNameDialog
@@ -267,6 +235,32 @@ export function AdminCategoriesPage() {
   )
 }
 
+/** Durum süzgeci (Tümü / Aktif / Pasif): adreste durur; sayılar ana ve alt kategoriler birlikte. */
+function FilterSwitch({ filter, counts, hrefFor }: { filter: Filter; counts: Record<Filter, number>; hrefFor: (f: Filter) => string }) {
+  return (
+    <nav aria-label="Durum süzgeci" className="inline-flex overflow-hidden rounded-md border">
+      {FILTERS.map((f) => {
+        const active = f.slug === filter
+        return (
+          <Link
+            key={f.slug}
+            to={hrefFor(f.slug)}
+            aria-current={active ? 'page' : undefined}
+            title={`${f.label}: ana ve alt kategoriler birlikte ${counts[f.slug]}`}
+            className={cn(
+              'flex h-7 items-center px-2.5 text-xs font-medium transition-colors not-first:border-l',
+              'focus-visible:bg-muted focus-visible:outline-none',
+              active ? 'bg-accent font-semibold text-accent-foreground' : 'bg-card text-muted-foreground hover:text-foreground',
+            )}
+          >
+            {f.label}
+          </Link>
+        )
+      })}
+    </nav>
+  )
+}
+
 interface Openers {
   addRoot: () => void
   addChild: (root: AdminCategoryNode) => void
@@ -275,137 +269,43 @@ interface Openers {
   toggle: (node: AdminCategoryNode, parent: AdminCategoryNode | null) => void
 }
 
-// ───────────── "Nasıl çalışır?" şeridi ─────────────
-
-const GUIDE_KEY = 'kategoriler.rehber-gizli'
-
-function readGuideHidden(): boolean {
-  try {
-    return localStorage.getItem(GUIDE_KEY) === '1'
-  } catch {
-    return false
-  }
-}
-
-/**
- * Üç seviyeyi gerçek verinizden bir örnekle anlatır: Vasıta → Otomobil → Kilometre, Model yılı → İlan.
- * Gizlenebilir; tercih bu tarayıcıda hatırlanır.
- */
-function HowItWorks({ items, className }: { items: AdminCategoryNode[]; className?: string }) {
-  const [hidden, setHidden] = useState(readGuideHidden)
-  const toggle = (value: boolean) => {
-    setHidden(value)
-    try {
-      if (value) localStorage.setItem(GUIDE_KEY, '1')
-      else localStorage.removeItem(GUIDE_KEY)
-    } catch {
-      // Tarayıcı depolaması kapalıysa yalnız bu sayfa açıkken hatırlanır
-    }
-  }
-
-  if (hidden) {
-    return (
-      <Button
-        variant="link"
-        size="sm"
-        className={cn('h-auto p-0 text-muted-foreground', className)}
-        onClick={() => toggle(false)}
-      >
-        Kategoriler nasıl çalışır?
-      </Button>
-    )
-  }
-
-  // Örnek: alanları olan ilk aktif alt kategori; yoksa genel örnek
-  const root = items.find((r) => r.isActive && r.children.some((c) => c.isActive && c.fieldLabels.length > 0))
-  const child = root?.children.find((c) => c.isActive && c.fieldLabels.length > 0)
-  const steps = [
-    { step: 1 as const, title: 'Ana kategori', example: root?.name ?? 'Vasıta', text: 'İlanları gruplar' },
-    { step: 2 as const, title: 'Alt kategori', example: child?.name ?? 'Otomobil', text: 'İlan buraya verilir' },
-    {
-      step: 3 as const,
-      title: 'Özel alanlar',
-      example: child ? child.fieldLabels.slice(0, 2).join(', ') : 'Kilometre, Model yılı',
-      text: 'İlan verirken sorulur',
-    },
-  ]
-
-  return (
-    <section aria-label="Kategoriler nasıl çalışır" className={cn('relative rounded-xl border border-primary/15 bg-accent/60 p-4 pr-11 sm:p-5 sm:pr-12', className)}>
-      <button
-        type="button"
-        onClick={() => toggle(true)}
-        className="absolute top-3 right-3 rounded-md p-1 text-muted-foreground transition-colors hover:bg-background/70 hover:text-foreground"
-        aria-label="Açıklamayı gizle"
-        title="Gizle"
-      >
-        <XIcon className="size-4" />
-      </button>
-      <ol className="grid gap-3 sm:grid-cols-[1fr_auto_1fr_auto_1fr] sm:items-center">
-        {steps.map((s, i) => (
-          <li key={s.step} className="contents">
-            <div className="flex min-w-0 items-start gap-3">
-              <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground tabular-nums">
-                {s.step}
-              </span>
-              <div className="min-w-0">
-                <p className="text-sm font-semibold">{s.title}</p>
-                <p className="text-sm text-muted-foreground">
-                  <span className="font-medium text-foreground">{s.example}</span> · {s.text}
-                </p>
-              </div>
-            </div>
-            {i < steps.length - 1 && (
-              <ArrowRightIcon className="hidden size-4 text-primary/50 sm:block" aria-hidden />
-            )}
-          </li>
-        ))}
-      </ol>
-    </section>
-  )
-}
-
-// ───────────── ① Ana kategori satırı ─────────────
+// ───────────── Ana kategori satırı ─────────────
 
 function RootItem({ root, selected, href }: { root: AdminCategoryNode; selected: boolean; href: string }) {
-  const Icon = selected ? FolderOpenIcon : FolderIcon
   return (
     <li>
       <Link
         to={href}
         aria-current={selected ? 'true' : undefined}
         className={cn(
-          'group flex items-center gap-3 rounded-lg px-2.5 py-2.5 transition-colors',
-          'focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none',
-          selected ? 'bg-accent ring-1 ring-primary/20' : 'hover:bg-muted/60',
+          'group relative flex items-center gap-3 rounded-md px-3 py-2 transition-colors',
+          'focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+          selected
+            ? 'bg-accent before:absolute before:inset-y-2 before:-left-1.5 before:w-[3px] before:rounded-r-full before:bg-primary'
+            : 'hover:bg-muted/60',
         )}
       >
-        <span
-          className={cn(
-            'flex size-9 shrink-0 items-center justify-center rounded-lg',
-            selected ? 'bg-primary text-primary-foreground' : 'bg-primary/10 text-primary',
-            !root.isActive && 'bg-muted text-muted-foreground',
-          )}
-        >
-          <Icon className="size-4.5" aria-hidden />
-        </span>
         <span className="min-w-0 flex-1">
-          <span className={cn('block truncate font-medium', !root.isActive && 'text-muted-foreground')}>{root.name}</span>
+          <span className={cn('block truncate text-sm font-medium', !root.isActive && 'text-muted-foreground')}>{root.name}</span>
           <span className="block text-xs text-muted-foreground">
             {root.children.length} alt kategori{root.listingCount > 0 && ` · ${root.listingCount} ilan`}
           </span>
         </span>
-        {!root.isActive && <CategoryStatusBadge isActive={false} />}
-        <ChevronRightIcon
-          className={cn('size-4 shrink-0 text-muted-foreground/60 transition-transform', selected && 'text-primary lg:translate-x-0.5')}
-          aria-hidden
-        />
+        {!root.isActive && <CategoryStatusText isActive={false} />}
+        <ChevronRightIcon className={cn('size-4 shrink-0 text-muted-foreground/60', selected && 'text-primary')} aria-hidden />
       </Link>
     </li>
   )
 }
 
-// ───────────── ② Seçilen ana kategori ve alt kategorileri ─────────────
+// ───────────── Seçilen ana kategori ve alt kategorileri ─────────────
+
+/**
+ * Alt kategori sütunları (listenin kendi genişliğine göre `@2xl`): Alt kategori | Özel alanlar | İlan | Yayında | Durum.
+ * Dar alanda satır kart düzenine döner.
+ */
+const CHILD_COLUMNS =
+  '@2xl:grid @2xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_3.5rem_4.5rem_8.5rem] @2xl:items-center @2xl:gap-4'
 
 function RootPanel({
   root,
@@ -431,30 +331,30 @@ function RootPanel({
   open: Openers
 }) {
   return (
-    <section aria-labelledby="secili-ana-kategori" className={cn('overflow-hidden rounded-xl border bg-card shadow-xs', className)}>
-      {/* Ana kategori başlığı */}
-      <div className="border-b bg-muted/30 px-4 py-4 sm:px-5">
+    <section aria-labelledby="secili-ana-kategori" className={cn('@container overflow-hidden rounded-md border bg-card', className)}>
+      {/* Ana kategorinin kendisi: adı, durumu, sayıları, işlemleri */}
+      <div className="border-b px-4 py-3.5 sm:px-5">
         <Link
           to={backHref}
-          className="mb-3 inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground lg:hidden"
+          className="mb-2.5 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground lg:hidden"
         >
-          <ArrowLeftIcon className="size-4" aria-hidden /> Ana kategoriler
+          <ChevronLeftIcon className="size-4" aria-hidden /> Ana kategoriler
         </Link>
-        <div className="flex flex-wrap items-start gap-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           {/* En az 12rem: dar ekranda düğmeler başlığın altına geçer, başlık sıkışmaz */}
-          <div className="min-w-48 flex-1 space-y-1">
-            <p className="text-xs font-medium text-muted-foreground">Ana kategori</p>
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h2 id="secili-ana-kategori" className="text-xl font-semibold tracking-tight break-words">
+          <div className="min-w-48 flex-1">
+            <p className="text-xs text-muted-foreground">Ana kategori</p>
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+              <h2 id="secili-ana-kategori" className="text-lg font-semibold tracking-tight break-words">
                 {root.name}
               </h2>
-              <CategoryStatusBadge isActive={root.isActive} />
+              <CategoryStatusText isActive={root.isActive} />
             </div>
-            <p className="text-sm text-muted-foreground">
-              {root.children.length} alt kategori · {root.listingCount} ilan
+            <p className="mt-0.5 text-sm text-muted-foreground tabular-nums">
+              {root.children.length} alt kategori · {root.listingCount} ilan, {root.publishedCount} yayında
             </p>
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1.5">
             {canReorder && (
               <ReorderButtons
                 label={`${root.name} ana kategorisini`}
@@ -467,29 +367,34 @@ function RootPanel({
             <Button variant="outline" size="sm" onClick={() => open.rename(root)}>
               <PencilIcon aria-hidden /> Yeniden adlandır
             </Button>
-            <RowMenu label={`${root.name} ana kategorisi`}>
-              <DropdownMenuItem onSelect={() => open.addChild(root)}>
-                <ListPlusIcon aria-hidden /> Alt kategori ekle
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <ToggleItem isActive={root.isActive} onSelect={() => open.toggle(root, null)} />
-            </RowMenu>
+            {root.isActive ? (
+              <Button
+                variant="outline"
+                size="sm"
+                className="border-destructive/40 text-destructive-strong hover:bg-destructive-soft hover:text-destructive-strong"
+                onClick={() => open.toggle(root, null)}
+              >
+                <EyeOffIcon aria-hidden /> Pasife al
+              </Button>
+            ) : (
+              <Button variant="outline" size="sm" onClick={() => open.toggle(root, null)}>
+                <EyeIcon aria-hidden /> Aktifleştir
+              </Button>
+            )}
           </div>
         </div>
         {!root.isActive && (
-          <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          <p className="mt-3 rounded-md bg-warning-soft px-3 py-2 text-sm text-warning-strong">
             Bu ana kategori pasif: altındaki alt kategoriler yeni ilanlarda seçilemez.
           </p>
         )}
       </div>
 
-      {/* Alt kategoriler */}
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-4 pb-3 sm:px-5">
-        <div className="min-w-48 flex-1 space-y-1">
-          <h3>
-            <StepLabel step={2}>Alt kategoriler</StepLabel>
-          </h3>
-          <p className="text-sm text-muted-foreground">İlanlar alt kategorilere verilir. Özel alanları düzenlemek için tıklayın.</p>
+      {/* Alt kategoriler: hangi ana kategorinin içinde olunduğu başlıkta yazar (hiyerarşi ilk bakışta anlaşılsın) */}
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b bg-surface px-4 py-2.5 sm:px-5">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+          <h3 className="text-sm font-semibold break-words">{root.name} içindeki alt kategoriler</h3>
+          <span className="text-xs text-muted-foreground">ilanlar alt kategoriye verilir</span>
         </div>
         <Button size="sm" onClick={() => open.addChild(root)}>
           <PlusIcon aria-hidden /> Alt kategori ekle
@@ -497,35 +402,48 @@ function RootPanel({
       </div>
 
       {root.children.length === 0 ? (
-        <div className="px-4 pb-5 sm:px-5">
-          <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed px-6 py-10 text-center">
-            <TagIcon className="size-5 text-muted-foreground" aria-hidden />
-            <p className="font-medium">
-              {filter === 'tumu' ? 'Bu ana kategoride alt kategori yok' : 'Bu süzgeçte gösterilecek alt kategori yok'}
+        <div className="flex flex-col items-center gap-1.5 px-6 py-10 text-center">
+          <p className="text-sm font-medium">
+            {filter === 'tumu' ? 'Bu ana kategoride alt kategori yok' : 'Bu süzgeçte gösterilecek alt kategori yok'}
+          </p>
+          {filter === 'tumu' && (
+            <p className="max-w-sm text-sm text-muted-foreground">
+              Alt kategorisi olmayan ana kategori ilan verirken listede görünmez. Ör. Vasıta için Otomobil, Motosiklet.
             </p>
-            {filter === 'tumu' && (
-              <p className="max-w-sm text-sm text-muted-foreground">
-                Alt kategorisi olmayan ana kategori ilan verirken listede görünmez. Ör. Vasıta için Otomobil, Motosiklet.
-              </p>
-            )}
-          </div>
+          )}
         </div>
       ) : (
-        <ul className={cn('divide-y border-t transition-opacity', busy && 'opacity-70')}>
-          {root.children.map((child, i) => (
-            <ChildRow
-              key={child.id}
-              child={child}
-              parent={root}
-              isFirst={i === 0}
-              isLast={i === root.children.length - 1}
-              canReorder={canReorder}
-              busy={busy}
-              onReorder={onReorder}
-              open={open}
-            />
-          ))}
-        </ul>
+        <>
+          <div
+            aria-hidden
+            className="hidden items-center gap-3 border-b px-4 py-2 text-xs font-medium text-muted-foreground @2xl:flex sm:px-5"
+          >
+            {canReorder && <span className="w-16 shrink-0">Sıra</span>}
+            <div className={cn('flex-1', CHILD_COLUMNS)}>
+              <span>Alt kategori</span>
+              <span>Özel alanlar</span>
+              <span className="text-right">İlan</span>
+              <span className="text-right">Yayında</span>
+              <span>Durum</span>
+            </div>
+            <span className="w-12 shrink-0" />
+          </div>
+          <ul className={cn('divide-y transition-opacity', busy && 'opacity-70')}>
+            {root.children.map((child, i) => (
+              <ChildRow
+                key={child.id}
+                child={child}
+                parent={root}
+                isFirst={i === 0}
+                isLast={i === root.children.length - 1}
+                canReorder={canReorder}
+                busy={busy}
+                onReorder={onReorder}
+                open={open}
+              />
+            ))}
+          </ul>
+        </>
       )}
     </section>
   )
@@ -552,55 +470,12 @@ function ChildRow({
   open: Openers
 }) {
   const selectable = child.isActive && parent.isActive
-  const shownLabels = child.fieldLabels.slice(0, 4)
-  const more = child.fieldLabels.length - shownLabels.length
+  const fields = child.fieldLabels.length > 0 ? child.fieldLabels.join(', ') : null
 
   return (
-    <li className="relative flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/40 sm:px-5">
-      <span
-        className={cn(
-          'flex size-9 shrink-0 items-center justify-center rounded-lg ring-1 ring-inset',
-          selectable ? 'bg-card text-primary ring-border' : 'bg-muted text-muted-foreground ring-transparent',
-        )}
-      >
-        <TagIcon className="size-4" aria-hidden />
-      </span>
-
-      <div className="min-w-0 flex-1 space-y-1">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          {/* "after:" ile bağlantı bütün satırı kaplar */}
-          <Link
-            to={`/yonetim/kategoriler/${child.id}`}
-            className={cn(
-              'truncate font-medium after:absolute after:inset-0 focus-visible:outline-none',
-              'focus-visible:after:rounded-md focus-visible:after:ring-3 focus-visible:after:ring-ring/50',
-              !selectable && 'text-muted-foreground',
-            )}
-          >
-            {child.name}
-          </Link>
-          {!selectable && <CategoryStatusBadge isActive={child.isActive} parentActive={parent.isActive} />}
-        </div>
-        {shownLabels.length > 0 ? (
-          <p className="flex flex-wrap items-center gap-1.5 text-xs">
-            <span className="text-muted-foreground">Özel alanlar:</span>
-            {shownLabels.map((label) => (
-              <span key={label} className="rounded-md bg-muted px-1.5 py-0.5 font-medium text-foreground/80">
-                {label}
-              </span>
-            ))}
-            {more > 0 && <span className="text-muted-foreground">+{more}</span>}
-          </p>
-        ) : (
-          <p className="text-xs text-muted-foreground">Özel alan yok · yalnız başlık, açıklama, fiyat ve fotoğraf sorulur</p>
-        )}
-      </div>
-
-      <span className="hidden shrink-0 text-sm text-muted-foreground tabular-nums sm:block">{child.listingCount} ilan</span>
-
-      {/* Düğmeler bağlantının üstünde kalır (relative z-10) */}
-      <div className="relative z-10 flex shrink-0 items-center">
-        {canReorder && (
+    <li className="group relative flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-muted/40 sm:px-5">
+      {canReorder && (
+        <div className="relative z-10 w-16 shrink-0">
           <ReorderButtons
             label={`${child.name} alt kategorisini`}
             isFirst={isFirst}
@@ -608,7 +483,37 @@ function ChildRow({
             busy={busy}
             onMove={(d) => onReorder(child.id, d)}
           />
-        )}
+        </div>
+      )}
+
+      <div className={cn('min-w-0 flex-1', CHILD_COLUMNS)}>
+        {/* "after:" ile bağlantı bütün satırı kaplar */}
+        <Link
+          to={`/yonetim/kategoriler/${child.id}`}
+          className={cn(
+            'block truncate text-sm font-medium after:absolute after:inset-0 focus-visible:outline-none',
+            'focus-visible:after:rounded-md focus-visible:after:ring-2 focus-visible:after:ring-ring',
+            !selectable && 'text-muted-foreground',
+          )}
+        >
+          {child.name}
+        </Link>
+        <p
+          className={cn('truncate text-xs @2xl:text-sm', fields ? 'text-foreground/85' : 'text-muted-foreground')}
+          title={fields ?? undefined}
+        >
+          {fields ?? 'Özel alan yok'}
+        </p>
+        <span className="hidden text-right text-sm tabular-nums @2xl:block">{child.listingCount}</span>
+        <span className="hidden text-right text-sm tabular-nums @2xl:block">{child.publishedCount}</span>
+        <div className="mt-1 flex flex-wrap items-center gap-x-2.5 @2xl:mt-0 @2xl:block">
+          <CategoryStatusText isActive={child.isActive} parentActive={parent.isActive} />
+          <span className="text-xs text-muted-foreground tabular-nums @2xl:hidden">{child.listingCount} ilan</span>
+        </div>
+      </div>
+
+      {/* Düğmeler bağlantının üstünde kalır (relative z-10) */}
+      <div className="relative z-10 flex shrink-0 items-center">
         <RowMenu label={`${child.name} alt kategorisi`}>
           <DropdownMenuItem asChild>
             <Link to={`/yonetim/kategoriler/${child.id}`}>
@@ -647,7 +552,7 @@ function RowMenu({ label, children }: { label: string; children: React.ReactNode
 
 function ToggleItem({ isActive, onSelect }: { isActive: boolean; onSelect: () => void }) {
   return isActive ? (
-    <DropdownMenuItem onSelect={onSelect} className="text-amber-700 focus:text-amber-800">
+    <DropdownMenuItem onSelect={onSelect} className="text-destructive-strong focus:text-destructive-strong">
       <EyeOffIcon aria-hidden /> Pasife al
     </DropdownMenuItem>
   ) : (
@@ -659,16 +564,16 @@ function ToggleItem({ isActive, onSelect }: { isActive: boolean; onSelect: () =>
 
 function PanesSkeleton() {
   return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,19rem)_minmax(0,1fr)]" aria-hidden>
-      <div className="space-y-2 rounded-xl border bg-card p-3">
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,19rem)_minmax(0,1fr)]" aria-busy="true" aria-label="Yükleniyor">
+      <div className="space-y-1.5 rounded-md border bg-card p-2">
         {[0, 1, 2, 3, 4].map((i) => (
-          <div key={i} className="h-12 animate-pulse rounded-lg bg-muted" />
+          <div key={i} className="h-11 animate-pulse rounded-md bg-muted" />
         ))}
       </div>
-      <div className="space-y-3 rounded-xl border bg-card p-5 max-lg:hidden">
+      <div className="space-y-3 rounded-md border bg-card p-5 max-lg:hidden">
         <div className="h-6 w-40 animate-pulse rounded bg-muted" />
         {[0, 1, 2].map((i) => (
-          <div key={i} className="h-14 animate-pulse rounded-lg bg-muted" />
+          <div key={i} className="h-10 animate-pulse rounded-md bg-muted" />
         ))}
       </div>
     </div>
