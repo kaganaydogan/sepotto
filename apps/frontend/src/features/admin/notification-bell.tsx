@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { BellIcon, CheckCircle2Icon, ClipboardCheckIcon, InboxIcon, type LucideIcon } from 'lucide-react'
 import { isStaff, type SessionUser, type StaffInbox } from '@sepotto/shared'
@@ -65,17 +65,38 @@ export function NotificationBell({ me }: { me: SessionUser }) {
   const markSeen = useMarkInboxSeen()
   // Açılış anında hangi işlerin yeni olduğu: rozet hemen söner ama açık menüde "yeni" işareti kalır
   const [freshAtOpen, setFreshAtOpen] = useState({ listings: 0, requests: 0 })
-  if (!staff) return null
+  // Zil veri gelmeden açıldıysa: menü hâlâ açıkken GELEN İLK yanıt görülmüş sayılır (bir kez). Kapanınca beklemez;
+  // sonraki yoklamalar kendiliğinden görülmüş sayılmaz.
+  const waitingForData = useRef(false)
 
   const data = inbox.data
   const fresh = newCount(data)
+  const { mutate: markAsSeen } = markSeen
+
+  const seeNow = (shown: StaffInbox) => {
+    setFreshAtOpen({ listings: shown.listings.new, requests: shown.requests?.new ?? 0 })
+    if (newCount(shown) > 0) markAsSeen(shown.asOf)
+  }
+
+  useEffect(() => {
+    if (!waitingForData.current || !data) return
+    waitingForData.current = false
+    setFreshAtOpen({ listings: data.listings.new, requests: data.requests?.new ?? 0 })
+    if (newCount(data) > 0) markAsSeen(data.asOf)
+  }, [data, markAsSeen])
+
+  if (!staff) return null
+
   const badge = fresh > 99 ? '99+' : String(fresh)
   const tasks = data ? tasksOf(data, freshAtOpen) : []
 
   const onOpenChange = (open: boolean) => {
-    if (!open || !data) return
-    setFreshAtOpen({ listings: data.listings.new, requests: data.requests?.new ?? 0 })
-    if (fresh > 0) markSeen.mutate(data.asOf)
+    if (!open) {
+      waitingForData.current = false
+      return
+    }
+    if (data) seeNow(data)
+    else waitingForData.current = true
   }
 
   return (

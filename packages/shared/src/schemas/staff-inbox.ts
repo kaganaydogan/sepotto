@@ -17,7 +17,11 @@ export interface StaffInbox {
 }
 
 /** POST /admin/inbox/seen — zil açıldı. `asOf`: gösterilen sayımın anı (StaffInbox.asOf). */
+/** `asOf` her zaman sunucunun yakın zamanda verdiği andır; çok eski yıl (0000 gibi, veritabanının kabul etmediği) 400 ile reddedilir. */
+const EARLIEST_SEEN = Date.UTC(2000, 0, 1);
 export const staffInboxSeenSchema = z.strictObject({
-  asOf: z.iso.datetime({ offset: true, error: 'Geçersiz zaman' }),
+  asOf: z.iso
+    .datetime({ offset: true, error: 'Geçersiz zaman' })
+    .refine((v) => Date.parse(v) >= EARLIEST_SEEN, { error: 'Geçersiz zaman' }),
 });
 export type StaffInboxSeenInput = z.infer<typeof staffInboxSeenSchema>;

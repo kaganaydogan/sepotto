@@ -137,8 +137,8 @@ export function Kbd({ children }: { children: React.ReactNode }) {
 export function RowKeysHint({ opens }: { opens: string }) {
   return (
     <p className="mt-2 hidden items-center gap-1.5 text-xs text-muted-foreground pointer-fine:flex">
-      <Kbd>J</Kbd>
-      <Kbd>K</Kbd> satırlar arasında gezin · <Kbd>Enter</Kbd> {opens}
+      Bir satırdayken <Kbd>J</Kbd>
+      <Kbd>K</Kbd> satırlar arasında gezer · <Kbd>Enter</Kbd> {opens}
     </p>
   )
 }

@@ -5,6 +5,7 @@ import { LoadError, Panel, PanelLink } from '@/features/admin/page-parts'
 import { formatDateTime } from '@/features/admin-users/format'
 import { Button } from '@/components/ui/button'
 import { WaitBadge } from './parts'
+import { useMe } from '@/features/auth/use-me'
 import { usePendingQueue } from './queries'
 
 /** Panelde gösterilen bekleyen ilan sayısı. Tamamı İlanlar ekranında. */
@@ -12,13 +13,15 @@ const QUEUE_PREVIEW = 5
 
 /**
  * Genel bakış: onay kuyruğunun başı (ilk gönderilen en üstte). Moderatör ve yönetici görür.
- * "İncelemeye başla" kuyruğun en eski ilanını açar; karardan sonra sıradaki ilana geçilir (karar #75).
+ * "İncelemeye başla" kuyruğun (kendi ilanı dışındaki) en eski ilanını açar; karardan sonra sıradaki ilana geçilir (karar #75).
  */
 export function ListingQueuePanel() {
   const queue = usePendingQueue()
   const total = queue.data?.total ?? 0
   const items = queue.data?.items.slice(0, QUEUE_PREVIEW) ?? []
-  const first = items[0]
+  // Kendi ilanına karar verilemez (sunucu 403 OWN_LISTING): "İncelemeye başla" başkasının en eski ilanını açar
+  const { data: me } = useMe()
+  const first = queue.data?.items.find((l) => l.owner.id !== me?.id)
 
   return (
     <Panel

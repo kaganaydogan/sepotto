@@ -130,7 +130,9 @@ export class ModerationService {
 
   /** Liste: arama + durum sekmesi + sayfalama. Onay bekleyenler sıra gibi: ilk gönderilen en üstte. */
   async list(query: AdminListingListQuery): Promise<AdminListingListResponse> {
-    const base: Prisma.ListingWhereInput = { AND: [VISIBLE, searchWhere(query.q), categoryWhere(query.categoryId)] };
+    const base: Prisma.ListingWhereInput = {
+      AND: [VISIBLE, searchWhere(query.q), categoryWhere(query.categoryId), query.ownerId ? { ownerId: query.ownerId } : {}],
+    };
     const where: Prisma.ListingWhereInput = query.status ? { AND: [base, { status: query.status }] } : base;
     const pageSize = ADMIN_LISTINGS_PAGE_SIZE;
 

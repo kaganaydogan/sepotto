@@ -22,19 +22,31 @@ export class StaffInboxService {
     const after = seenAt ? { gt: seenAt } : undefined;
     const isAdmin = viewer.role === 'ADMIN';
 
-    const [pending, newListings, oldest, open, newRequests] = await Promise.all([
-      this.prisma.listing.count({ where: { status: 'PENDING_REVIEW' } }),
-      this.prisma.listing.count({ where: { status: 'PENDING_REVIEW', ...(after && { updatedAt: after }) } }),
-      this.prisma.listing.findFirst({
-        where: { status: 'PENDING_REVIEW' },
-        orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }],
-        select: { updatedAt: true },
-      }),
-      isAdmin ? this.prisma.user.count({ where: { accountRequests: { some: { status: 'OPEN' } } } }) : 0,
-      isAdmin
-        ? this.prisma.user.count({ where: { accountRequests: { some: { status: 'OPEN', ...(after && { createdAt: after }) } } } })
-        : 0,
-    ]);
+    // Sayılar TEK veritabanı anından (REPEATABLE READ, toplu işlem: tek bağlantı, bekleme yok): arada ilan gelse ya da karara
+    // bağlansa da "yeni" hiçbir zaman "bekleyen"i geçmez. Yetkilinin KENDİ ilanı ona yeni iş değildir (karar veremez, 403 OWN_LISTING);
+    // bekleyen sayısı İlanlar ekranındaki "Onay bekleyen" sekmesiyle aynı kalsın diye onu da içerir.
+    const pendingWhere = { status: 'PENDING_REVIEW' } as const;
+    const listingQueries = [
+      this.prisma.listing.count({ where: pendingWhere }),
+      this.prisma.listing.count({ where: { ...pendingWhere, ownerId: { not: viewer.id }, ...(after && { updatedAt: after }) } }),
+    ] as const;
+    const oldestQuery = this.prisma.listing.findFirst({
+      where: pendingWhere,
+      orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }],
+      select: { updatedAt: true },
+    });
+    const tx = { isolationLevel: 'RepeatableRead' } as const;
+    const [pending, newListings, oldest, open, newRequests] = isAdmin
+      ? await this.prisma.$transaction(
+          [
+            ...listingQueries,
+            oldestQuery,
+            this.prisma.user.count({ where: { accountRequests: { some: { status: 'OPEN' } } } }),
+            this.prisma.user.count({ where: { accountRequests: { some: { status: 'OPEN', ...(after && { createdAt: after }) } } } }),
+          ],
+          tx,
+        )
+      : [...(await this.prisma.$transaction([...listingQueries, oldestQuery], tx)), 0, 0];
 
     return {
       asOf: asOf.toISOString(),

@@ -30,7 +30,7 @@ export interface UserListState {
 
 /**
  * Yönetim › Kullanıcılar (yalnız Sistem Yöneticisi). İlanlar ekranıyla aynı dil (karar #75, #78): durum sekmeleri,
- * arama, sade tablo, J/K ile satır gezme. İşlem geçmişinin bağlantısı yan menüde (aynı bağlantı iki yerde olmaz, karar #61).
+ * arama, sade tablo, J/K ile satır gezme (yalnız bir satırdayken). İşlem geçmişinin bağlantısı yan menüde (aynı bağlantı iki yerde olmaz, karar #61).
  */
 export function AdminUsersPage() {
   const [params, setParams] = useSearchParams()

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useLayoutEffect, useState, useSyncExternalStore } from 'react'
 
 /**
  * Yönetim panelinin görünüm tercihleri (karar #78): tema (açık / koyu / cihaza göre) ve yan menünün dar ya da geniş olması.
@@ -64,7 +64,7 @@ export function usePanelTheme() {
 
 /**
  * Yan menünün dar hâli (AdminLTE'deki hamburger davranışı): yalnız geniş ekranda; telefon ve tablette menü zaten çekmecedir.
- * "[" tuşu da değiştirir (yazı alanında ya da açık pencerede değil).
+ * Tek harfli kısayol yok (WCAG 2.1.4): ☰ düğmesiyle değişir.
  */
 export function usePanelMenu() {
   const [collapsed, setCollapsed] = useState(() => read(MENU_KEY) === 'dar')
@@ -75,18 +75,6 @@ export function usePanelMenu() {
       return !c
     })
   }, [])
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== '[' || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return
-      const t = e.target as HTMLElement | null
-      if (t?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"]')) return
-      e.preventDefault()
-      toggle()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [toggle])
 
   return { collapsed, toggle }
 }

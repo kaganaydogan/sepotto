@@ -45,6 +45,36 @@ test.describe('yönetici', () => {
     )
   })
 
+  test('zil veri gelmeden açılırsa: menü açıkken gelen ilk yanıt görülmüş sayılır; erken kapanırsa sayılmaz', async ({ page, createListing }) => {
+    await createListing({ title: `Geç zil ${uniq()}`, to: 'PENDING_REVIEW' })
+    const seenPosts: string[] = []
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && r.url().endsWith('/api/v1/admin/inbox/seen')) seenPosts.push(r.url())
+    })
+    // Zilin sayımı geç gelsin
+    await page.route('**/api/v1/admin/inbox', async (route) => {
+      if (route.request().method() === 'GET') await new Promise((r) => setTimeout(r, 1500))
+      await route.continue()
+    })
+
+    // Erken kapanış: yanıt gelmeden menü kapanır → görülme kaydı GÖNDERİLMEZ, rozet yanık kalır
+    await page.goto('/yonetim')
+    await bell(page).click()
+    await expect(page.getByRole('menu')).toContainText('Yükleniyor')
+    await page.keyboard.press('Escape')
+    await expect(bell(page)).toHaveAccessibleName(/^Bildirimler: \d+ yeni iş$/)
+    expect(seenPosts).toHaveLength(0)
+
+    // Açık kalır: yanıt gelince bir kez kaydedilir, rozet söner
+    await page.reload()
+    await bell(page).click()
+    await expect(page.getByRole('menu')).toContainText('Yükleniyor')
+    await expect(page.getByRole('menuitem', { name: /ilan onay bekliyor/ })).toContainText('yeni')
+    await expect.poll(() => seenPosts.length).toBe(1)
+    await page.keyboard.press('Escape')
+    await expect(bell(page)).toHaveAccessibleName('Bildirimler: yeni iş yok')
+  })
+
   test('Genel bakış: kuyruk sayısı İlanlar ekranındaki "Onay bekleyen" sayısıyla aynı; sayılar süzülmüş listeye götürür', async ({
     page,
     createListing,
@@ -69,7 +99,7 @@ test.describe('yönetici', () => {
     await expect(page).toHaveURL('/yonetim/kullanicilar?durum=askida')
   })
 
-  test('yan menü: ☰ ile daralır (içerik genişler), üzerine gelince içeriğin üstüne açılır; tercih hatırlanır, [ tuşu da değiştirir', async ({
+  test('yan menü: ☰ ile daralır (içerik genişler), üzerine gelince içeriğin üstüne açılır; tercih hatırlanır', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1366, height: 768 })
@@ -90,10 +120,12 @@ test.describe('yönetici', () => {
     expect(Math.round((await main.boundingBox())!.x)).toBe(64)
     await page.mouse.move(900, 400)
 
-    // Yenileyince dar kalır; [ tuşu geri açar
+    // Yenileyince dar kalır; tek harfli kısayol yok (WCAG 2.1.4), ☰ geri açar
     await page.reload()
     await expect.poll(async () => Math.round((await side(page).boundingBox())!.width)).toBe(64)
     await page.keyboard.press('[')
+    await expect(page.getByRole('button', { name: 'Menüyü genişlet' })).toHaveAttribute('aria-expanded', 'false')
+    await page.getByRole('button', { name: 'Menüyü genişlet' }).click()
     await expect.poll(async () => Math.round((await side(page).boundingBox())!.width)).toBe(240)
     await expect(page.getByRole('button', { name: 'Menüyü daralt' })).toHaveAttribute('aria-expanded', 'true')
   })
@@ -156,19 +188,18 @@ test.describe('yönetici · kullanıcılar (karar #78)', () => {
     return owner
   }
 
-  test('detaydaki "İlanları" o hesabın bütün ilanlarını açar (İlanlar araması e-postayla, Tümü sekmesi)', async ({
-    page,
-    createListing,
-  }) => {
-    const title = `Sahibin ilanı ${uniq()}`
-    await createListing({ title, to: 'PENDING_REVIEW' })
+  test('detaydaki "İlanları" yalnız o hesabın bütün ilanlarını açar (hesap kimliğiyle; Tümü sekmesi)', async ({ page, createListing }) => {
+    const tag = uniq()
+    await createListing({ title: `Sahibin ilanı ${tag}`, to: 'PENDING_REVIEW' })
+    await createListing({ title: `Başkasının ilanı ${tag}`, to: 'PENDING_REVIEW', owner: 'other' })
     const owner = await openMember(page)
     await page.getByRole('link', { name: `${fullName(owner)} hesabının ilanları` }).click()
     await expect(page).toHaveURL(
-      (url) =>
-        url.pathname === '/yonetim/ilanlar' && url.searchParams.get('ara') === owner.email && url.searchParams.get('durum') === 'tumu',
+      (url) => url.pathname === '/yonetim/ilanlar' && !!url.searchParams.get('sahip') && url.searchParams.get('durum') === 'tumu',
     )
-    await expect(page.getByRole('link', { name: new RegExp(title) })).toBeVisible()
+    await expect(page.getByRole('link', { name: `Yalnız: ${fullName(owner)} Hesap süzgecini kaldır` })).toBeVisible()
+    await expect(page.getByRole('link', { name: new RegExp(`Sahibin ilanı ${tag}`) })).toBeVisible()
+    await expect(page.getByRole('link', { name: new RegExp(`Başkasının ilanı ${tag}`) })).toHaveCount(0)
   })
 
   test('askıya alma penceresinde hazır gerekçe kutuya yazılır; vazgeçince hesap değişmez', async ({ page }) => {
@@ -185,12 +216,15 @@ test.describe('yönetici · kullanıcılar (karar #78)', () => {
     await expect(page.getByRole('heading', { level: 1 }).locator('..').getByText('Aktif', { exact: true })).toBeVisible()
   })
 
-  test('kullanıcı listesinde J / K satırlar arasında gezer, Enter hesabı açar', async ({ page }) => {
+  test('kullanıcı listesinde J / K yalnız bir satırdayken gezer (başka yerde odağı taşımaz), Enter hesabı açar', async ({ page }) => {
     await page.goto('/yonetim/kullanicilar?durum=tumu')
     const rows = page.getByRole('region', { name: 'Kullanıcı listesi' }).locator('a[data-row]')
     await expect(rows.first()).toBeVisible()
+    // Odak üst şeritteyken J hiçbir şey yapmaz (WCAG 2.1.4: tek harfli kısayol yalnız ilgili bileşende)
+    await bell(page).focus()
     await page.keyboard.press('j')
-    await expect(rows.nth(0)).toBeFocused()
+    await expect(bell(page)).toBeFocused()
+    await rows.nth(0).focus()
     await page.keyboard.press('j')
     await expect(rows.nth(1)).toBeFocused()
     await page.keyboard.press('k')

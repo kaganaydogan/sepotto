@@ -126,6 +126,18 @@ describe('Yetkilinin bildirim zili (e2e, karar #78)', () => {
     expect(after.staffInboxSeenAt?.toISOString()).toBe(asOf);
   });
 
+  it('yetkilinin kendi ilanı ona "yeni iş" sayılmaz (karar veremez); başka yetkiliye sayılır, bekleyende ikisinde de durur', async () => {
+    const [mod, admin] = [await inbox('moderator'), await inbox('yonetici')];
+    await seen('moderator', mod.asOf);
+    await seen('yonetici', admin.asOf);
+    await new Promise((r) => setTimeout(r, 5));
+    await prisma.listing.create({ data: { ownerId: ids.moderator, title: `E2E kendi ${runId}`, status: 'PENDING_REVIEW' } });
+    const [modAfter, adminAfter] = [await inbox('moderator'), await inbox('yonetici')];
+    expect(modAfter.listings.new).toBe(0);
+    expect(modAfter.listings.pending).toBe(mod.listings.pending + 1);
+    expect(adminAfter.listings.new).toBe(1);
+  });
+
   it('her yetkilinin zili kendine: birinin açması ötekinin sayısını düşürmez', async () => {
     const admin = await inbox('yonetici');
     const mod = await inbox('moderator');
@@ -151,5 +163,11 @@ describe('Yetkilinin bildirim zili (e2e, karar #78)', () => {
     await as('moderator').post(`${INBOX}/seen`, {}).expect(400);
     // Bilinmeyen alan reddedilir (strictObject): başka hesabın zamanını yazmaya çalışmak işe yaramaz
     await as('moderator').post(`${INBOX}/seen`, { asOf: new Date().toISOString(), userId: ids.yonetici }).expect(400);
+    // Veritabanının kabul etmediği yıl SQL'e ulaşmadan 400 (500 değil); saat farkı yazılmış normal an kabul edilir
+    await as('moderator').post(`${INBOX}/seen`, { asOf: '0000-01-01T00:00:00Z' }).expect(400);
+    await as('moderator').post(`${INBOX}/seen`, { asOf: '0000-01-01T00:30:00+01:00' }).expect(400);
+    const { asOf } = await inbox('moderator');
+    const withOffset = new Date(asOf).toLocaleString('sv-SE', { timeZone: 'Europe/Istanbul' }).replace(' ', 'T') + '+03:00';
+    await seen('moderator', withOffset);
   });
 });

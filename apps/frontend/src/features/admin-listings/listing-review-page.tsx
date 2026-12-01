@@ -612,7 +612,7 @@ function OwnerCard({ listing, isAdmin }: { listing: AdminListingDetail; isAdmin:
         </dl>
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
           <Link
-            to={`/yonetim/ilanlar?durum=tumu&ara=${encodeURIComponent(owner.email)}`}
+            to={`/yonetim/ilanlar?durum=tumu&sahip=${owner.id}`}
             className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
           >
             <ListIcon className="size-3.5" aria-hidden /> Tüm ilanları

@@ -71,7 +71,7 @@ function UserDetail({ user }: { user: AdminUserDetail }) {
   const isSelf = me?.id === user.id
   const actions = me ? availableUserActions(user, me.id) : []
   const fullName = `${user.firstName} ${user.lastName}`
-  // Doğrulama bekleyen ve reddedilen kayıt ilan veremez; diğerlerinin ilanları İlanlar ekranında e-postayla aranır
+  // Doğrulama bekleyen ve reddedilen kayıt ilan veremez; diğerlerinin ilanları İlanlar ekranında hesap kimliğiyle süzülür
   const hasListings = user.status === 'ACTIVE' || user.status === 'SUSPENDED'
   const notice = isSelf
     ? 'Bu sizin hesabınız. Kendi hesabınızda durum değişikliği yapamazsınız.'
@@ -107,7 +107,7 @@ function UserDetail({ user }: { user: AdminUserDetail }) {
               {hasListings && (
                 <Button asChild variant="outline" size="lg" className="h-9 flex-1 px-3.5 sm:flex-none">
                   <Link
-                    to={`/yonetim/ilanlar?durum=tumu&ara=${encodeURIComponent(user.email)}`}
+                    to={`/yonetim/ilanlar?durum=tumu&sahip=${user.id}`}
                     aria-label={`${fullName} hesabının ilanları`}
                   >
                     <ListIcon aria-hidden /> İlanları

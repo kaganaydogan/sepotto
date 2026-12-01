@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router'
-import { ChevronRightIcon, ClipboardListIcon, FilterXIcon, ImageIcon, LayersIcon, SearchXIcon } from 'lucide-react'
+import { ChevronRightIcon, ClipboardListIcon, FilterXIcon, ImageIcon, LayersIcon, SearchXIcon, XIcon } from 'lucide-react'
 import {
   ITEM_CONDITION_LABELS,
   LISTING_STATUS_LABELS,
@@ -48,11 +48,15 @@ export function AdminListingsPage() {
   const rawCategory = params.get('kategori') ?? ''
   // Bozuk kimlik sunucuya gönderilmez (400 yerine filtresiz liste)
   const categoryId = UUID.test(rawCategory) ? rawCategory : undefined
+  // Kullanıcı detayındaki "İlanları": yalnız o hesabın ilanları (?sahip=<hesap kimliği>)
+  const rawOwner = params.get('sahip') ?? ''
+  const ownerId = UUID.test(rawOwner) ? rawOwner : undefined
   const page = toPage(params.get('sayfa'))
 
-  const listings = useAdminListings({ q, status: tab.status, categoryId, page })
+  const listings = useAdminListings({ q, status: tab.status, categoryId, ownerId, page })
   const counts = listings.data?.counts
-  const filtered = !!q || !!categoryId
+  const ownerName = ownerId ? listings.data?.items.find((l) => l.owner.id === ownerId)?.owner.name : undefined
+  const filtered = !!q || !!categoryId || !!ownerId
 
   const hrefWith = (changes: Record<string, string | null>) => {
     const next = new URLSearchParams(params)
@@ -100,9 +104,19 @@ export function AdminListingsPage() {
             placeholder="Başlık, ilan no veya ilan sahibi"
           />
           <CategoryFilter value={categoryId ?? ''} onChange={(id) => setParams(hrefWith({ kategori: id || null }))} />
+          {ownerId && (
+            <Link
+              to={hrefWith({ sahip: null })}
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md bg-accent pr-2 pl-3 text-sm font-medium text-accent-foreground hover:bg-accent/80"
+            >
+              Yalnız: {ownerName ?? 'seçili hesap'}
+              <XIcon className="size-3.5" aria-hidden />
+              <span className="sr-only">Hesap süzgecini kaldır</span>
+            </Link>
+          )}
           {filtered && (
             <Button asChild variant="ghost" className="h-9 shrink-0 px-3 text-muted-foreground">
-              <Link to={hrefWith({ ara: null, kategori: null })}>
+              <Link to={hrefWith({ ara: null, kategori: null, sahip: null })}>
                 <FilterXIcon aria-hidden /> Temizle
               </Link>
             </Button>
@@ -130,7 +144,7 @@ export function AdminListingsPage() {
                 description="Aramanıza veya kategori filtrenize uyan ilan yok. Başlıktan bir kelime, ilan numarası veya ilan sahibinin adını deneyin."
               >
                 <Button asChild variant="outline" size="sm">
-                  <Link to={hrefWith({ ara: null, kategori: null })}>Filtreleri temizle</Link>
+                  <Link to={hrefWith({ ara: null, kategori: null, sahip: null })}>Filtreleri temizle</Link>
                 </Button>
               </EmptyState>
             ) : (

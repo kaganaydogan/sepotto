@@ -43,7 +43,7 @@ test('bekleyen ilan kuyrukta; açınca fotoğrafları, ürün bilgileri, otomati
   const saved = await myListing(l.id)
   const { accounts, category } = runData()
 
-  // Kuyrukta ara (başlıkla); satırda ürün bilgisi; klavyeyle (J, Enter) aç
+  // Kuyrukta ara (başlıkla); satırda ürün bilgisi; klavyeyle (satıra gel, Enter) aç
   await page.goto('/yonetim/ilanlar')
   const list = page.getByRole('region', { name: 'İlan listesi' })
   await list.getByRole('search').getByRole('textbox').fill(l.title)
@@ -52,12 +52,14 @@ test('bekleyen ilan kuyrukta; açınca fotoğrafları, ürün bilgileri, otomati
   await expect(row).toContainText('İkinci el · Lenovo · İzmir')
   await expect(row).toContainText('3.200 TL')
   await list.getByRole('search').getByRole('textbox').blur()
-  // Arama sonucu gelmeden basılırsa J önceki listenin ilk satırına gider (yanıt gelince o satır kalkar): önce liste daralsın
+  // Arama sonucu gelsin (liste daralsın), sonra satıra gelinir (J/K yalnız listedeyken çalışır, WCAG 2.1.4)
   await expect(list.locator('a[data-row]')).toHaveCount(1)
-  await page.keyboard.press('j')
+  await row.focus()
   await expect(row).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(reviewUrl(l.id))
+  // Satıcının bütün ilanları hesap kimliğiyle süzülür (e-posta araması benzer adresleri de bulurdu, karar #78)
+  await expect(page.getByRole('link', { name: 'Tüm ilanları' })).toHaveAttribute('href', /[?&]sahip=[0-9a-f-]{36}(&|$)/)
 
   // Başlık: durum, ad, fiyat, ürün bilgisi
   await expect(page.getByRole('heading', { name: l.title, level: 1 })).toBeVisible()

@@ -188,7 +188,7 @@ function AdminShell({ me }: { me: SessionUser }) {
                 aria-controls="yonetim-menu"
                 aria-expanded={!menu.collapsed}
                 aria-label={menu.collapsed ? 'Menüyü genişlet' : 'Menüyü daralt'}
-                title={`${menu.collapsed ? 'Menüyü genişlet' : 'Menüyü daralt'} ( [ )`}
+                title={menu.collapsed ? 'Menüyü genişlet' : 'Menüyü daralt'}
                 onClick={menu.toggle}
               >
                 <MenuIcon className="size-5" aria-hidden />

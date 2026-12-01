@@ -44,13 +44,15 @@ export const LISTING_AUDIT_ACTIONS: Record<ModerationAction, string> = {
 const pageParam = z.coerce.number({ error: 'Geçersiz sayfa' }).int('Geçersiz sayfa').min(1).max(10_000).default(1);
 
 /**
- * GET /admin/listings?q=&status=&categoryId=&page=
+ * GET /admin/listings?q=&status=&categoryId=&ownerId=&page=
  * q: başlık/açıklama, ilan no veya ilan sahibinin adı/e-postası · categoryId: ana kategori (altındakiler dahil) veya alt kategori
+ * ownerId: yalnız o hesabın ilanları (kullanıcı detayındaki "İlanları"; e-posta araması başka hesapları da bulurdu, karar #78)
  */
 export const adminListingListQuerySchema = z.object({
   q: z.string().trim().max(100, 'Arama en fazla 100 karakter olabilir').optional(),
   status: z.enum(MODERATION_STATUSES).optional(),
   categoryId: z.uuid({ error: 'Geçersiz kategori' }).optional(),
+  ownerId: z.uuid({ error: 'Geçersiz hesap' }).optional(),
   page: pageParam,
 });
 export type AdminListingListQuery = z.infer<typeof adminListingListQuerySchema>;

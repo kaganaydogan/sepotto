@@ -20,6 +20,8 @@ export interface ListingListParams {
   status: ModerationStatus | undefined
   /** Ana veya alt kategori kimliği (ana kategoride altındakiler de gelir) */
   categoryId?: string
+  /** Yalnız bu hesabın ilanları (kullanıcı detayındaki "İlanları") */
+  ownerId?: string
   page: number
 }
 
@@ -28,6 +30,7 @@ export function useAdminListings(params: ListingListParams) {
   if (params.q) search.set('q', params.q)
   if (params.status) search.set('status', params.status)
   if (params.categoryId) search.set('categoryId', params.categoryId)
+  if (params.ownerId) search.set('ownerId', params.ownerId)
   return useQuery({
     queryKey: [...KEY, 'list', params],
     queryFn: () => api<AdminListingListResponse>(`/admin/listings?${search}`, { expect: 'page' }),

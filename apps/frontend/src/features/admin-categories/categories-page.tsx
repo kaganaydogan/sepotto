@@ -190,6 +190,7 @@ export function AdminCategoriesPage() {
             <RootPanel
               key={shown.id}
               root={shown}
+              childTotal={all.find((r) => r.id === shown.id)?.children.length ?? shown.children.length}
               position={visible.indexOf(shown)}
               total={visible.length}
               canReorder={canReorder}
@@ -309,6 +310,7 @@ const CHILD_COLUMNS =
 
 function RootPanel({
   root,
+  childTotal,
   position,
   total,
   canReorder,
@@ -320,6 +322,8 @@ function RootPanel({
   open,
 }: {
   root: AdminCategoryNode
+  /** Süzgeçten bağımsız toplam alt kategori sayısı (süzgeç listeyi daraltır, başlıktaki sayı değişmez) */
+  childTotal: number
   position: number
   total: number
   canReorder: boolean
@@ -351,7 +355,7 @@ function RootPanel({
               <CategoryStatusText isActive={root.isActive} />
             </div>
             <p className="mt-0.5 text-sm text-muted-foreground tabular-nums">
-              {root.children.length} alt kategori · {root.listingCount} ilan, {root.publishedCount} yayında
+              {childTotal} alt kategori · {root.listingCount} ilan, {root.publishedCount} yayında
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
