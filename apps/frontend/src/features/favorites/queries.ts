@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tansta
 import { useLocation, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import type { FavoriteListResponse, FavoriteNumbersResponse } from '@sepotto/shared'
-import { api, ApiRequestError } from '@/lib/api'
+import { api, ApiRequestError, INVALID_RESPONSE } from '@/lib/api'
 import { useMe } from '@/features/auth/use-me'
 import type { LoginRedirectState } from '@/features/auth/redirect'
 
@@ -20,7 +20,13 @@ export function useFavoriteNumbers() {
   const { data: me } = useMe()
   return useQuery({
     queryKey: NUMBERS_KEY,
-    queryFn: async () => (await api<FavoriteNumbersResponse>('/my/favorites/numbers')).numbers,
+    queryFn: async () => {
+      const body: unknown = await api('/my/favorites/numbers')
+      const numbers = (body as Partial<FavoriteNumbersResponse> | null)?.numbers
+      // Biçim çalışma anında denetlenir: bozuk yanıt "hiç favori yok" sayılırsa kalpler yanlış yönde istek gönderirdi
+      if (!Array.isArray(numbers) || !numbers.every(Number.isInteger)) throw new ApiRequestError(200, INVALID_RESPONSE)
+      return numbers
+    },
     enabled: !!me,
     staleTime: 60_000,
   })
@@ -30,16 +36,35 @@ export function useFavoriteNumbers() {
 export function useFavoriteList() {
   return useQuery({
     queryKey: FAVORITE_LIST_KEY,
-    queryFn: () => api<FavoriteListResponse>('/my/favorites'),
+    queryFn: async () => {
+      const body: unknown = await api('/my/favorites')
+      // Biçim çalışma anında denetlenir: bozuk yanıt boş liste sanılmasın ("Favori listen boş" yanlış olurdu), hata ekranına gitsin
+      if (!isFavoriteList(body)) throw new ApiRequestError(200, INVALID_RESPONSE)
+      return body
+    },
     // Detaydan geri dönünce liste önbellekten hemen çizilir (kaydırma konumu korunur), arka planda tazelenir
     staleTime: 0,
   })
 }
 
-/** Kalplerin durumunu sunucuyu beklemeden değiştirir (iyimser güncelleme ve geri alma) */
+/** `GET /my/favorites` yanıtının biçimi: her öğede en az numara ve yayında mı bilgisi */
+function isFavoriteList(body: unknown): body is FavoriteListResponse {
+  const b = body as Partial<FavoriteListResponse> | null
+  return (
+    typeof b?.limit === 'number' &&
+    Array.isArray(b.items) &&
+    b.items.every((f) => typeof f === 'object' && f !== null && Number.isInteger(f.number) && typeof f.available === 'boolean')
+  )
+}
+
+/**
+ * Kalplerin durumunu sunucuyu beklemeden değiştirir (iyimser güncelleme ve geri alma). Numaralar henüz hiç okunmadıysa
+ * (ör. doğrudan Favorilerim açıldı) hiçbir şey yazılmaz: eksik bir liste taze veri sayılıp öteki favorilerin kalbini boş
+ * göstermesin; kalpler ilk açıldığında numaralar sunucudan gelir.
+ */
 export function setFavoriteLocal(qc: QueryClient, numbers: number[], on: boolean) {
-  qc.setQueryData<number[]>(NUMBERS_KEY, (old = []) =>
-    on ? [...old, ...numbers.filter((n) => !old.includes(n))] : old.filter((n) => !numbers.includes(n)),
+  qc.setQueryData<number[]>(NUMBERS_KEY, (old) =>
+    old === undefined ? undefined : on ? [...old, ...numbers.filter((n) => !old.includes(n))] : old.filter((n) => !numbers.includes(n)),
   )
 }
 
@@ -62,13 +87,14 @@ function failureMessage(error: unknown, adding: boolean): string {
  * - Aynı ilanın istekleri sırayla gider (`scope`): art arda tıklamada son tıklama geçerli olur, istekler yarışmaz. Hata olunca
  *   eski hâle dönmek ve sunucudan yeniden okumak yalnız sıradaki SON istekte yapılır: arkadan gelen tıklamanın iyimser
  *   durumunu ezmesin, yeniden okuma o istek sunucuya varmadan dönmesin.
- * - Numaralar yüklenmeden kalbe basılırsa bir şey yapılmaz (hangi işlemin istendiği bilinmez; ilk okuma da iptal edilmez).
+ * - Numaralar bilinmeden kalbe basılırsa istek gitmez (hangi işlemin istendiği bilinmez): yükleniyorsa bir şey yapılmaz, okunamadıysa
+ *   söylenir ve yeniden okunur.
  * - Misafir giriş sayfasına gider, girişten sonra aynı sayfaya döner. Favoriye kendiliğinden EKLENMEZ: ekleme isteği adrese
  *   konsaydı, başkasının hazırladığı bir bağlantı kullanıcının listesine ilan ekletebilirdi.
  */
 export function useFavorite(number: number) {
   const { data: me, isPending: mePending } = useMe()
-  const { data: numbers, isPending: numbersPending } = useFavoriteNumbers()
+  const { data: numbers, isError: numbersFailed, refetch: refetchNumbers } = useFavoriteNumbers()
   const qc = useQueryClient()
   const navigate = useNavigate()
   const location = useLocation()
@@ -106,7 +132,14 @@ export function useFavorite(number: number) {
   })
 
   const toggle = () => {
-    if (mePending || (me && numbersPending)) return
+    if (mePending) return
+    if (me && numbers === undefined) {
+      if (numbersFailed) {
+        toast.error('Favorilerin yüklenemedi. Bağlantını kontrol edip tekrar dene.', { id: 'favorite-numbers' })
+        void refetchNumbers()
+      }
+      return
+    }
     if (!me) {
       const state: LoginRedirectState = { from: location.pathname + location.search }
       void navigate('/giris', { state })

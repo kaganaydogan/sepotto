@@ -88,14 +88,22 @@ export function PhotoViewer({
             swipeStart.current = null
           }}
         >
-          <div
-            className={cn('absolute inset-0 overflow-hidden', zoomed ? 'cursor-zoom-out' : 'cursor-zoom-in')}
+          {/* Yakınlaştırma düğmesi: fareyle tıklanan yerden, klavyeyle (Enter / Boşluk) ortadan; durum aria-pressed ile okunur */}
+          <button
+            type="button"
+            aria-pressed={zoomed}
+            aria-label={`${title}, ${i + 1}. fotoğraf: ${zoomed ? 'uzaklaştır' : 'yakınlaştır'}`}
+            className={cn(
+              'absolute inset-0 block overflow-hidden outline-none focus-visible:ring-3 focus-visible:ring-white/80 focus-visible:ring-inset',
+              zoomed ? 'cursor-zoom-out' : 'cursor-zoom-in',
+            )}
             onClick={(e) => {
               if (swiped.current) {
                 swiped.current = false
                 return
               }
-              setZoom(zoomed ? null : originAt(e))
+              // detail 0: klavyeyle basıldı (fare konumu yok)
+              setZoom(zoomed ? null : e.detail === 0 ? '50% 50%' : originAt(e))
             }}
             onMouseMove={(e) => {
               if (zoomed) setZoom(originAt(e))
@@ -108,7 +116,7 @@ export function PhotoViewer({
               style={zoomed ? { transform: 'scale(2)', transformOrigin: zoom } : undefined}
               className="absolute inset-0 size-full object-contain transition-transform duration-200 ease-out"
             />
-          </div>
+          </button>
           <span className="absolute top-3 left-3 rounded-md bg-white/15 px-2.5 py-1 text-sm font-medium text-white tabular-nums">
             {i + 1} / {photos.length}
           </span>

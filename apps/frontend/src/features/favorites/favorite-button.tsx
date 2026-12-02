@@ -57,9 +57,7 @@ export function FavoriteButton({
           on && pops > 0 && 'favorite-pop',
         )}
       />
-      {variant === 'labeled' && (
-        <span className="max-sm:sr-only">{on ? 'Favorilerinde' : 'Favorilere ekle'}</span>
-      )}
+      {variant === 'labeled' && <span className="max-sm:sr-only">{on ? 'Favorilerinde' : 'Favorilere ekle'}</span>}
     </button>
   )
 }

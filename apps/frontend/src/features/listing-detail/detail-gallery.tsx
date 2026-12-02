@@ -32,11 +32,15 @@ export function DetailGallery({ photos, title }: { photos: ListingPhotoView[]; t
     )
   }
 
+  // İlan açıkken daha az fotoğrafla yenilenebilir (satıcı fotoğraf çıkardı): seçili sıra listenin içinde tutulur, sahne,
+  // sayaç, şerit ve tam ekran aynı geçerli fotoğrafı gösterir
+  const current = Math.min(at, photos.length - 1)
+
   return (
     <>
-      <PhotoStage photos={photos} title={title} at={at} onAt={setAt} onOpen={open} />
-      <PhotoStrip photos={photos} title={title} onOpen={open} at={at} viewerOpen={viewerOpen} />
-      <PhotoViewer photos={photos} title={title} index={at} onIndexChange={setAt} open={viewerOpen} onOpenChange={setViewerOpen} />
+      <PhotoStage photos={photos} title={title} at={current} onAt={setAt} onOpen={open} />
+      <PhotoStrip photos={photos} title={title} onOpen={open} at={current} viewerOpen={viewerOpen} />
+      <PhotoViewer photos={photos} title={title} index={current} onIndexChange={setAt} open={viewerOpen} onOpenChange={setViewerOpen} />
     </>
   )
 }

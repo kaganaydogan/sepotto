@@ -5,6 +5,7 @@ import {
   type FavoriteItem,
   type FavoriteListResponse,
   type FavoriteNumbersResponse,
+  type RemoveFavoritesInput,
 } from '@sepotto/shared';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -115,6 +116,17 @@ export class FavoritesService {
 
   async remove(user: AuthUser, number: number): Promise<void> {
     await this.prisma.favorite.deleteMany({ where: { userId: user.id, listing: { number } } });
+  }
+
+  /**
+   * Favorilerim'in bekletilmiş çıkarması (`removeFavoritesSchema`). İşlem başlatıldığı hesaba bağlıdır: o arada aynı tarayıcıda
+   * başka hesaba geçildiyse (çerez artık başka kullanıcının) hiçbir şey silinmez. Favoride olmayan numara sessizce geçilir.
+   */
+  async removeMany(user: AuthUser, { numbers, userId }: RemoveFavoritesInput): Promise<void> {
+    if (userId !== user.id) {
+      throw new ApiException(409, 'SESSION_CHANGED', 'Bu sekmede açık olan hesap değişti; çıkarma yapılmadı. Sayfayı yenileyin.');
+    }
+    await this.prisma.favorite.deleteMany({ where: { userId: user.id, listing: { number: { in: numbers } } } });
   }
 }
 

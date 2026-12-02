@@ -449,7 +449,8 @@ test.describe('yönetici', () => {
   test.use({ storageState: sessionFile('admin') })
 
   test('zil çalışır; 320 px ve %150 yazıda zil, hesap ve İlan Ver ekrana sığar (telefonda hesap ve İlan Ver alt çubukta)', async ({ page }) => {
-    await page.goto('/ilanlar')
+    // Fotoğrafsız sayfa: üst menü her sayfada aynı; 8 kez yenilenen ilan listesi fotoğraf istek sınırının (#51) payını tüketirdi
+    await page.goto('/profilim')
     await banner(page).getByRole('button', { name: /^Bildirimler/ }).click()
     await expect(page.getByRole('menuitem', { name: 'Yönetim paneline git' })).toBeVisible()
     await page.keyboard.press('Escape')

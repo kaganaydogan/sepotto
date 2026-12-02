@@ -1,4 +1,5 @@
-import type { APIRequestContext, Page } from '@playwright/test'
+import { readFileSync } from 'node:fs'
+import type { APIRequestContext, BrowserContext, Page } from '@playwright/test'
 import type { FavoriteNumbersResponse, ListingSearchResponse } from '@sepotto/shared'
 import { REMOVE_REASON, expect, test, uniq } from './support/fixtures.ts'
 import { NO_SESSION, runData, sessionFile, type Who } from './support/run-data.ts'
@@ -142,23 +143,70 @@ test.describe('misafir', () => {
     await expect(heart(page, title)).toHaveAttribute('aria-pressed', 'false')
   })
 
-  test("Favorilerim'de çıkarıp 5 sn dolmadan çıkış yapınca silme oturum kapanmadan gönderilir", async ({ page, createListing }) => {
+  // Giriş istek sınırı (15 dakikada 30, karar #51) bütün turda paylaşılır: bu testler yalnız birer kez giriş yapar; hesap
+  // değiştirmek için hazır oturum çerezi kullanılır, sonuç yeniden girişle değil sunucunun silme yanıtıyla doğrulanır.
+  const loginAsFavorer = async (page: Page) => {
     const { accounts, password } = runData()
-    const login = () => page.request.post('/api/v1/auth/login', { data: { email: accounts.favorer.email, password } })
-    const numbers = async () => ((await (await page.request.get('/api/v1/my/favorites/numbers')).json()) as FavoriteNumbersResponse).numbers
-    const l = await createListing({ title: `${newTag()} çıkışta silinen` })
-    expect((await login()).ok()).toBe(true)
-    expect((await page.request.put(`/api/v1/my/favorites/${l.number}`)).status()).toBe(204)
+    expect((await page.request.post('/api/v1/auth/login', { data: { email: accounts.favorer.email, password } })).ok()).toBe(true)
+  }
+
+  test('çıkış, bekleyen ve yolda olan çıkarmaları oturum kapanmadan sonuçlandırır', async ({ page, createListing }) => {
+    const tag = newTag()
+    const yolda = await createListing({ title: `${tag} yolda silinen` })
+    const bekleyen = await createListing({ title: `${tag} beklerken silinen` })
+    await loginAsFavorer(page)
+    for (const l of [yolda, bekleyen]) expect((await page.request.put(`/api/v1/my/favorites/${l.number}`)).status()).toBe(204)
+
+    // Çıkarma istekleri yavaş: yanıt 1,5 sn sonra gelir; her yanıtın durumu ve bitiş anı kaydedilir
+    const removals: { status: number; at: number }[] = []
+    let logoutAt = 0
+    await page.route('**/api/v1/my/favorites/remove', async (route) => {
+      await new Promise((r) => setTimeout(r, 1_500))
+      const response = await route.fetch()
+      removals.push({ status: response.status(), at: Date.now() })
+      await route.fulfill({ response })
+    })
+    page.on('request', (r) => {
+      if (r.url().endsWith('/api/v1/auth/logout')) logoutAt = Date.now()
+    })
 
     await page.goto('/favorilerim')
-    await page.getByRole('button', { name: `Favorilerden çıkar: ${l.title}` }).click()
+    const sent = page.waitForRequest('**/api/v1/my/favorites/remove')
+    await page.getByRole('button', { name: `Favorilerden çıkar: ${yolda.title}` }).click()
+    await sent // geri alma süresi doldu: ilk çıkarma yolda
+    await page.getByRole('button', { name: `Favorilerden çıkar: ${bekleyen.title}` }).click() // ikincisi geri alma süresinde
     await page.getByRole('button', { name: /^Hesap menüsü/ }).click()
     await page.getByRole('menuitem', { name: 'Çıkış Yap' }).click()
     await expect(page).toHaveURL(/\/giris$/)
 
-    // Yeniden girince favori listede yok: silme, oturum kapanmadan önce sunucuya ulaştı
-    expect((await login()).ok()).toBe(true)
-    expect(await numbers()).not.toContain(l.number)
+    // İkisi de oturum açıkken sunucuya ulaştı ve silindi; çıkış isteği ikisinin yanıtından sonra gitti
+    expect(removals.map((r) => r.status)).toEqual([204, 204])
+    expect(logoutAt).toBeGreaterThan(0)
+    for (const r of removals) expect(logoutAt).toBeGreaterThanOrEqual(r.at)
+  })
+
+  test('aynı tarayıcıda başka hesaba geçilirse eski sayfada bekleyen çıkarma yeni hesabın favorisine dokunmaz', async ({
+    page,
+    api,
+    createListing,
+  }) => {
+    const l = await createListing({ title: `${newTag()} iki hesabın favorisi`, owner: 'other' })
+    await loginAsFavorer(page)
+    expect((await page.request.put(`/api/v1/my/favorites/${l.number}`)).status()).toBe(204)
+    const owner = await api('owner')
+    expect((await owner.put(`/api/v1/my/favorites/${l.number}`)).status()).toBe(204)
+
+    await page.goto('/favorilerim')
+    await page.getByRole('button', { name: `Favorilerden çıkar: ${l.title}` }).click()
+    // Başka sekmede başka hesapla giriş yapıldı: tarayıcının çerezi artık o hesabın (hazır oturumu; yeni giriş yapılmaz)
+    const ownerState = JSON.parse(readFileSync(sessionFile('owner'), 'utf8')) as { cookies: Parameters<BrowserContext['addCookies']>[0] }
+    await page.context().addCookies(ownerState.cookies)
+    // Geri alma süresi dolunca bekleyen çıkarma gider; başlatan hesap farklı olduğu için sunucu hiçbir şey silmez
+    const removal = await page.waitForResponse((r) => r.url().endsWith('/api/v1/my/favorites/remove'))
+    expect(removal.status()).toBe(409)
+    const ownerNumbers = ((await (await owner.get('/api/v1/my/favorites/numbers')).json()) as FavoriteNumbersResponse).numbers
+    expect(ownerNumbers).toContain(l.number)
+    expect((await owner.delete(`/api/v1/my/favorites/${l.number}`)).status()).toBe(204)
   })
 })
 
@@ -203,7 +251,7 @@ test.describe('Favorilerim', () => {
     await page.goto('/favorilerim')
     await removeHeart(page, a.title).click()
     await expect(row(page, a.title)).toHaveCount(0)
-    await page.getByRole('button', { name: 'Geri al' }).click()
+    await page.getByRole('button', { name: 'Geri al', exact: true }).click()
     await expect(row(page, a.title)).toBeVisible()
     expect(await favNumbers(api)).toContain(a.number)
 
@@ -212,6 +260,27 @@ test.describe('Favorilerim', () => {
     await page.getByRole('link', { name: 'Ana sayfa' }).first().click()
     await expect.poll(() => favNumbers(api)).not.toContain(b.number)
     expect(await favNumbers(api)).toContain(a.number)
+  })
+
+  test("doğrudan Favorilerim'de çıkar → geri al: öteki favorilerin kalpleri de dolu kalır", async ({ page, api, createListing }) => {
+    const tag = newTag()
+    const a = await createListing({ title: `${tag} çıkarılıp dönen kalp` })
+    const b = await createListing({ title: `${tag} dokunulmayan kalp` })
+    await favorite(api, a.number)
+    await favorite(api, b.number)
+
+    await page.goto('/favorilerim')
+    await removeHeart(page, a.title).click()
+    const undo = page.getByRole('button', { name: 'Geri al', exact: true })
+    await expect(undo).toBeVisible()
+    await undo.click()
+    // Sayfa yenilenmeden İlan Ara'ya geçilir (önbellek korunur): iki kalp de dolu
+    const box = page.getByRole('banner').getByRole('searchbox', { name: 'İlanlarda ara' }).first()
+    await box.fill(tag)
+    await box.press('Enter')
+    await expect(page).toHaveURL(/\/ilanlar\?/)
+    await expect(heart(page, a.title)).toHaveAttribute('aria-pressed', 'true')
+    await expect(heart(page, b.title)).toHaveAttribute('aria-pressed', 'true')
   })
 
   test('3. kaldırılan ilan "Artık yayında olmayanlar"a iner: eski başlığıyla, fiyatsız; listeden çıkarılabilir', async ({
@@ -328,6 +397,35 @@ test.describe('Favorilerim', () => {
     await expect(filters.getByRole('button', { name: /^Kitap/ })).toHaveAttribute('aria-pressed', 'true')
     await filters.getByRole('button', { name: /^Tüm kategoriler/ }).click()
     await expect(list(page).getByRole('heading', { level: 3 })).toHaveCount(3)
+  })
+
+  test("%1'in altındaki düşüş büyütülmez; bozuk liste yanıtı boş liste sanılmaz, hata ekranına gider", async ({ page }) => {
+    const item = {
+      available: true,
+      number: 990010,
+      title: 'Kuruşluk düşen saat',
+      price: 9999,
+      currency: 'TRY',
+      priceAtAdd: 10000,
+      condition: 'USED',
+      city: 'İzmir',
+      brand: null,
+      stock: 1,
+      coverThumbUrl: null,
+      categoryId: null,
+      categoryName: null,
+      addedAt: new Date().toISOString(),
+    }
+    let body: unknown = { items: [item], limit: 500 }
+    await page.route('**/api/v1/my/favorites', (route) => route.fulfill({ json: body }))
+    await page.goto('/favorilerim')
+    await expect(row(page, 'Kuruşluk düşen saat')).toContainText("1 TL düştü · %1'den az")
+
+    // Biçimi bozuk yanıt (200 {}): "Favori listen boş" değil, yeniden denenebilen hata
+    body = {}
+    await page.reload()
+    await expect(page.getByRole('alert')).toContainText('Favorilerin yüklenemedi.')
+    await expect(page.getByRole('heading', { name: 'Favori listen boş' })).toHaveCount(0)
   })
 
   test('boş liste: açıklama, aramaya bağlantı ve gerçek son eklenen ilanlar', async ({ page }) => {

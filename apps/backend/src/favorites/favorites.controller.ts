@@ -1,5 +1,11 @@
-import { Controller, Delete, Get, Header, HttpCode, Param, Put } from '@nestjs/common';
-import { listingNumberSchema, type FavoriteListResponse, type FavoriteNumbersResponse } from '@sepotto/shared';
+import { Body, Controller, Delete, Get, Header, HttpCode, Param, Post, Put } from '@nestjs/common';
+import {
+  listingNumberSchema,
+  removeFavoritesSchema,
+  type FavoriteListResponse,
+  type FavoriteNumbersResponse,
+  type RemoveFavoritesInput,
+} from '@sepotto/shared';
 import { CurrentUser, type AuthUser } from '../auth/decorators.js';
 import { FavoritesService } from './favorites.service.js';
 
@@ -30,6 +36,13 @@ export class FavoritesController {
   @HttpCode(204)
   async add(@CurrentUser() user: AuthUser, @Param('no', { schema: listingNumberSchema }) no: number): Promise<void> {
     await this.favorites.add(user, no);
+  }
+
+  /** POST /my/favorites/remove — Favorilerim'in geri alınabilir çıkarması: birden çok ilan tek istekte, başlatan hesaba bağlı */
+  @Post('remove')
+  @HttpCode(204)
+  async removeMany(@CurrentUser() user: AuthUser, @Body({ schema: removeFavoritesSchema }) body: RemoveFavoritesInput): Promise<void> {
+    await this.favorites.removeMany(user, body);
   }
 
   /** DELETE /my/favorites/1234 — favoriden çıkarır; favoride değilse de 204 */

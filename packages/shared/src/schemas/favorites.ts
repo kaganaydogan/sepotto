@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { Currency, ItemCondition } from './listings.js';
 
 /*
@@ -56,6 +57,18 @@ export interface FavoriteListResponse {
   items: FavoriteItem[];
   limit: number;
 }
+
+/**
+ * POST /my/favorites/remove: Favorilerim'deki geri alınabilir çıkarma (karar #79). Süre dolunca, sayfadan çıkınca ya da çıkıştan
+ * önce TEK istekle gider ("Hepsini çıkar" istek sınırına takılmaz). `userId`, çıkarmanın başlatıldığı hesaptır: o arada aynı
+ * tarayıcıda başka hesaba geçildiyse sunucu 409 `SESSION_CHANGED` döner ve hiçbir kaydı silmez (eski sekmenin bekleyen işlemi
+ * yeni hesabın favorisini silemez).
+ */
+export const removeFavoritesSchema = z.strictObject({
+  numbers: z.array(z.number().int().min(1).max(2_147_483_647)).min(1).max(FAVORITES_LIMIT),
+  userId: z.uuid(),
+});
+export type RemoveFavoritesInput = z.infer<typeof removeFavoritesSchema>;
 
 export interface FavoriteNumbersResponse {
   numbers: number[];

@@ -515,7 +515,7 @@ function PriceCell({ favorite: f }: { favorite: AvailableFavorite }) {
           </p>
           <p className="flex items-center gap-1 rounded-sm bg-success-soft px-1.5 py-0.5 text-[0.78rem] font-bold whitespace-nowrap text-success-strong">
             <ArrowDownIcon className="size-3.5" aria-hidden strokeWidth={2.5} />
-            {formatPrice(drop, f.currency)} düştü · %{Math.max(1, Math.round(dropRatio(f) * 100))}
+            {formatPrice(drop, f.currency)} düştü · {dropPercent(f)}
           </p>
         </>
       ) : rise > 0 ? (
@@ -531,6 +531,12 @@ function PriceCell({ favorite: f }: { favorite: AvailableFavorite }) {
       )}
     </div>
   )
+}
+
+/** Düşüş yüzdesi; %1'in altı yuvarlanıp büyütülmez (10.000 TL'den 9.999 TL'ye düşen ürün "%1" değil) */
+function dropPercent(f: AvailableFavorite) {
+  const pct = dropRatio(f) * 100
+  return pct < 1 ? "%1'den az" : `%${Math.round(pct)}`
 }
 
 /** "3 gün önce eklendi"; bir aydan eskiyse tarihiyle */

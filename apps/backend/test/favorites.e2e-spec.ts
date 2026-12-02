@@ -95,19 +95,21 @@ describe('Favorilerim (e2e)', () => {
   });
 
   afterAll(async () => {
-    const owners = { owner: { email: { startsWith: `e2e-${runId}-` } } };
-    const listings = await prisma.listing.findMany({ where: owners, select: { id: true } });
-    const users = await prisma.user.findMany({ where: { email: { startsWith: `e2e-${runId}-` } }, select: { id: true } });
-    await prisma.auditLog.deleteMany({ where: { targetId: { in: [...listings, ...users].map((x) => x.id) } } });
-    // Favoriler ilanla ve kullanıcıyla birlikte silinir (onDelete: Cascade)
-    await prisma.listing.deleteMany({ where: owners });
+    // Yalnız bu testin KENDİ kurduğu kimlikler (önekle arama yok): hesaplar, onların ilanları, iki kategori. Önce dosyalar, ilan
+    // kayıtları yerinde dururken (dosya silme hata verirse kayıtlar kalır, yeniden denemede klasörler yine bulunur).
+    const userIds = Object.values(userId);
+    const categoryIds = [category.sub, category.main].filter(Boolean);
+    const listings = await prisma.listing.findMany({ where: { ownerId: { in: userIds } }, select: { id: true } });
     for (const l of listings) await rm(path.join(storage.root, 'listings', l.id), { recursive: true, force: true });
-    const mine = { name: { startsWith: `E2E ${runId}` } };
-    const created = await prisma.category.findMany({ where: mine, select: { id: true } });
-    await prisma.auditLog.deleteMany({ where: { targetId: { in: created.map((x) => x.id) } } });
-    await prisma.category.deleteMany({ where: { ...mine, parentId: { not: null } } });
-    await prisma.category.deleteMany({ where: mine });
-    await prisma.user.deleteMany({ where: { email: { startsWith: `e2e-${runId}-` } } });
+    await prisma.$transaction([
+      prisma.auditLog.deleteMany({ where: { targetId: { in: [...listings.map((l) => l.id), ...userIds, ...categoryIds] } } }),
+      // Favoriler ilanla ve kullanıcıyla birlikte silinir (onDelete: Cascade)
+      prisma.listing.deleteMany({ where: { id: { in: listings.map((l) => l.id) } } }),
+      prisma.user.deleteMany({ where: { id: { in: userIds } } }),
+      // Alt kategori önce (üst kategori ona bağlı)
+      prisma.category.deleteMany({ where: { id: category.sub } }),
+      prisma.category.deleteMany({ where: { id: category.main } }),
+    ]);
     await app.close();
   });
 
@@ -292,6 +294,33 @@ describe('Favorilerim (e2e)', () => {
   });
 
   // ── Kontrol 4 ──────────────────────────────────────────────────────────────
+  it('4. bekletilmiş çıkarma başlatan hesaba bağlı: başka hesabın oturumuyla gelirse hiçbir şey silinmez (409)', async () => {
+    const a = await listing(`${word('oturum')} iki hesabın favorisi`, 'PUBLISHED');
+    const b = await listing(`${word('oturum2')} ikinci ilan`, 'PUBLISHED');
+    for (const who of ['alici', 'ikinci']) {
+      await as(who).put(`${FAV}/${a.number}`).expect(204);
+      await as(who).put(`${FAV}/${b.number}`).expect(204);
+    }
+    // "alici"nin sayfasında başlatılan çıkarma, tarayıcıda "ikinci"ye geçildikten sonra onun çereziyle gelir
+    const res = await as('ikinci').post(`${FAV}/remove`, { numbers: [a.number], userId: userId.alici }).expect(409);
+    expect(res.body.code).toBe('SESSION_CHANGED');
+    expect((await favorites('ikinci')).map((f) => f.number)).toEqual(expect.arrayContaining([a.number, b.number]));
+    expect((await favorites('alici')).map((f) => f.number)).toEqual(expect.arrayContaining([a.number, b.number]));
+
+    // Doğru hesap: birden çok ilan tek istekte çıkar; favoride olmayan numara sorun değil
+    await as('alici').post(`${FAV}/remove`, { numbers: [a.number, b.number, 2_147_000_000], userId: userId.alici }).expect(204);
+    expect((await favorites('alici')).map((f) => f.number)).not.toEqual(expect.arrayContaining([a.number]));
+    expect((await favorites('alici')).map((f) => f.number)).not.toContain(b.number);
+    expect((await favorites('ikinci')).map((f) => f.number)).toEqual(expect.arrayContaining([a.number, b.number]));
+
+    // Gövde katı: fazla alan, boş ya da 500'den uzun liste 400
+    await as('alici').post(`${FAV}/remove`, { numbers: [a.number], userId: userId.alici, extra: 1 }).expect(400);
+    await as('alici').post(`${FAV}/remove`, { numbers: [], userId: userId.alici }).expect(400);
+    await as('alici')
+      .post(`${FAV}/remove`, { numbers: Array.from({ length: 501 }, (_, i) => i + 1), userId: userId.alici })
+      .expect(400);
+  });
+
   it('4. başka hesap ilk hesabın favorilerine ulaşamaz ve değiştiremez; misafir 401', async () => {
     const l = await listing(`${word('gizli')} başkasının favorisi`, 'PUBLISHED');
     await as('alici').put(`${FAV}/${l.number}`).expect(204);
