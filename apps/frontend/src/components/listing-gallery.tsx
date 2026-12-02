@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { ChevronLeftIcon, ChevronRightIcon, XIcon } from 'lucide-react'
 import type { ListingPhotoView } from '@sepotto/shared'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
@@ -6,7 +6,9 @@ import { cn } from '@/lib/utils'
 
 /**
  * Tam ekran fotoğraf görüntüleyici: ok tuşları ve parmakla kaydırma, altta küçük resimler, Esc / Kapat. Moderatör incelemesinin
- * fotoğraf ızgarası ve İlan Detay'ın fotoğraf sütunu aynı görüntüleyiciyi kullanır.
+ * fotoğraf ızgarası ve İlan Detay'ın galerisi aynı görüntüleyiciyi kullanır.
+ * Fotoğrafa tıklamak 2 kat yakınlaştırır (tıklanan nokta merkezde); fare gezdikçe görünen bölge onu izler, ikinci tıklama,
+ * fotoğraf değişimi ya da kapatma eski boya döndürür. Yakınken parmakla kaydırma fotoğraf değiştirmez.
  */
 export function PhotoViewer({
   photos,
@@ -24,11 +26,24 @@ export function PhotoViewer({
   onOpenChange: (open: boolean) => void
 }) {
   const swipeStart = useRef<number | null>(null)
+  const swiped = useRef(false)
+  // Yakınlaştırmanın odak noktası ("x% y%"); null ise normal boy
+  const [zoom, setZoom] = useState<string | null>(null)
   if (photos.length === 0) return null
   const i = Math.min(Math.max(index, 0), photos.length - 1)
   const current = photos[i]
   const many = photos.length > 1
-  const go = (step: number) => onIndexChange((i + step + photos.length) % photos.length)
+  const zoomed = zoom !== null
+  // Fotoğraf değişince yakınlaştırma biter (başka fotoğrafa dönülünce de normal boyda açılır)
+  const show = (n: number) => {
+    setZoom(null)
+    onIndexChange(n)
+  }
+  const go = (step: number) => show((i + step + photos.length) % photos.length)
+  const originAt = (e: React.MouseEvent<HTMLElement>) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    return `${((e.clientX - r.left) / r.width) * 100}% ${((e.clientY - r.top) / r.height) * 100}%`
+  }
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (!many) return
     if (e.key === 'ArrowLeft') go(-1)
@@ -37,7 +52,14 @@ export function PhotoViewer({
     e.preventDefault()
   }
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        // Yeniden açılınca normal boyda başlasın
+        if (!o) setZoom(null)
+        onOpenChange(o)
+      }}
+    >
       <DialogContent
         showCloseButton={false}
         onKeyDown={onKeyDown}
@@ -48,25 +70,45 @@ export function PhotoViewer({
         <div
           className="relative min-h-0 flex-1 touch-pan-y"
           onPointerDown={(e) => {
+            // Kaydırmadan sonra tarayıcı her zaman tıklama üretmez: bayrak yeni dokunuşa taşınmasın
+            swiped.current = false
             swipeStart.current = e.pointerType === 'touch' ? e.clientX : null
           }}
           onPointerUp={(e) => {
             const start = swipeStart.current
             swipeStart.current = null
-            if (!many || start === null) return
+            if (!many || start === null || zoomed) return
             const dx = e.clientX - start
-            if (Math.abs(dx) >= 40) go(dx < 0 ? 1 : -1)
+            if (Math.abs(dx) < 40) return
+            // Kaydırmanın ardından gelen tıklama yakınlaştırmasın
+            swiped.current = true
+            go(dx < 0 ? 1 : -1)
           }}
           onPointerCancel={() => {
             swipeStart.current = null
           }}
         >
-          <img
-            src={current.url}
-            alt={`${title} — ${i + 1}. fotoğraf`}
-            draggable={false}
-            className="absolute inset-0 size-full object-contain"
-          />
+          <div
+            className={cn('absolute inset-0 overflow-hidden', zoomed ? 'cursor-zoom-out' : 'cursor-zoom-in')}
+            onClick={(e) => {
+              if (swiped.current) {
+                swiped.current = false
+                return
+              }
+              setZoom(zoomed ? null : originAt(e))
+            }}
+            onMouseMove={(e) => {
+              if (zoomed) setZoom(originAt(e))
+            }}
+          >
+            <img
+              src={current.url}
+              alt={`${title} — ${i + 1}. fotoğraf`}
+              draggable={false}
+              style={zoomed ? { transform: 'scale(2)', transformOrigin: zoom } : undefined}
+              className="absolute inset-0 size-full object-contain transition-transform duration-200 ease-out"
+            />
+          </div>
           <span className="absolute top-3 left-3 rounded-md bg-white/15 px-2.5 py-1 text-sm font-medium text-white tabular-nums">
             {i + 1} / {photos.length}
           </span>
@@ -89,7 +131,7 @@ export function PhotoViewer({
               <li key={p.id}>
                 <button
                   type="button"
-                  onClick={() => onIndexChange(n)}
+                  onClick={() => show(n)}
                   aria-label={`${n + 1}. fotoğrafı göster`}
                   aria-current={n === i ? 'true' : undefined}
                   className={cn(

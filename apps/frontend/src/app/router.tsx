@@ -134,6 +134,13 @@ export const router = createBrowserRouter([
                 lazy: () => import('@/features/my-listings/my-listings-page').then((m) => ({ Component: m.MyListingsPage })),
               },
               {
+                // Favorilerim (karar #79): oturumdaki kullanıcının kendi listesi; adreste kimlik yok.
+                // Seçimler adreste: ?goster=dusen&sirala=fiyat-artan&ara=bisiklet
+                path: '/favorilerim',
+                handle: { plain: true },
+                lazy: () => import('@/features/favorites/favorites-page').then((m) => ({ Component: m.FavoritesPage })),
+              },
+              {
                 // Profilim (karar #56): oturumdaki kullanıcının kendi profili; adreste kimlik yok
                 path: '/profilim',
                 lazy: () => import('@/features/profile/profile-page').then((m) => ({ Component: m.ProfilePage })),

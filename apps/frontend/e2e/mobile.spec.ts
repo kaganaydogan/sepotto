@@ -88,7 +88,7 @@ test.describe('yatay taşma yok', () => {
   test.describe('üye', () => {
     test.use({ storageState: sessionFile('owner') })
 
-    test('ana sayfa, İlanlarım, ilan formu ve işlem penceresi', async ({ page, createListing }) => {
+    test('ana sayfa, İlanlarım, ilan formu, Favorilerim ve işlem penceresi', async ({ page, api, createListing }) => {
       const tag = uniq()
       const published = await createListing({ title: longTitle(tag), photos: 2, price: 12500 })
       const longWord = await createListing({ title: `${LONG_WORD} ${tag}`, price: 1234567 })
@@ -100,6 +100,11 @@ test.describe('yatay taşma yok', () => {
         await visit(page, path)
       }
       await visit(page, '/olmayan-bir-sayfa')
+
+      // Favorilerim: bölünmeyen uzun kelimeli başlık satırı taşırmaz
+      const favorite = await createListing({ title: `${LONG_WORD} favori ${uniq()}`, owner: 'other' })
+      expect((await (await api('owner')).put(`/api/v1/my/favorites/${favorite.number}`)).status()).toBe(204)
+      await visit(page, '/favorilerim')
 
       // Profilim: görünüm ve düzenleme formu
       await visit(page, '/profilim')
@@ -139,14 +144,21 @@ test.describe('yatay taşma yok', () => {
       expect(Math.round(box.width)).toBe(page.viewportSize()!.width)
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
       await page.mouse.wheel(box.width, 0)
-      await expect(page.getByText('2 / 2', { exact: true })).toBeVisible()
+      // Sayaç fotoğrafın üstünde değil, noktaların yanında (karar #79)
+      const counter = page.getByText('Fotoğraf 2 / 2', { exact: true })
+      await expect(counter).toBeVisible()
+      expect((await counter.boundingBox())!.y).toBeGreaterThanOrEqual(box.y + box.height)
       await expect(page.getByRole('dialog')).toHaveCount(0)
       await page.getByRole('button', { name: '2. fotoğrafı tam ekran aç' }).tap()
       const viewer = page.getByRole('dialog', { name: `${published.title} — fotoğraflar` })
       await expect(viewer).toBeVisible()
       await viewer.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
       await expectNoHorizontalOverflow(page, 'İlan Detay › büyütme penceresi')
+      // Tam ekranda geçilen fotoğraf kapanınca şeritte de görünür (karar #79)
+      await page.keyboard.press('ArrowLeft')
       await page.keyboard.press('Escape')
+      // (aynı yazı geniş ekran sahnesinde de var, orada gizli)
+      await expect(page.getByText('Fotoğraf 1 / 2', { exact: true }).filter({ visible: true })).toBeVisible()
       await visit(page, '/ilan/abc')
 
       // Açılmış ret gerekçesi
@@ -227,22 +239,14 @@ test.describe('yatay taşma yok', () => {
   })
 })
 
-test('misafir, alt çubuk: Hesabım giriş ve kayıt sunar, İlan Ver girişe götürür, Favoriler yakında (karar #68)', async ({ page }) => {
+test('misafir, alt çubuk: Hesabım giriş ve kayıt sunar, İlan Ver ve Favoriler girişe götürür (karar #68)', async ({ page }) => {
   await page.goto('/')
   const nav = bottomNav(page)
   // Beş öğe, sırasıyla
   await expect(nav.getByRole('link').or(nav.getByRole('button'))).toHaveText(['Ana sayfa', 'Kategoriler', 'İlan Ver', 'Favoriler', /^Hesabım/])
   await expectNoHorizontalOverflow(page, 'Ana sayfa › alt çubuk')
-  // Favoriler açılana kadar çalışmaz, dokununca nedeni söylenir
-  const favorites = nav.getByRole('button', { name: 'Favoriler (yakında)' })
-  await expect(favorites).toHaveAttribute('aria-disabled', 'true')
-  // "yakında" düğmesi aria-disabled: Playwright dokunmayı beklemesin, kullanıcı gibi dokunsun
-  await favorites.tap({ force: true })
-  await favorites.tap({ force: true })
-  // Art arda dokunuşta tek bildirim (üst üste yığılıp üst menüyü kapatmaz)
-  await expect(page.getByText('Favoriler çok yakında açılacak.')).toHaveCount(1)
-  await expect(page.getByText('Favoriler çok yakında açılacak.')).toBeVisible()
-  await expect(page).toHaveURL('/')
+  // Favoriler Favorilerim'e bağlanır; misafir önce girişe gider
+  await expect(nav.getByRole('link', { name: 'Favoriler' })).toHaveAttribute('href', '/favorilerim')
   // Hesabım: menü çubuğun üstünde, ekranın içinde açılır
   await nav.getByRole('button', { name: /^Hesabım/ }).tap()
   const menu = page.getByRole('menu')
@@ -252,8 +256,11 @@ test('misafir, alt çubuk: Hesabım giriş ve kayıt sunar, İlan Ver girişe g�
   expect(menuBox!.y + menuBox!.height).toBeLessThanOrEqual(navBox!.y)
   await page.keyboard.press('Escape')
   await expect(menu).toBeHidden()
-  // İlan Ver misafiri girişe götürür
+  // İlan Ver ve Favoriler misafiri girişe götürür
   await nav.getByRole('link', { name: 'İlan Ver' }).tap()
+  await expect(page).toHaveURL('/giris')
+  await page.goto('/')
+  await bottomNav(page).getByRole('link', { name: 'Favoriler' }).tap()
   await expect(page).toHaveURL('/giris')
 })
 

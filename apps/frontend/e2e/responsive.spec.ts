@@ -47,9 +47,16 @@ test('misafir, tarayıcıda yazıyı %150 büyütünce dar telefonda üst menü 
 test.describe('üye', () => {
   test.use({ storageState: sessionFile('owner') })
 
-  test('üye ekranları her ekran boyunda sığar', async ({ page, createListing }) => {
+  test('üye ekranları her ekran boyunda sığar', async ({ page, api, createListing }) => {
     const listing = await createListing({ title: 'Az kullanılmış çocuk bisikleti, 20 jant' })
-    await sweep(page, ['/', '/ilanlar', `/ilan/${listing.number}`, '/ilanlarim', '/ilan-ver', '/profilim', '/kullanim-kosullari#uyelik-ve-hesap'], everything)
+    // Favorilerim'de en az bir satır olsun (başkasının ilanı; kendi ilanı favoriye eklenemez)
+    const favorite = await createListing({ title: `Uzun başlıklı favori ilan, katlanır kamp sandalyesi ${uniq()}`, owner: 'other' })
+    expect((await (await api('owner')).put(`/api/v1/my/favorites/${favorite.number}`)).status()).toBe(204)
+    await sweep(
+      page,
+      ['/', '/ilanlar', `/ilan/${listing.number}`, '/ilanlarim', '/ilan-ver', '/profilim', '/favorilerim', '/kullanim-kosullari#uyelik-ve-hesap'],
+      everything,
+    )
   })
 
   test('İlanlarım: tablet ve üstünde bütün durum sekmeleri görünür', async ({ page, createListing }) => {

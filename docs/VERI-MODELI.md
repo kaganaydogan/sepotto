@@ -57,6 +57,13 @@ erDiagram
         bool isCover
         int sortOrder
     }
+    Favorite {
+        uuid userId "birincil anahtar (userId, listingId)"
+        uuid listingId "indeksli: ilan silinince favorileri bulunur"
+        decimal priceAtAdd "eklenme anındaki fiyat, yalnız TL (#79)"
+        string titleAtAdd "ilan yayından kalkınca gösterilen başlık (#79)"
+        datetime createdAt
+    }
     StagedListingPhoto {
         uuid listingId
         string storageKey "kaydedilince aynı kimlikle ListingPhoto olur"
@@ -74,7 +81,8 @@ ilişkileri yoktur; kim ve hangi kayıt bilgisi kimlik olarak saklanır.
 |---|---|
 | Aynı e-postayla iki hesap olmaz | `User.email` benzersiz |
 | Doğrulama ve şifre yenileme bağlantısı birbirinin yerine kullanılamaz (#62) | Ayrı tablolar; token yalnız SHA-256 özeti olarak saklanır |
-| Aynı favori iki kez eklenmez | `Favorite` birincil anahtarı `(userId, listingId)` |
+| Aynı favori iki kez eklenmez | `Favorite` birincil anahtarı `(userId, listingId)`; ekleme kullanıcı satırı kilitlenerek (`FOR UPDATE`), en çok 500 (#79) |
+| İlan silinince favorileri hızlı bulunur | `Favorite (listingId)` indeksi (migration `favori_ekleme_ani`) |
 | Aynı ilan + aynı iki kişi = tek konuşma | `Conversation (listingId, buyerId)` benzersiz |
 | Mesaj çift gönderilmez | `Message (conversationId, senderId, clientMessageId)` benzersiz |
 | Aynı kişinin aynı ilana tek açık şikâyeti | Kısmi benzersiz indeks `WHERE status = 'OPEN'` |

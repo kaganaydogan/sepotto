@@ -43,6 +43,9 @@
     --color-info: var(--info);
     --color-info-soft: var(--info-soft);
     --color-info-strong: var(--info-strong);
+    --color-favorite: var(--favorite);
+    --color-favorite-soft: var(--favorite-soft);
+    --color-favorite-strong: var(--favorite-strong);
     --color-accent-foreground: var(--accent-foreground);
     --color-accent: var(--accent);
     --color-muted-foreground: var(--muted-foreground);
@@ -122,6 +125,11 @@
     --info: oklch(0.588 0.158 241.966);
     --info-soft: oklch(0.977 0.013 236.62);
     --info-strong: oklch(0.443 0.11 240.79);
+    /* Favori kalbi (karar #79): durum rengi değil, "beğendim" işareti; her yerde bilinen kırmızı. Simge beyaz zeminde 3:1'i
+       geçer (WCAG 1.4.11); -strong açık zemin üstündeki yazı (4.5:1), -soft seçili düğmenin zemini. */
+    --favorite: oklch(0.63 0.2 23);
+    --favorite-soft: oklch(0.965 0.015 18);
+    --favorite-strong: oklch(0.5 0.18 25);
     --border: oklch(0.908 0.011 189.8);
     --input: oklch(0.880 0.013 190);
     --ring: oklch(0.62 0.1 193);

@@ -38,7 +38,8 @@ export const SEARCH_ITEM_SELECT = {
   city: true,
   publishedAt: true,
   category: { select: { name: true, parent: { select: { name: true } } } },
-  photos: { orderBy: PHOTO_ORDER, take: 1, select: { id: true } },
+  // Kapak + ikinci fotoğraf: kartın fotoğraf noktaları (karar #79)
+  photos: { orderBy: PHOTO_ORDER, take: 2, select: { id: true } },
   _count: { select: { photos: true } },
 } satisfies Prisma.ListingSelect;
 
@@ -288,7 +289,7 @@ function buildWhere(q: ListingSearchQuery, now = Date.now()): Prisma.ListingWher
 }
 
 export function toSearchItem(row: Row, viewer: AuthUser | undefined): SearchListingItem {
-  const cover = row.photos[0];
+  const [cover, second] = row.photos;
   return {
     id: row.id,
     number: row.number,
@@ -299,6 +300,7 @@ export function toSearchItem(row: Row, viewer: AuthUser | undefined): SearchList
     city: row.city,
     categoryPath: row.category ? [row.category.parent?.name, row.category.name].filter(Boolean).join(' › ') : null,
     coverThumbUrl: cover ? photoUrl(cover.id, 'sm') : null,
+    secondThumbUrl: second ? photoUrl(second.id, 'sm') : null,
     photoCount: row._count.photos,
     // LISTED_WHERE yayın tarihi olmayanı zaten dışarıda bırakır
     publishedAt: (row.publishedAt as Date).toISOString(),

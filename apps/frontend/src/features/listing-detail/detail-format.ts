@@ -10,7 +10,3 @@ export function stockStatus(stock: number): { tone: 'ok' | 'low' | 'out'; label:
   return { tone: 'ok', label: 'Stokta' }
 }
 
-/** Satın alma alanının "ne zaman, nerede" altyazısı için uzun tarih: "28 Kasım 2026" */
-export const longDate = (iso: string) =>
-  new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Istanbul' }).format(new Date(iso))
-

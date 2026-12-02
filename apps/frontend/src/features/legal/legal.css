@@ -1,5 +1,5 @@
 /*
- * Yasal sayfaların üst bandı (karar #77): İlan Ara bandıyla aynı açık nane → krem geçişi ve silik ızgara (karar #71).
+ * Yasal sayfaların üst bandı (karar #77): İlan Ara bandıyla aynı açık nane → krem geçişi (karar #71; ızgara #79'da kalktı).
  * Kenardan kenara renkli bant olduğu için üst menü kapsülü onun üstünde beyaz olur (useMenuBand, karar #76).
  */
 .legal-band {
@@ -9,25 +9,11 @@
   background: linear-gradient(100deg, var(--showcase-from) 0%, var(--showcase-mid) 55%, var(--showcase-to) 100%);
   border-bottom: 1px solid color-mix(in oklch, var(--primary) 11%, transparent);
 }
-.legal-band::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background-image:
-    linear-gradient(color-mix(in oklch, var(--primary) 6%, transparent) 1px, transparent 1px),
-    linear-gradient(90deg, color-mix(in oklch, var(--primary) 6%, transparent) 1px, transparent 1px);
-  background-size: 44px 44px;
-  mask-image: linear-gradient(90deg, transparent, #000 40%, #000 80%, transparent);
-}
 
 /* Yazdırırken yalnız belge: bant renksiz, metin siyah */
 @media print {
   .legal-band {
     background: none;
     border: 0;
-  }
-  .legal-band::before {
-    display: none;
   }
 }

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router'
-import { toast } from 'sonner'
 import { HeartIcon, HomeIcon, LayoutGridIcon, PlusIcon, type LucideIcon } from 'lucide-react'
 import { useMe } from '@/features/auth/use-me'
 import { cn } from '@/lib/utils'
@@ -10,7 +9,7 @@ import { barItemClass, barLabelClass } from './bottom-nav-item'
 /**
  * Telefonda alt çubuk (karar #68): Ana sayfa, Kategoriler, İlan Ver, Favoriler, Hesabım. Yalnız 768 px altında görünür;
  * İlan Ver ve hesap menüsü telefonda üst menüden buraya iner, kategoriler de hamburger yerine buradan açılır
- * (karar #61: her hedefin tek yeri). Favoriler açılana kadar "yakında".
+ * (karar #61: her hedefin tek yeri). Favoriler Favorilerim'e gider (misafir önce girişe).
  * Yazı yazılırken (ekran klavyesi açıkken) aşağı çekilir: klavyenin üstünde durup formu kapatmasın.
  * Sayfanın kendi alt çubuğu olan ekranlarda (İlan Ver formu) ve kaydırmasız yasal sayfalarda hiç kurulmaz (`AppFrame`).
  */
@@ -38,17 +37,7 @@ export function SiteBottomNav({ onOpenCategories }: { onOpenCategories: () => vo
         </span>
         <span className={barLabelClass}>İlan Ver</span>
       </Link>
-      <button
-        type="button"
-        aria-disabled
-        aria-label="Favoriler (yakında)"
-        // Sabit kimlik: art arda dokunuşta bildirimler üst üste yığılmaz
-        onClick={() => toast.info('Favoriler çok yakında açılacak.', { id: 'soon-Favoriler' })}
-        className={barItemClass}
-      >
-        <HeartIcon className="size-5.5" aria-hidden />
-        <span className={barLabelClass}>Favoriler</span>
-      </button>
+      <BarLink to="/favorilerim" icon={HeartIcon} label="Favoriler" active={pathname === '/favorilerim'} fillWhenActive />
       {/* Oturum bilgisi gelene kadar yer boş durur: misafir menüsü bir an görünüp kaybolmasın */}
       {isPending ? (
         <span className={barItemClass} />
@@ -61,10 +50,23 @@ export function SiteBottomNav({ onOpenCategories }: { onOpenCategories: () => vo
   )
 }
 
-function BarLink({ to, icon: Icon, label, active }: { to: string; icon: LucideIcon; label: string; active: boolean }) {
+function BarLink({
+  to,
+  icon: Icon,
+  label,
+  active,
+  fillWhenActive = false,
+}: {
+  to: string
+  icon: LucideIcon
+  label: string
+  active: boolean
+  /** Seçiliyken simge dolu çizilir (Favoriler: dolu kalp) */
+  fillWhenActive?: boolean
+}) {
   return (
     <Link to={to} aria-current={active ? 'page' : undefined} data-active={active || undefined} className={barItemClass}>
-      <Icon className="size-5.5" aria-hidden />
+      <Icon className={cn('size-5.5', active && fillWhenActive && 'fill-current')} aria-hidden />
       <span className={barLabelClass}>{label}</span>
     </Link>
   )

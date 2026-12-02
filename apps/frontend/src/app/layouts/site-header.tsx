@@ -30,8 +30,8 @@ const SEARCH_SLOT = 'hidden h-10 flex-1 md:block lg:mx-auto lg:h-8 lg:w-[22rem] 
  * Telefonda (768 px altı, karar #68) hesap menüsü, İlan Ver ve kategoriler alt çubuktadır (`site-bottom-nav.tsx`); üstte logo,
  * arama, bildirim ve sepet kalır. `bottomNav` false ise (İlan Ver formu, yasal sayfalar) çubuk kurulmaz; o sayfalarda
  * telefonda üst menü eski düzenindedir (hamburger, hesap, İlan Ver): çıkış yolu kalsın, satıra sığsın.
- * Favori, mesaj, bildirim (üyede) ve sepet simgeleri yerinde durur ama henüz çalışmaz (`SoonButton`); görevi yapılınca
- * bağlantıya çevrilir. Yetkilinin zili çalışır.
+ * Mesaj, bildirim (üyede) ve sepet simgeleri yerinde durur ama henüz çalışmaz (`SoonButton`); görevi yapılınca bağlantıya
+ * çevrilir. Favorilerim ve yetkilinin zili çalışır.
  * Misafir de kategorileri ve aramayı kullanır (karar #63); bildirim ve mesaj simgesi yoktur, profil simgesinde Giriş Yap ve Kayıt Ol
  * açılır (karar #67); İlan Ver girişe yönlendirir.
  */
@@ -40,7 +40,7 @@ export function SiteHeader({ bottomNav = true }: { bottomNav?: boolean }) {
   const [menuOpen, setMenuOpen] = useState(false)
   // Geniş ve dar ekranın arama kutuları ayrı; aynı anda biri açıktır
   const [searching, setSearching] = useState<'wide' | 'narrow' | null>(null)
-  const { search } = useLocation()
+  const { search, pathname } = useLocation()
   // Adres (ör. yeni arama) ya da kullanıcı değişince arama kutusu baştan kurulsun
   const searchKey = `${me?.id}${search}`
   const headerRef = useRef<HTMLElement>(null)
@@ -107,7 +107,14 @@ export function SiteHeader({ bottomNav = true }: { bottomNav?: boolean }) {
               {/* Oturum bilgisi gelene kadar boş: misafir simgesi bir an görünüp kaybolmasın */}
               {!isPending && (
                 <>
-                  <SoonButton icon={HeartIcon} label="Favorilerim" />
+                  {/* Telefonda Favoriler alt çubukta (karar #68); misafir girişe gider, girişten sonra listeye döner */}
+                  <HeaderLink
+                    to="/favorilerim"
+                    icon={HeartIcon}
+                    label="Favorilerim"
+                    active={pathname === '/favorilerim'}
+                    className={bottomNav ? 'max-md:hidden' : undefined}
+                  />
                   {me && (
                     <>
                       <SoonButton icon={MessageCircleIcon} label="Mesajlarım" />
@@ -160,6 +167,42 @@ export function SiteHeader({ bottomNav = true }: { bottomNav?: boolean }) {
         {bottomNav && createPortal(<SiteBottomNav onOpenCategories={() => setMenuOpen(true)} />, document.body)}
       </header>
     </>
+  )
+}
+
+/** Simgeli bağlantı (Favorilerim): SoonButton ile aynı görünüm ve ipucu; o sayfadayken seçili (petrol, dolu simge) */
+function HeaderLink({
+  to,
+  icon: Icon,
+  label,
+  active,
+  className,
+}: {
+  to: string
+  icon: LucideIcon
+  label: string
+  active: boolean
+  className?: string
+}) {
+  return (
+    <Link
+      to={to}
+      aria-label={label}
+      aria-current={active ? 'page' : undefined}
+      className={cn(
+        'group relative grid size-9 place-items-center rounded-full text-foreground/80 transition-colors outline-none hover:bg-muted hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50 lg:size-[2.125rem]',
+        active && 'bg-primary/10 text-primary',
+        className,
+      )}
+    >
+      <Icon className={cn('size-5', active && 'fill-current')} aria-hidden />
+      <span
+        aria-hidden
+        className="pointer-events-none absolute top-full left-1/2 mt-1.5 -translate-x-1/2 rounded-md bg-brand-deep px-2 py-1 text-xs whitespace-nowrap text-white opacity-0 transition-opacity group-hover:opacity-100 group-hover:delay-200 group-focus-visible:opacity-100 max-md:hidden"
+      >
+        {label}
+      </span>
+    </Link>
   )
 }
 

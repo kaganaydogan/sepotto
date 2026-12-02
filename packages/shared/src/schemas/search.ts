@@ -176,6 +176,11 @@ export interface SearchListingItem {
   /** "Elektronik › Telefon" */
   categoryPath: string | null;
   coverThumbUrl: string | null;
+  /**
+   * İkinci fotoğrafın küçük boyu (karar #79): kartta fotoğrafın altındaki noktaya basınca gösterilir. Adres aynı sorguyla
+   * gelir (ek istek yok); resmin kendisi yalnız kullanıcı isteyince iner. Tek fotoğraflı ilanda null.
+   */
+  secondThumbUrl: string | null;
   photoCount: number;
   /** İlk yayın tarihi */
   publishedAt: string;

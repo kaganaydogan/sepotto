@@ -44,7 +44,8 @@ import { assertTestTarget, useTestTarget } from '../test-target.js';
  * Hesaplar. İlk dördü oturumla testlerde kullanılır; geri kalanların her biri TEK bir testin hesabıdır
  * (durumu o testte değişir, başka test etkilenmesin):
  *   pending: giriş testinde "onay bekliyor" · applicant: onaylanır · applicantReject: reddedilir ·
- *   member: askıya alınır ve etkinleştirilir · reset: şifresi yenilenir · resetExpired: süresi geçmiş bağlantı
+ *   member: askıya alınır ve etkinleştirilir · reset: şifresi yenilenir · resetExpired: süresi geçmiş bağlantı ·
+ *   favorer: misafirken kalbe basıp giriş yapar (favorites.spec.ts; ortak hesapların oturumu kapanmasın)
  */
 type AccountKey =
   | 'owner'
@@ -56,7 +57,8 @@ type AccountKey =
   | 'applicantReject'
   | 'member'
   | 'reset'
-  | 'resetExpired';
+  | 'resetExpired'
+  | 'favorer';
 
 /** run.json biçimi: frontend tarafı (`e2e/support/run-data.ts`) aynı alanları okur. */
 interface UiTestRun {
@@ -245,6 +247,7 @@ async function setup(dir: string, ownerPid: number) {
       firstName: 'Okan',
       lastName: 'Erdem',
     },
+    favorer: { email: email('favori'), firstName: 'Deniz', lastName: 'Akın' },
   };
   // Kayıt testleri bu adresleri formdan açar (auth.spec.ts: kayıt + "şifreler uyuşmuyor"); temizlik onları da tam adresle bulur
   const registerEmail = email('kayit');
@@ -277,6 +280,7 @@ async function setup(dir: string, ownerPid: number) {
     member: 'MEMBER',
     reset: 'MEMBER',
     resetExpired: 'MEMBER',
+    favorer: 'MEMBER',
   };
   const pending: AccountKey[] = ['pending', 'applicant', 'applicantReject'];
   for (const [key, a] of Object.entries(accounts) as [

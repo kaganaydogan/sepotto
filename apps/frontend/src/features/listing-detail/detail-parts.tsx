@@ -29,6 +29,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { formatDate, formatDateTime, formatRelative } from '@/features/admin-users/format'
 import { categorySearchHref, listingHref, readFilters, searchPageHref, withFilter, type SearchFilters } from '@/features/search/search-params'
+import { FavoriteButton } from '@/features/favorites/favorite-button'
 import { copyText } from './copy-link'
 import { stockStatus } from './detail-format'
 
@@ -179,10 +180,11 @@ function StockLine({ stock }: { stock: number }) {
 }
 
 /**
- * Eylemler. Başkasının ilanında ana eylem "Sepete ekle" (o güne kadar pasif ve nedeni yazılı); mesaj, favori
- * ve şikâyet de kendi görevlerinde (16, 15, 17) açılır, tek satırda söylenir (üç pasif düğme sayfayı yarım gösterir).
- * Tükenen ilanda ana eylem "Benzer ilanları gör": alıcı sayfadan boş dönmez.
- * Kendi ilanında: Düzenle ve stok (İlanlarım'da değişir, yeniden onaya düşmez, karar #69).
+ * Eylemler. Başkasının ilanında ana eylem "Sepete ekle" (o güne kadar pasif ve nedeni yazılı), yanında favori
+ * düğmesi. Mesaj ve şikâyet sonra açılır, tek satırda söylenir (pasif düğme yığını sayfayı
+ * yarım gösterir). Tükenen ilanda ana eylem "Benzer ilanları gör": alıcı sayfadan boş dönmez; favori yine eklenebilir
+ * (satıcı stok eklerse ilan geri gelir).
+ * Kendi ilanında: Düzenle ve stok (İlanlarım'da değişir, yeniden onaya düşmez, karar #69); favori düğmesi yok.
  */
 export function ListingActions({ listing: l, soonId }: { listing: ListingDetail; soonId: string }) {
   const out = l.stock <= 0
@@ -219,29 +221,32 @@ export function ListingActions({ listing: l, soonId }: { listing: ListingDetail;
   }
   return (
     <div className="space-y-2.5">
-      {out ? (
-        <Button asChild size="lg" className="h-12 w-full text-[0.94rem]">
-          {/* Benzer ilan varsa sayfanın altına, yoksa aynı kategorinin aramasına */}
-          {l.similar.length > 0 ? (
-            <a href="#similar-heading">
-              <SearchIcon aria-hidden />
-              Benzer ilanları gör
-            </a>
-          ) : (
-            <Link to={l.category ? categorySearchHref(l.category.id) : '/ilanlar'}>
-              <SearchIcon aria-hidden />
-              Benzer ilanları gör
-            </Link>
-          )}
-        </Button>
-      ) : (
-        <Button size="lg" variant="outline" className="h-12 w-full bg-card/70 text-[0.94rem]" disabled aria-describedby={soonId}>
-          Sepete ekle
-          <span className="rounded-sm bg-muted px-1.5 text-[0.6875rem] font-semibold text-muted-foreground">Yakında</span>
-        </Button>
-      )}
-      <p id={soonId} className="text-center text-[0.8125rem] text-muted-foreground">
-        {out ? 'Satıcıya mesaj, favoriler ve şikâyet çok yakında.' : 'Sepet, satıcıya mesaj, favoriler ve şikâyet çok yakında açılıyor.'}
+      <div className="flex gap-2">
+        {out ? (
+          <Button asChild size="lg" className="h-12 min-w-0 flex-1 text-[0.94rem]">
+            {/* Benzer ilan varsa sayfanın altına, yoksa aynı kategorinin aramasına */}
+            {l.similar.length > 0 ? (
+              <a href="#similar-heading">
+                <SearchIcon aria-hidden />
+                Benzer ilanları gör
+              </a>
+            ) : (
+              <Link to={l.category ? categorySearchHref(l.category.id) : '/ilanlar'}>
+                <SearchIcon aria-hidden />
+                Benzer ilanları gör
+              </Link>
+            )}
+          </Button>
+        ) : (
+          <Button size="lg" variant="outline" className="h-12 min-w-0 flex-1 bg-card text-[0.94rem]" disabled aria-describedby={soonId}>
+            Sepete ekle
+            <span className="rounded-sm bg-muted px-1.5 text-[0.6875rem] font-semibold text-muted-foreground">Yakında</span>
+          </Button>
+        )}
+        <FavoriteButton number={l.number} title={l.title} variant="labeled" />
+      </div>
+      <p id={soonId} className="text-[0.8125rem] text-muted-foreground">
+        {out ? 'Satıcıya mesaj ve şikâyet çok yakında açılıyor.' : 'Sepet, satıcıya mesaj ve şikâyet çok yakında açılıyor.'}
       </p>
     </div>
   )
@@ -250,7 +255,7 @@ export function ListingActions({ listing: l, soonId }: { listing: ListingDetail;
 /** Güven satırları: bütün yayındaki ilanlar moderatör onayından geçer (karar #5), satıcının e-postası doğrulanmıştır (karar #62) */
 export function TrustList() {
   return (
-    <ul className="divide-y divide-primary/10 border-t border-primary/15 text-sm">
+    <ul className="divide-y border-t text-sm">
       <li className="flex gap-3 py-3">
         <ShieldCheckIcon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
         <span className="text-muted-foreground">
@@ -353,10 +358,7 @@ export function SellerCard({ seller, isOwn }: { seller: ListingSeller; isOwn: bo
         {isOwn ? 'Satıcı özetiniz' : 'Satıcı'}
       </h2>
       <div className="flex items-center gap-3.5">
-        <span
-          aria-hidden
-          className="grid size-12 shrink-0 place-items-center rounded-md bg-muted text-base font-bold text-primary"
-        >
+        <span aria-hidden className="grid size-12 shrink-0 place-items-center rounded-md bg-muted text-base font-bold text-primary">
           {seller.initials}
         </span>
         <div className="min-w-0">

@@ -3,7 +3,8 @@
  *   - uye@sepotto.test (Ayşe): İlanlarım'ın her sekmesi için bir ilan (taslak, onay bekliyor, yayında,
  *     reddedildi, pasif, tamamlandı, yayından kaldırıldı)
  *   - uye2@sepotto.test (Mehmet): onay kuyruğunda bekleyenler ve yayında ilanlar
- *   - ikisine: vitrini dolduran gerçek fotoğraflı 18 yayında ilan (karar #67)
+ *   - ikisine: vitrini dolduran gerçek fotoğraflı 18 yayında ilan (karar #67); üçünde aynı fotoğraftan yakın plan kesitlerle
+ *     2–5 fotoğraf (İlan Detay galerisi, kartın ikinci fotoğrafı; karar #79)
  *   - her ilanda ürün durumu, şehir, çoğunda marka (karar #69); birkaçında birden fazla stok, buzdolabında stok 0
  *     (ilan sayfasındaki "Tükendi" görünümü için)
  *
@@ -54,12 +55,18 @@ interface Demo {
   /** Çizilen deneme fotoğrafının renkleri ve adedi */
   colors?: [string, string];
   photos?: number;
-  /** Gerçek fotoğraf: prisma/demo-photos/<ad>.jpg (Unsplash Lisansı: ücretsiz) */
-  files?: string[];
+  /** Gerçek fotoğraf: prisma/demo-photos/<ad>.jpg (Unsplash Lisansı: ücretsiz); kesit = aynı fotoğrafın yakın planı */
+  files?: (string | Cut)[];
   status: ListingStatus;
   /** Son durum değişikliği kaç saat önce */
   hoursAgo: number;
   reason?: string;
+}
+
+/** Fotoğrafın bir bölümü: sol, üst, genişlik, yükseklik (0–1 oranında) */
+interface Cut {
+  from: string;
+  area: [number, number, number, number];
 }
 
 const DEMOS: Demo[] = [
@@ -144,7 +151,7 @@ const DEMOS: Demo[] = [
     n: 13, owner: 'uye2', category: 'Mobilya', title: 'Üçlü kadife koltuk, zümrüt yeşili', price: 12400,
     condition: 'USED', city: 'İstanbul',
     description: 'Az kullanıldı, kumaşında leke ve yırtık yok. Ahşap ayakları sökülebiliyor.',
-    files: ['koltuk'], status: 'PUBLISHED', hoursAgo: 3,
+    files: ['koltuk', { from: 'koltuk', area: [0.05, 0.3, 0.4, 0.62] }, { from: 'koltuk', area: [0.38, 0.3, 0.45, 0.4] }], status: 'PUBLISHED', hoursAgo: 3,
   },
   {
     n: 14, owner: 'uye', category: 'Akıllı Saat', title: 'Akıllı saat, iki kayışlı', price: 1850,
@@ -174,13 +181,20 @@ const DEMOS: Demo[] = [
     n: 18, owner: 'uye', category: 'Bisiklet', title: 'Yol bisikleti, 54 kadro', price: 14900,
     condition: 'USED', city: 'İzmir', brand: 'Bianchi',
     description: 'Bakımı yeni yapıldı, lastikleri değişti. Boy 175–182 cm için uygun.',
-    files: ['bisiklet'], status: 'PUBLISHED', hoursAgo: 14,
+    files: [
+      'bisiklet',
+      { from: 'bisiklet', area: [0.3, 0.15, 0.5, 0.4] },
+      { from: 'bisiklet', area: [0.15, 0.35, 0.42, 0.63] },
+      { from: 'bisiklet', area: [0.5, 0.35, 0.42, 0.63] },
+      { from: 'bisiklet', area: [0.35, 0.3, 0.4, 0.5] },
+    ],
+    status: 'PUBLISHED', hoursAgo: 14,
   },
   {
     n: 19, owner: 'uye2', category: 'Bilgisayar', title: 'Dizüstü bilgisayar, 16 GB RAM', price: 27500,
     condition: 'USED', city: 'Ankara', brand: 'Asus',
     description: '512 GB SSD, pil sağlığı iyi. Faturası ve kutusu duruyor.',
-    files: ['laptop'], status: 'PUBLISHED', hoursAgo: 18,
+    files: ['laptop', { from: 'laptop', area: [0.5, 0.25, 0.5, 0.5] }], status: 'PUBLISHED', hoursAgo: 18,
   },
   {
     n: 20, owner: 'uye', category: 'Kitap', title: 'Şiir kitabı, İngilizce', price: 140,
@@ -297,8 +311,20 @@ async function photo(label: string, [c1, c2]: [string, string], i: number): Prom
   return sharp(Buffer.from(svg)).jpeg({ quality: 88 }).toBuffer();
 }
 
+async function demoFile(f: string | Cut): Promise<Buffer> {
+  const file = await readFile(new URL(`./demo-photos/${typeof f === 'string' ? f : f.from}.jpg`, import.meta.url));
+  if (typeof f === 'string') return file;
+  const { width = 0, height = 0 } = await sharp(file).metadata();
+  const [x, y, w, h] = f.area;
+  // Kenarlar ayrı ayrı yuvarlanır ve resmin içinde tutulur (tek sayılı boyda 1 px taşıp sharp'ı düşürmesin)
+  const left = Math.round(x * width);
+  const top = Math.round(y * height);
+  const area = { left, top, width: Math.min(width, Math.round((x + w) * width)) - left, height: Math.min(height, Math.round((y + h) * height)) - top };
+  return sharp(file).extract(area).jpeg({ quality: 90 }).toBuffer();
+}
+
 async function photosOf(d: Demo): Promise<Buffer[]> {
-  if (d.files) return Promise.all(d.files.map((f) => readFile(new URL(`./demo-photos/${f}.jpg`, import.meta.url))));
+  if (d.files) return Promise.all(d.files.map(demoFile));
   return Promise.all(Array.from({ length: d.photos ?? 0 }, (_, i) => photo(d.title.split(',')[0], d.colors ?? ['#0B7271', '#FFC94D'], i)));
 }
 

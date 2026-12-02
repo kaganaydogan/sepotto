@@ -1,37 +1,29 @@
-import { useEffect, useRef, useState } from 'react'
-import { ImageIcon } from 'lucide-react'
+import { useEffect, useId, useRef, useState } from 'react'
+import { ChevronLeftIcon, ChevronRightIcon, ImageIcon } from 'lucide-react'
 import type { ListingPhotoView } from '@sepotto/shared'
 import { PhotoViewer } from '@/components/listing-gallery'
 import { cn } from '@/lib/utils'
 
-const two = (n: number) => String(n).padStart(2, '0')
-
 /**
- * İlan Detay fotoğrafları (karar #74). Fotoğraf kesilmez: her biri kendi oranında çizilir.
- * - Geniş ekranda (lg) fotoğraflar alt alta ve büyük; sağdaki satın alma sütunu kayarken yerinde kalır. Fare fotoğrafın
- *   üstünde gezdikçe o bölge büyür (yalnız ince işaretçide: fare / kalem). Altında küçük altyazı: "01 / 03 · Kapak".
- * - Telefonda kenardan kenara, parmakla kaydırılan şerit; altında hangi fotoğrafta olunduğunu gösteren noktalar.
- * Fotoğrafa tıklamak / dokunmak tam ekran görüntüleyiciyi açar (`PhotoViewer`). Stok 0 ise ilk fotoğrafta "Tükendi".
+ * İlan Detay fotoğrafları (karar #79; ilk sürüm #74). Fotoğraf kesilmez (`object-contain`), üstüne hiçbir şey yazılmaz.
+ * - Geniş ekranda (lg) tek sahne: boyu ilk ekrana sığacak kadar (genişliğin 3/4'ü ile ekranın kalanından küçük olanı),
+ *   sabit olduğu için fotoğraf değişince sayfa kaymaz. Altında küçük resim şeridi ve "3 / 8" sayacı. ← → fotoğraf değiştirir,
+ *   Enter ya da tıklama tam ekranı açar. Önceki / sonraki okları yalnız fare üstündeyken ya da odak içerideyken belirir.
+ * - Telefonda kenardan kenara, parmakla kaydırılan şerit; altında noktalar ve sayaç.
+ * Tam ekran görüntüleyici (`PhotoViewer`) aynı sırayı paylaşır: orada geçilen fotoğraf kapanınca sahnede kalır.
  * İki düzen de DOM'da durur, CSS ile biri gizlenir: aynı adresler tek kez iner, gizli düzendeki tembel resimler hiç inmez.
  */
-export function DetailGallery({
-  photos,
-  title,
-  caption,
-  soldOut,
-}: {
-  photos: ListingPhotoView[]
-  title: string
-  /** Altyazının sağ yanı: "İzmir · 28 Kasım 2026" */
-  caption: string
-  soldOut: boolean
-}) {
-  const [viewer, setViewer] = useState<number | null>(null)
-  const open = (n: number) => setViewer(n)
+export function DetailGallery({ photos, title }: { photos: ListingPhotoView[]; title: string }) {
+  const [at, setAt] = useState(0)
+  const [viewerOpen, setViewerOpen] = useState(false)
+  const open = (n: number) => {
+    setAt(n)
+    setViewerOpen(true)
+  }
 
   if (photos.length === 0) {
     return (
-      <div className="grid aspect-[4/3] place-items-center rounded-md bg-muted text-sm text-muted-foreground max-lg:-mx-4 max-lg:rounded-none sm:max-lg:-mx-6">
+      <div className="grid aspect-[4/3] place-items-center rounded-md bg-muted text-sm text-muted-foreground max-lg:-mx-4 max-lg:rounded-none sm:max-lg:-mx-6 lg:aspect-auto lg:h-[min(28rem,calc(100svh-17.5rem))] lg:min-h-64">
         <span className="flex flex-col items-center gap-2">
           <ImageIcon className="size-8" aria-hidden />
           Bu ilanda fotoğraf yok
@@ -42,147 +34,210 @@ export function DetailGallery({
 
   return (
     <>
-      <PhotoStack photos={photos} title={title} caption={caption} soldOut={soldOut} onOpen={open} />
-      <PhotoStrip photos={photos} title={title} soldOut={soldOut} onOpen={open} />
-      <PhotoViewer
-        photos={photos}
-        title={title}
-        index={viewer ?? 0}
-        onIndexChange={setViewer}
-        open={viewer !== null}
-        onOpenChange={(o) => !o && setViewer(null)}
-      />
+      <PhotoStage photos={photos} title={title} at={at} onAt={setAt} onOpen={open} />
+      <PhotoStrip photos={photos} title={title} onOpen={open} at={at} viewerOpen={viewerOpen} />
+      <PhotoViewer photos={photos} title={title} index={at} onIndexChange={setAt} open={viewerOpen} onOpenChange={setViewerOpen} />
     </>
   )
 }
 
-/** Fotoğrafın kendi oranı; çok uzun ya da çok basık fotoğraf makul aralığa sığar (kesilmez, kenarı zeminle dolar) */
-const ratioOf = (p: ListingPhotoView) => Math.min(Math.max(p.width / p.height, 3 / 4), 16 / 9)
-
-function SoldOutBadge() {
-  return (
-    <span className="pointer-events-none absolute inset-0 grid place-items-center bg-background/55">
-      <span className="rounded-full bg-foreground px-4 py-1.5 text-sm font-semibold text-background">Tükendi</span>
-    </span>
-  )
+/** Tarayıcının önbelleğine indirir (sonraki fotoğrafa geçişte boş kare görünmesin) */
+const preload = (url: string) => {
+  new Image().src = url
 }
 
-/** Geniş ekran: alt alta fotoğraflar + büyüteç + altyazı */
-function PhotoStack({
+/** Geniş ekran: sahne + küçük resim şeridi */
+function PhotoStage({
   photos,
   title,
-  caption,
-  soldOut,
+  at,
+  onAt,
   onOpen,
 }: {
   photos: ListingPhotoView[]
   title: string
-  caption: string
-  soldOut: boolean
+  at: number
+  onAt: (n: number) => void
   onOpen: (n: number) => void
 }) {
+  const hintId = useId()
+  const thumbs = useRef<HTMLUListElement>(null)
+  const many = photos.length > 1
+  const count = photos.length
+  // Sahnedeki fotoğraf seçilen fotoğraf inince değişir: araya boş kare girmez, eski fotoğraf o ana kadar kalır
+  const shown = useLoadedIndex(photos, at)
+
+  const go = (step: number) => {
+    const next = (at + step + count) % count
+    onAt(next)
+    // Odak küçük resimdeyse seçilenle birlikte yürür
+    const list = thumbs.current
+    if (list?.contains(document.activeElement)) list.querySelectorAll('button')[next]?.focus()
+  }
+
+  // Seçilen küçük resim şeridin görünen yerine kaydırılır (yalnız şerit kayar, sayfa kaymaz)
+  useEffect(() => {
+    const list = thumbs.current
+    const item = list?.children[at] as HTMLElement | undefined
+    if (!list || !item) return
+    const left = item.offsetLeft - list.offsetLeft
+    if (left < list.scrollLeft) list.scrollLeft = left
+    else if (left + item.offsetWidth > list.scrollLeft + list.clientWidth) list.scrollLeft = left + item.offsetWidth - list.clientWidth
+  }, [at])
+
+  const warmNeighbours = () => {
+    if (!many) return
+    preload(photos[(at + 1) % count].url)
+    preload(photos[(at - 1 + count) % count].url)
+  }
+
   return (
-    <ul className="hidden space-y-5 lg:block" aria-label="Fotoğraflar">
-      {photos.map((p, n) => (
-        <li key={p.id}>
-          <figure className="m-0">
-            <Magnifier photo={p} ratio={ratioOf(p)} onClick={() => onOpen(n)} label={`${n + 1}. fotoğrafı tam ekran aç`}>
-              <img
-                src={p.url}
-                alt={`${title} — ${n + 1}. fotoğraf`}
-                loading={n === 0 ? 'eager' : 'lazy'}
-                decoding="async"
-                draggable={false}
-                className={cn('size-full object-contain', soldOut && n === 0 && 'grayscale-[.55]')}
-              />
-              {soldOut && n === 0 && <SoldOutBadge />}
-            </Magnifier>
-            <figcaption className="mt-1.5 flex justify-between gap-4 text-xs tracking-wide text-muted-foreground tabular-nums">
-              <span>
-                {two(n + 1)} / {two(photos.length)}
-                {n === 0 && ' · Kapak'}
-              </span>
-              <span className="truncate">{caption}</span>
-            </figcaption>
-          </figure>
-        </li>
-      ))}
-    </ul>
+    <section
+      aria-label="Fotoğraflar"
+      aria-describedby={many ? hintId : undefined}
+      className="@container hidden lg:block"
+      onKeyDown={(e) => {
+        if (!many || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return
+        e.preventDefault()
+        go(e.key === 'ArrowLeft' ? -1 : 1)
+      }}
+      onPointerEnter={warmNeighbours}
+      onFocus={warmNeighbours}
+    >
+      {many && (
+        <p id={hintId} className="sr-only">
+          Sol ve sağ ok tuşlarıyla fotoğraflar arasında geçin, Enter ile tam ekran açın.
+        </p>
+      )}
+      <div className="group relative h-[min(75cqw,calc(100svh-17.5rem))] min-h-64 overflow-hidden rounded-md bg-muted outline-offset-2 outline-ring has-[[data-stage]:focus-visible]:outline-3 has-[[data-stage]:focus-visible]:outline-solid">
+        {/* Odak çizgisi sahnenin DIŞINDA, beyaz zeminde (`has-[[data-stage]…]` yukarıda): fotoğrafın üstünde rengine göre
+            kaybolurdu */}
+        <button
+          type="button"
+          data-stage
+          onClick={() => onOpen(at)}
+          aria-label={`${at + 1}. fotoğrafı tam ekran aç`}
+          className="absolute inset-0 block size-full cursor-zoom-in rounded-md outline-none"
+        >
+          <img
+            key={photos[shown].id}
+            src={photos[shown].url}
+            alt={`${title} — ${shown + 1}. fotoğraf`}
+            fetchPriority={shown === 0 ? 'high' : undefined}
+            decoding="async"
+            draggable={false}
+            className={cn('size-full object-contain transition-opacity duration-150', shown !== at && 'opacity-60')}
+          />
+        </button>
+        {many && (
+          <>
+            <StageArrow side="left" onClick={() => go(-1)} />
+            <StageArrow side="right" onClick={() => go(1)} />
+          </>
+        )}
+      </div>
+
+      {many && (
+        <div className="mt-3 flex items-center gap-3">
+          <p className="w-12 shrink-0 text-[0.8125rem] text-muted-foreground tabular-nums" aria-live="polite" aria-atomic>
+            <span className="sr-only">Fotoğraf </span>
+            {at + 1} / {count}
+          </p>
+          <ul ref={thumbs} aria-label="Fotoğraf seçimi" className="flex min-w-0 gap-2 overflow-x-auto p-0.5 [scrollbar-width:thin]">
+            {photos.map((p, n) => (
+              <li key={p.id} className="shrink-0">
+                <button
+                  type="button"
+                  onClick={() => onAt(n)}
+                  onPointerEnter={() => preload(p.url)}
+                  aria-label={`${n + 1}. fotoğrafı göster`}
+                  aria-current={n === at ? 'true' : undefined}
+                  className={cn(
+                    'block size-16 overflow-hidden rounded-[0.3rem] bg-muted outline-none transition-opacity duration-150',
+                    'focus-visible:ring-3 focus-visible:ring-ring/60',
+                    n === at ? 'ring-2 ring-primary' : 'opacity-60 ring-1 ring-border hover:opacity-100',
+                  )}
+                >
+                  <img src={p.thumbUrl} alt="" loading="lazy" decoding="async" draggable={false} className="size-full object-cover" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
   )
 }
 
 /**
- * Büyüteç: fare fotoğrafın üstünde gezdikçe resim 2 kat büyür ve imlecin olduğu bölgeyi gösterir. Yalnız ince işaretçide
- * (dokunmatikte büyüteç değil, dokunuş tam ekranı açar). Hareket transform ile (yeniden çizim yok).
+ * `at` fotoğrafı inip çözülünce onun sırasını döndürür; o zamana kadar ekrandakini. Hızlı art arda geçişte yalnız son
+ * istenen gösterilir (eski yükleme sonradan bitse de sahneyi geri almaz).
  */
-function Magnifier({
-  photo,
-  ratio,
-  onClick,
-  label,
-  children,
-}: {
-  photo: ListingPhotoView
-  ratio: number
-  onClick: () => void
-  label: string
-  children: React.ReactNode
-}) {
-  const box = useRef<HTMLButtonElement>(null)
-  const [origin, setOrigin] = useState<string | null>(null)
-  const fine = useFinePointer()
+function useLoadedIndex(photos: ListingPhotoView[], at: number) {
+  const [shown, setShown] = useState(at)
+  useEffect(() => {
+    let live = true
+    const img = new Image()
+    img.src = photos[at].url
+    // Çözülemese de geçilir (bozuk dosyada tarayıcı kendi boş kutusunu gösterir, sahne takılı kalmaz)
+    img
+      .decode()
+      .catch(() => {})
+      .finally(() => {
+        if (live) setShown(at)
+      })
+    return () => {
+      live = false
+    }
+  }, [photos, at])
+  return Math.min(shown, photos.length - 1)
+}
+
+/** Sahnenin kenarındaki ok: fare üstündeyken ya da odak içerideyken görünür; dokunmatik ekranda hep görünür */
+function StageArrow({ side, onClick }: { side: 'left' | 'right'; onClick: () => void }) {
+  const Icon = side === 'left' ? ChevronLeftIcon : ChevronRightIcon
   return (
     <button
-      ref={box}
       type="button"
+      // Klavyede ← → ve küçük resimler aynı işi görür; sekme sırasını uzatmasın
+      tabIndex={-1}
       onClick={onClick}
-      aria-label={label}
-      data-photo={photo.id}
-      style={{ aspectRatio: String(ratio) }}
-      onMouseMove={(e) => {
-        if (!fine || !box.current) return
-        const r = box.current.getBoundingClientRect()
-        setOrigin(`${((e.clientX - r.left) / r.width) * 100}% ${((e.clientY - r.top) / r.height) * 100}%`)
-      }}
-      onMouseLeave={() => setOrigin(null)}
-      className="relative block w-full cursor-zoom-in overflow-hidden rounded-md bg-muted focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none"
+      aria-label={side === 'left' ? 'Önceki fotoğraf' : 'Sonraki fotoğraf'}
+      className={cn(
+        'absolute top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-md bg-card/95 text-foreground shadow-[0_0_0_1px_var(--border)] transition-opacity duration-150',
+        'opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-card pointer-coarse:opacity-100',
+        side === 'left' ? 'left-3' : 'right-3',
+      )}
     >
-      <span
-        className="absolute inset-0 block transition-transform duration-300 ease-[cubic-bezier(.22,1,.36,1)]"
-        style={origin ? { transform: 'scale(2.1)', transformOrigin: origin, transitionDuration: '200ms' } : undefined}
-      >
-        {children}
-      </span>
+      <Icon className="size-5" aria-hidden />
     </button>
   )
 }
 
-function useFinePointer() {
-  const [fine, setFine] = useState(false)
-  useEffect(() => {
-    const mq = window.matchMedia('(hover: hover) and (pointer: fine)')
-    const update = () => setFine(mq.matches)
-    update()
-    mq.addEventListener('change', update)
-    return () => mq.removeEventListener('change', update)
-  }, [])
-  return fine
-}
-
-/** Telefon / tablet: kenardan kenara kaydırılan şerit, sayaç ve noktalar */
+/**
+ * Telefon / tablet: kenardan kenara kaydırılan şerit; altında noktalar ve sayaç. Tam ekranda geçilen fotoğraf, görüntüleyici
+ * kapanınca şeritte de görünür (geniş ekrandaki sahne gibi).
+ */
 function PhotoStrip({
   photos,
   title,
-  soldOut,
   onOpen,
+  at: viewerAt,
+  viewerOpen,
 }: {
   photos: ListingPhotoView[]
   title: string
-  soldOut: boolean
   onOpen: (n: number) => void
+  at: number
+  viewerOpen: boolean
 }) {
   const strip = useRef<HTMLDivElement>(null)
   const [at, setAt] = useState(0)
+  useEffect(() => {
+    const el = strip.current
+    if (viewerOpen || !el) return
+    el.scrollTo({ left: viewerAt * el.clientWidth, behavior: 'instant' })
+  }, [viewerOpen, viewerAt])
   const many = photos.length > 1
   const onScroll = () => {
     const el = strip.current
@@ -191,51 +246,49 @@ function PhotoStrip({
   }
   return (
     <div className="-mx-4 sm:-mx-6 lg:hidden">
-      <div className="relative">
-        <div
-          ref={strip}
-          onScroll={onScroll}
-          className="flex aspect-[4/3] snap-x snap-mandatory overflow-x-auto bg-muted [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-          aria-label="Fotoğraflar, yana kaydırın"
-          role="group"
-        >
-          {photos.map((p, n) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => onOpen(n)}
-              aria-label={`${n + 1}. fotoğrafı tam ekran aç`}
-              className="relative h-full w-full shrink-0 snap-start focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
-            >
-              <img
-                src={p.url}
-                alt={`${title} — ${n + 1}. fotoğraf`}
-                loading={n === 0 ? 'eager' : 'lazy'}
-                decoding="async"
-                draggable={false}
-                className={cn('size-full object-contain', soldOut && 'grayscale-[.55]')}
-              />
-            </button>
-          ))}
-        </div>
-        {soldOut && <SoldOutBadge />}
-        {many && (
-          <span className="pointer-events-none absolute right-3 bottom-3 rounded-full bg-foreground/70 px-2.5 py-0.5 text-xs font-semibold text-background tabular-nums">
-            {at + 1} / {photos.length}
-          </span>
-        )}
+      <div
+        ref={strip}
+        onScroll={onScroll}
+        className="flex aspect-[4/3] snap-x snap-mandatory overflow-x-auto bg-muted [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        aria-label="Fotoğraflar, yana kaydırın"
+        role="group"
+      >
+        {photos.map((p, n) => (
+          <button
+            key={p.id}
+            type="button"
+            onClick={() => onOpen(n)}
+            aria-label={`${n + 1}. fotoğrafı tam ekran aç`}
+            className="relative h-full w-full shrink-0 snap-start outline-none focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-ring focus-visible:outline-solid"
+          >
+            <img
+              src={p.url}
+              alt={`${title} — ${n + 1}. fotoğraf`}
+              loading={n === 0 ? 'eager' : 'lazy'}
+              decoding="async"
+              draggable={false}
+              className="size-full object-contain"
+            />
+          </button>
+        ))}
       </div>
       {many && (
-        <div className="flex justify-center gap-1.5 pt-3" aria-hidden>
-          {photos.map((p, n) => (
-            <span
-              key={p.id}
-              className={cn(
-                'h-1.5 rounded-full transition-all duration-300 ease-[cubic-bezier(.22,1,.36,1)]',
-                n === at ? 'w-5 bg-foreground' : 'w-1.5 bg-border',
-              )}
-            />
-          ))}
+        <div className="flex items-center justify-center gap-3 px-4 pt-3 sm:px-6">
+          <span className="flex gap-1.5" aria-hidden>
+            {photos.map((p, n) => (
+              <span
+                key={p.id}
+                className={cn(
+                  'h-1.5 rounded-full transition-all duration-300 ease-[cubic-bezier(.22,1,.36,1)]',
+                  n === at ? 'w-5 bg-foreground' : 'w-1.5 bg-border',
+                )}
+              />
+            ))}
+          </span>
+          <span className="text-xs text-muted-foreground tabular-nums">
+            <span className="sr-only">Fotoğraf </span>
+            {at + 1} / {photos.length}
+          </span>
         </div>
       )}
     </div>

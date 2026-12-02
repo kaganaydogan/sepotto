@@ -5,7 +5,7 @@ import { runData, sessionFile } from './support/run-data.ts'
 
 /**
  * İlan Detay — temel akış kullanıcının gördüğü hâliyle (karar #53); ürün
- * bilgisi, stok ve "Tükendi" (karar #69, #74).
+ * bilgisi, stok ve "Tükendi" (karar #69, #74); galeri (sahne, küçük resimler, klavye, yakınlaştırma) karar #79.
  * İlanı "owner" (Ayla Sınar) verir, "other" (Kerem Öztürk) bakar. Görünürlük kurallarının bütün durumları
  * (taslak, bekleyen, pasif, askıdaki sahip...) backend testinde: `apps/backend/test/listing-detail.e2e-spec.ts`.
  */
@@ -17,7 +17,7 @@ const facts = (page: Page) => page.getByRole('region', { name: 'Ürün bilgileri
 /** Bilgi tablosundaki bir satırın değeri ("Hafıza" → "128 GB") */
 const fact = (page: Page, label: string) =>
   facts(page).locator('div').filter({ has: page.getByRole('term').getByText(label, { exact: true }) }).getByRole('definition')
-/** Kapak (geniş ekranda alt alta fotoğrafların ilki, telefonda şeridin ilki: hangisi görünüyorsa) */
+/** Kapak (geniş ekranda sahnedeki, telefonda şeridin ilki: hangisi görünüyorsa) */
 const mainPhoto = (page: Page) => page.getByRole('button', { name: '1. fotoğrafı tam ekran aç' }).getByRole('img')
 const addToCart = (page: Page) => summary(page).getByRole('button', { name: /^Sepete ekle/ })
 
@@ -81,40 +81,74 @@ test('1. aramadan kart açılır: başlık, fiyat ve özellikler aynı ilana ait
   await expect(similar.getByRole('link', { name: listing.title })).toHaveCount(0)
 })
 
-test('2. fotoğraflar alt alta açılır; büyüteç çalışır; büyütme penceresi açılıp kapanır', async ({ page, createListing }) => {
+test('2. galeri: sahne ilk ekrana sığar; küçük resim ve ok tuşuyla geçilir; tam ekran açılır, yakınlaşır, kapanır', async ({
+  page,
+  createListing,
+}) => {
   const listing = await createListing({ title: `Galerili ilan ${uniq()}`, photos: 2 })
+  // Tarayıcı çubukları düşülünce dizüstünün görünen alanı: sahne kısalır, küçük resimler yine ilk ekranda
+  await page.setViewportSize({ width: 1366, height: 657 })
   await page.goto(`/ilan/${listing.number}`)
 
-  // İki fotoğraf da sayfada, kendi oranında; altyazıda sıra ve kapak
-  const photos = page.getByRole('list', { name: 'Fotoğraflar' })
-  await expect(photos.getByRole('img')).toHaveCount(2)
-  for (const img of await photos.getByRole('img').all()) await expectLoaded(img)
-  await expect(mainPhoto(page)).toHaveAccessibleName(`${listing.title} — 1. fotoğraf`)
-  await expect(photos.getByRole('listitem').first()).toContainText('01 / 02 · Kapak')
-  await expect(photos.getByRole('listitem').nth(1)).toContainText('02 / 02')
+  const gallery = page.getByRole('region', { name: 'Fotoğraflar' })
+  const stage = (n: number) => gallery.getByRole('button', { name: `${n}. fotoğrafı tam ekran aç` })
+  const thumbs = gallery.getByRole('list', { name: 'Fotoğraf seçimi' })
+  await expectLoaded(stage(1).getByRole('img', { name: `${listing.title} — 1. fotoğraf` }))
+  await expect(gallery).toHaveAccessibleDescription(/ok tuşlarıyla/)
+  // Fotoğrafın altında konum/tarih yazısı yok; sayaç ve küçük resimler var, küçük resim şeridi ilk ekranda
+  await expect(gallery).not.toContainText('Kapak')
+  await expect(gallery.getByText('1 / 2')).toBeVisible()
+  await expect(thumbs.getByRole('button')).toHaveCount(2)
+  await expect(thumbs.getByRole('button', { name: '1. fotoğrafı göster' })).toHaveAttribute('aria-current', 'true')
+  const box = (await thumbs.boundingBox())!
+  expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize()!.height)
 
-  // Büyüteç: fare fotoğrafın üstündeyken resim büyür, çıkınca eski boyuna döner
-  const first = page.getByRole('button', { name: '1. fotoğrafı tam ekran aç' })
-  const lens = first.locator('span').first()
-  await first.hover()
-  await expect(lens).toHaveAttribute('style', /scale\(2\.1\)/)
-  await page.mouse.move(0, 0)
-  await expect(lens).not.toHaveAttribute('style', /scale/)
+  // Küçük resim sahneyi değiştirir; ok tuşu başa sarar
+  await thumbs.getByRole('button', { name: '2. fotoğrafı göster' }).click()
+  await expectLoaded(stage(2).getByRole('img', { name: `${listing.title} — 2. fotoğraf` }))
+  await expect(gallery.getByText('2 / 2')).toBeVisible()
+  await stage(2).focus()
+  await page.keyboard.press('ArrowRight')
+  await expectLoaded(stage(1).getByRole('img', { name: `${listing.title} — 1. fotoğraf` }))
+  await expect(thumbs.getByRole('button', { name: '1. fotoğrafı göster' })).toHaveAttribute('aria-current', 'true')
 
-  // Büyütme penceresi: tıklayınca açılır, ok tuşuyla geçilir, Kapat ve Esc ile kapanır
-  await page.getByRole('button', { name: '2. fotoğrafı tam ekran aç' }).click()
+  // Enter tam ekranı açar; ok tuşuyla geçilir, tıklayınca yakınlaşır, fotoğraf değişince normal boya döner
+  await page.keyboard.press('Enter')
   const viewer = page.getByRole('dialog', { name: `${listing.title} — fotoğraflar` })
   await expect(viewer).toBeVisible()
-  await expectLoaded(viewer.getByRole('img', { name: `${listing.title} — 2. fotoğraf` }))
   await page.keyboard.press('ArrowRight')
-  await expect(viewer.getByText('1 / 2')).toBeVisible()
-  await viewer.getByRole('button', { name: 'Kapat' }).click()
-  await expect(viewer).toBeHidden()
+  const big = viewer.getByRole('img', { name: `${listing.title} — 2. fotoğraf` })
+  await expectLoaded(big)
+  await big.click()
+  await expect(big).toHaveAttribute('style', /scale\(2\)/)
+  await big.click()
+  await expect(big).not.toHaveAttribute('style', /scale/)
+  await big.click()
+  await page.keyboard.press('ArrowLeft')
+  await expect(viewer.getByRole('img', { name: `${listing.title} — 1. fotoğraf` })).not.toHaveAttribute('style', /scale/)
+  await page.keyboard.press('ArrowRight')
+  await expect(big).not.toHaveAttribute('style', /scale/)
 
-  await first.click()
-  await expect(viewer).toBeVisible()
+  // Esc kapatır (yakınken kapatılan pencere normal boyda açılır); tam ekranda gelinen fotoğraf sahnede kalır, odak sahneye döner
+  await big.click()
+  await expect(big).toHaveAttribute('style', /scale\(2\)/)
   await page.keyboard.press('Escape')
   await expect(viewer).toBeHidden()
+  await expect(stage(2)).toBeFocused()
+  await stage(2).click()
+  await expect(viewer.getByRole('img', { name: `${listing.title} — 2. fotoğraf` })).not.toHaveAttribute('style', /scale/)
+  await viewer.getByRole('button', { name: 'Kapat' }).click()
+  await expect(viewer).toBeHidden()
+})
+
+test('tek fotoğraflı ilanda küçük resim, sayaç ve ok yok', async ({ page, createListing }) => {
+  const listing = await createListing({ title: `Tek fotoğraflı ilan ${uniq()}`, photos: 1 })
+  await page.goto(`/ilan/${listing.number}`)
+  const gallery = page.getByRole('region', { name: 'Fotoğraflar' })
+  await expectLoaded(mainPhoto(page))
+  await expect(gallery.getByRole('list', { name: 'Fotoğraf seçimi' })).toHaveCount(0)
+  await expect(gallery.getByRole('button', { name: 'Sonraki fotoğraf' })).toHaveCount(0)
+  await expect(gallery).not.toHaveAccessibleDescription(/ok tuşlarıyla/)
 })
 
 test.describe('3. bağlantı paylaşılır', () => {

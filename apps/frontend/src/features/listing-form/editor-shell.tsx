@@ -16,7 +16,7 @@ import { cn } from '@/lib/utils'
 import './editor.css'
 
 /*
- * İlan formunun üst alanı (yeni tasarım): koyu yeşil zemin, ince ızgara, kayan ışık; sade şerit (logo, kurallar,
+ * İlan formunun üst alanı (yeni tasarım): koyu yeşil zemin, kayan ışık (ızgara #79'da kalktı); sade şerit (logo, kurallar,
  * geri dönüş), kelime kelime yükselen başlık ve adım çizgisi. Sayfa site menüsüz "odak ekranı"dır (rota handle.focus).
  */
 

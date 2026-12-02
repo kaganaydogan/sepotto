@@ -20,6 +20,8 @@ const target = testTarget();
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: target.databaseUrl }) });
 const runs = mkdtempSync(path.join(tmpdir(), 'sepotto-ui-runs-'));
 
+/** Bir turun kurduğu hesap sayısı (`ui-test-data.ts` › hesaplar; yeni hesap eklenince burası da artar) */
+const ACCOUNTS = 11;
 const newRun = () => path.join(runs, randomBytes(4).toString('hex'));
 const script = (args: string, env: Record<string, string> = {}) =>
   execSync(`pnpm exec tsx test/ui/ui-test-data.ts ${args}`, { cwd: BACKEND, env: { ...process.env, ...env }, stdio: 'pipe' });
@@ -51,7 +53,10 @@ describe('Arayüz testi verisi: test hedefi ve tur izolasyonu', () => {
   });
 
   afterAll(async () => {
-    // Bir test yarıda kırılsa da açtığı turlar kalmasın: kayıt dosyası olan her turu kendi kimlikleriyle temizle
+    // Bir test yarıda kırılsa da açtığı turlar kalmasın: kayıt dosyası olan her turu kendi kimlikleriyle temizle. Kırılan test
+    // kendi bozduğu durumu (yabancı kategori, karışık kayıt) geri alamamış olabilir; temizlik o zaman bilerek reddeder. Bu
+    // sessizce yutulmaz: uyarı yazılır ve tur klasörleri SİLİNMEZ (kayıt dosyası olmadan kalan veri hiçbir araçla bulunamazdı).
+    const left: string[] = [];
     for (const name of readdirSync(runs)) {
       const dir = path.join(runs, name);
       if (!existsSync(path.join(dir, 'manifest.json'))) continue; // testin kendisi temizledi (ya da kurulum hiç başlamadı)
@@ -59,14 +64,18 @@ describe('Arayüz testi verisi: test hedefi ve tur izolasyonu', () => {
         const original = originals.get(dir);
         if (original && existsSync(dir)) writeFileSync(path.join(dir, 'manifest.json'), original);
         cleanup(dir);
-      } catch {
-        // kurulumu hiç başlamamış tur
+      } catch (e) {
+        left.push(`${dir}: ${e instanceof Error ? e.message.split('\n')[0] : String(e)}`);
       }
     }
     await prisma.user.deleteMany({ where: { email: unrelatedEmail } });
     await prisma.category.deleteMany({ where: { id: unrelatedCategory } });
     await prisma.$disconnect();
-    rmSync(runs, { recursive: true, force: true });
+    if (left.length) {
+      console.warn(`Temizlenemeyen arayüz testi turları (klasörler bırakıldı, elle: test:ui-data cleanup <klasör>):\n${left.join('\n')}`);
+    } else {
+      rmSync(runs, { recursive: true, force: true });
+    }
   }, 120_000);
 
   it('iki tur aynı anda: biri kurulurken ve temizlenirken öbürüne ve benzer adlı ilgisiz kayda dokunmaz', async () => {
@@ -76,14 +85,14 @@ describe('Arayüz testi verisi: test hedefi ve tur izolasyonu', () => {
     setup(b); // A'nın sahibi (bu süreç) çalışıyor: B'nin kurulumu A'yı "yarıda kalmış" saymaz
     const ma = manifest(a);
     const mb = manifest(b);
-    expect(ma.userIds).toHaveLength(10);
-    expect(await usersLeft(ma.userIds)).toBe(10);
-    expect(await usersLeft(mb.userIds)).toBe(10);
+    expect(ma.userIds).toHaveLength(ACCOUNTS);
+    expect(await usersLeft(ma.userIds)).toBe(ACCOUNTS);
+    expect(await usersLeft(mb.userIds)).toBe(ACCOUNTS);
 
     cleanup(a);
     expect(await usersLeft(ma.userIds)).toBe(0);
     expect(await categoriesLeft(ma.categoryIds)).toBe(0);
-    expect(await usersLeft(mb.userIds)).toBe(10);
+    expect(await usersLeft(mb.userIds)).toBe(ACCOUNTS);
     expect(await categoriesLeft(mb.categoryIds)).toBe(4);
     expect(await prisma.user.count({ where: { email: unrelatedEmail } })).toBe(1);
     expect(await categoriesLeft([unrelatedCategory])).toBe(1);
@@ -114,7 +123,7 @@ describe('Arayüz testi verisi: test hedefi ve tur izolasyonu', () => {
     // Bir sonraki tur, sahibi hâlâ çalışan turu temizlemez
     const next = newRun();
     setup(next);
-    expect(await usersLeft(mr.userIds)).toBe(10);
+    expect(await usersLeft(mr.userIds)).toBe(ACCOUNTS);
     expect(await prisma.user.count({ where: { email: unrelatedEmail } })).toBe(1);
 
     cleanup(running);
@@ -129,7 +138,7 @@ describe('Arayüz testi verisi: test hedefi ve tur izolasyonu', () => {
     writeFileSync(manifestFile(old), JSON.stringify({ ...m, startedAt: new Date(Date.now() - 3 * 24 * 3600_000).toISOString() }));
     const next = newRun();
     setup(next);
-    expect(await usersLeft(m.userIds)).toBe(10);
+    expect(await usersLeft(m.userIds)).toBe(ACCOUNTS);
     expect(existsSync(old)).toBe(true);
     cleanup(old);
     cleanup(next);
@@ -156,15 +165,15 @@ describe('Arayüz testi verisi: test hedefi ve tur izolasyonu', () => {
     // Sonraki tur kurulurken üçüne de dokunulmaz
     const next = newRun();
     setup(next);
-    expect(await usersLeft(mh.userIds)).toBe(10);
-    expect(await usersLeft(mf.userIds)).toBe(10);
+    expect(await usersLeft(mh.userIds)).toBe(ACCOUNTS);
+    expect(await usersLeft(mf.userIds)).toBe(ACCOUNTS);
     expect(await prisma.user.count({ where: { email: unrelatedEmail } })).toBe(1);
     for (const dir of [half, foreign, empty]) expect(existsSync(dir)).toBe(true);
     // Kendi turunun temizliği de bozuk kayıt dosyasıyla silmez, hata verir (Playwright tur klasörünü yerinde bırakır)
     expect(() => cleanup(foreign)).toThrow();
     expect(() => cleanup(half)).toThrow();
     expect(await prisma.user.count({ where: { email: unrelatedEmail } })).toBe(1);
-    expect(await usersLeft(mf.userIds)).toBe(10);
+    expect(await usersLeft(mf.userIds)).toBe(ACCOUNTS);
 
     // İnceleme sonrası (kayıt dosyası düzeltilince) temizlenir
     writeFileSync(manifestFile(half), JSON.stringify(mh));
@@ -192,9 +201,9 @@ describe('Arayüz testi verisi: test hedefi ve tur izolasyonu', () => {
     ]) {
       writeFileSync(manifestFile(a), JSON.stringify({ ...JSON.parse(originals.get(a)!), ...intruder }));
       expect(() => cleanup(a)).toThrow();
-      expect(await usersLeft(ma.userIds)).toBe(10); // A'nın kendi kayıtları da silinmedi (ilk silmeden önce durdu)
+      expect(await usersLeft(ma.userIds)).toBe(ACCOUNTS); // A'nın kendi kayıtları da silinmedi (ilk silmeden önce durdu)
       expect(await categoriesLeft(ma.categoryIds)).toBe(4);
-      expect(await usersLeft(mb.userIds)).toBe(10);
+      expect(await usersLeft(mb.userIds)).toBe(ACCOUNTS);
       expect(await categoriesLeft(mb.categoryIds)).toBe(4);
       expect(await prisma.user.count({ where: { email: unrelatedEmail } })).toBe(1);
       expect(await categoriesLeft([unrelatedCategory])).toBe(1);
@@ -207,14 +216,14 @@ describe('Arayüz testi verisi: test hedefi ve tur izolasyonu', () => {
     );
     const next = newRun();
     setup(next);
-    expect(await usersLeft([...ma.userIds, ...mb.userIds])).toBe(20);
+    expect(await usersLeft([...ma.userIds, ...mb.userIds])).toBe(2 * ACCOUNTS);
     expect(existsSync(a)).toBe(true);
 
     // Düzeltilince her tur yalnız kendini temizler; klasörü de ancak başarılı temizlikten sonra kalkar
     writeFileSync(manifestFile(a), originals.get(a)!);
     cleanup(a);
     expect(await usersLeft(ma.userIds)).toBe(0);
-    expect(await usersLeft(mb.userIds)).toBe(10);
+    expect(await usersLeft(mb.userIds)).toBe(ACCOUNTS);
     expect(existsSync(a)).toBe(false);
     cleanup(b);
     cleanup(next);
@@ -235,9 +244,9 @@ describe('Arayüz testi verisi: test hedefi ve tur izolasyonu', () => {
       await prisma.category.create({ data: { name: `Yabancı ${path.basename(a)}`, parentId: aRoot! }, select: { id: true } })
     ).id;
     const untouched = async (foreign: string) => {
-      expect(await usersLeft(ma.userIds)).toBe(10);
+      expect(await usersLeft(ma.userIds)).toBe(ACCOUNTS);
       expect(await categoriesLeft(ma.categoryIds)).toBe(4);
-      expect(await usersLeft(mb.userIds)).toBe(10);
+      expect(await usersLeft(mb.userIds)).toBe(ACCOUNTS);
       expect(await categoriesLeft(mb.categoryIds)).toBe(4);
       expect(await prisma.category.findUnique({ where: { id: foreign }, select: { parentId: true } })).toEqual({ parentId: aRoot });
       expect(existsSync(a)).toBe(true);
@@ -267,7 +276,7 @@ describe('Arayüz testi verisi: test hedefi ve tur izolasyonu', () => {
     expect(await usersLeft(ma.userIds)).toBe(0);
     expect(await categoriesLeft(ma.categoryIds)).toBe(0);
     expect(existsSync(a)).toBe(false);
-    expect(await usersLeft(mb.userIds)).toBe(10);
+    expect(await usersLeft(mb.userIds)).toBe(ACCOUNTS);
     expect(await categoriesLeft(mb.categoryIds)).toBe(4);
     // Normal tur sonu
     cleanup(b);
@@ -310,7 +319,7 @@ describe('Arayüz testi verisi: test hedefi ve tur izolasyonu', () => {
     expect(listingsA.filter((id) => existsSync(photoDir(id)))).toHaveLength(1); // biri silindi, öbürü kaldı
     // Veritabanına hiç dokunulmadı: yeniden deneme her şeyi yeniden bulabilir
     expect(await prisma.listing.count({ where: { id: { in: listingsA } } })).toBe(2);
-    expect(await usersLeft(ma.userIds)).toBe(10);
+    expect(await usersLeft(ma.userIds)).toBe(ACCOUNTS);
     expect(await categoriesLeft([...ma.categoryIds, adminCategory])).toBe(5);
     expect(await prisma.auditLog.count({ where: { targetId: adminCategory } })).toBe(1);
 
@@ -325,7 +334,7 @@ describe('Arayüz testi verisi: test hedefi ve tur izolasyonu', () => {
     // B'ye dokunulmadı
     expect(existsSync(photoDir(listingB))).toBe(true);
     expect(await prisma.listing.count({ where: { id: listingB } })).toBe(1);
-    expect(await usersLeft(mb.userIds)).toBe(10);
+    expect(await usersLeft(mb.userIds)).toBe(ACCOUNTS);
     expect(await categoriesLeft(mb.categoryIds)).toBe(4);
     cleanup(b);
     expect(existsSync(photoDir(listingB))).toBe(false);

@@ -21,16 +21,15 @@ import {
   ShareRow,
   TrustList,
 } from './detail-parts'
-import { longDate } from './detail-format'
 import './listing-detail.css'
 
 /**
  * İlan Detay (`/ilan/<ilan no>`, karar #53). Yalnız Yayında ve sahibi aktif ilan açılır (sunucu kuralı);
  * diğer her durumda "İlan bulunamadı".
  *
- * Düzen (karar #74; vitrin dili karar #71): beyaz zemin, ince çizgiler. Geniş ekranda solda fotoğraflar alt
- * alta (büyüteçli), altında ürün bilgileri, açıklama ve güvenli alışveriş; sağda kayarken yerinde kalan satın alma
- * sütunu (nane → krem zemin: durum · marka, başlık, fiyat, stok, şehir, eylem, güven satırları), satıcı ve paylaş.
+ * Düzen (karar #79; ilk sürüm #74): beyaz zemin, ince çizgiler, gradyan yok. Geniş ekranda solda ilk ekrana sığan
+ * fotoğraf sahnesi ve küçük resimler, altında ürün bilgileri, açıklama ve güvenli alışveriş; sağda kayarken yerinde kalan
+ * satın alma kutusu (beyaz, ince çizgili: durum · marka, başlık, fiyat, stok, şehir, eylemler, güven satırları), satıcı ve paylaş.
  * Telefonda sıra: kenardan kenara fotoğraf şeridi → satın alma alanı → satıcı → bilgiler → açıklama → ipuçları → benzer.
  * Stok 0 ise sayfa açılır ("Tükendi"): paylaşılmış bağlantı ölmesin (karar #69).
  */
@@ -64,8 +63,6 @@ function useDocumentTitle(title: string) {
 }
 
 const GRID = 'grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_23rem] lg:gap-x-10 xl:grid-cols-[minmax(0,1fr)_26rem] xl:gap-x-14'
-/** Telefonda satın alma alanı kenardan kenara (kapsayıcının yan boşluğu kadar taşar) */
-const BLEED = 'max-lg:-mx-4 max-lg:rounded-none max-lg:px-4 sm:max-lg:-mx-6 sm:max-lg:px-6'
 
 function DetailView({ listing: l }: { listing: ListingDetail }) {
   useDocumentTitle(l.title)
@@ -77,18 +74,13 @@ function DetailView({ listing: l }: { listing: ListingDetail }) {
       <div className={GRID}>
         <div className="min-w-0 lg:col-start-1 lg:row-start-1">
           {/* Başka ilana geçilince galeri baştan kurulsun */}
-          <DetailGallery
-            key={l.id}
-            photos={l.photos}
-            title={l.title}
-            caption={[l.city, longDate(l.publishedAt)].filter(Boolean).join(' · ')}
-            soldOut={l.stock <= 0}
-          />
+          <DetailGallery key={l.id} photos={l.photos} title={l.title} />
         </div>
 
         <aside aria-label="İlan özeti" className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
           <div className="lg:sticky lg:top-26">
-            <div key={l.id} className={`detail-buybox detail-rise space-y-5 rounded-md p-5 lg:p-6 ${BLEED}`}>
+            {/* Telefonda kutu yok: içerik fotoğrafın altında düz akar (kenardan kenara çerçeve yalnız çizgi kalabalığı olurdu) */}
+            <div key={l.id} className="detail-rise space-y-5 lg:rounded-md lg:border lg:bg-card lg:p-6">
               <ListingSummary listing={l} />
               <ListingActions listing={l} soonId={soonId} />
               <TrustList />
@@ -171,15 +163,15 @@ function DetailSkeleton() {
     <div aria-busy="true" aria-label="İlan yükleniyor" className="space-y-5">
       <div className="h-4 w-64 max-w-full animate-pulse rounded bg-muted/70" />
       <div className={GRID}>
-        <div className="space-y-3">
-          <div className="aspect-[4/3] animate-pulse rounded-xl bg-muted lg:aspect-[16/10]" />
-          <div className="flex gap-2">
+        <div className="@container space-y-3 max-lg:-mx-4 sm:max-lg:-mx-6">
+          <div className="aspect-[4/3] animate-pulse bg-muted lg:aspect-auto lg:h-[min(75cqw,calc(100svh-17.5rem))] lg:min-h-64 lg:rounded-md" />
+          <div className="hidden gap-2 pl-15 lg:flex">
             {[0, 1, 2].map((n) => (
-              <div key={n} className="size-[4.5rem] animate-pulse rounded-lg bg-muted/70" />
+              <div key={n} className="size-16 animate-pulse rounded-[0.3rem] bg-muted/70" />
             ))}
           </div>
         </div>
-        <div className="space-y-4 self-start rounded-2xl border bg-card p-5" aria-hidden>
+        <div className="space-y-4 self-start lg:rounded-md lg:border lg:bg-card lg:p-6" aria-hidden>
           <div className="h-5 w-32 animate-pulse rounded-full bg-muted/70" />
           <div className="h-7 w-4/5 animate-pulse rounded bg-muted" />
           <div className="h-9 w-1/2 animate-pulse rounded bg-muted" />

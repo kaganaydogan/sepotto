@@ -295,15 +295,21 @@ model ListingStatusHistory {
   @@index([listingId, createdAt])
 }
 
+/// Favorilerim (karar #79). Eklenme anının fiyatı "Fiyatı düştü" bilgisi içindir; başlık, ilan sonradan yayından
+/// kalkarsa listede gösterilir: kullanıcı o an herkese açık gördüğü başlığı görür, ilanın yayında olmayan yeni başlığını değil.
+/// Bu sütunlardan önce eklenmiş favoride ikisi de boştur (fiyat değişimi gösterilmez, yayında olmayan ilan "İlan no" ile anılır).
 model Favorite {
-  userId    String   @db.Uuid
-  listingId String   @db.Uuid
-  createdAt DateTime @default(now())
+  userId     String   @db.Uuid
+  listingId  String   @db.Uuid
+  priceAtAdd Decimal? @db.Decimal(12, 2)
+  titleAtAdd String?
+  createdAt  DateTime @default(now())
 
   user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
   listing Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
 
-  @@id([userId, listingId]) // aynı favori iki kez eklenemez
+  @@id([userId, listingId]) // aynı favori iki kez eklenemez; kullanıcının listesi de bu anahtarla okunur (en fazla 500 satır)
+  @@index([listingId]) // ilan silinince favorileri bu indeksle bulunur (yoksa tablo baştan sona taranır)
 }
 
 // ───────────────────────── Mesajlaşma ─────────────────────────

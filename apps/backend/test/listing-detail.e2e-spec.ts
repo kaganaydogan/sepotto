@@ -450,7 +450,7 @@ describe('İlan Detay (e2e)', () => {
     expect((await detail(main.number, 'satici')).similar.every((s) => s.isOwn)).toBe(true);
     // Benzer kartında da sahip bilgisi yok (arama kartıyla aynı biçim)
     expect(Object.keys(d.similar[0]).sort()).toEqual(
-      ['categoryPath', 'city', 'condition', 'coverThumbUrl', 'currency', 'id', 'isOwn', 'number', 'photoCount', 'price', 'publishedAt', 'title'].sort(),
+      ['categoryPath', 'city', 'condition', 'coverThumbUrl', 'currency', 'id', 'isOwn', 'number', 'photoCount', 'price', 'publishedAt', 'secondThumbUrl', 'title'].sort(),
     );
 
     // Benzer ilanın sahibi askıya alınınca listeden düşer

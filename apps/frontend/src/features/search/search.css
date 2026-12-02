@@ -3,24 +3,13 @@
  * Hareketler yalnız transform/opacity; renkler index.css değişkenlerinden. Animasyonlar reduced-motion'a bakmaz (karar #60).
  */
 
-/* Bant: açık nane → sıcak krem; çok silik petrol ızgara, sağ üstte beyaz ışıma */
+/* Bant: açık nane → sıcak krem, sağ üstte beyaz ışıma (karar #79: arkadaki ızgara kalktı) */
 .search-band {
   position: relative;
   isolation: isolate;
   overflow: hidden;
   background: linear-gradient(100deg, var(--showcase-from) 0%, var(--showcase-mid) 55%, var(--showcase-to) 100%);
   border-bottom: 1px solid color-mix(in oklch, var(--primary) 11%, transparent);
-}
-.search-band::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -2;
-  background-image:
-    linear-gradient(color-mix(in oklch, var(--primary) 7%, transparent) 1px, transparent 1px),
-    linear-gradient(90deg, color-mix(in oklch, var(--primary) 7%, transparent) 1px, transparent 1px);
-  background-size: 44px 44px;
-  mask-image: linear-gradient(90deg, transparent, #000 30%, #000 70%, transparent);
 }
 .search-band::after {
   content: '';

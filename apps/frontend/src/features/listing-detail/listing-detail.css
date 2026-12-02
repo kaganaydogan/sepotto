@@ -1,13 +1,7 @@
 /*
- * İlan Detay (karar #74): satın alma alanının vitrin zemini ve stok noktasının nabzı.
- * Renkler index.css değişkenlerinden; vitrin bandı İlan Ara ile aynı (açık nane → krem, karar #71).
+ * İlan Detay (karar #74, #79): stok noktasının nabzı ve açılış hareketi. Satın alma kutusu düz beyazdır (gradyan yok).
  * Animasyonlar reduced-motion'a bakmaz (karar #60).
  */
-.detail-buybox {
-  background: linear-gradient(100deg, var(--showcase-from) 0%, var(--showcase-mid) 55%, var(--showcase-to) 100%);
-  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--primary) 11%, transparent);
-}
-
 @keyframes detail-pulse {
   from {
     transform: scale(1);
