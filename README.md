@@ -83,7 +83,7 @@ sitede yoktur). Bu hesaplar ve şifre yalnız yerel denemeler içindir, canlıda
 | `pnpm db:migrate` | Şema değişikliğinden migration üretir ve uygular |
 | `pnpm db:deploy` | Bekleyen migration'ları uygular (yeni kurulum, sunucu) |
 | `pnpm db:seed` | Deneme verisini yükler (tekrar çalıştırmak güvenli) |
-| `pnpm db:demo` | Deneme ilanlarını kurar: `uye` hesabında İlanlarım'ın her sekmesi, `uye2`'de onay kuyruğu, ikisinde vitrini dolduran 18 fotoğraflı ilan. `--sifirla` ile baştan kurar |
+| `pnpm db:demo` | Deneme ilanlarını kurar: `uye` hesabında İlanlarım'ın her sekmesi, `uye2`'de onay kuyruğu, ikisinde vitrini dolduran 18 fotoğraflı ilan (üçünde aynı fotoğraftan yakın plan kesitlerle 2–5 fotoğraf). `--sifirla` ile baştan kurar (ilan numaraları değişir) |
 | `pnpm db:reset` | Veritabanını siler, yeniden kurar ve seed çalıştırır |
 | `pnpm db:studio` | Tabloları tarayıcıda gösterir |
 
@@ -95,4 +95,4 @@ Tarayıcı → Frontend (React, :5173) → /api/v1 → Backend (NestJS, :3000) �
 packages/shared: frontend ve backend'in ortak kullandığı doğrulama şemaları, roller, ilan durum makinesi
 ```
 
-Ayrıntılar ve kodlama kuralları: [GELISTIRME-KURALLARI.md](GELISTIRME-KURALLARI.md)
+Ayrıntılar ve kodlama kuralları: [docs/GELISTIRME-KURALLARI.md](docs/GELISTIRME-KURALLARI.md)
