@@ -98,11 +98,11 @@ export function AdminUsersPage() {
         {users.isPending ? (
           <ListSkeleton />
         ) : users.isError ? (
-          <div className="rounded-md border">
+          <div className="admin-box">
             <LoadError message={users.error.message} onRetry={() => void users.refetch()} />
           </div>
         ) : users.data.items.length === 0 ? (
-          <div className="rounded-md border">
+          <div className="admin-box">
             {page > 1 ? (
               <EmptyState icon={UsersIcon} title="Bu sayfada kayıt yok">
                 <Button asChild variant="outline" size="sm">
@@ -154,7 +154,7 @@ function UserList({ items, listSearch }: { items: AdminUserListItem[]; listSearc
   useRowKeys(list)
   return (
     <div className="@container">
-      <div className="overflow-hidden rounded-md border">
+      <div className="overflow-hidden admin-box">
         <div
           aria-hidden
           className="hidden items-center gap-3 border-b bg-surface px-4 py-2 text-xs font-medium text-muted-foreground @3xl:flex"
@@ -216,7 +216,7 @@ function UserList({ items, listSearch }: { items: AdminUserListItem[]; listSearc
 
 function ListSkeleton() {
   return (
-    <ul className="divide-y rounded-md border" aria-busy="true" aria-label="Yükleniyor">
+    <ul className="admin-box divide-y" aria-busy="true" aria-label="Yükleniyor">
       {Array.from({ length: 6 }, (_, i) => (
         <li key={i} className="flex items-center gap-3 px-4 py-3">
           <span className="size-8 animate-pulse rounded-full bg-muted" />

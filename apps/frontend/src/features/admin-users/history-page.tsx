@@ -53,7 +53,7 @@ export function AdminUserHistoryPage() {
         )}
       </PageHeader>
 
-      <section aria-label="İşlem kayıtları" className="@container overflow-hidden rounded-md border bg-card">
+      <section aria-label="İşlem kayıtları" className="@container overflow-hidden admin-box">
         {history.isPending ? (
           <ul className="divide-y" aria-busy="true" aria-label="Yükleniyor">
             {Array.from({ length: 5 }, (_, i) => (

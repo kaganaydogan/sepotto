@@ -134,7 +134,7 @@ function AdminShell({ me }: { me: SessionUser }) {
 
   return (
     <CrumbSlotContext.Provider value={crumbSlot}>
-      <div className="admin-shell flex min-h-svh bg-background" data-collapsed={menu.collapsed || undefined}>
+      <div className="admin-shell flex min-h-svh" data-collapsed={menu.collapsed || undefined}>
         {/* Klavye kullanıcıları menüyü atlayıp doğrudan içeriğe geçebilsin */}
         <a
           href="#icerik"
@@ -147,7 +147,7 @@ function AdminShell({ me }: { me: SessionUser }) {
         <div className="admin-rail-slot sticky top-0 z-30 hidden h-svh w-60 shrink-0 lg:block">
           <aside
             id="yonetim-menu"
-            className="admin-side absolute inset-y-0 left-0 w-full overflow-hidden border-r bg-sidebar text-sidebar-foreground"
+            className="admin-side absolute inset-y-0 left-0 w-full overflow-hidden bg-sidebar text-sidebar-foreground"
           >
             <Sidebar
               me={me}
@@ -159,7 +159,7 @@ function AdminShell({ me }: { me: SessionUser }) {
 
         {/* Telefon/tablet: soldan açılan çekmece */}
         <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-          <SheetContent side="left" className="w-72 bg-sidebar text-sidebar-foreground">
+          <SheetContent side="left" className="admin-sheet w-72 text-sidebar-foreground">
             <SheetTitle className="sr-only">Yönetim menüsü</SheetTitle>
             <SheetDescription className="sr-only">Yönetim bölümleri arasında geçiş yapın.</SheetDescription>
             <Sidebar me={me} dark={theme.dark} onNavigate={() => setMobileOpen(false)} />
@@ -167,8 +167,8 @@ function AdminShell({ me }: { me: SessionUser }) {
         </Sheet>
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-20 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/85">
-            <div className="relative flex h-14 items-center gap-2 px-4 sm:px-6 lg:px-8">
+          <header className="admin-bar sticky top-0 z-20 backdrop-blur">
+            <div className="relative flex h-14 items-center gap-2 px-4 sm:px-6 lg:px-9">
               <Button
                 variant="ghost"
                 size="icon-lg"
@@ -207,8 +207,8 @@ function AdminShell({ me }: { me: SessionUser }) {
             </div>
           </header>
 
-          {/* Panelin temel yazısı 14 px (önizleme A, karar #78): yoğun yönetim ekranı; geniş ekranda içerik 100rem'e kadar açılır */}
-          <main id="icerik" tabIndex={-1} className="flex-1 px-4 py-5 text-sm outline-none sm:px-6 lg:px-8 lg:py-7">
+          {/* Panelin temel yazısı 14 px (karar #78): yoğun yönetim ekranı; geniş ekranda içerik 100rem'e kadar açılır. Kenar boşluğu C (#80). */}
+          <main id="icerik" tabIndex={-1} className="flex-1 px-4 py-5 text-sm outline-none sm:px-6 lg:px-9 lg:py-8">
             <div className="mx-auto w-full max-w-[100rem]">
               <Outlet />
             </div>
@@ -277,7 +277,7 @@ function Sidebar({
                         'admin-nav-link relative flex h-9 items-center gap-3 rounded-md px-3 text-sm whitespace-nowrap transition-colors',
                         'focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
                         active
-                          ? 'bg-background font-semibold text-foreground ring-1 ring-sidebar-border before:absolute before:inset-y-2 before:-left-3 before:w-[3px] before:rounded-r-full before:bg-primary'
+                          ? 'admin-pill font-semibold text-foreground'
                           : 'font-medium text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-foreground',
                       )}
                     >
@@ -301,7 +301,7 @@ function Sidebar({
         ))}
       </nav>
 
-      <div className="admin-foot space-y-0.5 border-t p-3">
+      <div className="admin-foot space-y-0.5 p-3">
         {account}
         <Link
           to="/"

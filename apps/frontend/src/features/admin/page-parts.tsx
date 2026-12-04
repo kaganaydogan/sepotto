@@ -65,7 +65,7 @@ export function PageHeader({ title, description, children }: { title: string; de
   return (
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="space-y-1">
-        <h1 className="text-[1.375rem] leading-tight font-semibold tracking-[-0.02em]">{title}</h1>
+        <h1 className="text-[1.65rem] leading-tight font-[650] tracking-[-0.025em]">{title}</h1>
         {description && <p className="text-sm text-muted-foreground">{description}</p>}
       </div>
       {children && <div className="flex flex-wrap gap-2">{children}</div>}
@@ -181,7 +181,7 @@ export function EmptyState({
 }
 
 /**
- * Yönetim bölümü (karar #75, #78): ince çerçeve, gölgesiz, 6 px köşe; başlık + sayı + kısa açıklama, sağda tek eylem.
+ * Yönetim bölümü (karar #75, #78, #80): gri zeminde beyaz kutu, hafif gölge, 10 px köşe (`admin-box`); başlık + sayı + kısa açıklama, sağda tek eylem.
  * `count` bekleyen iş sayısıdır (petrol); `quietCount` bilgi amaçlıdır (gri), iş beklemediğini gösterir.
  */
 export function Panel({
@@ -205,11 +205,11 @@ export function Panel({
   children: React.ReactNode
 } & Omit<React.ComponentProps<'section'>, 'title'>) {
   return (
-    <section className={cn('min-w-0 rounded-md border bg-card', className)} {...rest}>
-      <header className="flex min-h-12 items-center justify-between gap-3 border-b px-4 py-2.5 sm:px-5">
+    <section className={cn('min-w-0 admin-box', className)} {...rest}>
+      <header className="flex min-h-12 items-center justify-between gap-3 border-b px-4 py-3.5 sm:px-5">
         {/* Başlığın adı yalnız başlık + sayı (ekran okuyucu "Onay bekleyen ilanlar 3" okur); açıklama başlığın dışında */}
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-          <h2 className="flex items-baseline gap-x-2 text-sm font-semibold">
+          <h2 className="flex items-baseline gap-x-2 text-[0.9375rem] font-semibold">
             {title}
             {count !== undefined && count > 0 && (
               <span className={cn('tabular-nums', quietCount ? 'text-muted-foreground' : 'text-primary')}>{count}</span>

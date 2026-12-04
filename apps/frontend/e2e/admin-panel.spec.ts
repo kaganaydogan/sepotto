@@ -45,7 +45,10 @@ test.describe('yönetici', () => {
     )
   })
 
-  test('zil veri gelmeden açılırsa: menü açıkken gelen ilk yanıt görülmüş sayılır; erken kapanırsa sayılmaz', async ({ page, createListing }) => {
+  test('zil veri gelmeden açılırsa: menü açıkken gelen ilk yanıt görülmüş sayılır; erken kapanırsa sayılmaz', async ({
+    page,
+    createListing,
+  }) => {
     await createListing({ title: `Geç zil ${uniq()}`, to: 'PENDING_REVIEW' })
     const seenPosts: string[] = []
     page.on('request', (r) => {
@@ -99,9 +102,7 @@ test.describe('yönetici', () => {
     await expect(page).toHaveURL('/yonetim/kullanicilar?durum=askida')
   })
 
-  test('yan menü: ☰ ile daralır (içerik genişler), üzerine gelince içeriğin üstüne açılır; tercih hatırlanır', async ({
-    page,
-  }) => {
+  test('yan menü: ☰ ile daralır (içerik genişler), üzerine gelince içeriğin üstüne açılır; tercih hatırlanır', async ({ page }) => {
     await page.setViewportSize({ width: 1366, height: 768 })
     await page.goto('/yonetim')
     const main = page.locator('main')
@@ -159,6 +160,68 @@ test.describe('yönetici', () => {
     expect((await bell.boundingBox())!.x).toBeLessThan((await toggle.boundingBox())!.x)
     await toggle.click()
     await expect(html).toHaveClass(/\bdark\b/)
+  })
+
+  test('görünüm C yalnız yönetimde (karar #80): gri zeminde beyaz kutular, seçili menü öğesi ve sekme beyaz hap, odak halkası görünür; site renkleri değişmez', async ({
+    page,
+  }) => {
+    const bg = (sel: string) =>
+      page
+        .locator(sel)
+        .first()
+        .evaluate((el) => getComputedStyle(el).backgroundColor)
+    // Sitenin renk değişkenleri ve zemini yönetime girmeden önce (yönetimden dönünce aynı kalmalı)
+    const siteColors = () =>
+      page.evaluate(() => {
+        const css = getComputedStyle(document.documentElement)
+        const vars = ['--background', '--card', '--sidebar', '--sidebar-accent', '--border'].map((v) => css.getPropertyValue(v).trim())
+        return [...vars, getComputedStyle(document.body).backgroundColor]
+      })
+    await page.goto('/')
+    const before = await siteColors()
+
+    await page.goto('/yonetim/ilanlar')
+    await expect(page.getByRole('heading', { level: 1, name: 'İlanlar' })).toBeVisible()
+    const canvas = await bg('.admin-shell')
+    const card = await bg('main .admin-box')
+    // Zemin kutudan farklı; yan menü de aynı zeminde (ara çizgisiz tek yüzey)
+    expect(canvas).not.toBe(card)
+    expect(await bg('#yonetim-menu')).toBe(canvas)
+    // Yönetimin değişkenleri yalnız iskelette: sitenin kökündeki yan menü / zemin değerleri yönetimdekinden farklı
+    const shellVars = await page
+      .locator('.admin-shell')
+      .evaluate((el) => ['--sidebar', '--sidebar-accent'].map((v) => getComputedStyle(el).getPropertyValue(v).trim()))
+    expect(before[2]).not.toBe(shellVars[0])
+    expect(before[3]).not.toBe(shellVars[1])
+    expect(before[5]).not.toBe(canvas)
+    // Seçili menü öğesi ve seçili durum sekmesi kutu renginde (beyaz hap), seçili olmayan sekme zemine karışır
+    expect(
+      await side(page)
+        .getByRole('link', { name: /^İlanlar/ })
+        .evaluate((el) => getComputedStyle(el).backgroundColor),
+    ).toBe(card)
+    const tabs = page.getByRole('navigation', { name: 'İlan durumu' })
+    expect(await tabs.locator('a[aria-current="page"]').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(card)
+    expect(
+      await tabs
+        .locator('a:not([aria-current])')
+        .first()
+        .evaluate((el) => getComputedStyle(el).backgroundColor),
+    ).not.toBe(card)
+
+    // Hap, klavye odak halkasını gizlemez (hap gölgesi yardımcı sınıfların altında kalır, WCAG 2.4.7)
+    const activeTab = tabs.locator('a[aria-current="page"]')
+    const shadow = () => activeTab.evaluate((el) => getComputedStyle(el).boxShadow)
+    const resting = await shadow()
+    await activeTab.focus()
+    await expect(activeTab).toBeFocused()
+    expect(await shadow()).not.toBe(resting)
+
+    // Siteye dönünce yönetimin renkleri kalmaz: site değişkenleri ve zemini girmeden önceki gibi
+    await side(page).getByRole('link', { name: 'Siteye dön' }).click()
+    await expect(page).toHaveURL('/')
+    await expect(page.locator('.admin-shell')).toHaveCount(0)
+    expect(await siteColors()).toEqual(before)
   })
 
   test('konum yolu üst çubukta; telefonda yerine bir üst sayfaya geri bağlantısı', async ({ page }) => {

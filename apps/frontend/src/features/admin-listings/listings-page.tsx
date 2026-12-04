@@ -126,11 +126,11 @@ export function AdminListingsPage() {
         {listings.isPending ? (
           <ListSkeleton />
         ) : listings.isError ? (
-          <div className="rounded-md border">
+          <div className="admin-box">
             <LoadError message={listings.error.message} onRetry={() => void listings.refetch()} />
           </div>
         ) : listings.data.items.length === 0 ? (
-          <div className="rounded-md border">
+          <div className="admin-box">
             {page > 1 ? (
               <EmptyState icon={ClipboardListIcon} title="Bu sayfada kayıt yok">
                 <Button asChild variant="outline" size="sm">
@@ -264,7 +264,7 @@ function ListingList({ items, listSearch, pendingTab }: { items: AdminListingLis
   useRowKeys(list)
   return (
     <div className="@container">
-      <div className="overflow-hidden rounded-md border">
+      <div className="overflow-hidden admin-box">
         <div
           aria-hidden
           className="hidden items-center gap-3 border-b bg-muted/40 px-4 py-2 text-xs font-medium text-muted-foreground @5xl:flex"
@@ -359,7 +359,7 @@ function ListingList({ items, listSearch, pendingTab }: { items: AdminListingLis
 
 function ListSkeleton() {
   return (
-    <ul className="divide-y rounded-md border" aria-busy="true" aria-label="Yükleniyor">
+    <ul className="admin-box divide-y" aria-busy="true" aria-label="Yükleniyor">
       {Array.from({ length: 6 }, (_, i) => (
         <li key={i} className="flex items-center gap-3 px-4 py-2.5">
           <span className="size-12 animate-pulse rounded-sm bg-muted" />

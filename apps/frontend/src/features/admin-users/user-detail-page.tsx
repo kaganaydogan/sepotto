@@ -47,7 +47,7 @@ export function AdminUserDetailPage() {
       {user.isPending ? (
         <DetailSkeleton />
       ) : user.isError ? (
-        <div className="rounded-md border bg-card">
+        <div className="admin-box">
           {isMissing(user.error) ? (
             <EmptyState icon={UserXIcon} title="Kullanıcı bulunamadı" description="Bağlantı hatalı olabilir veya kayıt artık yok.">
               <Button asChild variant="outline" size="sm">
@@ -106,10 +106,7 @@ function UserDetail({ user }: { user: AdminUserDetail }) {
             <div className="flex w-full gap-2 sm:w-auto">
               {hasListings && (
                 <Button asChild variant="outline" size="lg" className="h-9 flex-1 px-3.5 sm:flex-none">
-                  <Link
-                    to={`/yonetim/ilanlar?durum=tumu&sahip=${user.id}`}
-                    aria-label={`${fullName} hesabının ilanları`}
-                  >
+                  <Link to={`/yonetim/ilanlar?durum=tumu&sahip=${user.id}`} aria-label={`${fullName} hesabının ilanları`}>
                     <ListIcon aria-hidden /> İlanları
                   </Link>
                 </Button>
@@ -243,10 +240,10 @@ function DetailSkeleton() {
           <span className="block h-3.5 w-64 animate-pulse rounded bg-muted/70" />
         </span>
       </div>
-      <div className="h-36 animate-pulse rounded-md border bg-card" />
+      <div className="h-36 animate-pulse admin-box" />
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <div className="h-40 animate-pulse rounded-md border bg-card" />
-        <div className="h-40 animate-pulse rounded-md border bg-card" />
+        <div className="h-40 animate-pulse admin-box" />
+        <div className="h-40 animate-pulse admin-box" />
       </div>
     </div>
   )

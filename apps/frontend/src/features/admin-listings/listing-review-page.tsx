@@ -68,7 +68,7 @@ export function AdminListingReviewPage() {
       {listing.isPending ? (
         <DetailSkeleton />
       ) : listing.isError ? (
-        <div className="rounded-md border bg-card">
+        <div className="admin-box">
           {isMissing(listing.error) ? (
             <EmptyState
               icon={FileSearchIcon}
@@ -148,21 +148,13 @@ function Review({ listing, listHref, listSearch }: { listing: AdminListingDetail
     if (fromQueue) findNext()
   }
 
-  const categoryPath = listing.category
-    ? [listing.category.parentName, listing.category.name].filter(Boolean).join(' › ')
-    : 'Kategori yok'
+  const categoryPath = listing.category ? [listing.category.parentName, listing.category.name].filter(Boolean).join(' › ') : 'Kategori yok'
   const pending = listing.status === 'PENDING_REVIEW'
   const product = [listing.condition && ITEM_CONDITION_LABELS[listing.condition], listing.brand, listing.city].filter(Boolean)
   const canDecide = listing.allowedActions.length > 0
 
   const panel = (shortcuts: boolean) => (
-    <DecisionPanel
-      listing={listing}
-      autoNext={autoNext}
-      onAutoNextChange={changeAutoNext}
-      onDecided={onDecided}
-      shortcuts={shortcuts}
-    />
+    <DecisionPanel listing={listing} autoNext={autoNext} onAutoNextChange={changeAutoNext} onDecided={onDecided} shortcuts={shortcuts} />
   )
 
   return (
@@ -230,9 +222,7 @@ function Review({ listing, listHref, listSearch }: { listing: AdminListingDetail
               <Highlighted text={listing.title} />
             </h1>
             <p className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-muted-foreground">
-              <span className="text-lg font-semibold text-foreground tabular-nums">
-                {formatPrice(listing.price, listing.currency)}
-              </span>
+              <span className="text-lg font-semibold text-foreground tabular-nums">{formatPrice(listing.price, listing.currency)}</span>
               {product.length > 0 && <span>{product.join(' · ')}</span>}
               <span className="tabular-nums">İlan no {listing.number}</span>
               <span>
@@ -301,9 +291,7 @@ function Review({ listing, listHref, listSearch }: { listing: AdminListingDetail
           <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
             <SheetContent side="bottom" className="max-h-[90svh] overflow-y-auto bg-background p-0 lg:hidden">
               <SheetTitle className="border-b px-4 py-3.5 text-base">Karar ver</SheetTitle>
-              <SheetDescription className="sr-only">
-                {listing.title} için karar seçin; ret ve kaldırmada gerekçe yazın.
-              </SheetDescription>
+              <SheetDescription className="sr-only">{listing.title} için karar seçin; ret ve kaldırmada gerekçe yazın.</SheetDescription>
               {panel(false)}
             </SheetContent>
           </Sheet>
@@ -349,7 +337,10 @@ function PhotoGrid({ listing }: { listing: AdminListingDetail }) {
   const photos = listing.photos
   if (photos.length === 0) {
     return (
-      <section aria-label="Fotoğraflar" className="grid aspect-[3/1] place-items-center rounded-md border bg-muted/40 text-sm text-muted-foreground">
+      <section
+        aria-label="Fotoğraflar"
+        className="grid aspect-[3/1] place-items-center rounded-md border bg-muted/40 text-sm text-muted-foreground"
+      >
         <span className="flex items-center gap-2">
           <ImageIcon className="size-4" aria-hidden /> Bu ilanda fotoğraf yok
         </span>
@@ -359,7 +350,12 @@ function PhotoGrid({ listing }: { listing: AdminListingDetail }) {
   return (
     <section aria-label="Fotoğraflar">
       {/* 1 fotoğraf tek, 2 fotoğraf yan yana eşit; 3 ve üstünde kapak büyük (2×2), diğerleri yanında */}
-      <ul className={cn('grid gap-2', photos.length === 1 ? 'grid-cols-1' : photos.length === 2 ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-3')}>
+      <ul
+        className={cn(
+          'grid gap-2',
+          photos.length === 1 ? 'grid-cols-1' : photos.length === 2 ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-3',
+        )}
+      >
         {photos.map((p, n) => (
           <li key={p.id} className={cn(n === 0 && photos.length > 2 && 'col-span-2 row-span-2')}>
             <button
@@ -404,7 +400,9 @@ type Check = { tone: 'ok' | 'warn' | 'bad'; title: string; detail: string }
  * ya da silinen ilanın eski reddi de sayılır). Yayındaki ilan düzenlenip yeniden onaya düştüyse değişenler de burada.
  */
 function AutoChecks({ listing, categoryPath }: { listing: AdminListingDetail; categoryPath: string }) {
-  const contacts = contactFields(listing).flatMap((f) => findContactInfo(f.text).map((m) => `${f.label}: ${m.kind === 'phone' ? 'telefon' : 'e-posta'}`))
+  const contacts = contactFields(listing).flatMap((f) =>
+    findContactInfo(f.text).map((m) => `${f.label}: ${m.kind === 'phone' ? 'telefon' : 'e-posta'}`),
+  )
   const c = listing.owner.past
   const last = listing.history[0]
   const checks: Check[] = []
@@ -459,7 +457,11 @@ function AutoChecks({ listing, categoryPath }: { listing: AdminListingDetail; ca
   }
   checks.push(
     c.removed > 0
-      ? { tone: 'warn', title: `Satıcının ${c.removed} ilanı kaldırılmış`, detail: 'Tekrarlayan ihlal olabilir; satıcının ilanlarına bakın.' }
+      ? {
+          tone: 'warn',
+          title: `Satıcının ${c.removed} ilanı kaldırılmış`,
+          detail: 'Tekrarlayan ihlal olabilir; satıcının ilanlarına bakın.',
+        }
       : c.rejected > 0
         ? { tone: 'ok', title: `Satıcının ${c.rejected} ilanı reddedilmiş`, detail: 'Kaldırılmış ilanı yok.' }
         : { tone: 'ok', title: 'Satıcının geçmişinde ret veya kaldırma yok', detail: 'Önceki kararlarda sorun görünmüyor.' },
@@ -635,7 +637,7 @@ function OwnerCard({ listing, isAdmin }: { listing: AdminListingDetail; isAdmin:
 /** Yasaklı ilanlar (karar #4): onay bekleyende açık gelir */
 function RulesCard({ open }: { open: boolean }) {
   return (
-    <details open={open} className="group rounded-md border">
+    <details open={open} className="group admin-box">
       <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-semibold select-none [&::-webkit-details-marker]:hidden">
         <ShieldAlertIcon className="size-4 text-muted-foreground" aria-hidden /> Yasaklı ilanlar
         <ChevronRightIcon className="ml-auto size-4 text-muted-foreground transition-transform group-open:rotate-90" aria-hidden />
@@ -650,8 +652,8 @@ function RulesCard({ open }: { open: boolean }) {
           ))}
         </ul>
         <p className="text-xs text-muted-foreground">
-          Yasaklı içerik → <strong className="font-medium text-foreground">Yayından Kaldır</strong> (kesin). Düzeltilebilir
-          eksik → <strong className="font-medium text-foreground">Reddet</strong>.
+          Yasaklı içerik → <strong className="font-medium text-foreground">Yayından Kaldır</strong> (kesin). Düzeltilebilir eksik →{' '}
+          <strong className="font-medium text-foreground">Reddet</strong>.
         </p>
       </div>
     </details>
@@ -659,13 +661,7 @@ function RulesCard({ open }: { open: boolean }) {
 }
 
 /** Karar verilemeyen durumlarda kartta görünen açıklama: kendi ilanı veya son karar + gerekçe. */
-function FinalState({
-  listing,
-  lastDecision,
-}: {
-  listing: AdminListingDetail
-  lastDecision: ListingHistoryEntry | undefined
-}) {
+function FinalState({ listing, lastDecision }: { listing: AdminListingDetail; lastDecision: ListingHistoryEntry | undefined }) {
   if (listing.isOwnListing) {
     return (
       <p className="flex gap-2 rounded-lg bg-muted/60 px-3 py-2.5 text-sm text-muted-foreground">
@@ -803,9 +799,7 @@ function HistoryTimeline({ entries }: { entries: ListingHistoryEntry[] }) {
                     <ArrowRightIcon className="size-3" aria-label="durumundan" />
                   </>
                 )}
-                <span className="rounded bg-muted px-1.5 py-0.5 font-medium text-foreground">
-                  {LISTING_STATUS_LABELS[e.toStatus]}
-                </span>
+                <span className="rounded bg-muted px-1.5 py-0.5 font-medium text-foreground">{LISTING_STATUS_LABELS[e.toStatus]}</span>
               </p>
               {e.reason && (
                 <blockquote className="rounded-lg border bg-muted/40 px-3 py-2 text-sm break-words whitespace-pre-line">
@@ -880,7 +874,7 @@ function Card({
   children: React.ReactNode
 }) {
   return (
-    <section aria-label={title} className={cn('overflow-hidden rounded-md border bg-card', className)}>
+    <section aria-label={title} className={cn('overflow-hidden admin-box', className)}>
       <header className="flex flex-wrap items-center gap-x-2 gap-y-0.5 border-b bg-muted/30 px-4 py-2.5">
         {Icon && <Icon className="size-4 text-muted-foreground" aria-hidden />}
         <h2 className="text-sm font-semibold">{title}</h2>
@@ -894,14 +888,14 @@ function Card({
 function DetailSkeleton() {
   return (
     <div className="space-y-5" aria-busy="true" aria-label="Yükleniyor">
-      <div className="space-y-3 rounded-md border bg-card p-6">
+      <div className="space-y-3 admin-box p-6">
         <span className="block h-5 w-40 animate-pulse rounded-full bg-muted" />
         <span className="block h-7 w-96 max-w-full animate-pulse rounded bg-muted" />
         <span className="block h-7 w-32 animate-pulse rounded bg-muted/70" />
       </div>
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="aspect-[4/3] animate-pulse rounded-md border bg-card" />
-        <div className="h-96 animate-pulse rounded-md border bg-card" />
+        <div className="aspect-[4/3] animate-pulse admin-box" />
+        <div className="h-96 animate-pulse admin-box" />
       </div>
     </div>
   )

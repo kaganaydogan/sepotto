@@ -12,12 +12,7 @@ import {
   PencilIcon,
   PlusIcon,
 } from 'lucide-react'
-import {
-  CATEGORY_FIELDS_MAX,
-  FIELD_TYPE_LABELS,
-  type AdminCategoryDetail,
-  type AdminCategoryField,
-} from '@sepotto/shared'
+import { CATEGORY_FIELDS_MAX, FIELD_TYPE_LABELS, type AdminCategoryDetail, type AdminCategoryField } from '@sepotto/shared'
 import { ApiRequestError } from '@/lib/api'
 import { Breadcrumb, EmptyState, LoadError } from '@/features/admin/page-parts'
 import { Button } from '@/components/ui/button'
@@ -34,13 +29,7 @@ import { reportActionError } from './actions'
 import { CategoryNameDialog, ConfirmDialog, MoveCategoryDialog, type ConfirmCopy, type NameDialogMode } from './dialogs'
 import { FieldDialog } from './field-dialog'
 import { categoryStatusCopy, fieldStatusCopy } from './status-copy'
-import {
-  useCategoryDetail,
-  useRefreshCategories,
-  useReorderField,
-  useSetCategoryActive,
-  useSetFieldActive,
-} from './queries'
+import { useCategoryDetail, useRefreshCategories, useReorderField, useSetCategoryActive, useSetFieldActive } from './queries'
 
 /** Ana kategori seçili olarak liste adresi */
 const listHref = (rootId: string) => `/yonetim/kategoriler?ana=${encodeURIComponent(rootId)}`
@@ -55,12 +44,16 @@ export function AdminCategoryDetailPage() {
 
   if (category.isPending) return <DetailSkeleton />
   if (category.isError) {
-    const notFound =
-      category.error instanceof ApiRequestError && (category.error.status === 404 || category.error.status === 400)
+    const notFound = category.error instanceof ApiRequestError && (category.error.status === 404 || category.error.status === 400)
     return (
       <div className="space-y-6">
-        <Breadcrumb items={[{ label: 'Yönetim', to: '/yonetim' }, { label: 'Kategoriler', to: '/yonetim/kategoriler' }]} />
-        <section className="rounded-md border bg-card">
+        <Breadcrumb
+          items={[
+            { label: 'Yönetim', to: '/yonetim' },
+            { label: 'Kategoriler', to: '/yonetim/kategoriler' },
+          ]}
+        />
+        <section className="admin-box">
           {notFound ? (
             <EmptyState icon={FolderSearchIcon} title="Kategori bulunamadı" description="Bağlantı hatalı olabilir.">
               <Button asChild variant="outline" size="sm">
@@ -78,13 +71,7 @@ export function AdminCategoryDetailPage() {
   return <SubcategoryDetail category={category.data} parent={category.data.parent} />
 }
 
-function SubcategoryDetail({
-  category,
-  parent,
-}: {
-  category: AdminCategoryDetail
-  parent: NonNullable<AdminCategoryDetail['parent']>
-}) {
+function SubcategoryDetail({ category, parent }: { category: AdminCategoryDetail; parent: NonNullable<AdminCategoryDetail['parent']> }) {
   const setActive = useSetCategoryActive()
   const setFieldActive = useSetFieldActive(category.id)
 
@@ -159,7 +146,8 @@ function SubcategoryDetail({
               size="sm"
               onClick={askCategoryStatus}
               className={cn(
-                category.isActive && 'border-destructive/40 text-destructive-strong hover:bg-destructive-soft hover:text-destructive-strong',
+                category.isActive &&
+                  'border-destructive/40 text-destructive-strong hover:bg-destructive-soft hover:text-destructive-strong',
               )}
             >
               {category.isActive ? <EyeOffIcon aria-hidden /> : <EyeIcon aria-hidden />}
@@ -220,7 +208,7 @@ function FieldsPanel({
   const full = category.fields.length >= CATEGORY_FIELDS_MAX
 
   return (
-    <section aria-labelledby="ozel-alanlar" className="overflow-hidden rounded-md border bg-card">
+    <section aria-labelledby="ozel-alanlar" className="overflow-hidden admin-box">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 sm:px-5">
         <div className="min-w-48 flex-1 space-y-0.5">
           <h2 id="ozel-alanlar" className="text-sm font-semibold">
@@ -324,7 +312,7 @@ function FieldsPanel({
 function FormPreview({ category, parentName }: { category: AdminCategoryDetail; parentName: string }) {
   const active = category.fields.filter((f) => f.isActive)
   return (
-    <aside aria-labelledby="onizleme" className="rounded-md border bg-card xl:sticky xl:top-20">
+    <aside aria-labelledby="onizleme" className="admin-box xl:sticky xl:top-20">
       <div className="flex items-start gap-3 border-b px-4 py-3">
         <MonitorSmartphoneIcon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
         <div className="space-y-0.5">

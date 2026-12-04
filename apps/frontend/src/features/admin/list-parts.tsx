@@ -21,26 +21,25 @@ export interface StatusTab {
 }
 
 /**
- * Durum sekmeleri: gerçek bağlantılar (yeni sekmede açılabilir, adres paylaşılabilir). Telefonda yana kayar (sağdaki solma
+ * Durum sekmeleri (görünüm C, karar #80: hap; seçili olan beyaz kutu): gerçek bağlantılar (yeni sekmede açılabilir, adres paylaşılabilir). Telefonda yana kayar (sağdaki solma
  * devamı olduğunu gösterir); tablet ve üstünde sığmayan alta iner.
  */
 export function StatusTabs({ label, tabs }: { label: string; tabs: StatusTab[] }) {
   return (
     <nav
       aria-label={label}
-      className="overflow-x-auto border-b [scrollbar-width:none] max-md:[mask-image:linear-gradient(to_right,black_80%,transparent)]"
+      className="overflow-x-auto p-0.5 [scrollbar-width:none] max-md:[mask-image:linear-gradient(to_right,black_80%,transparent)]"
     >
-      <ul className="flex w-max min-w-full gap-x-6 md:w-auto md:flex-wrap">
+      <ul className="flex w-max min-w-full gap-1.5 md:w-auto md:flex-wrap">
         {tabs.map((t) => (
           <li key={t.key}>
             <Link
               to={t.href}
               aria-current={t.active ? 'page' : undefined}
               className={cn(
-                'relative flex h-11 items-center gap-1.5 text-sm font-medium whitespace-nowrap transition-colors',
-                'focus-visible:bg-muted focus-visible:outline-none',
-                'after:absolute after:inset-x-0 after:-bottom-px after:h-0.5',
-                t.active ? 'text-foreground after:bg-foreground' : 'text-muted-foreground after:bg-transparent hover:text-foreground',
+                'flex h-11 items-center gap-1.5 rounded-lg px-3 text-sm font-medium whitespace-nowrap transition-colors md:h-9',
+                'focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                t.active ? 'admin-pill text-foreground' : 'text-muted-foreground hover:bg-sidebar-accent hover:text-foreground',
               )}
             >
               {t.label}

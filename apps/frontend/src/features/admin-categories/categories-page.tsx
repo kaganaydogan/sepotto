@@ -139,11 +139,11 @@ export function AdminCategoriesPage() {
       {tree.isPending ? (
         <PanesSkeleton />
       ) : tree.isError ? (
-        <section className="rounded-md border bg-card">
+        <section className="admin-box">
           <LoadError message={tree.error.message} onRetry={() => void tree.refetch()} />
         </section>
       ) : all.length === 0 ? (
-        <section className="rounded-md border bg-card">
+        <section className="admin-box">
           <EmptyState
             icon={FolderTreeIcon}
             title="Henüz kategori yok"
@@ -159,7 +159,7 @@ export function AdminCategoriesPage() {
           {/* Ana kategoriler. Telefonda bir ana kategori seçiliyse gizlenir (alt kategoriler görünür). */}
           <section
             aria-labelledby="ana-kategoriler"
-            className={cn('overflow-hidden rounded-md border bg-card lg:sticky lg:top-20', chosen && 'max-lg:hidden')}
+            className={cn('overflow-hidden admin-box lg:sticky lg:top-20', chosen && 'max-lg:hidden')}
           >
             <div className="flex min-h-12 items-center justify-between gap-3 border-b px-4 py-2">
               <h2 id="ana-kategoriler" className="text-sm font-semibold">
@@ -202,7 +202,7 @@ export function AdminCategoriesPage() {
               open={open}
             />
           ) : (
-            <section className="rounded-md border bg-card max-lg:hidden">
+            <section className="admin-box max-lg:hidden">
               <EmptyState icon={FolderTreeIcon} title={filter === 'aktif' ? 'Aktif kategori yok' : 'Pasif kategori yok'} />
             </section>
           )}
@@ -239,7 +239,7 @@ export function AdminCategoriesPage() {
 /** Durum süzgeci (Tümü / Aktif / Pasif): adreste durur; sayılar ana ve alt kategoriler birlikte. */
 function FilterSwitch({ filter, counts, hrefFor }: { filter: Filter; counts: Record<Filter, number>; hrefFor: (f: Filter) => string }) {
   return (
-    <nav aria-label="Durum süzgeci" className="inline-flex overflow-hidden rounded-md border">
+    <nav aria-label="Durum süzgeci" className="inline-flex overflow-hidden rounded-md border bg-card">
       {FILTERS.map((f) => {
         const active = f.slug === filter
         return (
@@ -305,8 +305,7 @@ function RootItem({ root, selected, href }: { root: AdminCategoryNode; selected:
  * Alt kategori sütunları (listenin kendi genişliğine göre `@2xl`): Alt kategori | Özel alanlar | İlan | Yayında | Durum.
  * Dar alanda satır kart düzenine döner.
  */
-const CHILD_COLUMNS =
-  '@2xl:grid @2xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_3.5rem_4.5rem_8.5rem] @2xl:items-center @2xl:gap-4'
+const CHILD_COLUMNS = '@2xl:grid @2xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_3.5rem_4.5rem_8.5rem] @2xl:items-center @2xl:gap-4'
 
 function RootPanel({
   root,
@@ -335,13 +334,10 @@ function RootPanel({
   open: Openers
 }) {
   return (
-    <section aria-labelledby="secili-ana-kategori" className={cn('@container overflow-hidden rounded-md border bg-card', className)}>
+    <section aria-labelledby="secili-ana-kategori" className={cn('@container overflow-hidden admin-box', className)}>
       {/* Ana kategorinin kendisi: adı, durumu, sayıları, işlemleri */}
       <div className="border-b px-4 py-3.5 sm:px-5">
-        <Link
-          to={backHref}
-          className="mb-2.5 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground lg:hidden"
-        >
+        <Link to={backHref} className="mb-2.5 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground lg:hidden">
           <ChevronLeftIcon className="size-4" aria-hidden /> Ana kategoriler
         </Link>
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -569,12 +565,12 @@ function ToggleItem({ isActive, onSelect }: { isActive: boolean; onSelect: () =>
 function PanesSkeleton() {
   return (
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,19rem)_minmax(0,1fr)]" aria-busy="true" aria-label="Yükleniyor">
-      <div className="space-y-1.5 rounded-md border bg-card p-2">
+      <div className="space-y-1.5 admin-box p-2">
         {[0, 1, 2, 3, 4].map((i) => (
           <div key={i} className="h-11 animate-pulse rounded-md bg-muted" />
         ))}
       </div>
-      <div className="space-y-3 rounded-md border bg-card p-5 max-lg:hidden">
+      <div className="space-y-3 admin-box p-5 max-lg:hidden">
         <div className="h-6 w-40 animate-pulse rounded bg-muted" />
         {[0, 1, 2].map((i) => (
           <div key={i} className="h-10 animate-pulse rounded-md bg-muted" />

@@ -1,4 +1,31 @@
 /*
+ * Yönetim paneli görünümü C · Kartlı (karar #80): gri zemin (yan menü ve üst
+ * çubuk dahil, ara çizgi yok), beyaz kutular hafif gölgeli 10 px köşe, seçili menü öğesi ve durum sekmesi beyaz hap.
+ * Yalnız görsel katman. Renkler index.css'te (--admin-*); sitenin değişkenleri yalnız .admin-shell içinde değişir, site etkilenmez.
+ * Açık temada yeşilimsi gri zemin; koyu temada #78'deki nötr gri (kutular zeminden bir ton açık: --card).
+ */
+.admin-shell {
+  --sidebar: var(--admin-canvas);
+  --sidebar-accent: var(--admin-hover);
+  background: var(--admin-canvas);
+}
+/* Telefon çekmecesi iskeletin dışında (portal) açılır: aynı zemin */
+.admin-sheet {
+  --sidebar-accent: var(--admin-hover);
+  background: var(--admin-canvas);
+}
+/* Yapışkan üst şerit: bulanıklaştırma varsa hafif saydam, yoksa altındaki yazı karışmasın diye opak */
+.admin-bar {
+  background: var(--admin-canvas);
+}
+@supports (backdrop-filter: blur(0)) {
+  .admin-bar {
+    background: color-mix(in oklch, var(--admin-canvas) 88%, transparent);
+  }
+}
+/* Kutu (`admin-box`) ve hap (`admin-pill`) index.css'te, Tailwind'in bileşen katmanında (yardımcı sınıflar onları ezebilsin). */
+
+/*
  * Yönetim yan menüsünün dar şeridi (karar #78; AdminLTE'deki hamburger davranışı). Yalnız geniş ekranda (64rem ve üstü):
  * ☰ ile menü 4rem'lik simge şeridine iner, içerik genişler. Şeridin üzerine gelince, klavyeyle içine girilince ya da içindeki
  * hesap menüsü açıkken menü İÇERİĞİN ÜSTÜNE açılır; altındaki sayfa kaymaz (menünün yeri `.admin-rail-slot` sabit kalır).
@@ -56,9 +83,6 @@
     & .admin-nav-link {
       justify-content: center;
       padding-inline: 0;
-    }
-    & .admin-nav-link::before {
-      left: -0.5rem;
     }
     /* Bekleyen iş sayısı simgenin köşesinde küçük rozet */
     & .admin-nav-count {
