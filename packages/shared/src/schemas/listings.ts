@@ -70,6 +70,36 @@ const brandField = z.preprocess(
     .nullable(),
 );
 
+// ───────────────────────── Kargo, fatura, garanti (karar #81) ─────────────────────────
+
+/**
+ * Kargoyu kim öder: satıcı ("Ücretsiz kargo") ya da alıcı (ilanda yazan sabit ücret). Gerçek kargo entegrasyonu yoktur (karar #64);
+ * ücret sipariş özetine eklenir. Yayındaki ilanda kargo değişirse fiyat gibi yeniden onaya gider: düşük fiyat + yüksek
+ * kargo ile aldatma moderatörden kaçmasın.
+ */
+export const SHIPPING_PAYERS = ['SELLER', 'BUYER'] as const;
+export type ShippingPayer = (typeof SHIPPING_PAYERS)[number];
+export const SHIPPING_PAYER_LABELS: Record<ShippingPayer, string> = { SELLER: 'Ücretsiz kargo', BUYER: 'Alıcı öder' };
+/** Alıcının ödediği kargo ücreti (TL). Veritabanında da aynı sınır var (migration'daki CHECK). */
+export const SHIPPING_FEE_MIN = 1;
+export const SHIPPING_FEE_MAX = 2_000;
+
+/** Ücret yalnız alıcı öderken anlamlıdır: satıcı öderse yazılmış ücret atılır (form iki seçenek arasında gidip gelebilir). */
+export const shippingFeeFor = (payer: ShippingPayer, fee: number | null): number | null => (payer === 'BUYER' ? fee : null);
+
+/** Ürünün garantisi (isteğe bağlı; boşsa ilanda görünmez). Bitiş tarihi sorulmaz: satıcının formu kısa kalsın. */
+export const WARRANTY_STATUSES = ['NONE', 'ACTIVE', 'EXPIRED'] as const;
+export type WarrantyStatus = (typeof WARRANTY_STATUSES)[number];
+export const WARRANTY_LABELS: Record<WarrantyStatus, string> = { NONE: 'Yok', ACTIVE: 'Devam ediyor', EXPIRED: 'Bitti' };
+/** Fatura: var / yok; boş (`null`) = satıcı belirtmedi, ilanda görünmez */
+export const invoiceLabel = (hasInvoice: boolean) => (hasInvoice ? 'Var' : 'Yok');
+
+/** "Ücretsiz kargo" ya da "Kargo 120 TL (alıcı öder)" */
+export function formatShipping(payer: ShippingPayer, fee: number | null): string {
+  if (payer === 'SELLER') return SHIPPING_PAYER_LABELS.SELLER;
+  return fee === null ? 'Kargo ücreti alıcıya ait' : `Kargo ${formatPrice(fee, 'TRY')} (alıcı öder)`;
+}
+
 const stockField = z
   .number({ error: 'Stok sayı olmalı' })
   .int('Stok tam sayı olmalı')
@@ -145,6 +175,17 @@ export const listingDraftSchema = z.object({
   condition: z.enum(ITEM_CONDITIONS, { error: 'Ürün durumunu seçin' }).nullable().default(null),
   brand: brandField.default(null),
   city: z.enum(CITY_NAMES, { error: 'Listeden bir şehir seçin' }).nullable().default(null),
+  shippingPayer: z.enum(SHIPPING_PAYERS, { error: 'Kargoyu kimin ödeyeceğini seçin' }).default('SELLER'),
+  /** Yalnız alıcı öderken saklanır (`shippingFeeFor`); onaya gönderirken alıcı öderse zorunlu */
+  shippingFee: z
+    .number({ error: 'Kargo ücreti sayı olmalı' })
+    .min(SHIPPING_FEE_MIN, `Kargo ücreti en az ${SHIPPING_FEE_MIN} TL olmalı`)
+    .max(SHIPPING_FEE_MAX, `Kargo ücreti en fazla ${SHIPPING_FEE_MAX.toLocaleString('tr-TR')} TL olabilir`)
+    .refine(hasAtMostTwoDecimals, 'Kargo ücretinde en fazla iki ondalık hane olabilir')
+    .nullable()
+    .default(null),
+  hasInvoice: z.boolean({ error: 'Fatura var ya da yok olmalı' }).nullable().default(null),
+  warranty: z.enum(WARRANTY_STATUSES, { error: 'Garanti durumunu listeden seçin' }).nullable().default(null),
   /** Taslakta da yazılır. Yayındaki ilanın stoğu formdan değil, ayrı uçtan değişir (`updateStockSchema`). */
   stock: stockField.default(1),
   attributes: z.record(z.string().max(60), attributeValue, { error: 'Özel alanlar geçersiz' }).default({}),
@@ -223,6 +264,9 @@ export const LISTING_CHANGES = [
   'condition',
   'brand',
   'city',
+  'shipping',
+  'invoice',
+  'warranty',
   'attributes',
   'cover',
   'photos',
@@ -236,6 +280,9 @@ export const LISTING_CHANGE_LABELS: Record<ListingChange, string> = {
   condition: 'Ürün durumu',
   brand: 'Marka',
   city: 'Şehir',
+  shipping: 'Kargo',
+  invoice: 'Fatura',
+  warranty: 'Garanti',
   attributes: 'Özellikler',
   cover: 'Kapak fotoğrafı',
   photos: 'Fotoğraflar',
@@ -251,6 +298,11 @@ export interface ListingContent {
   condition: ItemCondition | null;
   brand: string | null;
   city: string | null;
+  shippingPayer: ShippingPayer;
+  /** Satıcı öderken `null` (`shippingFeeFor` ile sadeleşmiş olmalı) */
+  shippingFee: number | null;
+  hasInvoice: boolean | null;
+  warranty: WarrantyStatus | null;
   attributes: Record<string, unknown>;
   photoIds: readonly string[];
 }
@@ -276,6 +328,9 @@ export function listingChanges(
   // Marka yazımı ("apple" → "Apple") da değişikliktir: ilanda görünen yazı değişir
   if ((before.brand ?? '') !== (after.brand ?? '')) changes.push('brand');
   if (before.city !== after.city) changes.push('city');
+  if (before.shippingPayer !== after.shippingPayer || money(before.shippingFee) !== money(after.shippingFee)) changes.push('shipping');
+  if (before.hasInvoice !== after.hasInvoice) changes.push('invoice');
+  if (before.warranty !== after.warranty) changes.push('warranty');
   const active = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).filter(([k]) => fieldKeys.includes(k)));
   if (stableAttributes(active(before.attributes)) !== stableAttributes(active(after.attributes))) changes.push('attributes');
 
@@ -297,11 +352,14 @@ export function describeListingChanges(
   after: ListingContent,
   fieldKeys: readonly string[],
 ): string[] {
-  return listingChanges(before, after, fieldKeys).map((c) =>
-    c === 'price'
-      ? `Fiyat (${formatPrice(before.price, before.currency as Currency)} → ${formatPrice(after.price, after.currency as Currency)})`
-      : LISTING_CHANGE_LABELS[c],
-  );
+  return listingChanges(before, after, fieldKeys).map((c) => {
+    if (c === 'price')
+      return `Fiyat (${formatPrice(before.price, before.currency as Currency)} → ${formatPrice(after.price, after.currency as Currency)})`;
+    // Kargo da para: moderatör eski ve yeni tutarı görsün (düşük fiyat + yüksek kargo)
+    if (c === 'shipping')
+      return `Kargo (${formatShipping(before.shippingPayer, before.shippingFee)} → ${formatShipping(after.shippingPayer, after.shippingFee)})`;
+    return LISTING_CHANGE_LABELS[c];
+  });
 }
 
 /** Boş değerler atılır, anahtar sırası önemsizdir: {b:1,a:2,c:null} ile {a:2,b:1} aynı. */
@@ -382,6 +440,8 @@ export interface ListingForSubmit {
   currency?: string;
   condition: string | null;
   city: string | null;
+  shippingPayer: ShippingPayer;
+  shippingFee: number | null;
   /** Yayındaki ilanın düzenlemesinde verilmez: stok ayrı uçtan değişir ve yeniden onaya bağlı değildir */
   stock?: number;
   attributes: Record<string, unknown>;
@@ -420,6 +480,7 @@ export function checkListingForSubmit(
   if (!l.city) errors.city = ['Şehir seçin'];
   // Kayıtlı değer de 81 il listesinden olmalı (form ve şema zaten listeden yazar; eski ya da elle bozulmuş kayıt geçmesin)
   else if (!cityByName(l.city)) errors.city = ['Şehri listeden seçin'];
+  if (l.shippingPayer === 'BUYER' && l.shippingFee === null) errors.shippingFee = ['Kargo ücretini girin'];
   if (l.stock !== undefined && l.stock < 1) errors.stock = ['Satışa çıkacak ilanda stok en az 1 olmalı'];
 
   if (l.photoCount < 1) errors.photos = ['En az bir fotoğraf ekleyin'];
@@ -466,6 +527,10 @@ export interface MyListing {
   condition: ItemCondition | null;
   brand: string | null;
   city: string | null;
+  shippingPayer: ShippingPayer;
+  shippingFee: number | null;
+  hasInvoice: boolean | null;
+  warranty: WarrantyStatus | null;
   stock: number;
   attributes: Record<string, AttributeValue>;
   /** Sıralı; ilk eleman 1. fotoğraf ve aynı zamanda kapaktır (`isCover`). */

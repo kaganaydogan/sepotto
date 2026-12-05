@@ -1,6 +1,14 @@
 import { useState } from 'react'
 import { ImageIcon } from 'lucide-react'
-import { ITEM_CONDITION_LABELS, formatPrice, type CategoryFieldOption, type ListingPhotoView } from '@sepotto/shared'
+import {
+  ITEM_CONDITION_LABELS,
+  WARRANTY_LABELS,
+  formatPrice,
+  formatShipping,
+  invoiceLabel,
+  type CategoryFieldOption,
+  type ListingPhotoView,
+} from '@sepotto/shared'
 import { cn } from '@/lib/utils'
 import { formatAttribute, parsePrice, type ListingFormValues } from './form-model'
 
@@ -24,6 +32,8 @@ export function PreviewStep({ values, fields, categoryPath, photos, listingNumbe
   const [index, setIndex] = useState(0)
   const current = photos[Math.min(index, photos.length - 1)]
   const price = parsePrice(values.price)
+  const fee = values.shippingPayer === 'BUYER' ? parsePrice(values.shippingFee) : null
+  const shippingFee = typeof fee === 'number' ? fee : null
   const phone = device === 'phone'
   // Ürün bilgisi (karar #69) önce, sonra kategoriye özel alanlar
   const details = [
@@ -31,6 +41,10 @@ export function PreviewStep({ values, fields, categoryPath, photos, listingNumbe
     { label: 'Ürün durumu', value: values.condition ? ITEM_CONDITION_LABELS[values.condition] : null },
     { label: 'Marka', value: values.brand.trim() || null },
     ...fields.map((f) => ({ label: f.label, value: formatAttribute(f, values.attributes[f.key] ?? null) })),
+    // Fatura ve garanti boşsa ilanda görünmez (karar #81)
+    { label: 'Fatura', value: values.hasInvoice === null ? null : invoiceLabel(values.hasInvoice) },
+    { label: 'Garanti', value: values.warranty ? WARRANTY_LABELS[values.warranty] : null },
+    { label: 'Kargo', value: formatShipping(values.shippingPayer, shippingFee) },
     { label: 'Şehir', value: values.city },
     ...(showStock ? [{ label: 'Stok', value: values.stock.trim() ? `${values.stock.trim()} adet` : null }] : []),
   ].filter((d): d is { label: string; value: string } => d.value !== null)

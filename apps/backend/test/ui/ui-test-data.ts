@@ -293,6 +293,8 @@ async function setup(dir: string, ownerPid: number) {
         passwordHash,
         role: roles[key],
         status: pending.includes(key) ? 'PENDING' : 'ACTIVE',
+        // Aktif hesaplar e-postasını doğrulamış üyedir (satıcı rozeti buna bakar, karar #81)
+        emailVerifiedAt: pending.includes(key) ? null : new Date(),
       },
       select: { id: true },
     });
@@ -312,6 +314,7 @@ async function setup(dir: string, ownerPid: number) {
     name: string,
     sortOrder: number,
     fields: Prisma.CategoryFieldCreateWithoutCategoryInput[] = [],
+    noInstallments = false,
   ) => {
     const c = await prisma.category.create({
       data: {
@@ -319,6 +322,7 @@ async function setup(dir: string, ownerPid: number) {
         name,
         sortOrder,
         parentId: parent.id,
+        noInstallments,
         fields: { create: fields },
       },
     });
@@ -338,7 +342,8 @@ async function setup(dir: string, ownerPid: number) {
       sortOrder: 0,
     },
     { key: 'garanti', label: 'Garantisi var', type: 'BOOLEAN', sortOrder: 1 },
-  ]);
+    // Seed'deki Telefon gibi: kredi kartına taksit yapılamaz (BDDK, karar #81)
+  ], true);
   const daire = await child('daire', 'Kiralık Daire', 2, [
     {
       key: 'oda',

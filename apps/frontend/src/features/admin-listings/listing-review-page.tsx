@@ -22,8 +22,11 @@ import {
   LISTING_STATUS_LABELS,
   USER_STATUS_LABELS,
   cityByName,
+  WARRANTY_LABELS,
   findContactInfo,
   formatPrice,
+  formatShipping,
+  invoiceLabel,
   type AdminListingDetail,
   type AttributeValue,
   type ListingHistoryEntry,
@@ -538,6 +541,10 @@ function InfoCard({ listing, categoryPath }: { listing: AdminListingDetail; cate
     { label: 'Marka', value: listing.brand ? <Highlighted text={listing.brand} /> : '—' },
     { label: 'Şehir', value: listing.city ?? '—' },
     { label: 'Fiyat', value: formatPrice(listing.price, listing.currency) },
+    // Kargo fiyatla birlikte değerlendirilir (karar #81): düşük fiyat + yüksek kargo
+    { label: 'Kargo', value: formatShipping(listing.shippingPayer, listing.shippingFee) },
+    { label: 'Fatura', value: listing.hasInvoice === null ? 'Belirtilmemiş' : invoiceLabel(listing.hasInvoice) },
+    { label: 'Garanti', value: listing.warranty ? WARRANTY_LABELS[listing.warranty] : 'Belirtilmemiş' },
     { label: 'Stok', value: `${listing.stock} adet` },
     ...listing.attributes.map((a) => ({
       label: a.label,

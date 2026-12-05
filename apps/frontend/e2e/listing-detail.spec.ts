@@ -13,7 +13,7 @@ import { runData, sessionFile } from './support/run-data.ts'
 test.use({ storageState: sessionFile('other') })
 
 const summary = (page: Page) => page.getByRole('complementary', { name: 'İlan özeti' })
-const facts = (page: Page) => page.getByRole('region', { name: 'Ürün bilgileri' })
+const facts = (page: Page) => page.getByRole('region', { name: 'Ürün özellikleri' })
 /** Bilgi tablosundaki bir satırın değeri ("Hafıza" → "128 GB") */
 const fact = (page: Page, label: string) =>
   facts(page)
@@ -67,7 +67,7 @@ test('1. aramadan kart açılır: başlık, fiyat ve özellikler aynı ilana ait
   await expect(page.getByRole('region', { name: 'Açıklama' })).toContainText('Az kullanıldı, temiz durumda.')
 
   // Satıcı özeti: ad + soyadın baş harfi (karar #12); e-posta görünmez
-  const seller = page.getByRole('region', { name: 'Satıcı' })
+  const seller = page.getByRole('region', { name: 'Satıcı özeti' })
   await expect(seller).toContainText('Ayla S.')
   await expect(seller).toContainText('Üyelik tarihi:')
   await expect(page.getByText(runData().accounts.owner.email)).toHaveCount(0)
@@ -304,6 +304,144 @@ test('5. ürün bilgisi: durum, marka, şehir ve stok görünür, aramaya bağla
   await expect(summary(mine)).toContainText('yeniden onay gerekmez')
   await expect(summary(mine).getByRole('link', { name: 'Stok ekle' })).toHaveAttribute('href', '/ilanlarim?durum=yayinda')
   await ownerContext.close()
+})
+
+test('taksit ve kargo (karar #81): ikinci elde kampanya, sıfırda tablo, telefonda taksit yok; kargo, fatura, garanti; tükenende kargo günü yok', async ({
+  page,
+  api,
+  createListing,
+}) => {
+  const tag = `taksit${uniq()}`
+  const payment = () => page.getByRole('region', { name: 'Taksit ve kargo' })
+
+  // İkinci el, alıcı öder: fiyatın altında kargo ücreti ve en geç kargo günü; yalnız peşin fiyatına 3 taksit
+  const used = await createListing({ title: `${tag} ikinci el`, price: 1500, shippingFee: 120, hasInvoice: true, warranty: 'ACTIVE' })
+  await page.goto(`/ilan/${used.number}`)
+  await expect(summary(page)).toContainText('Kargo 120 TL')
+  await expect(summary(page)).toContainText(/En geç \d{1,2} \S+ \S+ kargoda/)
+  await expect(summary(page)).toContainText('Peşin fiyatına 3 taksit · Sepotto kampanyası')
+  await expect(payment()).toContainText('Aylık 500,00 TL, vade farkı yok.')
+  await expect(payment()).toContainText('Kargo ücreti 120 TL')
+  await expect(payment()).toContainText('3 gün içinde iade talebi')
+  await expect(payment().getByRole('link', { name: 'Satış ve İade Koşulları' })).toHaveAttribute('href', '/satis-ve-iade')
+  // Fiyatın altındaki "Ayrıntı" bölüm çubuğuyla aynı davranır: bölüme kayar, odak başlıkta, geçmişe yeni kayıt eklemez
+  const historyLength = await page.evaluate(() => history.length)
+  await summary(page).getByRole('link', { name: 'Ayrıntı' }).click()
+  await expect(page.getByRole('heading', { level: 2, name: 'Taksit ve kargo' })).toBeFocused()
+  expect(await page.evaluate(() => history.length)).toBe(historyLength)
+  await expect(fact(page, 'Fatura')).toHaveText('Var')
+  await expect(fact(page, 'Garanti')).toHaveText('Devam ediyor')
+
+  // Sıfır, ücretsiz kargo: taksit tablosu (önce 4 satır, "Tüm taksitleri göster" ile 12'ye kadar); 14 gün cayma; fatura/garanti boş → yok
+  const fresh = await createListing({ title: `${tag} sıfır`, price: 1200, condition: 'NEW' })
+  await page.goto(`/ilan/${fresh.number}`)
+  await expect(summary(page)).toContainText('Ücretsiz kargo')
+  await expect(summary(page)).toContainText('Peşin fiyatına 3 taksit, 12 taksite varan seçenek')
+  const table = payment().getByRole('table')
+  await expect(table.getByRole('row')).toHaveCount(5) // başlık + 4
+  await payment().getByRole('button', { name: 'Tüm taksitleri göster' }).click()
+  await expect(table.getByRole('row', { name: /^12 taksit/ })).toContainText('112,50 TL')
+  await expect(table.getByRole('row', { name: /^12 taksit/ })).toContainText('1.350,00 TL')
+  await expect(payment().getByRole('button', { name: 'Daha az göster' })).toHaveAttribute('aria-expanded', 'true')
+  await expect(payment()).toContainText('14 gün içinde cayma hakkı')
+  await expect(facts(page).getByRole('term').getByText('Fatura', { exact: true })).toHaveCount(0)
+  await expect(facts(page).getByRole('term').getByText('Garanti', { exact: true })).toHaveCount(0)
+
+  // Telefon (kategoride taksit yasak, BDDK): sıfırda da taksit yok, nedeni yazılı
+  const mobile = await createListing({ title: `${tag} telefon`, price: 20_000, condition: 'NEW', ...phone })
+  await page.goto(`/ilan/${mobile.number}`)
+  await expect(summary(page)).toContainText('Bu üründe taksit yapılamaz')
+  await expect(payment()).toContainText('yasal düzenleme (BDDK) gereği')
+  await expect(payment().getByRole('table')).toHaveCount(0)
+
+  // Tükenen ilan: sipariş verilemez, kargo günü yazılmaz (kargo ücreti ve iade bilgisi kalır)
+  await (await api('owner')).patch(`/api/v1/my/listings/${used.id}/stock`, { data: { stock: 0 } })
+  await page.goto(`/ilan/${used.number}`)
+  await expect(summary(page)).toContainText('Tükendi')
+  await expect(page.getByText(/kargoda/)).toHaveCount(0)
+  await expect(page.getByText(/Tahmini teslim/)).toHaveCount(0)
+  await expect(payment()).toContainText('Kargo ücreti 120 TL')
+})
+
+test('bölüm çubuğu (karar #81): açılışta sayfa kaymaz; üst menünün altına yapışır, bulunulan bölüm vurgulanır; basınca bölüme kayar, odak başlıkta', async ({
+  page,
+  createListing,
+}) => {
+  const listing = await createListing({ title: `Bölüm çubuğu ${uniq()}`, price: 800 })
+  const bar = page.getByRole('navigation', { name: 'Bu sayfada' })
+  for (const width of [1366, 390]) {
+    await page.setViewportSize({ width, height: 800 })
+    await page.goto(`/ilan/${listing.number}`)
+    await expect(bar.getByRole('link')).toHaveText(['Açıklama', 'Özellikler', 'Taksit ve kargo', 'Satıcı'])
+    // Gerileme: etkin kutuyu görünür tutmak sayfayı dikeyde çubuğa kaydırıyordu
+    await page.waitForTimeout(500)
+    expect(await page.evaluate(() => window.scrollY)).toBe(0)
+    await expect(bar.getByRole('link', { name: 'Açıklama' })).toHaveAttribute('aria-current', 'true')
+
+    await bar.getByRole('link', { name: 'Taksit ve kargo' }).click()
+    const heading = page.getByRole('heading', { level: 2, name: 'Taksit ve kargo' })
+    await expect(heading).toBeFocused()
+    await expect(page).toHaveURL(/#taksit-ve-kargo$/)
+    await expect(bar.getByRole('link', { name: 'Taksit ve kargo' })).toHaveAttribute('aria-current', 'true')
+    await expect(bar.getByRole('link', { name: 'Açıklama' })).not.toHaveAttribute('aria-current', 'true')
+    // Kaydırma bitince: çubuk görünür ve üst menünün altında, başlık çubuğun altında (üstüne binmez)
+    await expect
+      .poll(async () => {
+        const b = (await bar.boundingBox())!
+        const h = (await heading.boundingBox())!
+        const menu = await page.locator('.site-header').evaluate((e) => e.getBoundingClientRect().bottom)
+        return b.y >= Math.max(0, menu) - 1 && h.y >= b.y + b.height && h.y < 400
+      })
+      .toBe(true)
+    // Daha da aşağı kayınca çubuk ekranın üstünde kalır (yapışkan)
+    await page.mouse.wheel(0, 700)
+    await expect.poll(async () => (await bar.boundingBox())!.y).toBeGreaterThanOrEqual(0)
+    await expect.poll(async () => (await bar.boundingBox())!.y).toBeLessThan(140)
+  }
+})
+
+test('satıcı (karar #81): bölümde ve kartta satıcı sayfasına bağlantı; "Satıcının diğer ilanları"; sayfada yalnız ad, üyelik ve ilanlar', async ({
+  page,
+  createListing,
+}) => {
+  const tag = `satici${uniq()}`
+  const owner = runData().accounts.owner
+  const other = await createListing({ title: `${tag} ikinci ilan`, price: 700 })
+  const shown = await createListing({ title: `${tag} gösterilen ilan`, price: 900 })
+  await page.goto(`/ilan/${shown.number}`)
+
+  // Bölüm: ad + soyadın baş harfi, ilan sayısı; çubukta "Satıcı"
+  const section = page.getByRole('region', { name: 'Satıcı', exact: true })
+  await expect(section).toContainText(`${owner.firstName} ${owner.lastName.charAt(0)}.`)
+  await expect(section).toContainText(/\d+ ilan yayında/)
+  await expect(page.getByRole('navigation', { name: 'Bu sayfada' }).getByRole('link', { name: 'Satıcı' })).toBeVisible()
+  // Raf: bu ilan yok, satıcının öteki ilanı var
+  const shelf = page.getByRole('region', { name: 'Satıcının diğer ilanları' })
+  await expect(shelf.getByRole('link', { name: new RegExp(`${tag} ikinci ilan`) })).toBeVisible()
+  await expect(shelf.getByText(`${tag} gösterilen ilan`)).toHaveCount(0)
+  // Sağdaki karttaki ad da satıcı sayfasına götürür
+  const href = await section.getByRole('link', { name: 'Satıcının sayfasına git' }).getAttribute('href')
+  expect(href).toMatch(/^\/satici\/[0-9a-f]{12}$/)
+  await expect(summary(page).getByRole('link', { name: `${owner.firstName} ${owner.lastName.charAt(0)}.` })).toHaveAttribute('href', href!)
+
+  await section.getByRole('link', { name: 'Satıcının sayfasına git' }).click()
+  await expect(page).toHaveURL(href!)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${owner.firstName} ${owner.lastName.charAt(0)}.`)
+  await expect(page).toHaveTitle(`${owner.firstName} ${owner.lastName.charAt(0)}. · Satıcı · Sepotto`)
+  const listings = page.getByRole('region', { name: 'Yayındaki ilanları' })
+  await expect(listings.getByRole('link', { name: new RegExp(`${tag} gösterilen ilan`) })).toBeVisible()
+  await expect(listings.getByRole('link', { name: new RegExp(`${tag} ikinci ilan`) })).toBeVisible()
+  // E-posta, soyadın tamamı ve telefon sayfada yok
+  const text = await page.locator('main').innerText()
+  expect(text).not.toContain(owner.email)
+  expect(text).not.toContain(owner.lastName)
+  expect(other.number).toBeGreaterThan(0)
+
+  // Bozuk ya da olmayan satıcı adresi
+  for (const bad of ['/satici/000000000000', '/satici/olmayan']) {
+    await page.goto(bad)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Satıcı bulunamadı')
+  }
 })
 
 test('bozuk veya olmayan ilan adresi "İlan bulunamadı" der', async ({ page }) => {

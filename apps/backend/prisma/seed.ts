@@ -49,10 +49,11 @@ const SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
  * alandır: kategoriye özel alan olarak tanımlanmaz. Vasıta ve Emlak sepetli satışa uymadığı için yoktur (karar #64);
  * eski kurulumlarda pasife alınmış olarak durur (silinmez, karar #32).
  */
-const categories: { name: string; children: { name: string; fields?: FieldSeed[] }[] }[] = [
+const categories: { name: string; children: { name: string; noInstallments?: boolean; fields?: FieldSeed[] }[] }[] = [
   {
     name: 'Elektronik',
-    children: [{ name: 'Telefon' }, { name: 'Bilgisayar' }, { name: 'Tablet' }, { name: 'Kulaklık ve Ses' }, { name: 'Akıllı Saat' }],
+    // Cep telefonunda kredi kartına taksit yapılamaz (BDDK, karar #81)
+    children: [{ name: 'Telefon', noInstallments: true }, { name: 'Bilgisayar' }, { name: 'Tablet' }, { name: 'Kulaklık ve Ses' }, { name: 'Akıllı Saat' }],
   },
   { name: 'Ev ve Yaşam', children: [{ name: 'Mobilya' }, { name: 'Beyaz Eşya' }, { name: 'Ev Dekorasyonu' }] },
   {
@@ -83,7 +84,8 @@ async function main() {
     await prisma.user.upsert({
       where: { email: u.email },
       update: {},
-      create: { ...u, passwordHash, status: 'ACTIVE' },
+      // Aktif deneme hesapları e-postasını doğrulamış üyeleri temsil eder (satıcı rozeti buna bakar, karar #81)
+      create: { ...u, passwordHash, status: 'ACTIVE', emailVerifiedAt: new Date() },
     });
   }
   for (const u of pendingUsers) {
@@ -103,6 +105,7 @@ async function main() {
             name: child.name,
             sortOrder: j,
             parentId: parent.id,
+            noInstallments: child.noInstallments ?? false,
             fields: { create: (child.fields ?? []).map((f, k) => ({ ...f, sortOrder: k })) },
           },
         });

@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test'
+import type { ListingDetail } from '@sepotto/shared'
 import { expect, test, uniq } from './support/fixtures.ts'
 import { expectNoBrokenWords, expectNoHorizontalOverflow } from './support/layout.ts'
 import { fullName, runData, sessionFile } from './support/run-data.ts'
@@ -52,9 +53,21 @@ test.describe('üye', () => {
     // Favorilerim'de en az bir satır olsun (başkasının ilanı; kendi ilanı favoriye eklenemez)
     const favorite = await createListing({ title: `Uzun başlıklı favori ilan, katlanır kamp sandalyesi ${uniq()}`, owner: 'other' })
     expect((await (await api('owner')).put(`/api/v1/my/favorites/${favorite.number}`)).status()).toBe(204)
+    // Satıcı sayfası (karar #81): adresi ilan sayfasının satıcı özetinden
+    const seller = ((await (await (await api('owner')).get(`/api/v1/listings/${listing.number}`)).json()) as ListingDetail).seller.handle
     await sweep(
       page,
-      ['/', '/ilanlar', `/ilan/${listing.number}`, '/ilanlarim', '/ilan-ver', '/profilim', '/favorilerim', '/kullanim-kosullari#uyelik-ve-hesap'],
+      [
+        '/',
+        '/ilanlar',
+        `/ilan/${listing.number}`,
+        `/satici/${seller}`,
+        '/ilanlarim',
+        '/ilan-ver',
+        '/profilim',
+        '/favorilerim',
+        '/kullanim-kosullari#uyelik-ve-hesap',
+      ],
       everything,
     )
   })

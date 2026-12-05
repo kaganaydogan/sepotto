@@ -11,6 +11,7 @@ import {
   formatPrice,
   listingSearchText,
   listingDraftSchema,
+  shippingFeeFor,
   publishedEditSchema,
   updateStockSchema,
   type CategoryFieldOption,
@@ -30,6 +31,8 @@ const complete = {
   price: 100,
   condition: 'USED',
   city: 'İzmir',
+  shippingPayer: 'SELLER' as const,
+  shippingFee: null,
   stock: 1,
   attributes: { kilometre: 1000, garanti: false },
   photoCount: 1,
@@ -103,6 +106,16 @@ describe('checkListingForSubmit', () => {
     expect(checkListingForSubmit({ ...complete, stock: undefined }, fields, limits)).toEqual({});
   });
 
+  it('alıcı öderse kargo ücreti zorunlu; satıcı öderse ücret aranmaz (karar #81)', () => {
+    expect(checkListingForSubmit({ ...complete, shippingPayer: 'BUYER', shippingFee: null }, fields, limits).shippingFee).toEqual([
+      'Kargo ücretini girin',
+    ]);
+    expect(checkListingForSubmit({ ...complete, shippingPayer: 'BUYER', shippingFee: 75 }, fields, limits)).toEqual({});
+    expect(checkListingForSubmit({ ...complete, shippingPayer: 'SELLER', shippingFee: null }, fields, limits)).toEqual({});
+    expect(shippingFeeFor('SELLER', 75)).toBeNull();
+    expect(shippingFeeFor('BUYER', 75)).toBe(75);
+  });
+
   it('kategori yok / seçilemez', () => {
     expect(checkListingForSubmit({ ...complete, categoryId: null }, null, limits).categoryId).toEqual(['Kategori seçin']);
     expect(checkListingForSubmit(complete, null, limits).categoryId?.[0]).toContain('artık kullanılmıyor');
@@ -133,9 +146,25 @@ describe('listingDraftSchema', () => {
       condition: null,
       brand: null,
       city: null,
+      shippingPayer: 'SELLER',
+      shippingFee: null,
+      hasInvoice: null,
+      warranty: null,
       stock: 1,
       attributes: {},
     });
+  });
+
+  it('kargo, fatura, garanti (karar #81): ücret 1–2.000 TL, en fazla iki ondalık; listede olmayan değer geçmez', () => {
+    const ok = (v: object) => listingDraftSchema.safeParse(v).success;
+    expect(ok({ shippingPayer: 'BUYER', shippingFee: 1 })).toBe(true);
+    expect(ok({ shippingPayer: 'BUYER', shippingFee: 2000 })).toBe(true);
+    expect(ok({ shippingPayer: 'BUYER', shippingFee: 149.9 })).toBe(true);
+    for (const fee of [0, 0.5, 2000.01, -10, 12.345, Number.NaN]) expect(ok({ shippingPayer: 'BUYER', shippingFee: fee })).toBe(false);
+    expect(ok({ shippingPayer: 'POST' })).toBe(false);
+    expect(ok({ hasInvoice: true, warranty: 'ACTIVE' })).toBe(true);
+    expect(ok({ hasInvoice: 'evet' })).toBe(false);
+    expect(ok({ warranty: 'LIFETIME' })).toBe(false);
   });
 
   it('yalnız Türk lirası (karar #69)', () => {

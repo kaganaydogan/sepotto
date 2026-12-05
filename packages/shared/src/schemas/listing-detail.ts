@@ -1,6 +1,7 @@
 import { z } from 'zod';
-import type { AttributeValue, Currency, ItemCondition, ListingPhotoView } from './listings.js';
-import type { SearchListingItem } from './search.js';
+import type { AttributeValue, Currency, ItemCondition, ListingPhotoView, ShippingPayer, WarrantyStatus } from './listings.js';
+import { SEARCH_PAGE_MAX, type SearchListingItem } from './search.js';
+import type { Paginated } from '../api.js';
 
 /*
  * İlan Detay (karar #53). Adres `/ilan/<ilan no>`; API `GET /listings/<ilan no>`.
@@ -24,6 +25,16 @@ export const isListingNumber = (value: string | undefined): value is string =>
 
 /** Benzer ilanlar: aynı alt kategoriden en yeni yayımlananlar (bu ilan hariç) */
 export const SIMILAR_LISTINGS_LIMIT = 4;
+/** "Satıcının diğer ilanları" rafı: satıcının en yeni listelenen ilanları (bu ilan hariç, karar #81) */
+export const SELLER_SHELF_LIMIT = 4;
+
+/**
+ * Satıcı sayfasının adresi (karar #81): `/satici/<12 onaltılık hane>`. Veritabanı rastgele üretir (`User.sellerHandle`);
+ * kullanıcı kimliği ve e-posta dışarı çıkmaz. Biçime uymayan adres sunucuya sorulmadan "bulunamadı" olur.
+ */
+export const sellerHandleSchema = z.string().regex(/^[0-9a-f]{12}$/, 'Geçersiz satıcı');
+export const isSellerHandle = (value: string | undefined): value is string =>
+  value !== undefined && sellerHandleSchema.safeParse(value).success;
 
 /**
  * Satıcı özeti (karar #12): ad + soyadın baş harfi, üyelik tarihi; telefon yalnız sahibi izin verdiyse ve yalnız
@@ -31,11 +42,20 @@ export const SIMILAR_LISTINGS_LIMIT = 4;
  * E-posta, kullanıcı kimliği, rol ve hesap durumu yer almaz.
  */
 export interface ListingSeller {
+  /** Satıcı sayfasının adresi (`/satici/<handle>`, karar #81) */
+  handle: string;
   /** "Ayşe K." */
   displayName: string;
   /** Avatar için baş harfler: "AK" */
   initials: string;
   memberSince: string;
+  /** Satıcının listelenen ilan sayısı (yayında ve stoğu olan; bu ilan dahil) */
+  listingCount: number;
+  /**
+   * E-postası doğrulanmış mı (doğrulama bağlantısı ya da şifre yenileme ile kanıtlandı). Aktif hesap her zaman doğrulanmış
+   * DEĞİLDİR: yönetici doğrulama bekleyen hesabı onaylayabilir. "Doğrulanmış satıcı" rozeti yalnız bununla gösterilir.
+   */
+  emailVerified: boolean;
   phone: string | null;
   /** Misafir için: satıcı numarasını paylaşıyor ama görmek için giriş gerekiyor */
   phoneForMembers: boolean;
@@ -54,6 +74,13 @@ export interface ListingDetail {
   city: string | null;
   /** Satılabilir adet; 0 = tükendi (ilan sayfası açılır, listelerde çıkmaz) */
   stock: number;
+  /** Kargo, fatura, garanti (karar #81). Fatura ve garanti boşsa ilanda görünmez. */
+  shippingPayer: ShippingPayer;
+  shippingFee: number | null;
+  hasInvoice: boolean | null;
+  warranty: WarrantyStatus | null;
+  /** Alt kategoride ya da ana kategorisinde kredi kartına taksit yasak (BDDK). Taksit kuralı: `installmentOffer`. */
+  noInstallments: boolean;
   /**
    * Alt kategori ve ana kategorisi (arama bağlantıları için kimlikleriyle). İkisi de her zaman aktiftir: kategorisi
    * kapatılan ilan herkese kapanır (karar #69), bu sayfa açılmaz.
@@ -69,4 +96,26 @@ export interface ListingDetail {
   /** Görüntüleyenin kendi ilanı: mesaj/favori/şikâyet yerine düzenleme bağlantısı gösterilir */
   isOwn: boolean;
   similar: SearchListingItem[];
+  /** "Satıcının diğer ilanları" (karar #81): en yeni listelenenler, bu ilan hariç, en fazla `SELLER_SHELF_LIMIT` */
+  sellerListings: SearchListingItem[];
 }
+
+/**
+ * GET /sellers/:handle — herkese açık satıcı sayfası (karar #81). Yalnız aktif hesabın sayfası açılır; askıdaki, doğrulama
+ * bekleyen ya da hiç olmayan satıcı aynı 404'ü alır (varlığı ele verilmez). Telefon, e-posta, kimlik ve rol yer almaz.
+ * İlanlar listelerle aynı kural (`LISTED_WHERE`), en yeni önce, `SEARCH_PAGE_SIZE`'lık sayfalar.
+ */
+export interface SellerPage {
+  seller: Omit<ListingSeller, 'phone' | 'phoneForMembers'>;
+  listings: Paginated<SearchListingItem>;
+}
+
+export const sellerPageQuerySchema = z.object({
+  page: z.coerce
+    .number({ error: 'Geçersiz sayfa' })
+    .int('Geçersiz sayfa')
+    .min(1, 'Geçersiz sayfa')
+    .max(SEARCH_PAGE_MAX, 'Geçersiz sayfa')
+    .default(1),
+});
+export type SellerPageQuery = z.output<typeof sellerPageQuerySchema>;

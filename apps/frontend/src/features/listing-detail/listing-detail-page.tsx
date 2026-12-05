@@ -1,20 +1,21 @@
-import { useEffect, useId } from 'react'
+import { useId } from 'react'
 import { Link, useParams } from 'react-router'
 import { ArrowRightIcon, HomeIcon, SearchIcon, SearchXIcon } from 'lucide-react'
 import { isListingNumber, type ListingDetail } from '@sepotto/shared'
 import { Button } from '@/components/ui/button'
 import { ApiRequestError } from '@/lib/api'
-import { BRAND } from '@/lib/brand'
+import { useDocumentTitle } from '@/lib/document-title'
 import { LoadError } from '@/features/admin/page-parts'
 import { ListingTile } from '@/features/search/listing-tile'
 import { categorySearchHref } from '@/features/search/search-params'
 import { useListingDetail } from './queries'
 import { DetailGallery } from './detail-gallery'
+import { DetailSectionBlock, ListingSpecs, PaymentShipping, PurchaseLines, SectionBar, SellerSection, type DetailSection } from './detail-sections'
+import { sellerHref } from '@/features/seller/queries'
 import {
   ListingActions,
   ListingBreadcrumb,
   ListingDescription,
-  ListingFacts,
   ListingSummary,
   SafetyTips,
   SellerCard,
@@ -51,16 +52,13 @@ export function ListingDetailPage() {
   return <DetailView listing={query.data} />
 }
 
-/** Sekme başlığı ilanın adı olur (geçmiş, yer imi, sekmeler arasında bulma); sayfadan çıkınca eskisine döner */
-function useDocumentTitle(title: string) {
-  useEffect(() => {
-    const previous = document.title
-    document.title = `${title} · ${BRAND.name}`
-    return () => {
-      document.title = previous
-    }
-  }, [title])
-}
+/** Bölüm çubuğundaki sıra (karar #81). Soru ve cevap #82'de, Değerlendirmeler sonra eklenir. */
+const SECTIONS: DetailSection[] = [
+  { id: 'aciklama', label: 'Açıklama' },
+  { id: 'ozellikler', label: 'Özellikler' },
+  { id: 'taksit-ve-kargo', label: 'Taksit ve kargo' },
+  { id: 'satici', label: 'Satıcı' },
+]
 
 const GRID = 'grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_23rem] lg:gap-x-10 xl:grid-cols-[minmax(0,1fr)_26rem] xl:gap-x-14'
 
@@ -68,7 +66,7 @@ function DetailView({ listing: l }: { listing: ListingDetail }) {
   useDocumentTitle(l.title)
   const soonId = useId()
   return (
-    <div className="space-y-4 lg:space-y-5">
+    <div className="detail-page space-y-4 lg:space-y-5">
       <ListingBreadcrumb listing={l} />
 
       <div className={GRID}>
@@ -82,8 +80,9 @@ function DetailView({ listing: l }: { listing: ListingDetail }) {
             {/* Telefonda kutu yok: içerik fotoğrafın altında düz akar (kenardan kenara çerçeve yalnız çizgi kalabalığı olurdu) */}
             <div key={l.id} className="detail-rise space-y-5 lg:rounded-md lg:border lg:bg-card lg:p-6">
               <ListingSummary listing={l} />
+              <PurchaseLines listing={l} />
               <ListingActions listing={l} soonId={soonId} />
-              <TrustList />
+              <TrustList sellerVerified={l.seller.emailVerified} />
             </div>
             <div className="mt-6 border-t pt-6">
               <SellerCard seller={l.seller} isOwn={l.isOwn} />
@@ -94,12 +93,50 @@ function DetailView({ listing: l }: { listing: ListingDetail }) {
           </div>
         </aside>
 
-        <div className="min-w-0 space-y-11 pt-4 lg:col-start-1 lg:row-start-2 lg:pt-6">
-          <ListingFacts listing={l} />
-          <ListingDescription text={l.description} />
-          {!l.isOwn && <SafetyTips />}
+        <div className="min-w-0 pt-2 lg:col-start-1 lg:row-start-2 lg:pt-4">
+          <SectionBar sections={SECTIONS} />
+          <div className="space-y-8 pt-6">
+            <DetailSectionBlock id="aciklama" title="Ürün açıklaması">
+              <ListingDescription text={l.description} />
+            </DetailSectionBlock>
+            <DetailSectionBlock id="ozellikler" title="Ürün özellikleri">
+              <ListingSpecs listing={l} />
+            </DetailSectionBlock>
+            <DetailSectionBlock id="taksit-ve-kargo" title="Taksit ve kargo">
+              <PaymentShipping listing={l} />
+            </DetailSectionBlock>
+            <DetailSectionBlock id="satici" title="Satıcı">
+              <SellerSection listing={l} />
+            </DetailSectionBlock>
+            {!l.isOwn && (
+              <div className="border-t pt-8">
+                <SafetyTips />
+              </div>
+            )}
+          </div>
         </div>
       </div>
+
+      {l.sellerListings.length > 0 && (
+        <section aria-labelledby="seller-shelf-heading" className="space-y-6 pt-12">
+          <div className="flex flex-wrap items-end justify-between gap-2 border-b pb-3">
+            <h2 id="seller-shelf-heading" className="text-xl font-semibold tracking-[-0.02em] sm:text-[1.35rem]">
+              Satıcının diğer ilanları
+            </h2>
+            <Link to={sellerHref(l.seller.handle)} className="flex items-center gap-1 text-sm font-semibold text-primary hover:underline">
+              Tümü ({l.seller.listingCount})
+              <ArrowRightIcon className="size-4" aria-hidden />
+            </Link>
+          </div>
+          <ul className="grid grid-cols-2 gap-x-3.5 gap-y-7 sm:gap-x-4 md:grid-cols-4">
+            {l.sellerListings.map((s) => (
+              <li key={s.id} className="flex">
+                <ListingTile listing={s} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {l.similar.length > 0 && l.category && (
         <section aria-labelledby="similar-heading" className="scroll-mt-28 space-y-6 pt-12">

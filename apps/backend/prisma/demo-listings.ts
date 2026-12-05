@@ -51,6 +51,10 @@ interface Demo {
   city: string;
   brand?: string;
   stock?: number;
+  /** Karar #81: alıcının ödediği kargo ücreti (verilmezse ücretsiz kargo); fatura ve garanti verilmezse ilanda görünmez */
+  shippingFee?: number;
+  invoice?: boolean;
+  warranty?: 'NONE' | 'ACTIVE' | 'EXPIRED';
   attributes?: Record<string, string | number | boolean>;
   /** Çizilen deneme fotoğrafının renkleri ve adedi */
   colors?: [string, string];
@@ -79,6 +83,7 @@ const DEMOS: Demo[] = [
   },
   {
     n: 2, owner: 'uye', category: 'Beyaz Eşya', title: 'Philips buharlı ütü, kutusunda', price: 1450,
+    invoice: true, warranty: 'ACTIVE',
     condition: 'USED', city: 'İstanbul', brand: 'Philips',
     description: 'Bir kez kullanıldı, kutusu ve garanti belgesi duruyor. Elden teslim edilir.',
     colors: ['#7c3aed', '#c4b5fd'], photos: 2, status: 'PENDING_REVIEW', hoursAgo: 5,
@@ -124,12 +129,14 @@ const DEMOS: Demo[] = [
   // ── Mehmet: onay kuyruğu ve yayındakiler ──
   {
     n: 9, owner: 'uye2', category: 'Telefon', title: 'iPhone 13 128 GB, kutulu ve faturalı', price: 24500,
+    invoice: true, warranty: 'EXPIRED',
     condition: 'USED', city: 'Ankara', brand: 'Apple',
     description: 'Pil sağlığı %89. Kutusu, faturası ve orijinal kablosu mevcut. Ekranda çizik yok.',
     colors: ['#1e3a8a', '#818cf8'], photos: 2, status: 'PENDING_REVIEW', hoursAgo: 27,
   },
   {
     n: 10, owner: 'uye2', category: 'Bilgisayar', title: 'Lenovo ThinkPad, i5, 16 GB RAM', price: 8750,
+    shippingFee: 120, invoice: false,
     condition: 'USED', city: 'Ankara', brand: 'Lenovo',
     description: 'Eski ama sorunsuz çalışan dizüstü. Öğrenci için ideal; şarj aleti orijinal.',
     colors: ['#334155', '#94a3b8'], photos: 2, status: 'PENDING_REVIEW', hoursAgo: 53,
@@ -142,6 +149,7 @@ const DEMOS: Demo[] = [
   },
   {
     n: 12, owner: 'uye2', category: 'Beyaz Eşya', title: 'Arçelik no-frost buzdolabı', price: 8500,
+    shippingFee: 950, invoice: true, warranty: 'ACTIVE',
     condition: 'USED', city: 'Ankara', brand: 'Arçelik', stock: 0,
     description: 'A+ enerji sınıfı, 4 yıllık. Taşınma nedeniyle satılık; nakliye alıcıya aittir.',
     colors: ['#0369a1', '#7dd3fc'], photos: 2, status: 'PUBLISHED', hoursAgo: 120,
@@ -149,6 +157,7 @@ const DEMOS: Demo[] = [
   // ── Dolu bir vitrin için yayındakiler (gerçek fotoğraflı, karar #67) ──
   {
     n: 13, owner: 'uye2', category: 'Mobilya', title: 'Üçlü kadife koltuk, zümrüt yeşili', price: 12400,
+    shippingFee: 1450,
     condition: 'USED', city: 'İstanbul',
     description: 'Az kullanıldı, kumaşında leke ve yırtık yok. Ahşap ayakları sökülebiliyor.',
     files: ['koltuk', { from: 'koltuk', area: [0.05, 0.3, 0.4, 0.62] }, { from: 'koltuk', area: [0.38, 0.3, 0.45, 0.4] }], status: 'PUBLISHED', hoursAgo: 3,
@@ -179,6 +188,7 @@ const DEMOS: Demo[] = [
   },
   {
     n: 18, owner: 'uye', category: 'Bisiklet', title: 'Yol bisikleti, 54 kadro', price: 14900,
+    invoice: true, warranty: 'EXPIRED',
     condition: 'USED', city: 'İzmir', brand: 'Bianchi',
     description: 'Bakımı yeni yapıldı, lastikleri değişti. Boy 175–182 cm için uygun.',
     files: [
@@ -192,12 +202,14 @@ const DEMOS: Demo[] = [
   },
   {
     n: 19, owner: 'uye2', category: 'Bilgisayar', title: 'Dizüstü bilgisayar, 16 GB RAM', price: 27500,
+    invoice: true, warranty: 'ACTIVE',
     condition: 'USED', city: 'Ankara', brand: 'Asus',
     description: '512 GB SSD, pil sağlığı iyi. Faturası ve kutusu duruyor.',
     files: ['laptop', { from: 'laptop', area: [0.5, 0.25, 0.5, 0.5] }], status: 'PUBLISHED', hoursAgo: 18,
   },
   {
     n: 20, owner: 'uye', category: 'Kitap', title: 'Şiir kitabı, İngilizce', price: 140,
+    shippingFee: 45,
     condition: 'USED', city: 'Eskişehir',
     description: 'Sayfaları temiz, altı çizili yer yok.',
     files: ['kitap2'], status: 'PUBLISHED', hoursAgo: 22,
@@ -216,18 +228,21 @@ const DEMOS: Demo[] = [
   },
   {
     n: 23, owner: 'uye2', category: 'Telefon', title: 'Akıllı telefon, 128 GB, kutulu', price: 21500,
+    invoice: true, warranty: 'ACTIVE',
     condition: 'USED', city: 'Ankara', brand: 'Samsung',
     description: 'Pil sağlığı %91. Kılıfı ve ekran koruyucusuyla birlikte.',
     files: ['tel'], status: 'PUBLISHED', hoursAgo: 40,
   },
   {
     n: 24, owner: 'uye', category: 'Bilgisayar', title: 'İnce dizüstü, 512 GB', price: 34000,
+    invoice: true, warranty: 'ACTIVE',
     condition: 'USED', city: 'İstanbul', brand: 'Apple',
     description: 'Hafif ve sessiz, günlük iş için kullanıldı. Şarj aleti orijinal.',
     files: ['mac'], status: 'PUBLISHED', hoursAgo: 46,
   },
   {
     n: 25, owner: 'uye2', category: 'Mobilya', title: 'İkili koltuk, kiremit kumaş', price: 8600,
+    shippingFee: 1200,
     condition: 'USED', city: 'İzmir',
     description: 'Minderleri yıkanabilir, iki yastığıyla verilir.',
     files: ['kirmizi'], status: 'PUBLISHED', hoursAgo: 52,
@@ -252,12 +267,14 @@ const DEMOS: Demo[] = [
   },
   {
     n: 29, owner: 'uye2', category: 'Kitap', title: 'Klasik roman seti, 8 kitap', price: 260,
+    shippingFee: 60,
     condition: 'USED', city: 'Eskişehir', stock: 2,
     description: 'Ciltleri sağlam, sayfaları temiz.',
     files: ['kitap'], status: 'PUBLISHED', hoursAgo: 90,
   },
   {
     n: 30, owner: 'uye', category: 'Beyaz Eşya', title: 'Retro mini buzdolabı, turkuaz', price: 6900,
+    shippingFee: 450, warranty: 'NONE',
     condition: 'USED', city: 'İzmir', brand: 'Smeg',
     description: 'Sessiz çalışıyor, iki yıllık. Nakliye alıcıya aittir.',
     files: ['dolap'], status: 'PUBLISHED', hoursAgo: 100,
@@ -401,6 +418,10 @@ async function main() {
           brandKey: d.brand ? brandKeyOf(d.brand) : null,
           city: d.city,
           stock: d.stock ?? 1,
+          shippingPayer: d.shippingFee === undefined ? 'SELLER' : 'BUYER',
+          shippingFee: d.shippingFee === undefined ? null : new Prisma.Decimal(d.shippingFee.toFixed(2)),
+          hasInvoice: d.invoice ?? null,
+          warranty: d.warranty ?? null,
           attributes: d.attributes ?? {},
           status: d.status,
           statusReason: d.reason ?? null,

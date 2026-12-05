@@ -6,6 +6,7 @@ import {
   canTransition,
   checkListingForSubmit,
   describeListingChanges,
+  shippingFeeFor,
   type EditSessionStatus,
   type ListingPhotoView,
   type ListingStatus,
@@ -72,6 +73,8 @@ export class PublishedEditService {
    */
   async save(user: AuthUser, id: string, input: PublishedEditData): Promise<MyListing> {
     const data = await this.listings.prepareContent(input);
+    // Karşılaştırma ve onay kontrolü sayıyla yapılır (`data` veritabanına giden ondalığı taşır)
+    const shippingFee = shippingFeeFor(input.shippingPayer, input.shippingFee);
     const limits = await this.settings.listingLimits();
     const filesToRemove: string[] = [];
 
@@ -94,6 +97,10 @@ export class PublishedEditService {
           condition: true,
           brand: true,
           city: true,
+          shippingPayer: true,
+          shippingFee: true,
+          hasInvoice: true,
+          warranty: true,
           attributes: true,
           photos: { orderBy: PHOTO_ORDER, select: { id: true, storageKey: true, thumbKey: true } },
           // Yalnız BU düzenleme oturumunun bekleyen fotoğrafları: başka sekmenin yüklediği bu kayda giremez, silinmez de
@@ -126,10 +133,11 @@ export class PublishedEditService {
         {
           ...current,
           price: current.price === null ? null : current.price.toNumber(),
+          shippingFee: current.shippingFee === null ? null : current.shippingFee.toNumber(),
           attributes: asRecord(current.attributes),
           photoIds: current.photos.map((p) => p.id),
         },
-        { ...data, price: input.price, photoIds: order },
+        { ...data, price: input.price, shippingFee, photoIds: order },
         (fields ?? []).map((f) => f.key),
       );
       if (changes.length === 0) {
@@ -138,7 +146,7 @@ export class PublishedEditService {
 
       // Onaya gönderilen ilanın bütün kuralları: eksik ilan yeniden onaya gidemez
       const errors = checkListingForSubmit(
-        { ...data, price: input.price, photoCount: order.length },
+        { ...data, price: input.price, shippingFee, photoCount: order.length },
         fields,
         limits,
       );

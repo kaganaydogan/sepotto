@@ -4,6 +4,7 @@ import {
   LISTING_STATUS_LABELS,
   OWNER_EDITABLE_STATUSES,
   brandKeyOf,
+  shippingFeeFor,
   canTransition,
   listingSearchText,
   checkAttributes,
@@ -54,6 +55,10 @@ const MY_LISTING_SELECT = {
   condition: true,
   brand: true,
   city: true,
+  shippingPayer: true,
+  shippingFee: true,
+  hasInvoice: true,
+  warranty: true,
   stock: true,
   attributes: true,
   createdAt: true,
@@ -207,6 +212,8 @@ export class ListingsService {
           currency: true,
           condition: true,
           city: true,
+          shippingPayer: true,
+          shippingFee: true,
           stock: true,
           attributes: true,
           _count: { select: { photos: true } },
@@ -226,6 +233,8 @@ export class ListingsService {
           currency: l.currency,
           condition: l.condition,
           city: l.city,
+          shippingPayer: l.shippingPayer,
+          shippingFee: l.shippingFee === null ? null : l.shippingFee.toNumber(),
           stock: l.stock,
           attributes: asRecord(l.attributes),
           photoCount: l._count.photos,
@@ -412,6 +421,11 @@ export class ListingsService {
       brand: input.brand,
       brandKey: input.brand === null ? null : brandKeyOf(input.brand),
       city: input.city,
+      shippingPayer: input.shippingPayer,
+      // Satıcı öderse ücret yazılmaz (veritabanındaki CHECK de bunu ister); fiyat gibi metinden ondalığa çevrilir
+      shippingFee: decimalOrNull(shippingFeeFor(input.shippingPayer, input.shippingFee)),
+      hasInvoice: input.hasInvoice,
+      warranty: input.warranty,
       attributes: attributes.values,
       // Marka da aranır ("iphone apple" yazan bulur); harfler katlanır ("BISIKLET" = "bisiklet")
       searchText: listingSearchText(input),
@@ -466,6 +480,11 @@ export function touch(tx: Tx, id: string) {
   return tx.listing.update({ where: { id }, data: { updatedAt: new Date() }, select: { id: true } });
 }
 
+/** Para tutarı veritabanına metinden çevrilir: 0.1 + 0.2 gibi kayan nokta hataları tutara yansımaz */
+function decimalOrNull(n: number | null) {
+  return n === null ? null : new Prisma.Decimal(n.toFixed(2));
+}
+
 export function asRecord(value: Prisma.JsonValue): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 }
@@ -508,6 +527,10 @@ function toMyListing(row: MyListingRow): MyListing {
     condition: row.condition,
     brand: row.brand,
     city: row.city,
+    shippingPayer: row.shippingPayer,
+    shippingFee: row.shippingFee === null ? null : row.shippingFee.toNumber(),
+    hasInvoice: row.hasInvoice,
+    warranty: row.warranty,
     stock: row.stock,
     attributes: asRecord(row.attributes) as Record<string, AttributeValue>,
     photos: row.photos.map(toPhotoView),

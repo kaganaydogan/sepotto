@@ -222,10 +222,15 @@ describe('İlan Detay (e2e)', () => {
     expect(d.publishedAt).toBe(card.publishedAt);
     expect(Date.parse(d.publishedAt)).toBeGreaterThan(Date.now() - 60_000);
 
-    // Yanıtta yalnız tanımlı alanlar; sahip kimliği, durum, gerekçe, arama metni yok
+    // Yanıtta yalnız tanımlı alanlar; sahip kimliği, durum, gerekçe, arama metni yok. Kargo, fatura, garanti ve taksit işareti karar #81.
     expect(Object.keys(d).sort()).toEqual(
-      ['attributes', 'brand', 'category', 'city', 'condition', 'currency', 'description', 'id', 'isOwn', 'number', 'photos', 'price', 'publishedAt', 'seller', 'similar', 'stock', 'title'].sort(),
+      [
+        'attributes', 'brand', 'category', 'city', 'condition', 'currency', 'description', 'id', 'isOwn', 'number', 'photos', 'price',
+        'publishedAt', 'seller', 'similar', 'stock', 'title', 'sellerListings',
+        'shippingPayer', 'shippingFee', 'hasInvoice', 'warranty', 'noInstallments',
+      ].sort(),
     );
+    expect(d).toMatchObject({ shippingPayer: 'SELLER', shippingFee: null, hasInvoice: null, warranty: null, noInstallments: false });
     const raw = JSON.stringify(d);
     for (const secret of [userId.satici, testEmail('satici'), '0500 000 00 00', 'PUBLISHED', 'searchText']) expect(raw).not.toContain(secret);
 
@@ -235,9 +240,15 @@ describe('İlan Detay (e2e)', () => {
 
   it('1. satıcı özeti: ad + soyadın baş harfi, üyelik tarihi; telefon yalnız izin verilirse (karar #12)', async () => {
     const l = await listing(`${word('satici')} satıcı özeti`, 'PUBLISHED');
-    const { createdAt } = await prisma.user.findUniqueOrThrow({ where: { id: userId.satici } });
+    const { createdAt, sellerHandle } = await prisma.user.findUniqueOrThrow({ where: { id: userId.satici } });
 
-    expect((await detail(l.number)).seller).toEqual({
+    // Karar #81: satıcı sayfasının adresi, listelenen ilan sayısı ve e-posta doğrulaması (bu hesap doğrulanmadı)
+    const d = await detail(l.number);
+    expect(d.seller.listingCount).toBeGreaterThanOrEqual(1);
+    expect(d.seller).toEqual({
+      handle: sellerHandle,
+      listingCount: d.seller.listingCount,
+      emailVerified: false,
       displayName: 'İrem Ç.',
       initials: 'İÇ',
       memberSince: createdAt.toISOString(),
@@ -317,7 +328,12 @@ describe('İlan Detay (e2e)', () => {
   it('3. bağlantı ikinci aktif hesapta ve misafirde de aynı ilanı açar (karar #63)', async () => {
     const l = await listing(`${word('paylas')} paylaşılan ilan`, 'PUBLISHED');
     // Benzer ilanların "Sizin ilanınız" işareti görüntüleyene göre değişir; ilanın kendisi herkese aynı
-    const same = (d: ListingDetail) => ({ ...d, isOwn: null, similar: d.similar.map((s) => s.id) });
+    const same = (d: ListingDetail) => ({
+      ...d,
+      isOwn: null,
+      similar: d.similar.map((s) => s.id),
+      sellerListings: d.sellerListings.map((s) => s.id),
+    });
     const forOwner = await detail(l.number, 'satici');
     expect(forOwner.isOwn).toBe(true);
     for (const who of ['alici', 'moderator', 'yonetici']) {

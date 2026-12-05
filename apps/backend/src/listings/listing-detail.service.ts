@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
+  SELLER_SHELF_LIMIT,
   SIMILAR_LISTINGS_LIMIT,
   type AttributeValue,
   type Currency,
@@ -14,6 +15,20 @@ import { LISTED_WHERE, PUBLIC_LISTING_WHERE } from './listing-visibility.js';
 import { PHOTO_ORDER, toPhotoView } from './listings.service.js';
 import { SEARCH_ITEM_SELECT, toSearchItem } from './search.service.js';
 
+/**
+ * Satıcı özeti için gereken en az bilgi (karar #12, #81): e-posta, kimlik, rol, durum okunmaz. Satıcı sayfası da bunu kullanır.
+ */
+export const SELLER_SELECT = {
+  firstName: true,
+  lastName: true,
+  phone: true,
+  showPhone: true,
+  createdAt: true,
+  sellerHandle: true,
+  emailVerifiedAt: true, // yalnız "doğrulandı mı" olarak gönderilir, tarih çıkmaz
+} satisfies Prisma.UserSelect;
+type SellerRow = Prisma.UserGetPayload<{ select: typeof SELLER_SELECT }>;
+
 const DETAIL_SELECT = {
   id: true,
   number: true,
@@ -26,13 +41,18 @@ const DETAIL_SELECT = {
   brand: true,
   city: true,
   stock: true,
+  shippingPayer: true,
+  shippingFee: true,
+  hasInvoice: true,
+  warranty: true,
   attributes: true,
   publishedAt: true,
   category: {
     select: {
       id: true,
       name: true,
-      parent: { select: { id: true, name: true } },
+      noInstallments: true,
+      parent: { select: { id: true, name: true, noInstallments: true } },
       // Yalnız aktif alanlar: pasife alınan alan yanlış tanımlanmıştır, yerine yenisi açılır (karar #33)
       fields: {
         where: { isActive: true },
@@ -42,11 +62,8 @@ const DETAIL_SELECT = {
     },
   },
   photos: { orderBy: PHOTO_ORDER, select: { id: true, width: true, height: true, isCover: true } },
-  // Satıcı özeti için gereken en az bilgi (karar #12); e-posta, rol, durum okunmaz
-  owner: { select: { firstName: true, lastName: true, phone: true, showPhone: true, createdAt: true } },
+  owner: { select: SELLER_SELECT },
 } satisfies Prisma.ListingSelect;
-
-type DetailRow = Prisma.ListingGetPayload<{ select: typeof DETAIL_SELECT }>;
 
 /**
  * İlan Detay (karar #53). Görünürlük `PUBLIC_LISTING_WHERE`: Yayında, sahibi aktif, kategorisi açık ilan
@@ -67,14 +84,26 @@ export class ListingDetailService {
     });
     if (!row) throw new ApiException(404, 'LISTING_NOT_FOUND', 'İlan bulunamadı');
 
-    const similar = row.category
-      ? await this.prisma.listing.findMany({
-          where: { AND: [LISTED_WHERE, { categoryId: row.category.id }, { id: { not: row.id } }] },
-          select: SEARCH_ITEM_SELECT,
-          orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
-          take: SIMILAR_LISTINGS_LIMIT,
-        })
-      : [];
+    // Benzer ilanlar (aynı alt kategori), satıcının diğer ilanları ve listelenen ilan sayısı (karar #81) birlikte okunur.
+    // Benzerlerde satıcının kendi ilanları da çıkabilir: iki raf ayrı soruyu yanıtlar ("buna benzer" / "bu satıcıdan").
+    const newest = [{ publishedAt: 'desc' }, { id: 'desc' }] satisfies Prisma.ListingOrderByWithRelationInput[];
+    const [similar, sellerListings, listingCount] = await Promise.all([
+      row.category
+        ? this.prisma.listing.findMany({
+            where: { AND: [LISTED_WHERE, { categoryId: row.category.id }, { id: { not: row.id } }] },
+            select: SEARCH_ITEM_SELECT,
+            orderBy: newest,
+            take: SIMILAR_LISTINGS_LIMIT,
+          })
+        : [],
+      this.prisma.listing.findMany({
+        where: { AND: [LISTED_WHERE, { ownerId: row.ownerId }, { id: { not: row.id } }] },
+        select: SEARCH_ITEM_SELECT,
+        orderBy: newest,
+        take: SELLER_SHELF_LIMIT,
+      }),
+      this.prisma.listing.count({ where: { AND: [LISTED_WHERE, { ownerId: row.ownerId }] } }),
+    ]);
 
     return {
       id: row.id,
@@ -87,6 +116,11 @@ export class ListingDetailService {
       brand: row.brand,
       city: row.city,
       stock: row.stock,
+      shippingPayer: row.shippingPayer,
+      shippingFee: row.shippingFee === null ? null : row.shippingFee.toNumber(),
+      hasInvoice: row.hasInvoice,
+      warranty: row.warranty,
+      noInstallments: !!row.category && (row.category.noInstallments || !!row.category.parent?.noInstallments),
       category: row.category && {
         id: row.category.id,
         name: row.category.name,
@@ -96,9 +130,10 @@ export class ListingDetailService {
       photos: row.photos.map(toPhotoView),
       // PUBLIC_LISTING_WHERE yayın tarihi olmayanı zaten dışarıda bırakır
       publishedAt: (row.publishedAt as Date).toISOString(),
-      seller: toSeller(row.owner, !!viewer),
+      seller: toSeller(row.owner, !!viewer, listingCount),
       isOwn: row.ownerId === viewer?.id,
       similar: similar.map((s) => toSearchItem(s, viewer)),
+      sellerListings: sellerListings.map((s) => toSearchItem(s, viewer)),
     };
   }
 }
@@ -118,11 +153,14 @@ function labelAttributes(raw: Prisma.JsonValue, fields: { key: string; label: st
  * "Ayşe Kaya" → "Ayşe K." (karar #12). Telefon yalnız sahibi "göster" dediyse VE görüntüleyen giriş yapmışsa gönderilir:
  * herkese açık sayfadan numara toplanamasın (karar #63). Misafire yalnız "numara var" bilgisi gider.
  */
-export function toSeller(o: DetailRow['owner'], member: boolean): ListingSeller {
+export function toSeller(o: SellerRow, member: boolean, listingCount: number): ListingSeller {
   const first = o.firstName.trim();
   const lastInitial = o.lastName.trim().charAt(0).toLocaleUpperCase('tr');
   const phone = o.showPhone && o.phone?.trim() ? o.phone.trim() : null;
   return {
+    handle: o.sellerHandle,
+    listingCount,
+    emailVerified: o.emailVerifiedAt !== null,
     displayName: lastInitial ? `${first} ${lastInitial}.` : first,
     initials: `${first.charAt(0)}${lastInitial}`.toLocaleUpperCase('tr'),
     memberSince: o.createdAt.toISOString(),

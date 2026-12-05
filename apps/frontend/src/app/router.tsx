@@ -13,6 +13,7 @@ import { LEGAL_LINKS } from './layouts/legal-links'
  *   /sifremi-unuttum, /yeni-sifre#<token>
  *   /eposta-dogrula#<token>                   → kayıt sonrası doğrulama (karar #62)
  *   /ilan-ver, /ilanlarim, /ilanlarim/:id/duzenle
+ *   /satici/:handle → karar #81 (herkese açık satıcı sayfası)
  *   /ilanlar (İlan Ara), /ilan/:no (İlan Detay)
  *   /yonetim/...  (AdminLayout: yalnız MODERATOR, ADMIN)
  *   /yonetim/kullanicilar/...  (RequireAuth roles=[ADMIN])
@@ -109,6 +110,12 @@ export const router = createBrowserRouter([
             handle: { plain: true },
             lazy: () =>
               import('@/features/listing-detail/listing-detail-page').then((m) => ({ Component: m.ListingDetailPage })),
+          },
+          {
+            // Karar #81 · herkese açık satıcı sayfası (rastgele satıcı adresiyle; kimlik ve e-posta dışarı çıkmaz)
+            path: '/satici/:handle',
+            handle: { plain: true },
+            lazy: () => import('@/features/seller/seller-page').then((m) => ({ Component: m.SellerPage })),
           },
           {
             element: <RequireAuth />,

@@ -36,6 +36,12 @@ erDiagram
         string termsVersion "kayıtta kabul edilen yasal metin sürümü (#77)"
         datetime termsAcceptedAt "o sürümün kabul edildiği an"
         datetime staffInboxSeenAt "yetkilinin bildirim zilini son açtığı an (#78)"
+        string sellerHandle "satıcı sayfasının adresi: rastgele 12 onaltılık hane, benzersiz (#81)"
+    }
+    Category {
+        uuid parentId "boşsa ana kategori"
+        bool isActive "pasif kategori silinmez"
+        bool noInstallments "kredi kartına taksit yapılamaz, ör. cep telefonu (#81)"
     }
     Listing {
         uuid id
@@ -48,6 +54,10 @@ erDiagram
         string brand "isteğe bağlı; brandKey süzgeç anahtarı"
         string city "81 ilden biri"
         int stock "0–999, CHECK kısıtı"
+        enum shippingPayer "SELLER (ücretsiz kargo) | BUYER (#81)"
+        decimal shippingFee "yalnız BUYER'da, 1–2.000 TL, CHECK kısıtı"
+        bool hasInvoice "isteğe bağlı: fatura var / yok"
+        enum warranty "isteğe bağlı: NONE | ACTIVE | EXPIRED"
         json attributes "kategoriye özel alan değerleri"
         int contentVersion "içerik sürümü: yalnız içerik yazımında artar (#73)"
     }
@@ -91,6 +101,8 @@ ilişkileri yoktur; kim ve hangi kayıt bilgisi kimlik olarak saklanır.
 | Türkçe arama hızlı | `Listing.searchText` (başlık + marka + açıklama, `foldForSearch` ile katlanmış, #69) üzerinde `pg_trgm` GIN indeksi |
 | Stok eksiye düşmez, 999'u aşmaz (#69) | `Listing_stock_range` CHECK kısıtı (migration `urun_bilgisi`; Prisma CHECK'i yönetmez, şemada yorumla yazılı) |
 | Marka ve şehir süzgeci hızlı (#69) | `(status, brandKey)` ve `(status, city)` indeksleri |
+| Kargo ücreti yalnız alıcı öderken ve 1–2.000 TL (#81) | `Listing_shipping_fee` CHECK kısıtı (migration `ilan_kargo_fatura_garanti`) |
+| Satıcı sayfasının adresi tahmin edilemez ve hiç değişmez (#81) | `User.sellerHandle` benzersiz; veritabanı üretir (`gen_random_uuid`), uygulama yazmaz |
 | Yayındaki ilanın kaydedilmemiş düzenlemesi ilana sızmaz (#49) | Yeni fotoğraflar ayrı tabloda (`StagedListingPhoto`); ilanı gösteren sorgular yalnız `ListingPhoto`'yu okur |
 | Eski taslak formu başka sekmede kaydedilen içeriği ezmez (#73) | `Listing.contentVersion` taslak kaydının koşulu (`updateMany where contentVersion`); fotoğraf ve stok işlemleri artırmaz |
 | İki sekmedeki düzenleme birbirinin bekleyen fotoğrafını silmez (#72) | `StagedListingPhoto.editSession` (indeks `listingId, editSession`); kayıt ve vazgeçme yalnız kendi oturumuna dokunur |

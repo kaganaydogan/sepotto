@@ -3,7 +3,7 @@ import type { Paginated } from '../api.js';
 import type { ListingAction, ListingStatus } from '../listing-status.js';
 import type { UserStatus } from '../roles.js';
 import { reasonRequiredSchema } from './admin-users.js';
-import type { AttributeValue, Currency, ItemCondition, ListingPhotoView } from './listings.js';
+import type { AttributeValue, Currency, ItemCondition, ListingPhotoView, ShippingPayer, WarrantyStatus } from './listings.js';
 
 /**
  * Yönetim › İlanlar ve İlan İnceleme — istek şemaları ve yanıt tipleri (karar #41–#44).
@@ -154,6 +154,11 @@ export interface AdminListingDetail {
   condition: ItemCondition | null;
   brand: string | null;
   city: string | null;
+  /** Kargo, fatura, garanti (karar #81): moderatör kargo ücretini fiyatla birlikte değerlendirir */
+  shippingPayer: ShippingPayer;
+  shippingFee: number | null;
+  hasInvoice: boolean | null;
+  warranty: WarrantyStatus | null;
   stock: number;
   /**
    * `isActive`: kategori ve ana kategorisi açık. Kapalıysa ilan onaylanamaz (onaylansa kimse göremezdi, karar #69):

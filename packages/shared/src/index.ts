@@ -18,3 +18,4 @@ export * from './schemas/staff-inbox.js';
 export * from './schemas/favorites.js';
 export * from './contact-info.js';
 export * from './legal.js';
+export * from './installments.js';

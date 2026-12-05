@@ -426,6 +426,77 @@ test('fiyat Türkçe yazımla okunur: karışık ya da bozuk yazım sessizce ba�
   expect(patches.map((b) => (JSON.parse(b) as { price?: number }).price)).not.toContain(1234)
 })
 
+test('kargo, fatura ve garanti (karar #81): varsayılan ücretsiz kargo; alıcı öderse ücret sınırı ve yazımı; kayıt, yeniden açılış ve ücretsize dönüş', async ({
+  page,
+  myListing,
+}) => {
+  await page.goto('/ilan-ver')
+  await pickCategory(page, 'kitap')
+  await page.getByLabel('İlan başlığı').fill(`Kargo denemesi ${uniq()}`)
+  await actionBar(page).getByRole('button', { name: 'Taslak kaydet' }).click()
+  await expect(page.getByText('Taslak kaydedildi', { exact: true })).toBeVisible()
+  const id = listingIdFrom(page.url())
+
+  // Varsayılan: ücretsiz kargo, ücret sorulmaz; gönderim süresi yasal metinle aynı (3 iş günü)
+  await expect(page.getByRole('radio', { name: 'Ücretsiz kargo' })).toHaveAttribute('aria-checked', 'true')
+  await expect(page.getByLabel('Kargo ücreti')).toHaveCount(0)
+  await expect(page.locator('#shippingPayer')).toContainText('en geç 3 iş günü')
+
+  // Alıcı öder: ücret kutusu açılır; sınır dışı ücret hata verir ve kayda gitmez
+  await page.getByRole('radio', { name: 'Alıcı öder' }).click()
+  const fee = page.getByLabel('Kargo ücreti')
+  const patches: string[] = []
+  page.on('request', (r) => r.method() === 'PATCH' && r.url().endsWith(`/my/listings/${id}`) && patches.push(r.postData() ?? ''))
+  for (const wrong of ['2.500', '0', '12,345', '1,250.50']) {
+    await fee.fill(wrong)
+    await fee.blur()
+    await actionBar(page).getByRole('button', { name: 'Taslak kaydet' }).click()
+    await expect(fee).toHaveAttribute('aria-invalid', 'true')
+  }
+  expect(
+    patches.map((b) => (JSON.parse(b) as { shippingFee?: number | null }).shippingFee).filter((f) => f !== null && f !== undefined),
+  ).toEqual([])
+
+  await fee.fill('149,90')
+  await fee.blur()
+  await expect(fee).toHaveValue('149,9')
+  await expect(page.locator('#shippingFee-alan')).toContainText('İlanda: Kargo 149,90 TL (alıcı öder)')
+  await page.getByLabel('Fatura (isteğe bağlı)').selectOption('Var')
+  await page.getByLabel('Garanti (isteğe bağlı)').selectOption('Devam ediyor')
+  await actionBar(page).getByRole('button', { name: 'Taslak kaydet' }).click()
+  await expect
+    .poll(
+      async () => {
+        const l = await myListing(id)
+        return [l.shippingPayer, l.shippingFee, l.hasInvoice, l.warranty]
+      },
+      { timeout: 15_000 },
+    )
+    .toEqual(['BUYER', 149.9, true, 'ACTIVE'])
+
+  // Yeniden açılınca seçimler yerinde (kaydedilmemiş değişiklik uyarısı çıkmaz)
+  await page.reload()
+  await expect(page.getByRole('radio', { name: 'Alıcı öder' })).toHaveAttribute('aria-checked', 'true')
+  await expect(page.getByLabel('Kargo ücreti')).toHaveValue('149,9')
+  await expect(page.getByLabel('Fatura (isteğe bağlı)')).toHaveValue('true')
+  await expect(page.getByLabel('Garanti (isteğe bağlı)')).toHaveValue('ACTIVE')
+
+  // Ücretsize dönünce ücret kutusu kalkar, yazılan ücret kayda gitmez; fatura "Belirtmeyin"e döner
+  await page.getByRole('radio', { name: 'Ücretsiz kargo' }).click()
+  await expect(page.getByLabel('Kargo ücreti')).toHaveCount(0)
+  await page.getByLabel('Fatura (isteğe bağlı)').selectOption('Belirtmeyin')
+  await actionBar(page).getByRole('button', { name: 'Taslak kaydet' }).click()
+  await expect
+    .poll(
+      async () => {
+        const l = await myListing(id)
+        return [l.shippingPayer, l.shippingFee, l.hasInvoice, l.warranty]
+      },
+      { timeout: 15_000 },
+    )
+    .toEqual(['SELLER', null, null, 'ACTIVE'])
+})
+
 test('fiyat yardımcısı: kategoride yeterli ilan varsa benzer ilanların fiyat aralığı görünür', async ({ page, createListing }) => {
   // Başka satıcının 5 ilanı (satıcının kendi ilanları sayılmaz; en az 5 ilan şart)
   for (const price of [1000, 2000, 3000, 4000, 5000]) {

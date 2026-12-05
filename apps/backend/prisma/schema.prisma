@@ -44,6 +44,10 @@ model User {
   staffInboxSeenAt DateTime?
   notifyMessages  Boolean    @default(true)
   notifyListing   Boolean    @default(true)
+  // Karar #81 · herkese açık satıcı sayfasının adresi (/satici/<sellerHandle>). Rastgele 12 onaltılık hane (48 bit; UUID v4'ün
+  // rastgele ilk 12 hanesi): kullanıcı kimliği (sıralı UUID v7) ve e-posta dışarı çıkmaz, adresler sırayla taranamaz.
+  // Veritabanı üretir: kayıt, yönetici ve test hangi yoldan hesap açarsa açsın dolu olur. Hiç değişmez (paylaşılan bağlantı ölmez).
+  sellerHandle    String     @unique @default(dbgenerated("substr(replace((gen_random_uuid())::text, '-'::text, ''::text), 1, 12)"))
   createdAt       DateTime   @default(now())
   updatedAt       DateTime   @updatedAt
 
@@ -137,6 +141,9 @@ model Category {
   name      String
   sortOrder Int      @default(0)
   isActive  Boolean  @default(true)
+  // Karar #81: bu kategoride kredi kartına taksit yapılamaz (BDDK; ör. cep telefonu). Alt kategoride ya da ana kategorisinde
+  // işaretliyse geçerlidir. Taksit kuralı tek yerde: packages/shared/src/installments.ts
+  noInstallments Boolean @default(false)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -180,6 +187,19 @@ enum ItemCondition {
   USED
 }
 
+/// Kargoyu kim öder (karar #81): satıcı = "Ücretsiz kargo"
+enum ShippingPayer {
+  SELLER
+  BUYER
+}
+
+/// Ürünün garantisi (karar #81)
+enum WarrantyStatus {
+  NONE
+  ACTIVE
+  EXPIRED
+}
+
 enum ListingStatus {
   DRAFT
   PENDING_REVIEW
@@ -208,6 +228,12 @@ model Listing {
   // Satılabilir adet. Değişince ilan yeniden onaya düşmez; ayrı uçtan ham SQL ile yazılır (updatedAt = sürüm değişmesin).
   // Veritabanında da 0–999 sınırı var (migration'daki CHECK): sipariş stoğu eksiye düşüremez.
   stock          Int            @default(1)
+  // Karar #81 · kargo, fatura, garanti. Kargoyu satıcı öderse ücret boş; alıcı öderse 1–2.000 TL (migration'daki CHECK).
+  // Fatura ve garanti isteğe bağlı: boşsa ilanda görünmez.
+  shippingPayer  ShippingPayer  @default(SELLER)
+  shippingFee    Decimal?       @db.Decimal(8, 2)
+  hasInvoice     Boolean?
+  warranty       WarrantyStatus?
   attributes     Json           @default("{}") // kategoriye özel alan değerleri
   status         ListingStatus  @default(DRAFT)
   statusReason   String? // son ret / kaldırma gerekçesi

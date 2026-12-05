@@ -32,7 +32,7 @@ import { tabOf } from '@/features/my-listings/tabs'
 import { refreshPublicListings } from '@/features/search/queries'
 import { AttributeFields } from './attribute-fields'
 import { CategoryStep } from './category-step'
-import { CityField, ConditionField, FloatField, Panel, PriceField, PriceHintNote, StockField } from './detail-fields'
+import { CityField, ConditionField, FloatField, InvoiceWarrantyFields, Panel, PriceField, PriceHintNote, ShippingField, StockField } from './detail-fields'
 import { EditorBar } from './editor-bar'
 import { FLOAT_INPUT } from './field-styles'
 import { LeaveDialog, PublishEditDialog, type Busy } from './editor-parts'
@@ -853,9 +853,10 @@ export function ListingEditor({ formKey, startTitle = '', initial, categories, l
                   />
 
                   <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
-                    <FloatField id="brand" label="Marka (isteğe bağlı)" error={errors.brand} hint="Markasız ya da el yapımıysa boş bırakın.">
+                    <FloatField id="brand" label="Marka (isteğe bağlı)" error={errors.brand} hint="Markasız ya da el yapımıysa boş bırakın." className="sm:col-span-2">
                       {(a11y) => <input {...a11y} {...register('brand')} maxLength={BRAND_MAX} autoComplete="off" className={cn(FLOAT_INPUT, 'h-14')} />}
                     </FloatField>
+                    <InvoiceWarrantyFields register={register} />
                   </div>
 
                   {fields.length > 0 && (
@@ -883,7 +884,7 @@ export function ListingEditor({ formKey, startTitle = '', initial, categories, l
                 </div>
               </Panel>
 
-              <Panel id="satis" no="03" title={published ? 'Fiyat ve konum' : 'Fiyat, stok ve konum'} order={3}>
+              <Panel id="satis" no="03" title={published ? 'Fiyat, kargo ve konum' : 'Fiyat, stok, kargo ve konum'} order={3}>
                 <div className="space-y-3">
                   {initial && initial.currency !== 'TRY' && initial.price !== null && (
                     <p role="note" className="rounded-md bg-warning-soft px-4 py-3 text-sm text-warning-strong ring-1 ring-warning/20">
@@ -902,6 +903,17 @@ export function ListingEditor({ formKey, startTitle = '', initial, categories, l
                   </div>
                   <PriceHintNote categoryId={selected?.child.id ?? null} condition={values.condition} categoryName={selected?.child.name ?? null} />
                   {published && <p className="text-[0.8rem] text-muted-foreground">Stok bu düzenlemede değişmez; İlanlarım'dan, onaya gerek kalmadan değiştirilir.</p>}
+                  <ShippingField
+                    register={register}
+                    payer={values.shippingPayer}
+                    fee={values.shippingFee}
+                    error={errors.shippingFee}
+                    onPayer={(p) => {
+                      setValue('shippingPayer', p, { shouldDirty: true })
+                      clearErrors('shippingFee')
+                    }}
+                    onFormat={(t) => t !== getValues('shippingFee') && setValue('shippingFee', t, { shouldDirty: true })}
+                  />
                   <CityField register={register} error={errors.city} />
                 </div>
               </Panel>
@@ -1141,6 +1153,10 @@ function contentOf(l: MyListing): ListingContent {
     condition: l.condition,
     brand: l.brand,
     city: l.city,
+    shippingPayer: l.shippingPayer,
+    shippingFee: l.shippingFee,
+    hasInvoice: l.hasInvoice,
+    warranty: l.warranty,
     attributes: l.attributes,
     photoIds: l.photos.map((p) => p.id),
   }

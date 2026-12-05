@@ -113,6 +113,26 @@ describe('Kayıt Ol (e2e)', () => {
     expect(await countByEmail(testEmail('yaris'))).toBe(1);
   });
 
+  it('satıcı adresi (karar #81) başka hesabınkiyle çakışırsa "e-posta kayıtlı" denmez; yeni adresle kaydedilir', async () => {
+    const existing = await prisma.user.create({
+      data: { email: testEmail('adres-var'), passwordHash: 'x', firstName: 'Var', lastName: 'Olan' },
+      select: { sellerHandle: true },
+    });
+    // İlk deneme, var olan hesabın adresini yazmaya zorlanır: veritabanının gerçek benzersizlik hatası (P2002, e-posta değil)
+    const create = prisma.user.create.bind(prisma.user);
+    const spy = vi
+      .spyOn(prisma.user, 'create')
+      .mockImplementationOnce(((args: { data: object; select?: object }) =>
+        create({ ...args, data: { ...args.data, sellerHandle: existing.sellerHandle } } as never)) as unknown as typeof prisma.user.create);
+
+    const res = await register(form('adres-cakisma')).expect(201);
+    expect(spy).toHaveBeenCalledTimes(2);
+    spy.mockRestore();
+    expect(res.body).toEqual({ status: 'PENDING' });
+    const user = await prisma.user.findUniqueOrThrow({ where: { email: testEmail('adres-cakisma') } });
+    expect(user.sellerHandle).not.toBe(existing.sellerHandle);
+  });
+
   it('3. şifre tekrarı uyuşmazsa hata şifre tekrarı alanında döner, kayıt oluşmaz', async () => {
     const res = await register({ ...form('uyusmayan'), passwordConfirm: 'Baska1234' }).expect(400);
 

@@ -2,6 +2,7 @@ import {
   checkListingForSubmit,
   listingDraftSchema,
   parseLocaleNumber,
+  shippingFeeFor,
   type AttributeValue,
   type CategoryFieldOption,
   type CategoryOption,
@@ -10,6 +11,8 @@ import {
   type ItemCondition,
   type ListingLimits,
   type MyListing,
+  type ShippingPayer,
+  type WarrantyStatus,
 } from '@sepotto/shared'
 
 /**
@@ -26,6 +29,11 @@ export interface ListingFormValues {
   brand: string
   city: CityName | null
   stock: string
+  /** Kargo, fatura, garanti (karar #81). Kargo ücreti fiyat gibi yazıldığı hâliyle metin ("149,90"). */
+  shippingPayer: ShippingPayer
+  shippingFee: string
+  hasInvoice: boolean | null
+  warranty: WarrantyStatus | null
   attributes: Record<string, string | boolean | null>
 }
 
@@ -39,6 +47,11 @@ export interface ListingPayload {
   condition: ItemCondition | null
   brand: string | null
   city: CityName | null
+  shippingPayer: ShippingPayer
+  /** Yalnız alıcı öderken; satıcı öderse yazılmış ücret gönderilmez (`shippingFeeFor`) */
+  shippingFee: number | null
+  hasInvoice: boolean | null
+  warranty: WarrantyStatus | null
   stock: number
   attributes: Record<string, AttributeValue | null>
 }
@@ -67,6 +80,10 @@ export function toFormValues(l: MyListing | null, categories: readonly CategoryO
     brand: l?.brand ?? '',
     city: (l?.city as CityName | null | undefined) ?? null,
     stock: String(l?.stock ?? 1),
+    shippingPayer: l?.shippingPayer ?? 'SELLER',
+    shippingFee: l?.shippingFee === null || l?.shippingFee === undefined ? '' : priceToText(l.shippingFee),
+    hasInvoice: l?.hasInvoice ?? null,
+    warranty: l?.warranty ?? null,
     attributes,
   }
 }
@@ -114,6 +131,17 @@ export function toPayload(
   // Marka kuralı sunucuyla aynı şemadan (boşluk sadeleşir, izinli işaretler, 2–40 karakter)
   const brand = listingDraftSchema.shape.brand.safeParse(v.brand)
   if (!brand.success) errors.brand = [brand.error.issues[0]?.message ?? 'Marka geçersiz']
+  // Kargo ücreti yalnız alıcı öderken okunur; sınırı (1–2.000 TL, iki kuruş hanesi) sunucuyla aynı şemadan
+  let shippingFee: number | null = null
+  if (v.shippingPayer === 'BUYER') {
+    const fee = parsePrice(v.shippingFee)
+    if (fee === 'invalid') errors.shippingFee = ['Kargo ücretini Türkçe yazımla girin. Örn. 120 veya 149,90']
+    else if (fee !== null) {
+      const checked = listingDraftSchema.shape.shippingFee.safeParse(fee)
+      if (checked.success) shippingFee = fee
+      else errors.shippingFee = [checked.error.issues[0]?.message ?? 'Kargo ücreti geçersiz']
+    }
+  }
 
   const attributes: Record<string, AttributeValue | null> = {}
   for (const f of fields) {
@@ -140,6 +168,10 @@ export function toPayload(
       condition: v.condition,
       brand: brand.success ? brand.data : v.brand.trim() || null,
       city: v.city,
+      shippingPayer: v.shippingPayer,
+      shippingFee: shippingFeeFor(v.shippingPayer, shippingFee),
+      hasInvoice: v.hasInvoice,
+      warranty: v.warranty,
       stock: stock ?? 1,
       attributes,
     },
@@ -210,6 +242,8 @@ export function readiness(
   items.push(
     { label: 'Açıklama', ok: ok('description'), target: 'description' },
     { label: 'Fiyat', ok: ok('price'), target: 'price' },
+    // Yalnız "alıcı öder" seçiliyken zorunlu bilgi olur (ücretsiz kargoda sorulacak bir şey yok)
+    ...(values.shippingPayer === 'BUYER' ? [{ label: 'Kargo ücreti', ok: ok('shippingFee'), target: 'shippingFee' }] : []),
     ...(published ? [] : [{ label: 'Stok', ok: ok('stock'), target: 'stock' }]),
     { label: 'Şehir', ok: ok('city'), target: 'city' },
     { label: 'Fotoğraf', ok: ok('photos'), target: 'fotograflar' },

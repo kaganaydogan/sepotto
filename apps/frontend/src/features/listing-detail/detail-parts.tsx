@@ -17,31 +17,22 @@ import {
 import {
   ITEM_CONDITION_LABELS,
   brandKeyOf,
-  cityByName,
   formatPrice,
-  type AttributeValue,
-  type ItemCondition,
   type ListingDetail,
   type ListingSeller,
 } from '@sepotto/shared'
 import type { LoginRedirectState } from '@/features/auth/redirect'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { formatDate, formatDateTime, formatRelative } from '@/features/admin-users/format'
-import { categorySearchHref, listingHref, readFilters, searchPageHref, withFilter, type SearchFilters } from '@/features/search/search-params'
+import { formatDateTime, formatRelative } from '@/features/admin-users/format'
+import { categorySearchHref, listingHref } from '@/features/search/search-params'
 import { FavoriteButton } from '@/features/favorites/favorite-button'
 import { copyText } from './copy-link'
-import { stockStatus } from './detail-format'
+import { sellerHref } from '@/features/seller/queries'
+import { cityHref, conditionHref, searchWith, stockStatus } from './detail-format'
 
 const monthYear = new Intl.DateTimeFormat('tr-TR', { month: 'long', year: 'numeric', timeZone: 'Europe/Istanbul' })
 
-/** Aramanın tek bir süzgeçle açılmış adresi (marka, şehir, durum bağlantıları) */
-const searchWith = (change: Partial<SearchFilters>) => searchPageHref(withFilter(readFilters(new URLSearchParams()), change))
-const cityHref = (city: string) => {
-  const c = cityByName(city)
-  return c ? searchWith({ sehir: c.code }) : null
-}
-const conditionHref = (c: ItemCondition) => searchWith({ durum: c })
 
 /**
  * Konum çubuğu: Ana sayfa › İlanlar › Ana kategori › Alt kategori. Kategoriler aramaya bağlanır; pasife alınmış
@@ -253,23 +244,29 @@ export function ListingActions({ listing: l, soonId }: { listing: ListingDetail;
 }
 
 /** Güven satırları: bütün yayındaki ilanlar moderatör onayından geçer (karar #5), satıcının e-postası doğrulanmıştır (karar #62) */
-export function TrustList() {
+/**
+ * Güven satırları. "Doğrulanmış satıcı" yalnız e-postası gerçekten doğrulanmış satıcıda (karar #81): yönetici doğrulama bekleyen
+ * hesabı da onaylayabildiği için aktif hesap her zaman doğrulanmış değildir.
+ */
+export function TrustList({ sellerVerified }: { sellerVerified: boolean }) {
   return (
     <ul className="divide-y border-t text-sm">
-      <li className="flex gap-3 py-3">
+      <li className={cn('flex gap-3', sellerVerified ? 'py-3' : 'pt-3')}>
         <ShieldCheckIcon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
         <span className="text-muted-foreground">
           <b className="block font-semibold text-foreground">Moderatör onaylı</b>
           Her ilan yayına çıkmadan önce kurallara göre incelenir.
         </span>
       </li>
-      <li className="flex gap-3 pt-3">
-        <UserRoundCheckIcon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
-        <span className="text-muted-foreground">
-          <b className="block font-semibold text-foreground">Doğrulanmış satıcı</b>
-          E-posta adresi doğrulanmış üye.
-        </span>
-      </li>
+      {sellerVerified && (
+        <li className="flex gap-3 pt-3">
+          <UserRoundCheckIcon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+          <span className="text-muted-foreground">
+            <b className="block font-semibold text-foreground">Doğrulanmış satıcı</b>
+            E-posta adresi doğrulanmış üye.
+          </span>
+        </li>
+      )}
     </ul>
   )
 }
@@ -355,7 +352,8 @@ export function SellerCard({ seller, isOwn }: { seller: ListingSeller; isOwn: bo
   return (
     <section aria-labelledby="seller-heading" className="space-y-3.5">
       <h2 id="seller-heading" className="sr-only">
-        {isOwn ? 'Satıcı özetiniz' : 'Satıcı'}
+        {/* Sayfanın "Satıcı" bölümüyle karışmasın (karar #81) */}
+        {isOwn ? 'Satıcı özetiniz' : 'Satıcı özeti'}
       </h2>
       <div className="flex items-center gap-3.5">
         <span aria-hidden className="grid size-12 shrink-0 place-items-center rounded-md bg-muted text-base font-bold text-primary">
@@ -363,7 +361,9 @@ export function SellerCard({ seller, isOwn }: { seller: ListingSeller; isOwn: bo
         </span>
         <div className="min-w-0">
           <p className="truncate font-semibold">
-            {seller.displayName}
+            <Link to={sellerHref(seller.handle)} className="hover:text-primary hover:underline">
+              {seller.displayName}
+            </Link>
             {isOwn && <span className="font-normal text-muted-foreground"> (siz)</span>}
           </p>
           <p className="text-[0.8125rem] text-muted-foreground">Üyelik tarihi: {monthYear.format(new Date(seller.memberSince))}</p>
@@ -422,57 +422,7 @@ export function SafetyTips() {
   )
 }
 
-/**
- * Ürün bilgileri: durum, marka, şehir, stok, kategori, ilan no, yayın tarihi ve kategoriye özel alanlar; geniş ekranda iki
- * sütun. Marka, şehir ve kategori aramaya bağlanır.
- */
-export function ListingFacts({ listing: l }: { listing: ListingDetail }) {
-  const city = l.city ? cityHref(l.city) : null
-  const link = (to: string, text: string) => (
-    <Link to={to} className="text-primary hover:underline">
-      {text}
-    </Link>
-  )
-  const rows: { label: string; value: React.ReactNode }[] = [
-    ...(l.condition ? [{ label: 'Durum', value: ITEM_CONDITION_LABELS[l.condition] }] : []),
-    ...(l.brand ? [{ label: 'Marka', value: link(searchWith({ marka: [brandKeyOf(l.brand)] }), l.brand) }] : []),
-    ...(l.city ? [{ label: 'Şehir', value: city ? link(city, l.city) : l.city }] : []),
-    { label: 'Stok', value: l.stock > 0 ? `${l.stock} adet` : 'Tükendi' },
-    ...(l.category ? [{ label: 'Kategori', value: link(categorySearchHref(l.category.id), l.category.name) }] : []),
-    { label: 'İlan no', value: <span className="tabular-nums">{l.number}</span> },
-    { label: 'Yayın tarihi', value: <time dateTime={l.publishedAt}>{formatDate(l.publishedAt)}</time> },
-    ...l.attributes.map((a) => ({ label: a.label, value: formatValue(a.value) })),
-  ]
-  return (
-    <section aria-labelledby="facts-heading" className="space-y-4">
-      <h2 id="facts-heading" className="text-xl font-semibold tracking-[-0.015em]">
-        Ürün bilgileri
-      </h2>
-      <dl className="grid grid-cols-1 border-t sm:grid-cols-2 sm:gap-x-10">
-        {rows.map((r) => (
-          <div key={r.label} className="flex justify-between gap-4 border-b py-3 text-[0.94rem]">
-            <dt className="text-muted-foreground">{r.label}</dt>
-            <dd className="min-w-0 text-right font-semibold break-words">{r.value}</dd>
-          </div>
-        ))}
-      </dl>
-    </section>
-  )
-}
-
-function formatValue(v: AttributeValue): string {
-  if (typeof v === 'boolean') return v ? 'Evet' : 'Hayır'
-  if (typeof v === 'number') return v.toLocaleString('tr-TR')
-  return v
-}
-
+/** Ürün açıklaması (başlığı bölümde, karar #81): satıcının yazdığı gibi, satır sonları korunur */
 export function ListingDescription({ text }: { text: string }) {
-  return (
-    <section aria-labelledby="description-heading" className="space-y-4">
-      <h2 id="description-heading" className="text-xl font-semibold tracking-[-0.015em]">
-        Açıklama
-      </h2>
-      <p className="max-w-[65ch] text-base leading-relaxed break-words whitespace-pre-line text-foreground/90">{text}</p>
-    </section>
-  )
+  return <p className="max-w-[65ch] text-base leading-relaxed break-words whitespace-pre-line text-foreground/90">{text}</p>
 }

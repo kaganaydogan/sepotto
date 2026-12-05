@@ -47,29 +47,40 @@ export class AuthService {
     if (existing) throw emailTaken();
 
     const passwordHash = await hashPassword(input.password);
-    try {
-      await this.prisma.user.create({
-        data: {
-          email: input.email,
-          passwordHash,
-          firstName: input.firstName,
-          lastName: input.lastName,
-          // İstekten gelen değer KULLANILMAZ; veritabanı varsayılanına da güvenilmez, açıkça yazılır.
-          role: 'MEMBER',
-          status: 'PENDING',
-          // Kabul kaydı (karar #77): sürümü sunucu yazar. acceptTerms şemada zorunlu, buraya ancak işaretliyse gelinir.
-          termsVersion: LEGAL_VERSION,
-          termsAcceptedAt: new Date(),
-        },
-        select: { id: true },
-      });
-    } catch (e) {
-      // Aynı e-postayla iki istek aynı anda ön kontrolü geçerse veritabanının benzersizlik kuralı yakalar.
-      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') throw emailTaken();
-      throw e;
+    // Satıcı adresi (`sellerHandle`, karar #81) veritabanında rastgele üretilir ve benzersizdir: çok düşük olasılıkla başka bir
+    // hesabınkiyle çakışabilir. Benzersizlik hatası yalnız e-posta gerçekten kayıtlıysa "e-posta kayıtlı" sayılır; değilse yeni
+    // adresle yeniden denenir (her denemede veritabanı yeni değer üretir).
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await this.createPendingUser(input, passwordHash);
+        break;
+      } catch (e) {
+        if (!(e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002')) throw e;
+        // Aynı e-postayla iki istek aynı anda ön kontrolü geçerse veritabanının benzersizlik kuralı yakalar.
+        if ((await this.prisma.user.count({ where: { email: input.email } })) > 0) throw emailTaken();
+        if (attempt >= 3) throw e;
+      }
     }
     this.verification.requestLink(input.email);
     return { status: 'PENDING' };
+  }
+
+  private createPendingUser(input: RegisterRequest, passwordHash: string) {
+    return this.prisma.user.create({
+      data: {
+        email: input.email,
+        passwordHash,
+        firstName: input.firstName,
+        lastName: input.lastName,
+        // İstekten gelen değer KULLANILMAZ; veritabanı varsayılanına da güvenilmez, açıkça yazılır.
+        role: 'MEMBER',
+        status: 'PENDING',
+        // Kabul kaydı (karar #77): sürümü sunucu yazar. acceptTerms şemada zorunlu, buraya ancak işaretliyse gelinir.
+        termsVersion: LEGAL_VERSION,
+        termsAcceptedAt: new Date(),
+      },
+      select: { id: true },
+    });
   }
 
   /**

@@ -26,3 +26,30 @@
     opacity: 0;
   }
 }
+
+/*
+ * Bölüm çubuğu (karar #81): üst menünün altına yapışır. Telefonda üst menü aşağı kayınca gizlenir (çubuk en üste çıkar),
+ * geniş ekranda kapsülün alt katı katlanır; değerler ölçüldü (telefonda menü 121 px, kapsül açık 93 / katlı 59 px + 8 px boşluk).
+ * `--jump-shown` / `--jump-hidden`: bölüme kaydırma (detail-sections.tsx) ve bağlantıyla gelinen bölümün payı da bunlardan.
+ */
+.detail-page {
+  --jump-shown: 7.5625rem;
+  --jump-hidden: 0rem;
+}
+@media (min-width: 64rem) {
+  .detail-page {
+    --jump-shown: 6.3rem;
+    --jump-hidden: 4.2rem;
+  }
+}
+.detail-jump {
+  top: var(--jump-shown);
+  transition: top 250ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+:root:has(.site-header[data-hidden]) .detail-jump {
+  top: var(--jump-hidden);
+}
+/* Fiyatın altındaki "Taksit seçenekleri" gibi bağlantıyla gelinince başlık çubuğun altında kalmasın */
+.detail-page section[id] {
+  scroll-margin-top: calc(var(--jump-shown) + 4.5rem);
+}

@@ -1,6 +1,22 @@
 import { useRef } from 'react'
 import type { UseFormRegister } from 'react-hook-form'
-import { CITIES_BY_NAME, ITEM_CONDITION_LABELS, LISTING_PRICE_MIN, STOCK_MAX, formatPrice, type ItemCondition } from '@sepotto/shared'
+import {
+  CITIES_BY_NAME,
+  ITEM_CONDITION_LABELS,
+  LISTING_PRICE_MIN,
+  SHIPPING_FEE_MAX,
+  SHIPPING_FEE_MIN,
+  SHIPPING_PAYERS,
+  SHIPPING_PAYER_LABELS,
+  STOCK_MAX,
+  WARRANTY_LABELS,
+  WARRANTY_STATUSES,
+  formatPrice,
+  formatShipping,
+  invoiceLabel,
+  type ItemCondition,
+  type ShippingPayer,
+} from '@sepotto/shared'
 import { TrendingUpIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { FLOAT_INPUT, FLOAT_SELECT, SELECT_CHEVRON } from './field-styles'
@@ -131,17 +147,31 @@ export function Panel({
   )
 }
 
-/** Ürün durumu: iki seçenek, seçilenin arkasındaki renkli zemin kayar (radyo grubu: ok tuşlarıyla da seçilir). */
-export function ConditionField({
+/**
+ * İki seçenekli seçici: seçilenin arkasındaki renkli zemin kayar (radyo grubu: ok tuşlarıyla da seçilir). Ürün durumu ve kargo
+ * aynı bileşeni kullanır. Kimlikler `id`'den türer (`<id>-label`, `-hint`, `-error`); kapsayıcının kimliği `id` (eksikler özeti oraya götürür).
+ */
+function SegmentedField<T extends string>({
+  id,
+  label,
+  required,
+  options,
+  labels,
   value,
+  note,
   error,
   onChange,
 }: {
-  value: ItemCondition | null
+  id: string
+  label: string
+  required?: boolean
+  options: readonly [T, T]
+  labels: Record<T, string>
+  value: T | null
+  note: string | null
   error?: string
-  onChange: (v: ItemCondition) => void
+  onChange: (v: T) => void
 }) {
-  const options: ItemCondition[] = ['NEW', 'USED']
   const onKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, i: number) => {
     const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0
     if (!step) return
@@ -150,29 +180,33 @@ export function ConditionField({
     onChange(next)
     e.currentTarget.parentElement?.querySelector<HTMLElement>(`[data-value="${next}"]`)?.focus()
   }
-  const note = value === 'USED' ? 'Kullanılmış; kusurları açıklamada belirtin.' : value === 'NEW' ? 'Kullanılmamış; kutusu ya da etiketi duruyor.' : null
   return (
-    <div id="condition" className="scroll-mt-28">
-      <p id="condition-label" className="mb-2 text-[0.8rem] font-semibold text-foreground/80">
-        Ürün durumu
-        <span aria-hidden className="ml-0.5 text-destructive">
-          *
-        </span>
+    <div id={id} className="scroll-mt-28">
+      <p id={`${id}-label`} className="mb-2 text-[0.8rem] font-semibold text-foreground/80">
+        {label}
+        {required && (
+          <span aria-hidden className="ml-0.5 text-destructive">
+            *
+          </span>
+        )}
       </p>
       <div
         role="radiogroup"
-        aria-labelledby="condition-label"
-        aria-describedby={error ? 'condition-error' : note ? 'condition-hint' : undefined}
-        aria-required
+        aria-labelledby={`${id}-label`}
+        aria-describedby={error ? `${id}-error` : note ? `${id}-hint` : undefined}
+        aria-required={required || undefined}
         aria-invalid={!!error}
-        className={cn('relative grid grid-cols-2 rounded-[calc(var(--radius)+2px)] border border-input bg-muted p-1', error && 'border-destructive')}
+        className={cn(
+          'relative grid grid-cols-2 rounded-[calc(var(--radius)+2px)] border border-input bg-muted p-1',
+          error && 'border-destructive',
+        )}
       >
         <i
           aria-hidden
           className={cn(
             'absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-md bg-primary shadow-[0_6px_16px_-6px_color-mix(in_oklch,var(--color-primary)_70%,transparent)] transition-[transform,opacity] duration-450 ease-[cubic-bezier(.22,1,.36,1)]',
             value ? 'opacity-100' : 'opacity-0',
-            value === 'USED' && 'translate-x-full',
+            value === options[1] && 'translate-x-full',
           )}
         />
         {options.map((o, i) => {
@@ -192,25 +226,177 @@ export function ConditionField({
                 checked ? 'text-primary-foreground' : 'text-foreground/75 hover:text-foreground',
               )}
             >
-              {ITEM_CONDITION_LABELS[o]}
+              {labels[o]}
             </button>
           )
         })}
       </div>
       <div className="mt-1.5 min-h-4 text-[0.8rem]">
         {error ? (
-          <p id="condition-error" className="font-medium text-destructive-strong">
+          <p id={`${id}-error`} className="font-medium text-destructive-strong">
             {error}
           </p>
         ) : (
           note && (
-            <p key={note} id="condition-hint" className="lf-in text-muted-foreground">
+            <p key={note} id={`${id}-hint`} className="lf-in text-muted-foreground">
               {note}
             </p>
           )
         )}
       </div>
     </div>
+  )
+}
+
+/** Ürün durumu (zorunlu) */
+export function ConditionField({
+  value,
+  error,
+  onChange,
+}: {
+  value: ItemCondition | null
+  error?: string
+  onChange: (v: ItemCondition) => void
+}) {
+  const note =
+    value === 'USED'
+      ? 'Kullanılmış; kusurları açıklamada belirtin.'
+      : value === 'NEW'
+        ? 'Kullanılmamış; kutusu ya da etiketi duruyor.'
+        : null
+  return (
+    <SegmentedField
+      id="condition"
+      label="Ürün durumu"
+      required
+      options={['NEW', 'USED'] as const}
+      labels={ITEM_CONDITION_LABELS}
+      value={value}
+      note={note}
+      error={error}
+      onChange={onChange}
+    />
+  )
+}
+
+/**
+ * Kargo (karar #81): kim öder; alıcı öderse sabit ücret (1–2.000 TL). Gönderim süresi Satış ve İade Koşulları'yla aynı (karar #77).
+ * Ücret alanı yalnız "Alıcı öder" seçiliyken görünür; ücretsize dönülünce yazılan ücret kayda gitmez (`shippingFeeFor`).
+ */
+export function ShippingField({
+  register,
+  payer,
+  fee,
+  error,
+  onPayer,
+  onFormat,
+}: {
+  register: UseFormRegister<ListingFormValues>
+  payer: ShippingPayer
+  fee: string
+  error?: { message?: string }
+  onPayer: (p: ShippingPayer) => void
+  onFormat: (text: string) => void
+}) {
+  const parsed = parsePrice(fee)
+  const note =
+    payer === 'SELLER'
+      ? 'Kargoyu siz ödersiniz; ilanda "Ücretsiz kargo" yazar. Ürünü en geç 3 iş günü içinde kargoya verirsiniz.'
+      : 'Alıcı ilanda yazan ücreti öder. Ürünü en geç 3 iş günü içinde kargoya verirsiniz.'
+  return (
+    <div className="space-y-3">
+      <SegmentedField
+        id="shippingPayer"
+        label="Kargo"
+        options={SHIPPING_PAYERS}
+        labels={SHIPPING_PAYER_LABELS}
+        value={payer}
+        note={note}
+        onChange={onPayer}
+      />
+      {payer === 'BUYER' && (
+        <FloatField
+          id="shippingFee"
+          label="Kargo ücreti"
+          required
+          error={error}
+          className="lf-in sm:max-w-[16rem]"
+          hint={
+            typeof parsed === 'number' && parsed >= SHIPPING_FEE_MIN ? (
+              <>
+                İlanda: <strong className="font-semibold text-foreground">{formatShipping('BUYER', parsed)}</strong>
+              </>
+            ) : (
+              `${SHIPPING_FEE_MIN} – ${SHIPPING_FEE_MAX.toLocaleString('tr-TR')} TL`
+            )
+          }
+        >
+          {(a11y) => (
+            <>
+              <input
+                {...a11y}
+                {...register('shippingFee', {
+                  onBlur: (e) => {
+                    const n = parsePrice(e.target.value)
+                    if (typeof n === 'number') onFormat(priceToText(n))
+                  },
+                })}
+                inputMode="decimal"
+                autoComplete="off"
+                className={cn(FLOAT_INPUT, 'h-14 pr-12 font-semibold')}
+              />
+              <span
+                className="pointer-events-none absolute top-1/2 right-4 -translate-y-1/2 font-semibold text-muted-foreground"
+                aria-hidden
+              >
+                TL
+              </span>
+            </>
+          )}
+        </FloatField>
+      )}
+    </div>
+  )
+}
+
+/** Fatura ve garanti (karar #81): isteğe bağlı; boş bırakılırsa ilanda görünmez. Tarayıcının kendi seçicisi (şehir gibi). */
+export function InvoiceWarrantyFields({ register }: { register: UseFormRegister<ListingFormValues> }) {
+  return (
+    <>
+      <FloatField id="hasInvoice" label="Fatura (isteğe bağlı)" floated hint="Boş bırakırsanız ilanda görünmez.">
+        {({ placeholder: _p, ...a11y }) => (
+          <select
+            {...a11y}
+            {...register('hasInvoice', {
+              setValueAs: (v: string | boolean | null) => (v === 'true' || v === true ? true : v === 'false' || v === false ? false : null),
+            })}
+            style={SELECT_CHEVRON}
+            className={FLOAT_SELECT}
+          >
+            <option value="">Belirtmeyin</option>
+            <option value="true">{invoiceLabel(true)}</option>
+            <option value="false">{invoiceLabel(false)}</option>
+          </select>
+        )}
+      </FloatField>
+      <FloatField id="warranty" label="Garanti (isteğe bağlı)" floated hint="Boş bırakırsanız ilanda görünmez.">
+        {({ placeholder: _p, ...a11y }) => (
+          <select
+            {...a11y}
+            {...register('warranty', { setValueAs: (v: string | null) => v || null })}
+            style={SELECT_CHEVRON}
+            className={FLOAT_SELECT}
+          >
+            <option value="">Belirtmeyin</option>
+            {WARRANTY_STATUSES.map((w) => (
+              <option key={w} value={w}>
+                {WARRANTY_LABELS[w]}
+              </option>
+            ))}
+          </select>
+        )}
+      </FloatField>
+    </>
   )
 }
 

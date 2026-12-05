@@ -98,3 +98,15 @@ export const CITIES_BY_NAME = [...CITIES].sort((a, b) => a.name.localeCompare(b.
 
 export const cityByCode = (code: number) => CITIES.find((c) => c.code === code);
 export const cityByName = (name: string) => CITIES.find((c) => c.name === name);
+
+/**
+ * Ayrılma ekiyle il adı: "İzmir'den", "İstanbul'dan", "Muş'tan", "Bitlis'ten" (karar #81, "… gönderilir"). Ünlü uyumu son ünlüden;
+ * sert ünsüzle (f, s, t, k, ç, ş, h, p) biten adda ek "t" ile başlar.
+ */
+export function fromCity(name: string): string {
+  const lower = name.toLocaleLowerCase('tr');
+  const vowel = [...lower].reverse().find((ch) => 'aeıioöuü'.includes(ch)) ?? 'a';
+  const front = 'eiöü'.includes(vowel);
+  const hard = 'fstkçşhp'.includes(lower.at(-1) ?? '');
+  return `${name}'${hard ? 't' : 'd'}${front ? 'en' : 'an'}`;
+}

@@ -37,6 +37,10 @@ interface Fixtures {
     city?: string
     brand?: string
     stock?: number
+    /** Kargo, fatura, garanti (karar #81). Varsayılan: ücretsiz kargo, fatura ve garanti belirtilmemiş */
+    shippingFee?: number
+    hasInvoice?: boolean
+    warranty?: 'NONE' | 'ACTIVE' | 'EXPIRED'
     /** Varsayılan: özel alanı olmayan "Kitap" */
     category?: CategoryKey
     /** Testin kendi kurduğu bir alt kategori (`category` yerine) */
@@ -89,6 +93,10 @@ export const test = base.extend<Fixtures>({
             brand,
             stock,
             attributes,
+            shippingPayer: opts.shippingFee === undefined ? 'SELLER' : 'BUYER',
+            shippingFee: opts.shippingFee ?? null,
+            hasInvoice: opts.hasInvoice ?? null,
+            warranty: opts.warranty ?? null,
           },
         }),
         'ilan oluştur',

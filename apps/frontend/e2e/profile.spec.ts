@@ -191,7 +191,7 @@ test('4. rol profil isteğiyle değişmez; gizli telefon satıcı özetine çık
   const otherContext = await browser.newContext({ storageState: sessionFile('other') })
   const other = await otherContext.newPage()
   await other.goto(`/ilan/${listing.number}`)
-  const seller = other.getByRole('region', { name: 'Satıcı' })
+  const seller = other.getByRole('region', { name: 'Satıcı özeti' })
   await expect(seller).toContainText('Ayla S.')
   await expect(seller).not.toContainText('444 55 66')
   await expect(other.locator('body')).not.toContainText(runData().accounts.owner.email)
@@ -203,7 +203,7 @@ test('4. rol profil isteğiyle değişmez; gizli telefon satıcı özetine çık
   await section.getByRole('button', { name: 'Kaydet' }).click()
   await expect(section).toContainText('Telefonum gösteriliyor')
   await other.reload()
-  await expect(other.getByRole('region', { name: 'Satıcı' }).getByRole('link', { name: '0500 000 55 66' })).toHaveAttribute(
+  await expect(other.getByRole('region', { name: 'Satıcı özeti' }).getByRole('link', { name: '0500 000 55 66' })).toHaveAttribute(
     'href',
     'tel:05000005566',
   )

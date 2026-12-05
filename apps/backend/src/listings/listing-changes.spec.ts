@@ -15,6 +15,10 @@ describe('listingChanges', () => {
     condition: 'USED',
     brand: 'Bisan',
     city: 'İzmir',
+    shippingPayer: 'BUYER',
+    shippingFee: 120,
+    hasInvoice: true,
+    warranty: 'ACTIVE',
     attributes: { jant: 20, renk: 'Mavi' },
     photoIds: ['a', 'b', 'c'],
   };
@@ -27,6 +31,10 @@ describe('listingChanges', () => {
     condition: 'USED' as const,
     brand: 'Bisan',
     city: 'İzmir',
+    shippingPayer: 'BUYER' as const,
+    shippingFee: 120,
+    hasInvoice: true,
+    warranty: 'ACTIVE' as const,
     attributes: { renk: 'Mavi', jant: 20, not: null }, // anahtar sırası farklı, boş alan var: değişiklik değil
   };
   const listingChangesOf = (after: Omit<ListingContent, 'photoIds'>, photoIds: string[]) =>
@@ -52,6 +60,21 @@ describe('listingChanges', () => {
       'Ürün durumu',
       'Şehir',
     ]);
+  });
+
+  it('kargo (kim öder ve ücret), fatura ve garanti (karar #81); kargo eski ve yeni tutarıyla yazılır', () => {
+    expect(listingChangesOf({ ...next, shippingFee: 120.0 }, ['a', 'b', 'c'])).toEqual([]);
+    expect(listingChangesOf({ ...next, shippingFee: 119.99 }, ['a', 'b', 'c'])).toEqual(['shipping']);
+    expect(listingChangesOf({ ...next, shippingPayer: 'SELLER', shippingFee: null }, ['a', 'b', 'c'])).toEqual(['shipping']);
+    expect(listingChangesOf({ ...next, hasInvoice: false }, ['a', 'b', 'c'])).toEqual(['invoice']);
+    expect(listingChangesOf({ ...next, hasInvoice: null }, ['a', 'b', 'c'])).toEqual(['invoice']);
+    expect(listingChangesOf({ ...next, warranty: 'EXPIRED' }, ['a', 'b', 'c'])).toEqual(['warranty']);
+    expect(
+      describeListingChanges(current, { ...next, shippingFee: 900, warranty: null, photoIds: ['a', 'b', 'c'] }, KEYS),
+    ).toEqual(['Kargo (Kargo 120 TL (alıcı öder) → Kargo 900 TL (alıcı öder))', 'Garanti']);
+    expect(
+      describeListingChanges(current, { ...next, shippingPayer: 'SELLER', shippingFee: null, photoIds: ['a', 'b', 'c'] }, KEYS),
+    ).toEqual(['Kargo (Kargo 120 TL (alıcı öder) → Ücretsiz kargo)']);
   });
 
   it('yalnız kapak değiştiyse (fotoğraf başa alındı) "Kapak fotoğrafı"', () => {
