@@ -162,7 +162,7 @@ export function AdminCategoriesPage() {
             className={cn('overflow-hidden admin-box lg:sticky lg:top-20', chosen && 'max-lg:hidden')}
           >
             <div className="flex min-h-12 items-center justify-between gap-3 border-b px-4 py-2">
-              <h2 id="ana-kategoriler" className="text-sm font-semibold">
+              <h2 id="ana-kategoriler" className="text-[0.9375rem] font-semibold">
                 Ana kategoriler
               </h2>
               {counts && <FilterSwitch filter={filter} counts={counts} hrefFor={(f) => hrefWith({ durum: f === 'tumu' ? null : f })} />}
@@ -250,7 +250,7 @@ function FilterSwitch({ filter, counts, hrefFor }: { filter: Filter; counts: Rec
             title={`${f.label}: ana ve alt kategoriler birlikte ${counts[f.slug]}`}
             className={cn(
               'flex h-7 items-center px-2.5 text-xs font-medium transition-colors not-first:border-l',
-              'focus-visible:bg-muted focus-visible:outline-none',
+              'focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset',
               active ? 'bg-accent font-semibold text-accent-foreground' : 'bg-card text-muted-foreground hover:text-foreground',
             )}
           >

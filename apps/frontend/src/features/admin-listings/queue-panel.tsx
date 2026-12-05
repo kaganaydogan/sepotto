@@ -69,7 +69,7 @@ export function ListingQueuePanel() {
             <li key={l.id}>
               <Link
                 to={`/yonetim/ilanlar/${l.id}`}
-                className="group grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 px-4 py-3 transition-colors hover:bg-muted/50 focus-visible:bg-muted/60 focus-visible:outline-none sm:grid-cols-[auto_minmax(0,1fr)_auto_auto_auto] sm:px-5"
+                className="group grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 px-4 py-3 transition-colors hover:bg-muted/50 focus-visible:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset sm:grid-cols-[auto_minmax(0,1fr)_auto_auto_auto] sm:px-5"
               >
                 <span className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-sm bg-muted ring-1 ring-border">
                   {l.coverThumbUrl ? (

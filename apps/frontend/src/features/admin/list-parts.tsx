@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { SearchIcon, XIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -21,14 +21,35 @@ export interface StatusTab {
 }
 
 /**
- * Durum sekmeleri (görünüm C, karar #80: hap; seçili olan beyaz kutu): gerçek bağlantılar (yeni sekmede açılabilir, adres paylaşılabilir). Telefonda yana kayar (sağdaki solma
- * devamı olduğunu gösterir); tablet ve üstünde sığmayan alta iner.
+ * Durum sekmeleri (görünüm C, karar #80: hap; seçili olan beyaz, kalın yazılı ve koyu kenarlı): gerçek bağlantılar (yeni sekmede
+ * açılabilir, adres paylaşılabilir). Telefonda yana kayar: sağda devamı varken kenar solar, sona gelince solma kalkar (son sekme
+ * tam kontrastla okunur); tablet ve üstünde sığmayan alta iner.
  */
 export function StatusTabs({ label, tabs }: { label: string; tabs: StatusTab[] }) {
+  const navRef = useRef<HTMLElement>(null)
+  const [more, setMore] = useState(false)
+  // Boyamadan önce ölç: solma ilk karede doğru (sonradan belirip titremesin)
+  useLayoutEffect(() => {
+    const nav = navRef.current
+    if (!nav) return
+    const update = () => setMore(nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 1)
+    update()
+    const ro = new ResizeObserver(update)
+    ro.observe(nav)
+    if (nav.firstElementChild) ro.observe(nav.firstElementChild)
+    nav.addEventListener('scroll', update, { passive: true })
+    return () => {
+      ro.disconnect()
+      nav.removeEventListener('scroll', update)
+    }
+  }, [])
+
   return (
     <nav
+      ref={navRef}
       aria-label={label}
-      className="overflow-x-auto p-0.5 [scrollbar-width:none] max-md:[mask-image:linear-gradient(to_right,black_80%,transparent)]"
+      data-more={more || undefined}
+      className="overflow-x-auto p-1 [scrollbar-width:none] max-md:data-more:[mask-image:linear-gradient(to_right,black_80%,transparent)]"
     >
       <ul className="flex w-max min-w-full gap-1.5 md:w-auto md:flex-wrap">
         {tabs.map((t) => (
@@ -39,7 +60,9 @@ export function StatusTabs({ label, tabs }: { label: string; tabs: StatusTab[] }
               className={cn(
                 'flex h-11 items-center gap-1.5 rounded-lg px-3 text-sm font-medium whitespace-nowrap transition-colors md:h-9',
                 'focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-                t.active ? 'admin-pill text-foreground' : 'text-muted-foreground hover:bg-sidebar-accent hover:text-foreground',
+                t.active
+                  ? 'admin-pill font-semibold text-foreground'
+                  : 'text-muted-foreground hover:bg-sidebar-accent hover:text-foreground',
               )}
             >
               {t.label}

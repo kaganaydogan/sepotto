@@ -123,7 +123,7 @@ function SubcategoryDetail({ category, parent }: { category: AdminCategoryDetail
               Ana kategori: <span className="font-medium">{parent.name}</span>
             </Link>
             <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1">
-              <h1 className="text-[1.375rem] leading-tight font-semibold tracking-[-0.02em] break-words">{category.name}</h1>
+              <h1 className="text-[1.65rem] leading-tight font-[650] tracking-[-0.025em] break-words">{category.name}</h1>
               <CategoryStatusText isActive={category.isActive} parentActive={parent.isActive} />
             </div>
             <p className="mt-1 text-sm text-muted-foreground tabular-nums">
@@ -211,7 +211,7 @@ function FieldsPanel({
     <section aria-labelledby="ozel-alanlar" className="overflow-hidden admin-box">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 sm:px-5">
         <div className="min-w-48 flex-1 space-y-0.5">
-          <h2 id="ozel-alanlar" className="text-sm font-semibold">
+          <h2 id="ozel-alanlar" className="text-[0.9375rem] font-semibold">
             Özel alanlar <span className="ml-1 text-muted-foreground tabular-nums">{category.fields.length}</span>
           </h2>
           <p className="text-xs text-muted-foreground">
@@ -316,7 +316,7 @@ function FormPreview({ category, parentName }: { category: AdminCategoryDetail; 
       <div className="flex items-start gap-3 border-b px-4 py-3">
         <MonitorSmartphoneIcon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
         <div className="space-y-0.5">
-          <h2 id="onizleme" className="text-sm font-semibold">
+          <h2 id="onizleme" className="text-[0.9375rem] font-semibold">
             İlan formunda önizleme
           </h2>
           <p className="text-xs text-muted-foreground">Üye ilan verirken bu alanları böyle görür.</p>

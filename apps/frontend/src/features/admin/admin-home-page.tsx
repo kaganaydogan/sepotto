@@ -44,7 +44,7 @@ export function AdminHomePage() {
       <Breadcrumb items={[{ label: 'Yönetim', to: '/yonetim' }, { label: 'Genel bakış' }]} />
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
         <div className="space-y-1">
-          <h1 className="text-[1.375rem] leading-tight font-semibold tracking-[-0.02em]">Genel bakış</h1>
+          <h1 className="text-[1.65rem] leading-tight font-[650] tracking-[-0.025em]">Genel bakış</h1>
           <p className="text-sm text-muted-foreground first-letter:uppercase">
             {todayFormat.format(now)}
             {waiting !== null && <> · {waiting > 0 ? `${waiting} iş bekliyor` : 'bekleyen iş yok'}</>}
@@ -94,7 +94,7 @@ function OpenRequestsPanel() {
             <li key={u.id}>
               <Link
                 to={`/yonetim/kullanicilar/${u.id}`}
-                className="group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/50 focus-visible:bg-muted/60 focus-visible:outline-none sm:px-5"
+                className="group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/50 focus-visible:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset sm:px-5"
               >
                 <UserAvatar firstName={u.firstName} lastName={u.lastName} size="sm" />
                 <span className="min-w-0 flex-1">
@@ -142,7 +142,7 @@ function PendingRegistrationsPanel() {
               <li key={u.id}>
                 <Link
                   to={`/yonetim/kullanicilar/${u.id}`}
-                  className="group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/50 focus-visible:bg-muted/60 focus-visible:outline-none sm:px-5"
+                  className="group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/50 focus-visible:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset sm:px-5"
                 >
                   <UserAvatar firstName={u.firstName} lastName={u.lastName} size="sm" />
                   <span className="min-w-0 flex-1">
@@ -268,7 +268,7 @@ function CountRow({ to, label, value, note, swatch }: { to: string; label: strin
     <li>
       <Link
         to={to}
-        className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm transition-colors hover:bg-muted/50 focus-visible:bg-muted/60 focus-visible:outline-none sm:px-5"
+        className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm transition-colors hover:bg-muted/50 focus-visible:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset sm:px-5"
       >
         <span className="flex min-w-0 items-center gap-2">
           {swatch && <span className={cn('size-2 shrink-0 rounded-[2px]', swatch)} aria-hidden />}

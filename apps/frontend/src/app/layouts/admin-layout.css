@@ -9,6 +9,11 @@
   --sidebar-accent: var(--admin-hover);
   background: var(--admin-canvas);
 }
+/* Sayfa gövdesi de aynı zeminde: kısa sayfada ya da telefonda adres çubuğu gizlenip ekran uzayınca iskeletin altında beyaz şerit
+   kalmaz. Yalnız iskelet ekrandayken (siteye dönünce gövde yine sitenin zemini). */
+body:has(.admin-shell) {
+  background: var(--admin-canvas);
+}
 /* Telefon çekmecesi iskeletin dışında (portal) açılır: aynı zemin */
 .admin-sheet {
   --sidebar-accent: var(--admin-hover);
@@ -46,7 +51,7 @@
   }
   .admin-shell[data-collapsed] .admin-side:is(:hover, :focus-within, :has([aria-expanded='true'])) {
     width: 15rem;
-    box-shadow: 6px 0 28px -8px oklch(0.2 0.03 192 / 0.28);
+    box-shadow: var(--admin-rail-shadow);
   }
 
   /* Kapalı (dar) hâl: aşağıdaki kurallar yalnız menü açılmamışken geçerli */

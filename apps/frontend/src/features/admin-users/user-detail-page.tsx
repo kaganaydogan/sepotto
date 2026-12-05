@@ -90,7 +90,7 @@ function UserDetail({ user }: { user: AdminUserDetail }) {
           <div className="flex min-w-0 items-center gap-4">
             <UserAvatar firstName={user.firstName} lastName={user.lastName} size="lg" />
             <div className="min-w-0">
-              <h1 id="kullanici-adi" className="text-[1.375rem] leading-tight font-semibold tracking-[-0.02em] break-words">
+              <h1 id="kullanici-adi" className="text-[1.65rem] leading-tight font-[650] tracking-[-0.025em] break-words">
                 {fullName}
               </h1>
               <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">

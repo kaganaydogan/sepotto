@@ -218,7 +218,7 @@ function Review({ listing, listHref, listSearch }: { listing: AdminListingDetail
               <StatusText status={listing.status} />
               {pending && <WaitBadge since={listing.updatedAt} />}
             </p>
-            <h1 className="text-[1.45rem] leading-tight font-semibold tracking-[-0.02em] break-words">
+            <h1 className="text-[1.65rem] leading-tight font-[650] tracking-[-0.025em] break-words">
               <Highlighted text={listing.title} />
             </h1>
             <p className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-muted-foreground">
@@ -250,8 +250,10 @@ function Review({ listing, listHref, listSearch }: { listing: AdminListingDetail
 
         <aside
           aria-label="Karar ve satıcı"
-          className="min-w-0 space-y-4 lg:sticky lg:top-20 lg:max-h-[calc(100svh-6rem)] lg:overflow-y-auto lg:overscroll-contain [scrollbar-width:thin]"
+          className="min-w-0 space-y-4 lg:sticky lg:top-19 lg:-m-1 lg:max-h-[calc(100svh-5.5rem)] lg:overflow-y-auto lg:overscroll-contain lg:p-1 [scrollbar-width:thin]"
         >
+          {/* Geniş ekranda sütun kendi içinde kayar; kaydırma alanı kutuların dışa çizilen 1 px kenarını kırpmasın diye 4 px iç
+              boşluk, aynı kadar dışa taşma (yerleşim değişmez). */}
           {/* Karar paneli geniş ekranda burada, telefonda alttaki "Karar ver" çubuğundan açılır. Karar verilemiyorsa
               (kendi ilanı, sonuçlanmış ilan) son karar her ekranda burada görünür. */}
           {canDecide ? (
@@ -877,7 +879,7 @@ function Card({
     <section aria-label={title} className={cn('overflow-hidden admin-box', className)}>
       <header className="flex flex-wrap items-center gap-x-2 gap-y-0.5 border-b bg-muted/30 px-4 py-2.5">
         {Icon && <Icon className="size-4 text-muted-foreground" aria-hidden />}
-        <h2 className="text-sm font-semibold">{title}</h2>
+        <h2 className="text-[0.9375rem] font-semibold">{title}</h2>
         {aside && <span className="ml-auto text-xs text-muted-foreground">{aside}</span>}
       </header>
       {children}

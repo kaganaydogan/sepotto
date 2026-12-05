@@ -150,11 +150,13 @@
     --sidebar-accent-foreground: oklch(0.285 0.037 192.5);
     --sidebar-border: oklch(0.908 0.011 189.8);
     --sidebar-ring: oklch(0.62 0.1 193);
-    /* Yönetim görünümü C (karar #80): iskeletin gri zemini, üzerine gelince, kutu ve hap gölgesi. Yalnız admin-layout.css kullanır. */
+    /* Yönetim görünümü C (karar #80): iskeletin gri zemini, üzerine gelince, kutu ve hap gölgesi, dar menünün açılınca gölgesi.
+       Hapın 1 px kenarı seçili olanın kalıcı işaretidir: zemine karşı en az 3:1 (WCAG 1.4.11; ölçüm açıkta 3,58, koyuda 3,57). */
     --admin-canvas: oklch(0.968 0.005 192);
     --admin-hover: oklch(0.935 0.008 192);
     --admin-box-shadow: 0 1px 2px oklch(0.2 0.03 192 / 0.07), 0 0 0 1px oklch(0.915 0.009 190);
-    --admin-pill-shadow: 0 1px 2px oklch(0.2 0.03 192 / 0.1), 0 0 0 1px oklch(0.915 0.009 190);
+    --admin-pill-shadow: 0 1px 2px oklch(0.2 0.03 192 / 0.1), 0 0 0 1px oklch(0.6 0.012 192);
+    --admin-rail-shadow: 6px 0 28px -8px oklch(0.2 0.03 192 / 0.28);
 }
 
 /*
@@ -216,7 +218,8 @@
     --admin-canvas: oklch(0.235 0.003 260);
     --admin-hover: oklch(0.29 0.003 260);
     --admin-box-shadow: 0 0 0 1px oklch(0.34 0.003 260);
-    --admin-pill-shadow: 0 0 0 1px oklch(0.34 0.003 260);
+    --admin-pill-shadow: 0 0 0 1px oklch(0.56 0.004 260);
+    --admin-rail-shadow: 6px 0 28px -8px oklch(0.2 0.03 192 / 0.28);
 }
 
 /*
@@ -245,6 +248,26 @@
         border-radius: 0.5rem;
         background: var(--card);
         box-shadow: var(--admin-pill-shadow);
+    }
+    /* Windows Yüksek Karşıtlık (forced colors) gölgeleri siler: kutu ve hap kenarı orada gerçek çizgiyle kalır */
+    @media (forced-colors: active) {
+        .admin-box,
+        .admin-pill {
+            outline: 1px solid CanvasText;
+        }
+    }
+}
+
+/*
+ * Yönetimde klavye odağı Windows Yüksek Karşıtlıkta da görünür (WCAG 2.4.7). Odak halkası gölgeyle (ring) çizilir ve bileşenler
+ * tarayıcının çizgisini kapatır (focus-visible:outline-none); bu kip gölgeleri silince odak hiç görünmüyordu. Katmansızdır: Tailwind'in
+ * yardımcı sınıfları (outline-none) katmanlı olduğu için bunu ezemez. Yalnız yönetim ekrandayken (body:has): telefon çekmecesi ve
+ * pencereler de gövdeye açıldığı için kapsamda; site etkilenmez. Çizgi içe çizilir: kutu kenarında (overflow) kırpılmaz.
+ */
+@media (forced-colors: active) {
+    body:has(.admin-shell) :focus-visible {
+        outline: 2px solid Highlight;
+        outline-offset: -2px;
     }
 }
 

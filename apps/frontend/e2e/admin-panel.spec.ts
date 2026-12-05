@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import type { StaffInbox } from '@sepotto/shared'
 import { expect, test, uniq } from './support/fixtures.ts'
 import { fullName, runData, sessionFile } from './support/run-data.ts'
@@ -11,6 +11,46 @@ import { fullName, runData, sessionFile } from './support/run-data.ts'
 
 const bell = (page: Page) => page.getByRole('banner').getByRole('button', { name: /^Bildirimler/ })
 const side = (page: Page) => page.locator('#yonetim-menu')
+/**
+ * Öğenin gölgesindeki `spread` px'lik halkanın (hap kenarı 1 px, odak halkası 2 px) arkasındaki zemine kontrastı (WCAG 1.4.11
+ * için en az 3). Halkanın saydamlığı zemine karıştırılır: görünmez halka 1:1 verir. Zemin: `'box'` öğenin içinde durduğu kutu,
+ * verilmezse yönetimin gri zemini.
+ */
+const ringContrast = (el: Locator, spread: number, backdrop: 'canvas' | 'box' = 'canvas') =>
+  el.evaluate(
+    (node, [spread, backdrop]) => {
+      const cv = document.createElement('canvas')
+      cv.width = cv.height = 1
+      const cx = cv.getContext('2d', { willReadFrequently: true })!
+      const rgba = (c: string) => {
+        cx.clearRect(0, 0, 1, 1)
+        cx.fillStyle = '#000'
+        cx.fillStyle = c
+        cx.fillRect(0, 0, 1, 1)
+        return [...cx.getImageData(0, 0, 1, 1).data]
+      }
+      const lum = (c: number[]) => {
+        const f = (v: number) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+        return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2])
+      }
+      const shadow = getComputedStyle(node).boxShadow
+      const layer = shadow.split(/,(?![^(]*\))/).find((l) => l.includes(`0px 0px 0px ${spread}px`))
+      if (!layer) return 0
+      const ring = rgba(
+        layer
+          .replace(/\s*-?[\d.]+px/g, '')
+          .replace('inset', '')
+          .trim(),
+      )
+      const behind = backdrop === 'box' ? node.closest('.admin-box') : document.querySelector('.admin-shell')
+      const back = rgba(getComputedStyle(behind!).backgroundColor)
+      const a = ring[3] / 255
+      const mix = ring.map((v, i) => v * a + back[i] * (1 - a))
+      const [hi, lo] = [lum(mix), lum(back)].sort((x, y) => y - x)
+      return (hi + 0.05) / (lo + 0.05)
+    },
+    [spread, backdrop] as const,
+  )
 const inbox = async (page: Page) => (await (await page.request.get('/api/v1/admin/inbox')).json()) as StaffInbox
 
 test.describe('yönetici', () => {
@@ -187,6 +227,8 @@ test.describe('yönetici', () => {
     // Zemin kutudan farklı; yan menü de aynı zeminde (ara çizgisiz tek yüzey)
     expect(canvas).not.toBe(card)
     expect(await bg('#yonetim-menu')).toBe(canvas)
+    // Sayfa gövdesi de aynı zeminde (kısa sayfada / telefonda iskeletin altında beyaz şerit kalmaz)
+    expect(await bg('body')).toBe(canvas)
     // Yönetimin değişkenleri yalnız iskelette: sitenin kökündeki yan menü / zemin değerleri yönetimdekinden farklı
     const shellVars = await page
       .locator('.admin-shell')
@@ -216,12 +258,111 @@ test.describe('yönetici', () => {
     await activeTab.focus()
     await expect(activeTab).toBeFocused()
     expect(await shadow()).not.toBe(resting)
+    // Halka yalnız "var" değil, görünür: zemine karşı en az 3:1 (saydam halka geçemez)
+    expect(await ringContrast(activeTab, 2)).toBeGreaterThanOrEqual(3)
 
     // Siteye dönünce yönetimin renkleri kalmaz: site değişkenleri ve zemini girmeden önceki gibi
     await side(page).getByRole('link', { name: 'Siteye dön' }).click()
     await expect(page).toHaveURL('/')
     await expect(page.locator('.admin-shell')).toHaveCount(0)
     expect(await siteColors()).toEqual(before)
+  })
+
+  test('görünüm C erişilebilirlik (karar #80 denetimi): seçili sekme kalın ve 3:1 kenarlı, Genel bakış satırında görünür odak, telefonda son sekme solmaz; iki temada', async ({
+    page,
+  }) => {
+    for (const theme of ['acik', 'koyu'] as const) {
+      await page.goto('/yonetim')
+      await page.evaluate((t) => localStorage.setItem('sepotto-panel-tema', t === 'koyu' ? 'dark' : 'light'), theme)
+      await page.setViewportSize({ width: 1366, height: 800 })
+
+      // Seçili sekme: odak başka yerdeyken de yazı kalın ve hap kenarı zemine karşı en az 3:1 (WCAG 1.4.11); menüdeki seçili öğe de
+      await page.goto('/yonetim/ilanlar')
+      await expect(page.getByRole('heading', { level: 1, name: 'İlanlar' })).toBeVisible()
+      const tabs = page.getByRole('navigation', { name: 'İlan durumu' })
+      const active = tabs.locator('a[aria-current="page"]')
+      const weight = (l: Locator) => l.evaluate((el) => Number(getComputedStyle(el).fontWeight))
+      expect(await weight(active), theme).toBeGreaterThanOrEqual(600)
+      expect(await weight(tabs.locator('a:not([aria-current])').first()), theme).toBeLessThan(600)
+      expect(await ringContrast(active, 1), theme).toBeGreaterThanOrEqual(3)
+      expect(await ringContrast(side(page).getByRole('link', { name: /^İlanlar/ }), 1), theme).toBeGreaterThanOrEqual(3)
+      const listH1 = await page.locator('main h1').evaluate((el) => getComputedStyle(el).fontSize)
+
+      // Genel bakış: sayı satırına Tab ile gelince kutunun içinde, kutuya karşı en az 3:1 halka; başlık ortak ölçüde
+      await page.goto('/yonetim')
+      const row = page.locator('main li a[href*="durum=aktif"]').first()
+      await expect(row).toBeVisible()
+      expect(await page.locator('main h1').evaluate((el) => getComputedStyle(el).fontSize), theme).toBe(listH1)
+      await row.focus()
+      await expect(row).toBeFocused()
+      expect(await ringContrast(row, 2, 'box'), theme).toBeGreaterThanOrEqual(3)
+
+      // Telefon: devamı varken sağ kenar solar, sona kaydırınca solma kalkar (son sekme tam kontrastla okunur)
+      await page.setViewportSize({ width: 390, height: 844 })
+      await page.goto('/yonetim/ilanlar')
+      const strip = page.getByRole('navigation', { name: 'İlan durumu' })
+      const mask = () => strip.evaluate((el) => getComputedStyle(el).maskImage)
+      await expect.poll(mask).not.toBe('none')
+      await strip.evaluate((el) => el.scrollTo({ left: el.scrollWidth }))
+      await expect.poll(mask).toBe('none')
+      await strip.evaluate((el) => el.scrollTo({ left: 0 }))
+      await expect.poll(mask).not.toBe('none')
+    }
+
+    // Windows Yüksek Karşıtlık gölgeleri siler: kutu ve seçili hap orada gerçek çizgiyle ayrışır
+    await page.setViewportSize({ width: 1366, height: 800 })
+    await page.emulateMedia({ forcedColors: 'active' })
+    await page.goto('/yonetim/ilanlar')
+    await expect(page.getByRole('heading', { level: 1, name: 'İlanlar' })).toBeVisible()
+    for (const el of [
+      page.locator('main .admin-box').first(),
+      page.getByRole('navigation', { name: 'İlan durumu' }).locator('a[aria-current="page"]'),
+    ]) {
+      await expect
+        .poll(() => el.evaluate((n) => [getComputedStyle(n).outlineStyle, getComputedStyle(n).outlineWidth]))
+        .toEqual(['solid', '1px'])
+    }
+    // ...ve klavye odağı orada da görünür: gölge (ring) silinse de odaklanan öğe 2 px çizgi alır (sekme, seçili sekme, menü, Genel bakış satırı)
+    const outline = (l: Locator) => l.evaluate((n) => [getComputedStyle(n).outlineStyle, getComputedStyle(n).outlineWidth])
+    const strip = page.getByRole('navigation', { name: 'İlan durumu' })
+    await page.keyboard.press('Tab') // klavye kipi: sonraki odaklar :focus-visible sayılır
+    for (const el of [
+      strip.getByRole('link', { name: /^Yayında/ }),
+      strip.locator('a[aria-current="page"]'),
+      side(page).getByRole('link', { name: /^Kategoriler/ }),
+    ]) {
+      await el.focus()
+      await expect.poll(() => outline(el)).toEqual(['solid', '2px'])
+    }
+    await page.goto('/yonetim')
+    const row = page.locator('main li a[href*="durum=aktif"]').first()
+    await expect(row).toBeVisible()
+    await page.keyboard.press('Tab')
+    await row.focus()
+    await expect.poll(() => outline(row)).toEqual(['solid', '2px'])
+    // Telefon çekmecesi iskeletin dışında (gövdeye) açılır: oradaki bağlantıya da gerçek Tab ile gelinince çizgi görünür
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.getByRole('button', { name: 'Yönetim menüsünü aç' }).click()
+    const drawerLink = page.locator('.admin-sheet').getByRole('link', { name: /^Kategoriler/ })
+    await expect(drawerLink).toBeVisible()
+    for (let i = 0; i < 20 && !(await drawerLink.evaluate((n) => n === document.activeElement)); i++) await page.keyboard.press('Tab')
+    await expect(drawerLink).toBeFocused()
+    await expect.poll(() => outline(drawerLink)).toEqual(['solid', '2px'])
+  })
+
+  test('ilan inceleme: geniş ekranda kayan sağ sütun kutuların kenarını kırpmaz (karar #80 denetimi)', async ({ page, createListing }) => {
+    const listing = await createListing({ title: `Kenar denemesi ${uniq()}`, to: 'PENDING_REVIEW' })
+    await page.setViewportSize({ width: 1366, height: 800 })
+    await page.goto(`/yonetim/ilanlar/${listing.id}`)
+    const aside = page.getByRole('complementary', { name: 'Karar ve satıcı' })
+    await expect(aside.locator('.admin-box').first()).toBeVisible()
+    // Kutunun dışa çizilen 1 px kenarı kaydırma alanının içinde kalmalı (sol, sağ ve üstte en az 1 px pay)
+    const gap = await aside.evaluate((el) => {
+      const a = el.getBoundingClientRect()
+      const b = el.querySelector('.admin-box')!.getBoundingClientRect()
+      return Math.min(b.left - a.left, a.right - b.right, b.top - a.top)
+    })
+    expect(gap).toBeGreaterThanOrEqual(1)
   })
 
   test('konum yolu üst çubukta; telefonda yerine bir üst sayfaya geri bağlantısı', async ({ page }) => {
