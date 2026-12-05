@@ -27,9 +27,12 @@ export function SellerPage() {
   if (query.isError) {
     const e = query.error
     if (e instanceof ApiRequestError && (e.status === 404 || e.status === 400)) return <SellerNotFound />
+    // Arka planda yenileme (ör. ilan pasife alınınca) geçici olarak başarısızsa yüklenmiş ilanlar silinmez: eldeki gösterilir
+  }
+  if (query.isError && !query.isRefetchError) {
     return (
       <div className="rounded-xl border bg-card">
-        <LoadError message={e.message} onRetry={() => void query.refetch()} />
+        <LoadError message={query.error.message} onRetry={() => void query.refetch()} />
       </div>
     )
   }
@@ -94,7 +97,8 @@ export function SellerPage() {
                 <Button
                   variant="outline"
                   size="lg"
-                  className="h-10 px-6"
+                  // Büyük yazıda dar ekrana sığmazsa iki satıra iner (yana taşmaz)
+                  className="h-auto min-h-10 max-w-full px-6 py-2 whitespace-normal"
                   disabled={query.isFetchingNextPage}
                   onClick={() => void query.fetchNextPage()}
                 >

@@ -79,8 +79,11 @@ export interface ListingDetail {
   shippingFee: number | null;
   hasInvoice: boolean | null;
   warranty: WarrantyStatus | null;
-  /** Alt kategoride ya da ana kategorisinde kredi kartına taksit yasak (BDDK). Taksit kuralı: `installmentOffer`. */
-  noInstallments: boolean;
+  /**
+   * Kredi kartına en çok kaç taksit (BDDK; 0 = taksit yapılamaz): alt kategori ve ana kategori sınırının düşüğü, ikisi de boşsa 12
+   * (`effectiveMaxInstallments`). Taksit kuralı: `installmentOffer`.
+   */
+  maxInstallments: number;
   /**
    * Alt kategori ve ana kategorisi (arama bağlantıları için kimlikleriyle). İkisi de her zaman aktiftir: kategorisi
    * kapatılan ilan herkese kapanır (karar #69), bu sayfa açılmaz.

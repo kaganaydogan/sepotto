@@ -227,10 +227,10 @@ describe('İlan Detay (e2e)', () => {
       [
         'attributes', 'brand', 'category', 'city', 'condition', 'currency', 'description', 'id', 'isOwn', 'number', 'photos', 'price',
         'publishedAt', 'seller', 'similar', 'stock', 'title', 'sellerListings',
-        'shippingPayer', 'shippingFee', 'hasInvoice', 'warranty', 'noInstallments',
+        'shippingPayer', 'shippingFee', 'hasInvoice', 'warranty', 'maxInstallments',
       ].sort(),
     );
-    expect(d).toMatchObject({ shippingPayer: 'SELLER', shippingFee: null, hasInvoice: null, warranty: null, noInstallments: false });
+    expect(d).toMatchObject({ shippingPayer: 'SELLER', shippingFee: null, hasInvoice: null, warranty: null, maxInstallments: 12 });
     const raw = JSON.stringify(d);
     for (const secret of [userId.satici, testEmail('satici'), '0500 000 00 00', 'PUBLISHED', 'searchText']) expect(raw).not.toContain(secret);
 

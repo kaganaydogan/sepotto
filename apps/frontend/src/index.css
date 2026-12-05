@@ -259,13 +259,14 @@
 }
 
 /*
- * Yönetimde klavye odağı Windows Yüksek Karşıtlıkta da görünür (WCAG 2.4.7). Odak halkası gölgeyle (ring) çizilir ve bileşenler
- * tarayıcının çizgisini kapatır (focus-visible:outline-none); bu kip gölgeleri silince odak hiç görünmüyordu. Katmansızdır: Tailwind'in
- * yardımcı sınıfları (outline-none) katmanlı olduğu için bunu ezemez. Yalnız yönetim ekrandayken (body:has): telefon çekmecesi ve
- * pencereler de gövdeye açıldığı için kapsamda; site etkilenmez. Çizgi içe çizilir: kutu kenarında (overflow) kırpılmaz.
+ * Klavye odağı Windows Yüksek Karşıtlıkta da görünür (WCAG 2.4.7), yönetimde ve sitede. Odak halkası gölgeyle (ring) çizilir ve
+ * bileşenler tarayıcının çizgisini kapatır (focus-visible:outline-none); bu kip gölgeleri silince odak hiç görünmüyordu (önce
+ * yönetimde, #80; sonra İlan Detay'ın bölüm çubuğunda, #81 denetimi). Katmansızdır: Tailwind'in yardımcı sınıfları (outline-none)
+ * katmanlı olduğu için bunu ezemez. Yalnız bu kipte çalışır: normal görünüm değişmez. Çizgi içe çizilir: kaydırılan şeritte ve
+ * kutu kenarında (overflow) kırpılmaz.
  */
 @media (forced-colors: active) {
-    body:has(.admin-shell) :focus-visible {
+    :focus-visible {
         outline: 2px solid Highlight;
         outline-offset: -2px;
     }

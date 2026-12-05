@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   SELLER_SHELF_LIMIT,
+  effectiveMaxInstallments,
   SIMILAR_LISTINGS_LIMIT,
   type AttributeValue,
   type Currency,
@@ -51,8 +52,8 @@ const DETAIL_SELECT = {
     select: {
       id: true,
       name: true,
-      noInstallments: true,
-      parent: { select: { id: true, name: true, noInstallments: true } },
+      maxInstallments: true,
+      parent: { select: { id: true, name: true, maxInstallments: true } },
       // Yalnız aktif alanlar: pasife alınan alan yanlış tanımlanmıştır, yerine yenisi açılır (karar #33)
       fields: {
         where: { isActive: true },
@@ -120,7 +121,7 @@ export class ListingDetailService {
       shippingFee: row.shippingFee === null ? null : row.shippingFee.toNumber(),
       hasInvoice: row.hasInvoice,
       warranty: row.warranty,
-      noInstallments: !!row.category && (row.category.noInstallments || !!row.category.parent?.noInstallments),
+      maxInstallments: effectiveMaxInstallments(row.category?.maxInstallments, row.category?.parent?.maxInstallments),
       category: row.category && {
         id: row.category.id,
         name: row.category.name,

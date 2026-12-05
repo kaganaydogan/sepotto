@@ -8,11 +8,15 @@ import {
   brandKeyOf,
   formatPrice,
   fromCity,
+  MAX_INSTALLMENTS,
   installmentOffer,
+  interestFreeRow,
   invoiceLabel,
   shippingSchedule,
   type AttributeValue,
   type InstallmentOffer,
+  type InstallmentPlan,
+  type InstallmentRow,
   type ListingDetail,
 } from '@sepotto/shared'
 import { cn } from '@/lib/utils'
@@ -43,7 +47,13 @@ const tlKurus = (n: number) => `${n.toLocaleString('tr-TR', { minimumFractionDig
 const offerOf = (l: ListingDetail): InstallmentOffer | null =>
   l.price === null || l.currency !== 'TRY'
     ? null
-    : installmentOffer({ price: l.price, condition: l.condition, noInstallments: l.noInstallments })
+    : installmentOffer({ price: l.price, condition: l.condition, maxInstallments: l.maxInstallments })
+
+/** Son taksit artan kuruşlarla farklıysa ("son taksit 4.966,68 TL"): taksitlerin toplamı ilan edilen tutara eşit kalır */
+function LastInstallment({ plan, className }: { plan: InstallmentPlan; className?: string }) {
+  if (plan.count < 2 || plan.last === plan.monthly) return null
+  return <span className={cn('text-muted-foreground', className)}>son taksit {tlKurus(plan.last)}</span>
+}
 
 /** Kargo takvimi sayfa açılışındaki güne göre bir kez hesaplanır (her çizimde saat okunmaz); tükenen ilanda yok */
 function useShippingSchedule(inStock: boolean) {
@@ -157,7 +167,7 @@ export function PurchaseLines({ listing: l }: { listing: ListingDetail }) {
     <a
       href="#taksit-ve-kargo"
       onClick={(e) => jumpToSection('taksit-ve-kargo') && e.preventDefault()}
-      className="font-semibold whitespace-nowrap text-primary hover:underline"
+      className="font-semibold text-primary hover:underline"
     >
       {text}
     </a>
@@ -188,14 +198,10 @@ export function PurchaseLines({ listing: l }: { listing: ListingDetail }) {
             )}
             {offer.kind === 'campaign' && (
               <>
-                Peşin fiyatına 3 taksit <span className="text-muted-foreground">· Sepotto kampanyası</span> {more('Ayrıntı')}
+                Peşin fiyatına {offer.count} taksit <span className="text-muted-foreground">· Sepotto kampanyası</span> {more('Ayrıntı')}
               </>
             )}
-            {offer.kind === 'table' && (
-              <>
-                Peşin fiyatına 3 taksit, {offer.rows.at(-1)?.count} taksite varan seçenek {more('Taksit seçenekleri')}
-              </>
-            )}
+            {offer.kind === 'table' && <TableSummary rows={offer.rows} more={more('Taksit seçenekleri')} />}
           </span>
         </li>
       )}
@@ -249,7 +255,7 @@ export function PaymentShipping({ listing: l }: { listing: ListingDetail }) {
   const offer = offerOf(l)
   return (
     <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-      {offer && <InstallmentCard offer={offer} />}
+      {offer && <InstallmentCard offer={offer} max={l.maxInstallments} />}
       <ShippingCard listing={l} />
     </div>
   )
@@ -257,7 +263,19 @@ export function PaymentShipping({ listing: l }: { listing: ListingDetail }) {
 
 const CARD = 'min-w-0 rounded-md border p-4.5 sm:p-5'
 
-function InstallmentCard({ offer }: { offer: InstallmentOffer }) {
+/** "Peşin fiyatına 3 taksit, 9 taksite varan seçenek": kategori sınırına göre (sınır 3 ise yalnız ilk yarısı) */
+function TableSummary({ rows, more }: { rows: InstallmentRow[]; more: React.ReactNode }) {
+  const free = interestFreeRow(rows)
+  const most = rows.at(-1)?.count ?? 1
+  return (
+    <>
+      {free ? `Peşin fiyatına ${free.count} taksit` : 'Tek çekim'}
+      {most > (free?.count ?? 1) && `, ${most} taksite varan seçenek`} {more}
+    </>
+  )
+}
+
+function InstallmentCard({ offer, max }: { offer: InstallmentOffer; max: number }) {
   const [all, setAll] = useState(false)
   if (offer.kind === 'none') {
     return (
@@ -279,9 +297,10 @@ function InstallmentCard({ offer }: { offer: InstallmentOffer }) {
           Taksit
         </h3>
         <p className="inline-block rounded-sm bg-primary/10 px-2 py-0.5 text-xs font-bold tracking-[0.02em] text-primary">Sepotto kampanyası</p>
-        <p className="mt-2 text-[1.35rem] font-bold tracking-[-0.02em]">Peşin fiyatına 3 taksit</p>
+        <p className="mt-2 text-[1.35rem] font-bold tracking-[-0.02em]">Peşin fiyatına {offer.count} taksit</p>
         <p className="mt-1 text-sm text-foreground/85">
-          Aylık <b className="font-semibold tabular-nums">{tlKurus(offer.monthly)}</b>, vade farkı yok.
+          Aylık <b className="font-semibold tabular-nums">{tlKurus(offer.monthly)}</b>
+          {offer.last !== offer.monthly && <span className="tabular-nums"> (son taksit {tlKurus(offer.last)})</span>}, vade farkı yok.
         </p>
         <p className="mt-3 text-[0.8rem] leading-relaxed text-muted-foreground">
           Taksit farkını Sepotto karşılar. İkinci el ürünlerde başka taksit seçeneği yoktur; tek çekim de yapılabilir.
@@ -290,59 +309,67 @@ function InstallmentCard({ offer }: { offer: InstallmentOffer }) {
     )
   }
   const visible = all ? offer.rows : offer.rows.slice(0, 4)
-  const three = offer.rows.find((r) => r.count === 3)
+  const free = interestFreeRow(offer.rows)
   return (
     <section aria-labelledby="taksit-baslik" className={CARD}>
       <h3 id="taksit-baslik" className="mb-3 font-semibold">
         Taksit seçenekleri
       </h3>
-      {three && (
+      {free && (
         <p className="mb-3 text-sm text-foreground/85">
-          <b className="font-semibold text-success-strong">Peşin fiyatına 3 taksit</b>: aylık{' '}
-          <span className="tabular-nums">{tlKurus(three.monthly)}</span>
+          <b className="font-semibold text-success-strong">Peşin fiyatına {free.count} taksit</b>: aylık{' '}
+          <span className="tabular-nums">{tlKurus(free.monthly)}</span>
         </p>
       )}
-      <table className="w-full text-sm tabular-nums">
-        <thead>
-          <tr className="text-[0.78rem] text-muted-foreground">
-            <th scope="col" className="pb-2 text-left font-medium">
-              Taksit
-            </th>
-            <th scope="col" className="pb-2 text-right font-medium">
-              Aylık
-            </th>
-            <th scope="col" className="pb-2 text-right font-medium">
-              Toplam
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {visible.map((r) => (
-            <tr key={r.count} className="border-t">
-              <th scope="row" className="py-2.5 text-left font-semibold">
-                {r.count === 1 ? 'Tek çekim' : `${r.count} taksit`}
+      {/* Dar ekranda büyük yazıyla tablo sığmazsa yalnız tablo yana kayar, sayfa kaymaz (veri tablosu; klavyeyle de kaydırılır) */}
+      <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Taksit tablosu">
+        <table className="w-full text-sm tabular-nums">
+          <thead>
+            <tr className="text-[0.78rem] text-muted-foreground">
+              <th scope="col" className="pb-2 text-left font-medium">
+                Taksit
               </th>
-              <td className="py-2.5 text-right">{r.count === 1 ? '–' : tlKurus(r.monthly)}</td>
-              <td className="py-2.5 text-right">{tlKurus(r.total)}</td>
+              <th scope="col" className="pb-2 text-right font-medium">
+                Aylık
+              </th>
+              <th scope="col" className="pb-2 text-right font-medium">
+                Toplam
+              </th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {visible.map((r) => (
+              <tr key={r.count} className="border-t">
+                <th scope="row" className="py-2.5 text-left font-semibold">
+                  {r.count === 1 ? 'Tek çekim' : `${r.count} taksit`}
+                </th>
+                <td className="py-2.5 text-right">
+                  {r.count === 1 ? '–' : tlKurus(r.monthly)}
+                  <LastInstallment plan={r} className="block text-[0.75rem]" />
+                </td>
+                <td className="py-2.5 text-right">{tlKurus(r.total)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       {offer.rows.length > 4 && (
         <button type="button" aria-expanded={all} onClick={() => setAll((v) => !v)} className="mt-2 text-sm font-semibold text-primary hover:underline">
           {all ? 'Daha az göster' : 'Tüm taksitleri göster'}
         </button>
       )}
       <p className="mt-3 text-[0.8rem] leading-relaxed text-muted-foreground">
-        Taksit sayısı kartınıza ve ürünün kategorisine göre ödeme adımında kesinleşir.
+        {max < MAX_INSTALLMENTS && `Yasal sınır (BDDK) nedeniyle bu kategoride en çok ${offer.rows.at(-1)?.count} taksit. `}
+        Taksit sayısı kartınıza göre ödeme adımında kesinleşir.
       </p>
     </section>
   )
 }
 
 /**
- * Kargo ve iade. Süreler Satış ve İade Koşulları'yla aynı (karar #77): satıcı 3 iş günü içinde kargoya verir; sıfır üründe
- * 14 gün cayma, bireysel satıcının ikinci el ürününde ilandaki tanıma uymazsa 3 gün içinde iade talebi.
+ * Kargo ve iade. Süreler Satış ve İade Koşulları'yla aynı (karar #77): satıcı 3 iş günü içinde kargoya verir; sıfır üründe ve
+ * ticari satıcının her ürününde 14 gün cayma, bireysel satıcının ikinci el ürününde ilandaki tanıma uymazsa 3 gün içinde iade
+ * talebi. Satıcının ticari mi bireysel mi olduğu henüz veride yok: ikinci elde iki durum birlikte yazılır.
  */
 function ShippingCard({ listing: l }: { listing: ListingDetail }) {
   const ship = useShippingSchedule(l.stock > 0)
@@ -378,12 +405,17 @@ function ShippingCard({ listing: l }: { listing: ListingDetail }) {
       ? {
           icon: Undo2Icon,
           title: '14 gün içinde cayma hakkı',
-          text: <>Teslimden itibaren 14 gün içinde gerekçe göstermeden cayabilirsiniz. {terms}</>,
+          text: <>Teslimden itibaren 14 gün içinde gerekçe göstermeden cayabilirsiniz. İstisnalar ve ayrıntılar: {terms}</>,
         }
       : {
           icon: Undo2Icon,
-          title: '3 gün içinde iade talebi',
-          text: <>İkinci el üründe, ilandaki tanıma uymazsa teslimden itibaren 3 gün içinde. {terms}</>,
+          title: 'İade ve cayma hakkı',
+          text: (
+            <>
+              Bireysel satıcıdan: ürün ilandaki tanıma uymazsa teslimden itibaren 3 gün içinde iade talebi. Ticari satıcıdan: 14 gün
+              içinde gerekçe göstermeden cayma hakkı. İstisnalar ve ayrıntılar: {terms}
+            </>
+          ),
         },
   )
   return (
@@ -419,7 +451,8 @@ export function SellerSection({ listing: l }: { listing: ListingDetail }) {
       <span aria-hidden className="grid size-14 shrink-0 place-items-center rounded-md bg-muted text-lg font-bold text-primary">
         {s.initials}
       </span>
-      <div className="min-w-0 flex-1 space-y-1">
+      {/* En az 10rem: büyük yazıda dar ekranda baş harf kutusunun yanına sıkışmaz, altına iner */}
+      <div className="min-w-[min(100%,10rem)] flex-1 space-y-1">
         <p className="text-[1.05rem] font-semibold">
           {s.displayName}
           {l.isOwn && <span className="font-normal text-muted-foreground"> (siz)</span>}
@@ -441,7 +474,7 @@ export function SellerSection({ listing: l }: { listing: ListingDetail }) {
       <Link
         to={sellerHref(s.handle)}
         // Telefonda kendi satırında (ad ve bilgiler sıkışmasın), geniş ekranda sağda
-        className="flex basis-full items-center gap-1.5 border-t pt-3.5 text-sm font-semibold whitespace-nowrap text-primary hover:underline sm:basis-auto sm:border-t-0 sm:pt-0"
+        className="flex basis-full items-center gap-1.5 border-t pt-3.5 text-sm font-semibold text-primary hover:underline sm:basis-auto sm:border-t-0 sm:pt-0"
       >
         Satıcının sayfasına git
         <ArrowRightIcon className="size-4" aria-hidden />

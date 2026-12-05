@@ -120,7 +120,8 @@ export function ListingTile({ listing: l }: { listing: SearchListingItem }) {
       </div>
 
       {/* Satırın boyu kalp düğmesininki (telefonda 40 px): kalpli ve "Sizin ilanınız" yazan kart aynı boyda */}
-      <div className="flex min-h-9 items-center justify-between gap-2 max-md:min-h-10">
+      {/* Büyük yazıda dar sütuna sığmazsa favori düğmesi fiyatın altına iner (yana taşmaz) */}
+      <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-2 max-md:min-h-10">
         <p className={cn('text-[1.06rem] leading-6 font-bold tracking-tight', l.price === 0 && 'text-success-strong')}>
           {formatPrice(l.price, l.currency)}
         </p>

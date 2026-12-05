@@ -239,18 +239,28 @@ describe('Karar #81 · Kargo, fatura, garanti (e2e)', () => {
     expect((await mine(l.id)).status).toBe('PUBLISHED');
   });
 
-  it('3. ilan sayfası kargo, fatura, garantiyi gösterir; taksit yasağı alt kategoriden ya da ana kategoriden gelir', async () => {
+  it('3. ilan sayfası kargo, fatura, garantiyi gösterir; taksit sınırı alt ve ana kategorinin düşüğü (yoksa 12)', async () => {
     const l = await listing(`${word('sayfa')} telefon`, 'PUBLISHED', { shippingPayer: 'BUYER', shippingFee: 75, hasInvoice: true, warranty: 'EXPIRED' });
     const detail = async () => (await http().get(`/api/v1/listings/${l.number}`).expect(200)).body as ListingDetail;
-    expect(await detail()).toMatchObject({ shippingPayer: 'BUYER', shippingFee: 75, hasInvoice: true, warranty: 'EXPIRED', noInstallments: false });
+    expect(await detail()).toMatchObject({ shippingPayer: 'BUYER', shippingFee: 75, hasInvoice: true, warranty: 'EXPIRED', maxInstallments: 12 });
+    const limits = async (phone: number | null, main: number | null) => {
+      await prisma.category.update({ where: { id: category.phone }, data: { maxInstallments: phone } });
+      await prisma.category.update({ where: { id: category.main }, data: { maxInstallments: main } });
+      return (await detail()).maxInstallments;
+    };
     try {
-      await prisma.category.update({ where: { id: category.phone }, data: { noInstallments: true } });
-      expect((await detail()).noInstallments).toBe(true);
-      await prisma.category.update({ where: { id: category.phone }, data: { noInstallments: false } });
-      await prisma.category.update({ where: { id: category.main }, data: { noInstallments: true } });
-      expect((await detail()).noInstallments).toBe(true);
+      expect(await limits(0, null)).toBe(0); // yasaklı alt kategori
+      expect(await limits(null, 6)).toBe(6); // ana kategoriden
+      expect(await limits(9, 4)).toBe(4); // düşük olan
+      expect(await limits(9, null)).toBe(9);
     } finally {
-      await prisma.category.updateMany({ where: { id: { in: [category.phone, category.main] } }, data: { noInstallments: false } });
+      await limits(null, null);
+    }
+  });
+
+  it('3. veritabanı kısıtı: kategori taksit sınırı 0–12 dışında yazılamaz', async () => {
+    for (const bad of [-1, 13]) {
+      await expect(prisma.category.update({ where: { id: category.phone }, data: { maxInstallments: bad } })).rejects.toThrow(/Category_max_installments/);
     }
   });
 

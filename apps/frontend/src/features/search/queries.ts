@@ -1,6 +1,7 @@
 import { keepPreviousData, useInfiniteQuery, useQuery, type QueryClient } from '@tanstack/react-query'
 import { nextSearchPage, type HomeShelvesResponse, type ListingSearchResponse } from '@sepotto/shared'
 import { api } from '@/lib/api'
+import { SELLER_PAGE_KEY } from '@/features/seller/queries'
 import { apiQuery, readFilters, type SearchFilters } from './search-params'
 
 const KEY = 'listing-search'
@@ -75,8 +76,9 @@ export function useListingPreview(filters: Partial<SearchFilters>, enabled: bool
   })
 }
 
-/** Yayındaki ilanlar değişti (onay, kaldırma, pasife alma, askı…): ana sayfa, arama ve detay yeniden istensin. */
+/** Yayındaki ilanlar değişti (onay, kaldırma, pasife alma, askı…): ana sayfa, arama, detay ve satıcı sayfası yeniden istensin. */
 export function refreshPublicListings(queryClient: QueryClient) {
   void queryClient.invalidateQueries({ queryKey: [KEY] })
   void queryClient.invalidateQueries({ queryKey: ['listing-detail'] })
+  void queryClient.invalidateQueries({ queryKey: [SELLER_PAGE_KEY] })
 }

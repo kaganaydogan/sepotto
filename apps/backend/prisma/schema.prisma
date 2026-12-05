@@ -141,9 +141,10 @@ model Category {
   name      String
   sortOrder Int      @default(0)
   isActive  Boolean  @default(true)
-  // Karar #81: bu kategoride kredi kartına taksit yapılamaz (BDDK; ör. cep telefonu). Alt kategoride ya da ana kategorisinde
-  // işaretliyse geçerlidir. Taksit kuralı tek yerde: packages/shared/src/installments.ts
-  noInstallments Boolean @default(false)
+  // Karar #81: bu kategoride kredi kartına en çok kaç taksit yapılabilir (BDDK; ör. cep telefonu 0, tablet 6, mobilya 9).
+  // Boş = genel sınır (12). Alt kategoride ya da ana kategorisinde düşük olan geçerli; CHECK 0–12 (Category_max_installments).
+  // Taksit kuralı tek yerde: packages/shared/src/installments.ts
+  maxInstallments Int?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

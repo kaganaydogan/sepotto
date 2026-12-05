@@ -11,7 +11,8 @@ export const cityHref = (city: string) => {
 }
 export const conditionHref = (c: ItemCondition) => searchWith({ durum: c })
 
-const rem = (v: string) => parseFloat(v) * (v.trim().endsWith('rem') ? 16 : 1)
+/** rem → px, sayfanın gerçek kök yazı boyutuyla (tarayıcıda büyük yazı seçiliyse 16 değil; çubuk da ona göre aşağıdadır) */
+const rem = (v: string) => parseFloat(v) * (v.trim().endsWith('rem') ? parseFloat(getComputedStyle(document.documentElement).fontSize) || 16 : 1)
 
 /**
  * Sayfa içi bölüme yumuşak kaydırma (karar #81): bölüm çubuğu ve fiyatın altındaki "Taksit seçenekleri" gibi bağlantılar aynı yolu

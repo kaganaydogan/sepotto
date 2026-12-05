@@ -49,13 +49,20 @@ const SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
  * alandır: kategoriye özel alan olarak tanımlanmaz. Vasıta ve Emlak sepetli satışa uymadığı için yoktur (karar #64);
  * eski kurulumlarda pasife alınmış olarak durur (silinmez, karar #32).
  */
-const categories: { name: string; children: { name: string; noInstallments?: boolean; fields?: FieldSeed[] }[] }[] = [
+const categories: { name: string; children: { name: string; maxInstallments?: number; fields?: FieldSeed[] }[] }[] = [
   {
     name: 'Elektronik',
-    // Cep telefonunda kredi kartına taksit yapılamaz (BDDK, karar #81)
-    children: [{ name: 'Telefon', noInstallments: true }, { name: 'Bilgisayar' }, { name: 'Tablet' }, { name: 'Kulaklık ve Ses' }, { name: 'Akıllı Saat' }],
+    // Kredi kartına taksit sınırı (BDDK, karar #81): cep telefonu yok, elektronik eşya 4, tablet 6; bilgisayar genel sınır (12)
+    children: [
+      { name: 'Telefon', maxInstallments: 0 },
+      { name: 'Bilgisayar' },
+      { name: 'Tablet', maxInstallments: 6 },
+      { name: 'Kulaklık ve Ses', maxInstallments: 4 },
+      { name: 'Akıllı Saat', maxInstallments: 4 },
+    ],
   },
-  { name: 'Ev ve Yaşam', children: [{ name: 'Mobilya' }, { name: 'Beyaz Eşya' }, { name: 'Ev Dekorasyonu' }] },
+  // Mobilya ve elektrikli eşyada en çok 9 taksit (BDDK)
+  { name: 'Ev ve Yaşam', children: [{ name: 'Mobilya', maxInstallments: 9 }, { name: 'Beyaz Eşya', maxInstallments: 9 }, { name: 'Ev Dekorasyonu' }] },
   {
     name: 'Moda',
     children: [
@@ -105,7 +112,7 @@ async function main() {
             name: child.name,
             sortOrder: j,
             parentId: parent.id,
-            noInstallments: child.noInstallments ?? false,
+            maxInstallments: child.maxInstallments ?? null,
             fields: { create: (child.fields ?? []).map((f, k) => ({ ...f, sortOrder: k })) },
           },
         });

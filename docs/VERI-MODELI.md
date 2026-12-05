@@ -41,7 +41,7 @@ erDiagram
     Category {
         uuid parentId "boşsa ana kategori"
         bool isActive "pasif kategori silinmez"
-        bool noInstallments "kredi kartına taksit yapılamaz, ör. cep telefonu (#81)"
+        int maxInstallments "kredi kartına en çok kaç taksit, boşsa 12, 0 = yok (BDDK, #81)"
     }
     Listing {
         uuid id

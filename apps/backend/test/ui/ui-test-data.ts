@@ -314,7 +314,7 @@ async function setup(dir: string, ownerPid: number) {
     name: string,
     sortOrder: number,
     fields: Prisma.CategoryFieldCreateWithoutCategoryInput[] = [],
-    noInstallments = false,
+    maxInstallments: number | null = null,
   ) => {
     const c = await prisma.category.create({
       data: {
@@ -322,7 +322,7 @@ async function setup(dir: string, ownerPid: number) {
         name,
         sortOrder,
         parentId: parent.id,
-        noInstallments,
+        maxInstallments,
         fields: { create: fields },
       },
     });
@@ -343,7 +343,7 @@ async function setup(dir: string, ownerPid: number) {
     },
     { key: 'garanti', label: 'Garantisi var', type: 'BOOLEAN', sortOrder: 1 },
     // Seed'deki Telefon gibi: kredi kartına taksit yapılamaz (BDDK, karar #81)
-  ], true);
+  ], 0);
   const daire = await child('daire', 'Kiralık Daire', 2, [
     {
       key: 'oda',
