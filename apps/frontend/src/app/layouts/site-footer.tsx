@@ -14,6 +14,7 @@ import './site-footer.css'
  * Alt bilgi (karar #76): koyu zemin; solda marka, kısa tanım ve "Başa dön"; dört sütun (Alışveriş,
  * Satış, Hesap, Yasal); altta telif ve iletişim notu; en altta sayfanın altından taşan büyük marka yazısı (yalnız süs, ekran
  * okuyucuya kapalı). Hesap sütunu misafirde Giriş Yap / Kayıt Ol, üyede Profilim. `wide`: ana sayfanın geniş alanıyla aynı hiza.
+ * Dar ekranda iki sütun; sütun 7rem'den daralacaksa (tarayıcıda büyük yazı, ör. 320 px'de %200) tek sütuna iner, yana taşmaz.
  */
 export function SiteFooter({ wide = false }: { wide?: boolean }) {
   const area = wide ? WIDE : 'mx-auto max-w-7xl px-4 sm:px-6'
@@ -23,9 +24,14 @@ export function SiteFooter({ wide = false }: { wide?: boolean }) {
 
   return (
     <footer className="relative overflow-hidden bg-footer text-sm text-white print:hidden">
-      <div className={cn(area, 'grid grid-cols-2 gap-x-8 gap-y-9 pt-14 lg:grid-cols-[minmax(0,1.4fr)_repeat(4,minmax(0,1fr))]')}>
+      <div
+        className={cn(
+          area,
+          'grid grid-cols-[repeat(auto-fit,minmax(min(100%,max(7rem,calc((100%_-_2rem)/2))),1fr))] gap-x-8 gap-y-9 pt-14 lg:grid-cols-[minmax(0,1.4fr)_repeat(4,minmax(0,1fr))]',
+        )}
+      >
         <div className="col-span-full lg:col-span-1">
-          <BrandLogo tone="inverse" className="h-10" />
+          <BrandLogo tone="inverse" className="h-10 max-w-full" />
           <p className="mt-4 max-w-[22rem] leading-relaxed text-white/65">
             Üyelerin güvenle alışveriş yaptığı, her ilanın moderatör onayından geçtiği alışveriş platformu.
           </p>

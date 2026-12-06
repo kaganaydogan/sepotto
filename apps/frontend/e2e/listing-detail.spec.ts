@@ -440,23 +440,8 @@ test('bölüm çubuğu büyük yazıda ve Yüksek Karşıtlıkta (#81 denetimi):
   const handle = ((await (await (await api('owner')).get(`/api/v1/listings/${listing.number}`)).json()) as ListingDetail).seller.handle
   const bar = page.getByRole('navigation', { name: 'Bu sayfada' })
   const cdp = await page.context().newCDPSession(page)
-  // %150'de bütün sayfa sığar. %200'de ana içerik sığar (alt bilginin bu boyuttaki taşması bu işin dışında, ayrıca ele alınacak).
-  const expectMainFits = async (standard: number) => {
-    const where = `${page.url()} @ 320 px, yazı ${standard}px`
-    if (standard <= 24) return expectNoHorizontalOverflow(page, where)
-    const offenders = await page.locator('main').evaluate((main) => {
-      const vw = document.documentElement.clientWidth
-      const scroller = (el: Element | null): boolean =>
-        !!el && el !== main && (['auto', 'scroll'].includes(getComputedStyle(el).overflowX) || scroller(el.parentElement))
-      return Array.from(main.querySelectorAll('*'))
-        .filter((el) => {
-          const r = el.getBoundingClientRect()
-          return r.width > 0 && (r.right > vw + 1 || r.left < -1) && !scroller(el.parentElement) && !el.closest('[aria-hidden="true"]')
-        })
-        .map((el) => `<${el.tagName.toLowerCase()}> ${(el.textContent ?? '').trim().slice(0, 40)}`)
-    })
-    expect(offenders, `${where}: ana içerikte ekran dışına taşan öğeler`).toEqual([])
-  }
+  // %150 ve %200 yazıda bütün sayfa (alt bilgi dahil) sığar
+  const expectPageFits = (standard: number) => expectNoHorizontalOverflow(page, `${page.url()} @ 320 px, yazı ${standard}px`)
   for (const [standard, fixed] of [
     [24, 20],
     [32, 26],
@@ -467,7 +452,7 @@ test('bölüm çubuğu büyük yazıda ve Yüksek Karşıtlıkta (#81 denetimi):
     await page.goto(`/ilan/${listing.number}`)
     await expect(page.locator('html')).toHaveCSS('font-size', `${standard}px`) // deneme anlamlı: yazı gerçekten büyüdü
     await page.waitForLoadState('networkidle')
-    await expectMainFits(standard)
+    await expectPageFits(standard)
     // İki yönde geçiş: aşağı (üst menü gizlenir) ve geri yukarı (üst menü görünür); odaklanan başlık çubuğun altında tam görünür
     for (const [name, title] of [
       ['Taksit ve kargo', 'Taksit ve kargo'],
@@ -499,7 +484,7 @@ test('bölüm çubuğu büyük yazıda ve Yüksek Karşıtlıkta (#81 denetimi):
     await expect(page.getByRole('button', { name: 'Daha fazla göster' })).toBeVisible()
     await page.locator('main').first().waitFor()
     await page.waitForLoadState('networkidle')
-    await expectMainFits(standard)
+    await expectPageFits(standard)
     await page.unroute(`**/api/v1/sellers/${handle}*`)
   }
   await cdp.send('Page.setFontSizes', { fontSizes: { standard: 16, fixed: 13 } })
