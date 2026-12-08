@@ -114,6 +114,7 @@ export function SiteHeader({ bottomNav = true }: { bottomNav?: boolean }) {
                     label="Favorilerim"
                     active={pathname === '/favorilerim'}
                     className={bottomNav ? 'max-md:hidden' : undefined}
+                    favoritesIcon
                   />
                   {me && (
                     <>
@@ -177,12 +178,15 @@ function HeaderLink({
   label,
   active,
   className,
+  favoritesIcon = false,
 }: {
   to: string
   icon: LucideIcon
   label: string
   active: boolean
   className?: string
+  /** Favoriye eklenince bir kez zıplar (`pingFavoritesIcon`) */
+  favoritesIcon?: boolean
 }) {
   return (
     <Link
@@ -195,7 +199,7 @@ function HeaderLink({
         className,
       )}
     >
-      <Icon className={cn('size-5', active && 'fill-current')} aria-hidden />
+      <Icon className={cn('size-5', active && 'fill-current')} aria-hidden data-favorites-icon={favoritesIcon || undefined} />
       <span
         aria-hidden
         className="pointer-events-none absolute top-full left-1/2 mt-1.5 -translate-x-1/2 rounded-md bg-brand-deep px-2 py-1 text-xs whitespace-nowrap text-white opacity-0 transition-opacity group-hover:opacity-100 group-hover:delay-200 group-focus-visible:opacity-100 max-md:hidden"

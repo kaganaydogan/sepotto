@@ -29,6 +29,10 @@ test.describe('ilan kartı', () => {
     // Sunucu onaylayınca bildirim; içinden Favorilerim'e gidilir
     await expect(page.getByText('Favorilerine eklendi.')).toBeVisible()
     await expect(page).toHaveURL(new RegExp(`/ilanlar\\?q=${tag}$`))
+    // Üst menüdeki Favorilerim kalbi bir kez zıplar, sonra kendiliğinden durur (kalıcı sayı / renk yok)
+    const menuHeart = page.locator('header [data-favorites-icon]')
+    await expect.poll(() => menuHeart.evaluate((e) => e.getAnimations().length)).toBe(1)
+    await expect.poll(() => menuHeart.evaluate((e) => e.getAnimations().length), { timeout: 3000 }).toBe(0)
 
     await page.reload()
     await expect(heart(page, title)).toHaveAttribute('aria-pressed', 'true')

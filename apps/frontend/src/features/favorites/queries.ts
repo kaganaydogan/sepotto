@@ -5,6 +5,7 @@ import type { FavoriteListResponse, FavoriteNumbersResponse } from '@sepotto/sha
 import { api, ApiRequestError, INVALID_RESPONSE } from '@/lib/api'
 import { useMe } from '@/features/auth/use-me'
 import type { LoginRedirectState } from '@/features/auth/redirect'
+import { pingFavoritesIcon } from './favorites-icon-ping'
 
 /*
  * Favoriler (karar #79). Kalplerin hepsi (İlan Ara, Ana Sayfa, İlan Detay, Favorilerim) aynı kaynaktan okur:
@@ -118,6 +119,7 @@ export function useFavorite(number: number) {
     },
     onSuccess: (_data, add) => {
       if (!add) return
+      pingFavoritesIcon()
       // Sabit kimlik: art arda eklemede bildirimler üst üste yığılmaz, yenisi eskisinin yerine geçer
       toast.success('Favorilerine eklendi.', {
         id: 'favorite-added',

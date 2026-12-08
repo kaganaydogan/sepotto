@@ -66,7 +66,11 @@ function BarLink({
 }) {
   return (
     <Link to={to} aria-current={active ? 'page' : undefined} data-active={active || undefined} className={barItemClass}>
-      <Icon className={cn('size-5.5', active && fillWhenActive && 'fill-current')} aria-hidden />
+      <Icon
+        className={cn('size-5.5', active && fillWhenActive && 'fill-current')}
+        aria-hidden
+        data-favorites-icon={to === '/favorilerim' || undefined}
+      />
       <span className={barLabelClass}>{label}</span>
     </Link>
   )
