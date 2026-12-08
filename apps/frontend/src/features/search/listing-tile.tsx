@@ -126,7 +126,7 @@ export function ListingTile({ listing: l }: { listing: SearchListingItem }) {
           {formatPrice(l.price, l.currency)}
         </p>
         {l.isOwn ? (
-          <span className="flex shrink-0 items-center gap-1 text-[0.6875rem] font-medium text-info-strong">
+          <span className="flex min-w-0 items-center gap-1 text-[0.6875rem] font-medium text-info-strong">
             <UserRoundIcon className="size-3 text-info" aria-hidden />
             Sizin ilanınız
           </span>

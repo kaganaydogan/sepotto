@@ -14,6 +14,7 @@ import { ModerationModule } from './moderation/moderation.module.js';
 import { ProfileModule } from './profile/profile.module.js';
 import { StaffInboxModule } from './staff-inbox/staff-inbox.module.js';
 import { FavoritesModule } from './favorites/favorites.module.js';
+import { QuestionsModule } from './questions/questions.module.js';
 
 /**
  * Varsayılan istek sınırı: IP başına, uç başına dakikada 120 istek. Giriş gibi uçlarda @Throttle ile daraltılır,
@@ -34,6 +35,7 @@ export const DEFAULT_THROTTLE = { ttl: 60_000, limit: 120 };
     ProfileModule,
     StaffInboxModule,
     FavoritesModule,
+    QuestionsModule,
   ],
   controllers: [HealthController],
   providers: [

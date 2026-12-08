@@ -401,7 +401,7 @@ test('bölüm çubuğu (karar #81): açılışta sayfa kaymaz; üst menünün al
   for (const width of [1366, 390]) {
     await page.setViewportSize({ width, height: 800 })
     await page.goto(`/ilan/${listing.number}`)
-    await expect(bar.getByRole('link')).toHaveText(['Açıklama', 'Özellikler', 'Taksit ve kargo', 'Satıcı'])
+    await expect(bar.getByRole('link')).toHaveText(['Açıklama', 'Özellikler', 'Taksit ve kargo', 'Soru ve cevap (0)', 'Satıcı'])
     // Gerileme: etkin kutuyu görünür tutmak sayfayı dikeyde çubuğa kaydırıyordu
     await page.waitForTimeout(500)
     expect(await page.evaluate(() => window.scrollY)).toBe(0)

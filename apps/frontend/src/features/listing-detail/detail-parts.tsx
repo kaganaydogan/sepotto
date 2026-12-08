@@ -360,7 +360,7 @@ export function SellerCard({ seller, isOwn }: { seller: ListingSeller; isOwn: bo
           {seller.initials}
         </span>
         <div className="min-w-0">
-          <p className="truncate font-semibold">
+          <p className="font-semibold [overflow-wrap:anywhere]">
             <Link to={sellerHref(seller.handle)} className="hover:text-primary hover:underline">
               {seller.displayName}
             </Link>

@@ -64,6 +64,8 @@ export interface MyListingListItem {
   statusChangedAt: string;
   /** İlk yayın tarihi (hiç yayınlanmadıysa null) */
   publishedAt: string | null;
+  /** Satıcının cevabını bekleyen soru sayısı (karar #82; soranı askıdaki soru sayılmaz) */
+  pendingQuestions: number;
 }
 
 export interface MyListingListResponse extends Paginated<MyListingListItem> {

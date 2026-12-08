@@ -16,6 +16,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { AuthUser } from '../auth/decorators.js';
 import { isCategoryOpen, listingTextWhere } from './listing-visibility.js';
+import { PENDING_QUESTION_WHERE } from '../questions/question-visibility.js';
 import { listingNotFound, photoUrl, stateConflict } from './listings.service.js';
 
 const LIST_SELECT = {
@@ -32,7 +33,8 @@ const LIST_SELECT = {
   publishedAt: true,
   category: { select: { name: true, isActive: true, parent: { select: { name: true, isActive: true } } } },
   photos: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }], take: 1, select: { id: true } },
-  _count: { select: { photos: true } },
+  // İlan kartındaki "N soru cevap bekliyor" (karar #82; bildirim sonra)
+  _count: { select: { photos: true, questions: { where: PENDING_QUESTION_WHERE } } },
   // İlanın şu anki durumuna geçtiği an (karttaki "Pasife alındı 2 gün önce"): içerik düzenlemesi bunu değiştirmez
   statusHistory: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 1, select: { createdAt: true } },
 } satisfies Prisma.ListingSelect;
@@ -120,6 +122,7 @@ function toListItem(row: Prisma.ListingGetPayload<{ select: typeof LIST_SELECT }
     categoryPath: row.category ? [row.category.parent?.name, row.category.name].filter(Boolean).join(' › ') : null,
     coverThumbUrl: cover ? photoUrl(cover.id, 'sm') : null,
     photoCount: row._count.photos,
+    pendingQuestions: row._count.questions,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     publishedAt: row.publishedAt?.toISOString() ?? null,

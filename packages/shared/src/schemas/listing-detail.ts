@@ -101,6 +101,8 @@ export interface ListingDetail {
   similar: SearchListingItem[];
   /** "Satıcının diğer ilanları" (karar #81): en yeni listelenenler, bu ilan hariç, en fazla `SELLER_SHELF_LIMIT` */
   sellerListings: SearchListingItem[];
+  /** Herkese açık (cevaplanmış) soru sayısı: bölüm çubuğunda "Soru ve cevap (N)" (karar #82) */
+  questionCount: number;
 }
 
 /**

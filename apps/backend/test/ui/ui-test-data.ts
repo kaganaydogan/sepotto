@@ -9,6 +9,9 @@
  *        → YALNIZ bu turun kurduğu ve bu turun hesaplarının açtığı kayıtları siler
  *   tsx test/ui/ui-test-data.ts expire-reset <tur klasörü> <e-posta>
  *        → bu turun o hesabının şifre yenileme bağlantılarının süresini geçirir (30 dakika beklemeden "süresi doldu" denemesi)
+ *   tsx test/ui/ui-test-data.ts seed-questions <tur klasörü> <ilan no> <soran e-posta> <cevaplı> <bekleyen>
+ *        → bu turun ilanına, bu turun hesabından hazır soru yazar (karar #82). Arayüz testi sunucunun soru sınırlarına
+ *          (adres başına 15 dk'da 20, üye başına saatte 10) takılmadan "Tüm soruları göster" ve satıcı kutusunu dener
  *
  * Neden ayrı betik: Hesap açmak gerçek akışta e-posta doğrulaması ister ve parola özeti backend'in işidir; testler bu
  * yüzden hesaplarını doğrudan veritabanına yazar. İlanlar ise testlerin içinde gerçek API'den kurulur.
@@ -115,7 +118,7 @@ const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: target.databaseUrl }),
 });
 
-const [command, dirArg, extra] = process.argv.slice(2);
+const [command, dirArg, extra, ...rest] = process.argv.slice(2);
 try {
   if (!dirArg) throw usage();
   const dir = path.resolve(dirArg);
@@ -123,6 +126,8 @@ try {
   if (command === 'setup' && extra) await setup(dir, Number(extra));
   else if (command === 'cleanup') await cleanupRunDir(dir);
   else if (command === 'expire-reset' && extra) await expireResetLinks(dir, extra);
+  else if (command === 'seed-questions' && extra && rest.length === 3)
+    await seedQuestions(dir, Number(extra), rest[0]!, Number(rest[1]), Number(rest[2]));
   else throw usage();
 } finally {
   await prisma.$disconnect();
@@ -130,7 +135,8 @@ try {
 
 function usage() {
   return new Error(
-    'Kullanım: ui-test-data.ts setup <tur klasörü> <sahip süreç> | cleanup <tur klasörü> | expire-reset <tur klasörü> <e-posta>',
+    'Kullanım: ui-test-data.ts setup <tur klasörü> <sahip süreç> | cleanup <tur klasörü> | expire-reset <tur klasörü> <e-posta> | ' +
+      'seed-questions <tur klasörü> <ilan no> <soran e-posta> <cevaplı> <bekleyen>',
   );
 }
 
@@ -586,4 +592,44 @@ async function expireResetLinks(dir: string, email: string) {
     data: { expiresAt: new Date(Date.now() - 60_000) },
   });
   if (count === 0) throw new Error(`${email} için kullanılmamış bağlantı yok.`);
+}
+
+/**
+ * Hazır sorular (karar #82): ilan ve soran BU turun olmalı. Cevaplılar sırayla eskiden yeniye cevaplanmış sayılır
+ * ("Hazır soru 1" en eski); metinler sunucu kurallarına uyar (10–500 karakter, iletişim bilgisi yok).
+ */
+async function seedQuestions(dir: string, listingNumber: number, askerEmail: string, answered: number, pending: number) {
+  const read = await readManifest(dir);
+  if (read.state !== 'ok' || !read.manifest.emails.includes(askerEmail)) {
+    throw new Error(`Yalnız bu turun hesapları kullanılabilir (${askerEmail} turun kayıt dosyasında yok).`);
+  }
+  const counts = [answered, pending];
+  if (!counts.every((n) => Number.isInteger(n) && n >= 0 && n <= 50)) throw new Error('Soru sayısı 0–50 olmalı.');
+  const listing = await prisma.listing.findFirst({
+    where: { number: listingNumber, ownerId: { in: read.manifest.userIds } },
+    select: { id: true },
+  });
+  if (!listing) throw new Error(`${listingNumber} numaralı ilan bu turun değil.`);
+  const asker = await prisma.user.findUniqueOrThrow({ where: { email: askerEmail }, select: { id: true } });
+  const base = Date.now() - 24 * 60 * 60_000;
+  await prisma.listingQuestion.createMany({
+    data: [
+      ...Array.from({ length: answered }, (_, i) => ({
+        listingId: listing.id,
+        askerId: asker.id,
+        text: `Hazır soru ${i + 1}: ürün hakkında bilgi verir misiniz?`,
+        status: 'ANSWERED' as const,
+        answer: `Hazır cevap ${i + 1}: elbette, ürün açıklamadaki gibidir.`,
+        createdAt: new Date(base + i * 60_000),
+        answeredAt: new Date(base + i * 60_000 + 30_000),
+      })),
+      ...Array.from({ length: pending }, (_, i) => ({
+        listingId: listing.id,
+        askerId: asker.id,
+        text: `Bekleyen soru ${i + 1}: kargoya ne zaman verirsiniz?`,
+        status: 'PENDING' as const,
+        createdAt: new Date(base + (answered + i) * 60_000),
+      })),
+    ],
+  });
 }

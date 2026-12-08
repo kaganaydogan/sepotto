@@ -1,5 +1,5 @@
-import { useId } from 'react'
-import { Link, useParams } from 'react-router'
+import { useEffect, useId, useMemo } from 'react'
+import { Link, useLocation, useParams } from 'react-router'
 import { ArrowRightIcon, HomeIcon, SearchIcon, SearchXIcon } from 'lucide-react'
 import { isListingNumber, type ListingDetail } from '@sepotto/shared'
 import { Button } from '@/components/ui/button'
@@ -9,9 +9,19 @@ import { LoadError } from '@/features/admin/page-parts'
 import { ListingTile } from '@/features/search/listing-tile'
 import { categorySearchHref } from '@/features/search/search-params'
 import { useListingDetail } from './queries'
+import { jumpToSection } from './detail-format'
 import { DetailGallery } from './detail-gallery'
-import { DetailSectionBlock, ListingSpecs, PaymentShipping, PurchaseLines, SectionBar, SellerSection, type DetailSection } from './detail-sections'
+import {
+  DetailSectionBlock,
+  ListingSpecs,
+  PaymentShipping,
+  PurchaseLines,
+  SectionBar,
+  SellerSection,
+  type DetailSection,
+} from './detail-sections'
 import { sellerHref } from '@/features/seller/queries'
+import { QuestionSection } from '@/features/questions/question-section'
 import {
   ListingActions,
   ListingBreadcrumb,
@@ -52,11 +62,15 @@ export function ListingDetailPage() {
   return <DetailView listing={query.data} />
 }
 
-/** Bölüm çubuğundaki sıra (karar #81). Soru ve cevap #82'de, Değerlendirmeler sonra eklenir. */
-const SECTIONS: DetailSection[] = [
+/**
+ * Bölüm çubuğundaki sıra (karar #81; Soru ve cevap #82). Değerlendirmeler sonra eklenir. Soru sayısı herkese açık
+ * (cevaplanmış) sorulardır.
+ */
+const sectionsFor = (questionCount: number): DetailSection[] => [
   { id: 'aciklama', label: 'Açıklama' },
   { id: 'ozellikler', label: 'Özellikler' },
   { id: 'taksit-ve-kargo', label: 'Taksit ve kargo' },
+  { id: 'soru-ve-cevap', label: `Soru ve cevap (${questionCount})` },
   { id: 'satici', label: 'Satıcı' },
 ]
 
@@ -65,6 +79,8 @@ const GRID = 'grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_23rem] lg:gap-x
 function DetailView({ listing: l }: { listing: ListingDetail }) {
   useDocumentTitle(l.title)
   const soonId = useId()
+  const sections = useMemo(() => sectionsFor(l.questionCount), [l.questionCount])
+  useJumpToHash(l.number)
   return (
     <div className="detail-page space-y-4 lg:space-y-5">
       <ListingBreadcrumb listing={l} />
@@ -94,7 +110,7 @@ function DetailView({ listing: l }: { listing: ListingDetail }) {
         </aside>
 
         <div className="min-w-0 pt-2 lg:col-start-1 lg:row-start-2 lg:pt-4">
-          <SectionBar sections={SECTIONS} />
+          <SectionBar sections={sections} />
           <div className="space-y-8 pt-6">
             <DetailSectionBlock id="aciklama" title="Ürün açıklaması">
               <ListingDescription text={l.description} />
@@ -104,6 +120,9 @@ function DetailView({ listing: l }: { listing: ListingDetail }) {
             </DetailSectionBlock>
             <DetailSectionBlock id="taksit-ve-kargo" title="Taksit ve kargo">
               <PaymentShipping listing={l} />
+            </DetailSectionBlock>
+            <DetailSectionBlock id="soru-ve-cevap" title="Soru ve cevap">
+              <QuestionSection listing={l} />
             </DetailSectionBlock>
             <DetailSectionBlock id="satici" title="Satıcı">
               <SellerSection listing={l} />
@@ -163,6 +182,27 @@ function DetailView({ listing: l }: { listing: ListingDetail }) {
       )}
     </div>
   )
+}
+
+/**
+ * Bölüm bağlantısıyla gelinince (ör. İlanlarım'daki "2 soru cevap bekliyor" → `#soru-ve-cevap`) o bölüme kayılır. Sayfa veri
+ * gelmeden çizilmediği için tarayıcının kendi kaydırması işe yaramaz; ilan açılınca bir kez yapılır.
+ */
+function useJumpToHash(number: number) {
+  const { hash } = useLocation()
+  useEffect(() => {
+    let id: string
+    try {
+      id = decodeURIComponent(hash.slice(1))
+    } catch {
+      return // bozuk yüzde kodlaması ("#%E0"): sayfa çökmesin, kaydırılmaz
+    }
+    if (!id) return
+    const frame = requestAnimationFrame(() => jumpToSection(id))
+    return () => cancelAnimationFrame(frame)
+    // Yalnız ilan değişince: bölüm çubuğuna basmak da adresi değiştirir, ikinci kez kaydırılmasın
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [number])
 }
 
 /** Yayında olmayan, kaldırılan, hiç olmayan ilan veya bozuk adres: hepsi aynı mesaj (ilanın varlığı ele verilmez) */

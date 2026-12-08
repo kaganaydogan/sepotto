@@ -10,6 +10,7 @@ import {
   ExternalLinkIcon,
   EllipsisIcon,
   EyeIcon,
+  MessageCircleQuestionMarkIcon,
   ImageIcon,
   PauseIcon,
   PencilIcon,
@@ -124,6 +125,7 @@ export function ListingCard({
           {formatPrice(l.price, l.currency)}
         </p>
         <StockControl listing={l} />
+        <PendingQuestions listing={l} />
         <ListingStatusBadge status={l.status} className="mt-2 sm:hidden" />
       </div>
 
@@ -184,6 +186,23 @@ export function ListingCard({
         <MoreMenu listing={l} canDelete={allowed.includes('DELETE')} onDelete={() => onAction('DELETE')} />
       </div>
     </article>
+  )
+}
+
+/**
+ * Karar #82: cevap bekleyen sorular (bildirim sonra gelene kadar satıcı buradan görür). Yalnız herkese açık ilanda:
+ * cevap ancak ilan sayfasında verilir.
+ */
+function PendingQuestions({ listing: l }: { listing: MyListingListItem }) {
+  if (l.pendingQuestions <= 0 || l.status !== 'PUBLISHED' || !l.categoryActive) return null
+  return (
+    <Link
+      to={`${listingHref(l.number)}#soru-ve-cevap`}
+      className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
+    >
+      <MessageCircleQuestionMarkIcon className="size-4 shrink-0" aria-hidden />
+      {l.pendingQuestions} soru cevap bekliyor
+    </Link>
   )
 }
 

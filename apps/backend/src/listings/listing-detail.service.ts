@@ -15,6 +15,7 @@ import type { AuthUser } from '../auth/decorators.js';
 import { LISTED_WHERE, PUBLIC_LISTING_WHERE } from './listing-visibility.js';
 import { PHOTO_ORDER, toPhotoView } from './listings.service.js';
 import { SEARCH_ITEM_SELECT, toSearchItem } from './search.service.js';
+import { PUBLIC_QUESTION_WHERE } from '../questions/question-visibility.js';
 
 /**
  * Satıcı özeti için gereken en az bilgi (karar #12, #81): e-posta, kimlik, rol, durum okunmaz. Satıcı sayfası da bunu kullanır.
@@ -88,7 +89,7 @@ export class ListingDetailService {
     // Benzer ilanlar (aynı alt kategori), satıcının diğer ilanları ve listelenen ilan sayısı (karar #81) birlikte okunur.
     // Benzerlerde satıcının kendi ilanları da çıkabilir: iki raf ayrı soruyu yanıtlar ("buna benzer" / "bu satıcıdan").
     const newest = [{ publishedAt: 'desc' }, { id: 'desc' }] satisfies Prisma.ListingOrderByWithRelationInput[];
-    const [similar, sellerListings, listingCount] = await Promise.all([
+    const [similar, sellerListings, listingCount, questionCount] = await Promise.all([
       row.category
         ? this.prisma.listing.findMany({
             where: { AND: [LISTED_WHERE, { categoryId: row.category.id }, { id: { not: row.id } }] },
@@ -104,6 +105,8 @@ export class ListingDetailService {
         take: SELLER_SHELF_LIMIT,
       }),
       this.prisma.listing.count({ where: { AND: [LISTED_WHERE, { ownerId: row.ownerId }] } }),
+      // Bölüm çubuğundaki "Soru ve cevap (N)": herkese açık (cevaplanmış) sorular (karar #82)
+      this.prisma.listingQuestion.count({ where: { listingId: row.id, ...PUBLIC_QUESTION_WHERE } }),
     ]);
 
     return {
@@ -135,6 +138,7 @@ export class ListingDetailService {
       isOwn: row.ownerId === viewer?.id,
       similar: similar.map((s) => toSearchItem(s, viewer)),
       sellerListings: sellerListings.map((s) => toSearchItem(s, viewer)),
+      questionCount,
     };
   }
 }

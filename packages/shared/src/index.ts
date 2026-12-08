@@ -19,3 +19,4 @@ export * from './schemas/favorites.js';
 export * from './contact-info.js';
 export * from './legal.js';
 export * from './installments.js';
+export * from './schemas/questions.js';

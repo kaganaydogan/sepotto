@@ -27,43 +27,45 @@ enum UserStatus {
 }
 
 model User {
-  id              String     @id @default(uuid(7)) @db.Uuid
-  email           String     @unique // her zaman küçük harfle saklanır
-  passwordHash    String
-  firstName       String
-  lastName        String
-  phone           String?
-  showPhone       Boolean    @default(false) // satıcı özetinde telefon görünsün mü
-  role            Role       @default(MEMBER)
-  status          UserStatus @default(PENDING)
-  statusReason    String? // ret / askı gerekçesi
-  emailVerifiedAt DateTime? // e-postanın bu kişiye ait olduğu kanıtlandı (doğrulama bağlantısı ya da şifre yenileme)
-  termsVersion    String? // kayıtta kabul edilen yasal metin sürümü (LEGAL_VERSION, karar #77); eski hesaplarda boş
-  termsAcceptedAt DateTime? // o sürümün kabul edildiği an
+  id               String     @id @default(uuid(7)) @db.Uuid
+  email            String     @unique // her zaman küçük harfle saklanır
+  passwordHash     String
+  firstName        String
+  lastName         String
+  phone            String?
+  showPhone        Boolean    @default(false) // satıcı özetinde telefon görünsün mü
+  role             Role       @default(MEMBER)
+  status           UserStatus @default(PENDING)
+  statusReason     String? // ret / askı gerekçesi
+  emailVerifiedAt  DateTime? // e-postanın bu kişiye ait olduğu kanıtlandı (doğrulama bağlantısı ya da şifre yenileme)
+  termsVersion     String? // kayıtta kabul edilen yasal metin sürümü (LEGAL_VERSION, karar #77); eski hesaplarda boş
+  termsAcceptedAt  DateTime? // o sürümün kabul edildiği an
   // Yetkilinin bildirim zilini en son açtığı an (karar #78): zildeki sayı bundan SONRA gelen işleri sayar. Yalnız ileri gider.
   staffInboxSeenAt DateTime?
-  notifyMessages  Boolean    @default(true)
-  notifyListing   Boolean    @default(true)
+  notifyMessages   Boolean    @default(true)
+  notifyListing    Boolean    @default(true)
   // Karar #81 · herkese açık satıcı sayfasının adresi (/satici/<sellerHandle>). Rastgele 12 onaltılık hane (48 bit; UUID v4'ün
   // rastgele ilk 12 hanesi): kullanıcı kimliği (sıralı UUID v7) ve e-posta dışarı çıkmaz, adresler sırayla taranamaz.
   // Veritabanı üretir: kayıt, yönetici ve test hangi yoldan hesap açarsa açsın dolu olur. Hiç değişmez (paylaşılan bağlantı ölmez).
-  sellerHandle    String     @unique @default(dbgenerated("substr(replace((gen_random_uuid())::text, '-'::text, ''::text), 1, 12)"))
-  createdAt       DateTime   @default(now())
-  updatedAt       DateTime   @updatedAt
+  sellerHandle     String     @unique @default(dbgenerated("substr(replace((gen_random_uuid())::text, '-'::text, ''::text), 1, 12)"))
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
 
-  sessions        Session[]
-  resetTokens     PasswordResetToken[]
-  verifyTokens    EmailVerificationToken[]
-  accountRequests AccountRequest[]
-  listings        Listing[]
-  favorites       Favorite[]
-  reports         Report[]
-  notifications   Notification[]
-  sentMessages    Message[]
-  buyerChats      Conversation[]           @relation("Buyer")
-  sellerChats     Conversation[]           @relation("Seller")
-  blocking        Block[]                  @relation("Blocker")
-  blockedBy       Block[]                  @relation("Blocked")
+  sessions         Session[]
+  resetTokens      PasswordResetToken[]
+  verifyTokens     EmailVerificationToken[]
+  accountRequests  AccountRequest[]
+  listings         Listing[]
+  favorites        Favorite[]
+  reports          Report[]
+  notifications    Notification[]
+  sentMessages     Message[]
+  buyerChats       Conversation[]           @relation("Buyer")
+  sellerChats      Conversation[]           @relation("Seller")
+  blocking         Block[]                  @relation("Blocker")
+  blockedBy        Block[]                  @relation("Blocked")
+  questionsAsked   ListingQuestion[]        @relation("QuestionAsker")
+  questionsRemoved ListingQuestion[]        @relation("QuestionRemover")
 
   @@index([status])
 }
@@ -136,17 +138,17 @@ model AccountRequest {
 // ───────────────────────── Katalog ─────────────────────────
 
 model Category {
-  id        String   @id @default(uuid(7)) @db.Uuid
-  parentId  String?  @db.Uuid // null ise ana kategori
-  name      String
-  sortOrder Int      @default(0)
-  isActive  Boolean  @default(true)
+  id              String   @id @default(uuid(7)) @db.Uuid
+  parentId        String?  @db.Uuid // null ise ana kategori
+  name            String
+  sortOrder       Int      @default(0)
+  isActive        Boolean  @default(true)
   // Karar #81: bu kategoride kredi kartına en çok kaç taksit yapılabilir (BDDK; ör. cep telefonu 0, tablet 6, mobilya 9).
   // Boş = genel sınır (12). Alt kategoride ya da ana kategorisinde düşük olan geçerli; CHECK 0–12 (Category_max_installments).
   // Taksit kuralı tek yerde: packages/shared/src/installments.ts
   maxInstallments Int?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   parent   Category?       @relation("CategoryTree", fields: [parentId], references: [id])
   children Category[]      @relation("CategoryTree")
@@ -213,14 +215,14 @@ enum ListingStatus {
 }
 
 model Listing {
-  id             String         @id @default(uuid(7)) @db.Uuid
-  number         Int            @unique @default(autoincrement()) // kullanıcıya gösterilen ilan no
-  ownerId        String         @db.Uuid
-  categoryId     String?        @db.Uuid // taslakta boş olabilir
-  title          String         @default("")
-  description    String         @default("")
-  price          Decimal?       @db.Decimal(12, 2)
-  currency       String         @default("TRY") // karar #69'dan beri yalnız TRY yazılır; sütun eski kayıtlar için durur
+  id             String          @id @default(uuid(7)) @db.Uuid
+  number         Int             @unique @default(autoincrement()) // kullanıcıya gösterilen ilan no
+  ownerId        String          @db.Uuid
+  categoryId     String?         @db.Uuid // taslakta boş olabilir
+  title          String          @default("")
+  description    String          @default("")
+  price          Decimal?        @db.Decimal(12, 2)
+  currency       String          @default("TRY") // karar #69'dan beri yalnız TRY yazılır; sütun eski kayıtlar için durur
   // ürün bilgisi (karar #69). Taslakta boş olabilir; onaya gönderirken durum ve şehir zorunlu.
   condition      ItemCondition?
   brand          String? // satıcının yazdığı hâli (gösterilir)
@@ -228,26 +230,26 @@ model Listing {
   city           String? // 81 il listesinden (packages/shared/src/cities.ts)
   // Satılabilir adet. Değişince ilan yeniden onaya düşmez; ayrı uçtan ham SQL ile yazılır (updatedAt = sürüm değişmesin).
   // Veritabanında da 0–999 sınırı var (migration'daki CHECK): sipariş stoğu eksiye düşüremez.
-  stock          Int            @default(1)
+  stock          Int             @default(1)
   // Karar #81 · kargo, fatura, garanti. Kargoyu satıcı öderse ücret boş; alıcı öderse 1–2.000 TL (migration'daki CHECK).
   // Fatura ve garanti isteğe bağlı: boşsa ilanda görünmez.
-  shippingPayer  ShippingPayer  @default(SELLER)
-  shippingFee    Decimal?       @db.Decimal(8, 2)
+  shippingPayer  ShippingPayer   @default(SELLER)
+  shippingFee    Decimal?        @db.Decimal(8, 2)
   hasInvoice     Boolean?
   warranty       WarrantyStatus?
-  attributes     Json           @default("{}") // kategoriye özel alan değerleri
-  status         ListingStatus  @default(DRAFT)
+  attributes     Json            @default("{}") // kategoriye özel alan değerleri
+  status         ListingStatus   @default(DRAFT)
   statusReason   String? // son ret / kaldırma gerekçesi
-  searchText     String         @default("") // tr küçük harfli başlık + açıklama
+  searchText     String          @default("") // tr küçük harfli başlık + açıklama
   publishedAt    DateTime?
   // Formun açılışında üretilen tek seferlik anahtar: aynı anahtarla ikinci "oluştur" isteği yeni ilan açmaz
-  createKey      String?        @db.Uuid
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
+  createKey      String?         @db.Uuid
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
   // İÇERİĞİN sürümü (karar #73): yalnız içerik yazımında (taslak kaydı, yayındaki ilanın düzenlemesi) bir artar. Fotoğraf ve stok
   // işlemleri artırmaz. Taslak kaydı bunu koşul olarak gönderir: başka sekmede değişen içeriğin üstüne eski form yazılmaz; fotoğraf
   // işleminin yanıtı (yeni updatedAt) eski içeriğe yeni sürüm kazandıramaz.
-  contentVersion Int            @default(0)
+  contentVersion Int             @default(0)
 
   owner         User                   @relation(fields: [ownerId], references: [id])
   category      Category?              @relation(fields: [categoryId], references: [id])
@@ -257,6 +259,7 @@ model Listing {
   favorites     Favorite[]
   conversations Conversation[]
   reports       Report[]
+  questions     ListingQuestion[]
 
   @@unique([ownerId, createKey])
   @@index([status, publishedAt(sort: Desc)])
@@ -337,6 +340,39 @@ model Favorite {
 
   @@id([userId, listingId]) // aynı favori iki kez eklenemez; kullanıcının listesi de bu anahtarla okunur (en fazla 500 satır)
   @@index([listingId]) // ilan silinince favorileri bu indeksle bulunur (yoksa tablo baştan sona taranır)
+}
+
+// ───────────────────────── Soru ve cevap (karar #82) ─────────────────────────
+
+enum QuestionStatus {
+  PENDING // satıcının cevabını bekliyor: yalnız soran ve ilan sahibi görür
+  ANSWERED // cevaplandı: herkese açık
+  REMOVED // satıcı yayımlamadı ya da moderatör kaldırdı: yalnız soran "yayımlanmadı" diye görür
+}
+
+/// İlan sayfasında herkese açık soru ve satıcının cevabı. Soranın adı hiçbir yerde gösterilmez. Cevap bir kez yazılır, değişmez.
+/// Soran askıya alınırsa soruları gizlenir (silinmez); ilan kapanırsa sorular ilanla birlikte görünmez.
+/// Kısıtlar migration'da: metin uzunlukları, cevaplanan soruda cevap ve tarih, kaldırılan soruda tarih (`ListingQuestion_*`).
+model ListingQuestion {
+  id           String         @id @default(uuid(7)) @db.Uuid
+  listingId    String         @db.Uuid
+  askerId      String         @db.Uuid
+  text         String
+  status       QuestionStatus @default(PENDING)
+  answer       String?
+  answeredAt   DateTime?
+  removedById  String?        @db.Uuid // satıcı (yayımlamadı) ya da moderatör / yönetici (gerekçeli, işlem geçmişinde)
+  removedAt    DateTime?
+  removeReason String? // yalnız moderatör kaldırınca
+  createdAt    DateTime       @default(now())
+
+  listing   Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  asker     User    @relation("QuestionAsker", fields: [askerId], references: [id], onDelete: Cascade)
+  removedBy User?   @relation("QuestionRemover", fields: [removedById], references: [id], onDelete: SetNull)
+
+  @@index([listingId, status, answeredAt(sort: Desc)]) // ilan sayfası: cevaplananlar en yeni önce; satıcının bekleyenleri
+  @@index([askerId, createdAt]) // saatlik sınır ve soranın kendi soruları
+  @@index([removedById])
 }
 
 // ───────────────────────── Mesajlaşma ─────────────────────────

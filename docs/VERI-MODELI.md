@@ -21,6 +21,8 @@ erDiagram
     Listing ||--o{ Favorite : "favorilenir"
     Listing ||--o{ Conversation : "hakkında konuşulur"
     Listing ||--o{ Report : "şikâyet edilir"
+    Listing ||--o{ ListingQuestion : "soru ve cevap (#82)"
+    User ||--o{ ListingQuestion : "soru sorar"
     Conversation ||--o{ Message : "mesajlar"
     User ||--o{ Conversation : "alıcı / satıcı"
     User ||--o{ Block : "engeller"
@@ -74,6 +76,17 @@ erDiagram
         string titleAtAdd "ilan yayından kalkınca gösterilen başlık (#79)"
         datetime createdAt
     }
+    ListingQuestion {
+        uuid listingId
+        uuid askerId "soranın adı hiçbir yerde gösterilmez (#82)"
+        string text "10-500 karakter, telefon ve e-posta yok"
+        enum status "PENDING / ANSWERED / REMOVED"
+        string answer "yalnız ilan sahibi, bir kez, değiştirilemez"
+        datetime answeredAt
+        uuid removedById "satıcı (yayımlamadı) ya da moderatör"
+        string removeReason "yalnız moderatör kaldırınca"
+        datetime createdAt
+    }
     StagedListingPhoto {
         uuid listingId
         string storageKey "kaydedilince aynı kimlikle ListingPhoto olur"
@@ -102,6 +115,9 @@ ilişkileri yoktur; kim ve hangi kayıt bilgisi kimlik olarak saklanır.
 | Stok eksiye düşmez, 999'u aşmaz (#69) | `Listing_stock_range` CHECK kısıtı (migration `urun_bilgisi`; Prisma CHECK'i yönetmez, şemada yorumla yazılı) |
 | Marka ve şehir süzgeci hızlı (#69) | `(status, brandKey)` ve `(status, city)` indeksleri |
 | Kargo ücreti yalnız alıcı öderken ve 1–2.000 TL (#81) | `Listing_shipping_fee` CHECK kısıtı (migration `ilan_kargo_fatura_garanti`) |
+| Soru metni ve cevap tutarlı (#82): cevaplanan soruda cevap ve tarihi dolu, kaldırılanda tarihi dolu, uzunluk üst sınırları | `ListingQuestion_text_length`, `_answer_length`, `_answer_pair`, `_answered`, `_removed` CHECK kısıtları (migration `soru_cevap`) |
+| Bir üye bir ilanda en çok 3 bekleyen, saatte en çok 10 soru sorar; aynı anda gelen istekler sınırı aşamaz (#82) | Soru, soranın `User` satırı kilitlenerek (`FOR UPDATE`) yazılır; indeks `(askerId, createdAt)` |
+| Aynı soru iki kez cevaplanmaz, cevap ile kaldırma çakışmaz (#82) | Koşullu yazım (`updateMany where status = PENDING`) |
 | Satıcı sayfasının adresi tahmin edilemez ve hiç değişmez (#81) | `User.sellerHandle` benzersiz; veritabanı üretir (`gen_random_uuid`), uygulama yazmaz |
 | Yayındaki ilanın kaydedilmemiş düzenlemesi ilana sızmaz (#49) | Yeni fotoğraflar ayrı tabloda (`StagedListingPhoto`); ilanı gösteren sorgular yalnız `ListingPhoto`'yu okur |
 | Eski taslak formu başka sekmede kaydedilen içeriği ezmez (#73) | `Listing.contentVersion` taslak kaydının koşulu (`updateMany where contentVersion`); fotoğraf ve stok işlemleri artırmaz |
