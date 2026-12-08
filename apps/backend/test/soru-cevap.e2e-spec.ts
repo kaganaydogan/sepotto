@@ -342,6 +342,12 @@ describe('Karar #82 · Soru ve cevap (e2e)', () => {
       // Satıcının kutusunda görünmeyen soru yokmuş gibi (askı kalkınca geri gelir; "kaldırıldı" denmez)
       const res = await as('satici').post(`/api/v1/questions/${pending.id}/answer`, { text: 'Geç cevap.' }).expect(404);
       expect(res.body.code).toBe('QUESTION_NOT_FOUND');
+      // Cevaplanmış olanın durumu da ele verilmez ("zaten cevaplandı" değil, yokmuş gibi); "Yayımlama" da aynı
+      const [shown] = await prisma.listingQuestion.findMany({ where: { listingId: l.id, askerId: userId.askiya, status: 'ANSWERED' } });
+      for (const action of ['answer', 'reject'] as const) {
+        const r = await as('satici').post(`/api/v1/questions/${shown!.id}/${action}`, { text: 'Yeniden.' }).expect(404);
+        expect(r.body.code).toBe('QUESTION_NOT_FOUND');
+      }
     } finally {
       await prisma.user.update({ where: { id: userId.askiya }, data: { status: 'ACTIVE' } });
     }

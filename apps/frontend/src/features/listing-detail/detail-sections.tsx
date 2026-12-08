@@ -28,7 +28,7 @@ import { cityHref, formatDayRange, formatShipDay, jumpToSection, searchWith } fr
 /*
  * Karar #81 · İlan Detay alt bölümü: sayfanın üstüne yapışan
  * bölüm çubuğu, ürün açıklaması, özellik kutuları, taksit ve kargo. Hiçbir bilgi sekmenin arkasına saklanmaz: çubuk yalnız
- * kaydırır. Soru ve cevap (#82) ile değerlendirmeler sonra eklenir.
+ * kaydırır. Soru ve cevap bölümü `features/questions/`'ta (#82); değerlendirmeler sonra eklenir.
  */
 
 export interface DetailSection {

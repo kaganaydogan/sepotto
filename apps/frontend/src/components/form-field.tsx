@@ -48,7 +48,8 @@ export function FormField({ id, label, error, hint, required, aside, children }:
   return (
     <Field data-invalid={error ? true : undefined}>
       {aside ? (
-        <div className="flex items-baseline justify-between gap-3">
+        // Dar ekranda büyük yazıyla sayaç etiketin yanına sığmazsa alt satıra iner (yana taşmaz)
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
           {labelEl}
           <span className="text-xs text-muted-foreground tabular-nums">{aside}</span>
         </div>

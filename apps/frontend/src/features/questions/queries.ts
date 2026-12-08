@@ -17,13 +17,15 @@ import { api, ApiRequestError, INVALID_RESPONSE } from '@/lib/api'
 export const LISTING_QUESTIONS_KEY = 'listing-questions'
 
 const isString = (v: unknown) => typeof v === 'string'
+/** Tarih metni gerçekten okunabilir mi: bozuk tarih biçimlendirilirken hata atar, bütün ilan sayfası çökerdi */
+const isDate = (v: unknown) => typeof v === 'string' && !Number.isNaN(Date.parse(v))
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
 const isPublicQuestion = (q: unknown) =>
-  isObject(q) && [q.id, q.text, q.answer, q.askedAt, q.answeredAt].every(isString) && typeof q.mine === 'boolean'
+  isObject(q) && [q.id, q.text, q.answer].every(isString) && [q.askedAt, q.answeredAt].every(isDate) && typeof q.mine === 'boolean'
 const isOwnQuestion = (q: unknown) =>
-  isObject(q) && [q.id, q.text, q.askedAt].every(isString) && (q.status === 'PENDING' || q.status === 'REMOVED')
-const isInboxQuestion = (q: unknown) => isObject(q) && [q.id, q.text, q.askedAt].every(isString)
+  isObject(q) && [q.id, q.text].every(isString) && isDate(q.askedAt) && (q.status === 'PENDING' || q.status === 'REMOVED')
+const isInboxQuestion = (q: unknown) => isObject(q) && [q.id, q.text].every(isString) && isDate(q.askedAt)
 
 /**
  * Yanıtın biçimi çalışma anında denetlenir (kurallar: özel biçimli yanıtı çağıran denetler): eksik alanlı yanıt bölümü

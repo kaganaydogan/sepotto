@@ -606,7 +606,8 @@ async function seedQuestions(dir: string, listingNumber: number, askerEmail: str
   const counts = [answered, pending];
   if (!counts.every((n) => Number.isInteger(n) && n >= 0 && n <= 50)) throw new Error('Soru sayısı 0–50 olmalı.');
   const listing = await prisma.listing.findFirst({
-    where: { number: listingNumber, ownerId: { in: read.manifest.userIds } },
+    // Sahiplik e-postayla (temizlikteki gibi): kayıt dosyasındaki kimlik listesi tek başına kanıt sayılmaz
+    where: { number: listingNumber, owner: { email: { in: read.manifest.emails } } },
     select: { id: true },
   });
   if (!listing) throw new Error(`${listingNumber} numaralı ilan bu turun değil.`);

@@ -50,6 +50,21 @@ const isStale = (e: unknown) => e instanceof ApiRequestError && STALE_CODES.incl
 
 export function QuestionSection({ listing: l }: { listing: ListingDetail }) {
   const query = useListingQuestions(l.number)
+  const inbox = query.data?.pages[0]?.inbox
+  // Satıcı bir soruyu cevaplayınca ya da yayımlamayınca soru kutudan çıkar, odaktaki düğmesi de kaybolur: odak sıradaki sorunun
+  // "Cevapla" düğmesine, soru kalmadıysa bölüm başlığına geçer (bölüm yenilendikten SONRA, soru gerçekten çıkınca)
+  const leaving = useRef<{ id: string; index: number } | null>(null)
+  useEffect(() => {
+    const left = leaving.current
+    if (!left || !inbox || inbox.some((q) => q.id === left.id)) return
+    const buttons = document.querySelectorAll<HTMLElement>('#soru-ve-cevap [data-inbox-answer]')
+    const target = buttons[Math.min(left.index, buttons.length - 1)] ?? document.getElementById('soru-ve-cevap-baslik')
+    if (target) {
+      if (target.tagName === 'H2') target.tabIndex = -1
+      target.focus()
+    }
+    leaving.current = null
+  }, [inbox])
 
   if (query.isPending) {
     return (
@@ -82,7 +97,7 @@ export function QuestionSection({ listing: l }: { listing: ListingDetail }) {
 
   return (
     <div className="space-y-8">
-      {first.inbox.length > 0 && <Inbox number={l.number} questions={first.inbox} />}
+      {first.inbox.length > 0 && <Inbox number={l.number} questions={first.inbox} onLeave={(id, index) => (leaving.current = { id, index })} />}
       {first.mine.length > 0 && <OwnQuestions questions={first.mine} />}
       <AnsweredList
         questions={answered}
@@ -251,7 +266,16 @@ function OwnQuestions({ questions }: { questions: OwnQuestion[] }) {
 }
 
 /** İlan sahibine: cevap bekleyen sorular (en eski önce). Her birine cevap ya da "Yayımlama". */
-function Inbox({ number, questions }: { number: number; questions: InboxQuestion[] }) {
+function Inbox({
+  number,
+  questions,
+  onLeave,
+}: {
+  number: number
+  questions: InboxQuestion[]
+  /** Soru cevaplandı ya da yayımlanmadı (ya da bu arada başkası yaptı): kutudan çıkacak */
+  onLeave: (id: string, index: number) => void
+}) {
   return (
     <section aria-labelledby="inbox-heading" className="rounded-md border border-primary/35 p-4.5 sm:p-5">
       <h3 id="inbox-heading" className="font-semibold">
@@ -263,15 +287,15 @@ function Inbox({ number, questions }: { number: number; questions: InboxQuestion
           ` Bir seferde en eski ${QUESTION_INBOX_LIMIT} soru gösterilir; cevapladıkça sıradakiler gelir.`}
       </p>
       <ul className="mt-2">
-        {questions.map((q) => (
-          <InboxItem key={q.id} number={number} question={q} />
+        {questions.map((q, i) => (
+          <InboxItem key={q.id} number={number} question={q} onLeave={() => onLeave(q.id, i)} />
         ))}
       </ul>
     </section>
   )
 }
 
-function InboxItem({ number, question: q }: { number: number; question: InboxQuestion }) {
+function InboxItem({ number, question: q, onLeave }: { number: number; question: InboxQuestion; onLeave: () => void }) {
   const [answering, setAnswering] = useState(false)
   const [rejecting, setRejecting] = useState(false)
   const answer = useAnswerQuestion(number)
@@ -297,9 +321,11 @@ function InboxItem({ number, question: q }: { number: number; question: InboxQue
             onSubmit={async (text) => {
               try {
                 await answer.mutateAsync({ id: q.id, text })
+                onLeave()
                 toast.success('Cevabınız yayımlandı.')
               } catch (e) {
                 if (!isStale(e)) throw e
+                onLeave()
                 toast.error((e as ApiRequestError).message)
               }
             }}
@@ -307,7 +333,7 @@ function InboxItem({ number, question: q }: { number: number; question: InboxQue
         </div>
       ) : (
         <div className="mt-3 flex flex-wrap gap-2">
-          <Button ref={answerButton} className="h-10 px-4" onClick={() => setAnswering(true)}>
+          <Button ref={answerButton} data-inbox-answer className="h-10 px-4" onClick={() => setAnswering(true)}>
             Cevapla
           </Button>
           <Button variant="ghost" className="h-10 px-3 text-muted-foreground" onClick={() => setRejecting(true)}>
@@ -315,7 +341,7 @@ function InboxItem({ number, question: q }: { number: number; question: InboxQue
           </Button>
         </div>
       )}
-      <RejectDialog number={number} question={q} open={rejecting} onClose={() => setRejecting(false)} />
+      <RejectDialog number={number} question={q} open={rejecting} onClose={() => setRejecting(false)} onLeave={onLeave} />
     </li>
   )
 }
@@ -326,11 +352,13 @@ function RejectDialog({
   question,
   open,
   onClose,
+  onLeave,
 }: {
   number: number
   question: InboxQuestion
   open: boolean
   onClose: () => void
+  onLeave: () => void
 }) {
   const reject = useRejectQuestion(number)
   const [error, setError] = useState<string | null>(null)
@@ -340,11 +368,13 @@ function RejectDialog({
     setError(null)
     reject.mutate(question.id, {
       onSuccess: () => {
+        onLeave()
         onClose()
         toast.success('Soru yayımlanmayacak.')
       },
       onError: (e) => {
         if (isStale(e)) {
+          onLeave()
           onClose()
           toast.error(e.message)
         } else setError(e.message)
@@ -368,7 +398,8 @@ function RejectDialog({
           ].map((p) => (
             <li key={p} className="flex gap-2.5">
               <span aria-hidden className="mt-[0.45rem] size-1.5 shrink-0 rounded-full bg-destructive" />
-              <span>{p}</span>
+              {/* Dar ekranda büyük yazıyla uzun kelime ("yayımlanmadığını") pencereden taşmasın */}
+              <span className="min-w-0 [overflow-wrap:anywhere]">{p}</span>
             </li>
           ))}
         </ul>

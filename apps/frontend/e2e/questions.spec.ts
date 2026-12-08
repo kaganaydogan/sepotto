@@ -22,6 +22,23 @@ function seedQuestions(listingNumber: number, asker: Who, answered: number, pend
 }
 
 const section = (page: Page) => page.locator('#soru-ve-cevap')
+
+/**
+ * Pencerenin içi kendi kutusuna sığıyor mu. Sayfa geneli taşma denetimi (layout.ts) kendi içinde kayan kutuların içini saymaz;
+ * pencere içeriği öyle bir kutu olduğu için taşan satırı göremezdi.
+ */
+async function expectDialogFits(page: Page, name: string, where: string) {
+  const outside = await page.getByRole('dialog', { name }).evaluate((d) => {
+    const box = d.getBoundingClientRect()
+    return Array.from(d.querySelectorAll('*'))
+      .filter((el) => {
+        const r = el.getBoundingClientRect()
+        return r.width > 0 && (r.right > box.right + 1 || r.left < box.left - 1)
+      })
+      .map((el) => `<${el.tagName.toLowerCase()}> "${(el.textContent ?? '').trim().slice(0, 40)}"`)
+  })
+  expect(outside, `${where}: pencereden taşan öğeler`).toEqual([])
+}
 const publicList = (page: Page) => section(page).getByRole('list', { name: 'Sorular ve cevaplar' })
 const barLink = (page: Page) => page.getByRole('navigation', { name: 'Bu sayfada' }).getByRole('link', { name: /^Soru ve cevap/ })
 
@@ -78,12 +95,39 @@ test.describe('misafir', () => {
     await section(page).getByRole('button', { name: 'Tekrar dene' }).click()
     await expect(publicList(page).getByRole('listitem')).toHaveCount(1)
   })
+
+  test('okunamayan tarih bütün ilan sayfasını hata ekranına götürmez', async ({ page, createListing }) => {
+    const listing = await createListing({ title: `Bozuk tarih ${uniq()}` })
+    const bad = {
+      answered: {
+        items: [{ id: 'x', text: 'Soru metni burada?', answer: 'Cevap.', askedAt: 'bozuk', answeredAt: 'bozuk', mine: false }],
+        total: 1,
+        page: 1,
+        pageSize: 10,
+      },
+      mine: [],
+      inbox: [],
+      canAsk: true,
+      askBlocked: null,
+      canModerate: false,
+    }
+    await page.route(`**/api/v1/listings/${listing.number}/questions?page=1`, (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(bad) }),
+    )
+    await page.goto(`/ilan/${listing.number}`)
+    await expect(section(page).getByRole('alert')).toContainText('Sorular yüklenemedi')
+    // Sayfanın geri kalanı yerinde
+    await expect(page.getByRole('heading', { level: 1, name: listing.title })).toBeVisible()
+  })
 })
 
 test.describe('sayfalama', () => {
   test.use({ storageState: NO_SESSION })
 
-  test('sonraki sayfa yüklenemezse yüklenen sorular kalır, hata düğmenin yanında; yeniden denenince gelir', async ({ page, createListing }) => {
+  test('sonraki sayfa yüklenemezse yüklenen sorular kalır, hata düğmenin yanında; yeniden denenince gelir', async ({
+    page,
+    createListing,
+  }) => {
     const listing = await createListing({ title: `Çok sorulu ${uniq()}` })
     seedQuestions(listing.number, 'other', 12, 0)
     await page.goto(`/ilan/${listing.number}`)
@@ -202,6 +246,8 @@ test.describe('satıcı', () => {
     await first.getByRole('button', { name: 'Cevabı yayımla' }).click()
     await expect(page.getByText('Cevabınız yayımlandı.')).toBeVisible()
     await expect(publicList(page).getByRole('listitem')).toHaveCount(1)
+    // Cevaplanan soru kutudan çıkınca odak kaybolmaz: sıradaki sorunun "Cevapla" düğmesine geçer
+    await expect(inbox.getByRole('listitem').filter({ hasText: 'Bekleyen soru 2' }).getByRole('button', { name: 'Cevapla' })).toBeFocused()
     await expect(publicList(page)).toContainText('Sipariş gelince ertesi gün kargoya veriyorum.')
     await expect(barLink(page)).toHaveText('Soru ve cevap (1)')
     await expect(inbox).toContainText('Cevap bekleyen sorular (1)')
@@ -219,6 +265,8 @@ test.describe('satıcı', () => {
     await dialog.getByRole('button', { name: 'Yayımlama' }).click()
     await expect(page.getByText('Soru yayımlanmayacak.')).toBeVisible()
     await expect(inbox).toHaveCount(0)
+    // Kutuda soru kalmadı: odak bölüm başlığına
+    await expect(page.getByRole('heading', { level: 2, name: 'Soru ve cevap' })).toBeFocused()
     await expect(section(page)).not.toContainText('Bekleyen soru 2')
 
     // Soranın gözünden: biri cevaplı, öteki yayımlanmadı
@@ -260,9 +308,19 @@ test.describe('satıcı', () => {
       await cdp.send('Page.setFontSizes', { fontSizes: { standard, fixed } })
       await page.goto(`/ilan/${listing.number}`)
       await expect(page.locator('html')).toHaveCSS('font-size', `${standard}px`)
-      await section(page).getByRole('button', { name: 'Cevapla' }).click()
+      await section(page).getByRole('button', { name: 'Cevapla' }).focus()
+      await page.keyboard.press('Enter')
       await expect(section(page).getByLabel('Cevabınız')).toBeVisible()
       await expectNoHorizontalOverflow(page, `soru ve cevap 320 px, yazı ${standard}px`)
+      // "Yayımlama" onay penceresi de sığar
+      // %200 yazıda ekranın çoğunu yapışkan üst menü ve alt menü kaplar: düğmelere klavyeyle basılır
+      await section(page).getByRole('button', { name: 'Vazgeç' }).focus()
+      await page.keyboard.press('Enter')
+      await section(page).getByRole('button', { name: 'Yayımlama' }).focus()
+      await page.keyboard.press('Enter')
+      await expect(page.getByRole('dialog', { name: 'Bu soru yayımlanmasın mı?' })).toBeVisible()
+      await expectDialogFits(page, 'Bu soru yayımlanmasın mı?', `Yayımlama penceresi 320 px, yazı ${standard}px`)
+      await page.keyboard.press('Escape')
     }
   })
 })
@@ -292,6 +350,22 @@ test.describe('İlanlarım', () => {
 test.describe('moderatör', () => {
   test.use({ storageState: sessionFile('moderator') })
 
+  test('kaldırma penceresi 320 px ve %200 yazıda taşmaz', async ({ page, createListing }) => {
+    await page.setViewportSize({ width: 320, height: 720 })
+    const listing = await createListing({ title: `Dar kaldırma ${uniq()}` })
+    seedQuestions(listing.number, 'other', 1, 0)
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Page.setFontSizes', { fontSizes: { standard: 32, fixed: 26 } })
+    await page.goto(`/ilan/${listing.number}`)
+    await expect(page.locator('html')).toHaveCSS('font-size', '32px')
+    await section(page)
+      .getByRole('button', { name: /^Kaldır/ })
+      .focus()
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('dialog', { name: 'Soruyu kaldır' })).toBeVisible()
+    await expectDialogFits(page, 'Soruyu kaldır', 'Kaldırma penceresi 320 px, yazı 32px')
+  })
+
   test('soruyu gerekçeyle kaldırır: listeden ve sayıdan düşer, soran "Yayımlanmadı" görür', async ({ page, api, createListing }) => {
     const listing = await createListing({ title: `Kaldırılan soru ${uniq()}` })
     seedQuestions(listing.number, 'other', 2, 0)
@@ -300,7 +374,10 @@ test.describe('moderatör', () => {
     // Her cevaplı soruda "Kaldır"
     const items = publicList(page).getByRole('listitem')
     await expect(items).toHaveCount(2)
-    await items.filter({ hasText: 'Hazır soru 2' }).getByRole('button', { name: /^Kaldır/ }).click()
+    await items
+      .filter({ hasText: 'Hazır soru 2' })
+      .getByRole('button', { name: /^Kaldır/ })
+      .click()
 
     const dialog = page.getByRole('dialog', { name: 'Soruyu kaldır' })
     await expect(dialog).toContainText('Hazır cevap 2')

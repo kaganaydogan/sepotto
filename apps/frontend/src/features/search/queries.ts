@@ -2,6 +2,7 @@ import { keepPreviousData, useInfiniteQuery, useQuery, type QueryClient } from '
 import { nextSearchPage, type HomeShelvesResponse, type ListingSearchResponse } from '@sepotto/shared'
 import { api } from '@/lib/api'
 import { SELLER_PAGE_KEY } from '@/features/seller/queries'
+import { LISTING_QUESTIONS_KEY } from '@/features/questions/queries'
 import { apiQuery, readFilters, type SearchFilters } from './search-params'
 
 const KEY = 'listing-search'
@@ -81,4 +82,6 @@ export function refreshPublicListings(queryClient: QueryClient) {
   void queryClient.invalidateQueries({ queryKey: [KEY] })
   void queryClient.invalidateQueries({ queryKey: ['listing-detail'] })
   void queryClient.invalidateQueries({ queryKey: [SELLER_PAGE_KEY] })
+  // Askıya alınan üyenin soruları gizlenir, kapanan ilanın soruları görünmez (karar #82)
+  void queryClient.invalidateQueries({ queryKey: [LISTING_QUESTIONS_KEY] })
 }

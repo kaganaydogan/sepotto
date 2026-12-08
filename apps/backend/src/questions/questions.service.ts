@@ -217,13 +217,13 @@ export class QuestionsService {
    */
   private async sellerQuestion(user: AuthUser, id: string, { allowRemoved = false } = {}) {
     const q = await this.prisma.listingQuestion.findUnique({ where: { id }, select: SELLER_QUESTION_SELECT });
-    if (!q || q.listing.ownerId !== user.id || !isPubliclyVisible(q.listing)) throw notFound();
+    // Soranı askıdaki soru, durumu ne olursa olsun yokmuş gibi (durumu da ele verilmez)
+    if (!q || q.listing.ownerId !== user.id || !isPubliclyVisible(q.listing) || q.asker.status !== 'ACTIVE') throw notFound();
     if (q.status === 'ANSWERED') throw alreadyAnswered();
     if (q.status === 'REMOVED') {
       if (allowRemoved) return q;
       throw removed();
     }
-    if (q.asker.status !== 'ACTIVE') throw notFound();
     return q;
   }
 
