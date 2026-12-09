@@ -73,9 +73,8 @@ test('1. aramadan kart açılır: başlık, fiyat ve özellikler aynı ilana ait
   await expect(seller).toContainText('Üyelik tarihi:')
   await expect(page.getByText(runData().accounts.owner.email)).toHaveCount(0)
 
-  // Başkasının ilanı: sepet ve şikâyet düğmeleri var (o görevlere kadar pasif, nedeni yazılı), "sizin ilanınız" yok
-  await expect(addToCart(page)).toBeDisabled()
-  await expect(addToCart(page)).toHaveAccessibleDescription(/çok yakında/)
+  // Başkasının ilanı: "Sepete ekle" çalışır (ayrıntısı cart.spec.ts), şikâyet henüz pasif; "sizin ilanınız" yok
+  await expect(addToCart(page)).toBeEnabled()
   await expect(summary(page).getByRole('button', { name: 'Şikâyet et' })).toBeDisabled()
   await expect(summary(page).getByText('Bu sizin ilanınız')).toHaveCount(0)
 
@@ -283,7 +282,9 @@ test('5. ürün bilgisi: durum, marka, şehir ve stok görünür, aramaya bağla
   await expect(fact(page, 'Marka')).toHaveText('Bianchi')
   await expect(fact(page, 'Şehir')).toHaveText('İzmir')
   await expect(fact(page, 'Stok')).toHaveText('3 adet')
-  await expect(addToCart(page)).toBeDisabled()
+  // Stok 3: yanında adet seçici
+  await expect(addToCart(page)).toBeEnabled()
+  await expect(summary(page).getByRole('group', { name: /^Adet:/ })).toBeVisible()
 
   // Satıcı stoğu 0'a indirir: sayfa açık kalır (paylaşılmış bağlantı ölmez), "Tükendi" yazar, ana eylem benzer ilanlar
   const owner = await api('owner')

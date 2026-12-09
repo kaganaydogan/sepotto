@@ -27,7 +27,6 @@ import {
   ListingBreadcrumb,
   ListingDescription,
   ListingSummary,
-  SafetyTips,
   SellerCard,
   ShareRow,
   TrustList,
@@ -127,11 +126,6 @@ function DetailView({ listing: l }: { listing: ListingDetail }) {
             <DetailSectionBlock id="satici" title="Satıcı">
               <SellerSection listing={l} />
             </DetailSectionBlock>
-            {!l.isOwn && (
-              <div className="border-t pt-8">
-                <SafetyTips />
-              </div>
-            )}
           </div>
         </div>
       </div>

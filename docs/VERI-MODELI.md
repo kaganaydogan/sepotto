@@ -22,6 +22,8 @@ erDiagram
     Listing ||--o{ Conversation : "hakkında konuşulur"
     Listing ||--o{ Report : "şikâyet edilir"
     Listing ||--o{ ListingQuestion : "soru ve cevap (#82)"
+    User ||--o{ CartItem : "sepet (#83)"
+    Listing ||--o{ CartItem : "sepete eklenir"
     User ||--o{ ListingQuestion : "soru sorar"
     Conversation ||--o{ Message : "mesajlar"
     User ||--o{ Conversation : "alıcı / satıcı"
@@ -76,6 +78,15 @@ erDiagram
         string titleAtAdd "ilan yayından kalkınca gösterilen başlık (#79)"
         datetime createdAt
     }
+    CartItem {
+        uuid userId "kullanıcı + ilan birincil anahtar: aynı ilan tek satır"
+        uuid listingId
+        int quantity "1-999; geçerli adet stokla sınırlanır"
+        decimal priceAtAdd "yalnız fiyatı değişti uyarısı; fiyat sepette tutulmaz"
+        string titleAtAdd "ilan kapanınca gösterilen başlık"
+        datetime createdAt
+        datetime updatedAt
+    }
     ListingQuestion {
         uuid listingId
         uuid askerId "soranın adı hiçbir yerde gösterilmez (#82)"
@@ -118,6 +129,8 @@ ilişkileri yoktur; kim ve hangi kayıt bilgisi kimlik olarak saklanır.
 | Soru metni ve cevap tutarlı (#82): cevaplanan soruda cevap ve tarihi dolu, kaldırılanda tarihi dolu, uzunluk üst sınırları | `ListingQuestion_text_length`, `_answer_length`, `_answer_pair`, `_answered`, `_removed` CHECK kısıtları (migration `soru_cevap`) |
 | Bir üye bir ilanda en çok 3 bekleyen, saatte en çok 10 soru sorar; aynı anda gelen istekler sınırı aşamaz (#82) | Soru, soranın `User` satırı kilitlenerek (`FOR UPDATE`) yazılır; indeks `(askerId, createdAt)` |
 | Aynı soru iki kez cevaplanmaz, cevap ile kaldırma çakışmaz (#82) | Koşullu yazım (`updateMany where status = PENDING`) |
+| Sepette aynı ilan tek satır, adet 1–999 (#83) | Birincil anahtar `(userId, listingId)`; `CartItem_quantity` CHECK kısıtı (migration `sepet`) |
+| Aynı anda gelen sepet eklemeleri stoğu ve 50 ürün sınırını aşamaz (#83) | Ekleme ve adet değişikliği kullanıcının `User` satırını kilitler (`FOR UPDATE`) |
 | Satıcı sayfasının adresi tahmin edilemez ve hiç değişmez (#81) | `User.sellerHandle` benzersiz; veritabanı üretir (`gen_random_uuid`), uygulama yazmaz |
 | Yayındaki ilanın kaydedilmemiş düzenlemesi ilana sızmaz (#49) | Yeni fotoğraflar ayrı tabloda (`StagedListingPhoto`); ilanı gösteren sorgular yalnız `ListingPhoto`'yu okur |
 | Eski taslak formu başka sekmede kaydedilen içeriği ezmez (#73) | `Listing.contentVersion` taslak kaydının koşulu (`updateMany where contentVersion`); fotoğraf ve stok işlemleri artırmaz |

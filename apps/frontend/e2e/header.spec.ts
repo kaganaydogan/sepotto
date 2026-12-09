@@ -76,8 +76,8 @@ test.describe('üye', () => {
     })
   }
 
-  test('mesaj, bildirim ve sepet simgeleri görünür, "yakında" der, tıklayınca bir yere gitmez', async ({ page }) => {
-    for (const name of ['Mesajlarım', 'Bildirimler', 'Sepetim']) {
+  test('mesaj ve bildirim simgeleri görünür, "yakında" der, tıklayınca bir yere gitmez; Sepetim çalışır', async ({ page }) => {
+    for (const name of ['Mesajlarım', 'Bildirimler']) {
       // Her simge temiz sayfada: önceki bildirim sağ üstte simgelerin üstünde durmasın
       await page.goto('/ilanlar')
       const button = banner(page).getByRole('button', { name: `${name} (yakında)` })
@@ -88,6 +88,9 @@ test.describe('üye', () => {
       // Dokunmatik ekranda ipucu çıkmaz: tıklayınca kısa bildirim nedenini söyler
       await expect(page.getByText(`${name} çok yakında açılacak.`)).toBeVisible()
     }
+    await banner(page).getByRole('link', { name: /^Sepetim/ }).click()
+    await expect(page).toHaveURL('/sepetim')
+    await expect(banner(page).getByRole('link', { name: /^Sepetim/ })).toHaveAttribute('aria-current', 'page')
   })
 
   test('Favorilerim simgesi Favorilerim sayfasına götürür ve orada seçili görünür', async ({ page }) => {

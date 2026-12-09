@@ -1,0 +1,17 @@
+/* Sepetim (karar #83): adım göstergesindeki ara çizgi */
+.cart-steps li + li::before {
+  content: '';
+  width: 1.375rem;
+  height: 1px;
+  background: var(--color-border);
+}
+
+/* Telefonda altta ödeme çubuğu varken sitenin alt çubuğu gizlenir (karar #68: kendi alt çubuğu olan sayfa); çubuğun yeri boşalır */
+@media (max-width: 767px) {
+  html[data-paybar] nav[aria-label='Alt menü'] {
+    display: none;
+  }
+  html[data-paybar] .cart-paybar {
+    margin-bottom: calc(-3.6rem - 1px);
+  }
+}

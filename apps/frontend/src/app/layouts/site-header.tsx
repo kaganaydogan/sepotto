@@ -5,6 +5,7 @@ import { Link, useLocation } from 'react-router'
 import { BellIcon, HeartIcon, MenuIcon, MessageCircleIcon, PlusIcon, ShoppingCartIcon, type LucideIcon } from 'lucide-react'
 import { isStaff } from '@sepotto/shared'
 import { useMe } from '@/features/auth/use-me'
+import { useCartCount } from '@/features/cart/queries'
 import { NotificationBell } from '@/features/admin/notification-bell'
 import { BrandLogo } from '@/components/brand-logo'
 import { Button } from '@/components/ui/button'
@@ -30,8 +31,8 @@ const SEARCH_SLOT = 'hidden h-10 flex-1 md:block lg:mx-auto lg:h-8 lg:w-[22rem] 
  * Telefonda (768 px altı, karar #68) hesap menüsü, İlan Ver ve kategoriler alt çubuktadır (`site-bottom-nav.tsx`); üstte logo,
  * arama, bildirim ve sepet kalır. `bottomNav` false ise (İlan Ver formu, yasal sayfalar) çubuk kurulmaz; o sayfalarda
  * telefonda üst menü eski düzenindedir (hamburger, hesap, İlan Ver): çıkış yolu kalsın, satıra sığsın.
- * Mesaj, bildirim (üyede) ve sepet simgeleri yerinde durur ama henüz çalışmaz (`SoonButton`); görevi yapılınca bağlantıya
- * çevrilir. Favorilerim ve yetkilinin zili çalışır.
+ * Mesaj ve bildirim (üyede) simgeleri yerinde durur ama henüz çalışmaz (`SoonButton`); görevi yapılınca bağlantıya çevrilir.
+ * Favorilerim, Sepetim (adet rozetiyle) ve yetkilinin zili çalışır.
  * Misafir de kategorileri ve aramayı kullanır (karar #63); bildirim ve mesaj simgesi yoktur, profil simgesinde Giriş Yap ve Kayıt Ol
  * açılır (karar #67); İlan Ver girişe yönlendirir.
  */
@@ -126,7 +127,7 @@ export function SiteHeader({ bottomNav = true }: { bottomNav?: boolean }) {
                       )}
                     </>
                   )}
-                  <SoonButton icon={ShoppingCartIcon} label="Sepetim" phone={bottomNav} />
+                  <CartLink active={pathname === '/sepetim'} phone={bottomNav} member={!!me} />
                   {/* Telefonda hesap ve İlan Ver alt çubukta (karar #68) */}
                   <div className={cn('flex items-center gap-1 max-[18em]:gap-0.5 sm:gap-1.5', bottomNav && 'max-md:hidden')}>
                     <span aria-hidden className="mx-1.5 hidden h-5 w-px bg-foreground/12 lg:block" />
@@ -171,6 +172,47 @@ export function SiteHeader({ bottomNav = true }: { bottomNav?: boolean }) {
   )
 }
 
+/**
+ * Sepetim (karar #83): rozet satın alınabilir ürün adedidir (sepet yapılacak bir iş: rozet burada doğru; favori kalbinde
+ * yok). Telefonda da üstte (karar #68), dokunma alanı 44 px. Misafire de görünür: sepet sayfası girişi orada ister.
+ * `data-cart-icon` / `data-cart-badge`: sepete uçan görselin hedefi ve yaylanan rozet (cart-fly.ts).
+ */
+function CartLink({ active, phone, member }: { active: boolean; phone: boolean; member: boolean }) {
+  const { data: count } = useCartCount()
+  const n = member && count ? count : 0
+  const label = n ? `Sepetim, ${n} ürün` : 'Sepetim'
+  return (
+    <Link
+      to="/sepetim"
+      aria-label={label}
+      aria-current={active ? 'page' : undefined}
+      data-cart-icon
+      className={cn(
+        'group relative grid size-9 place-items-center rounded-full text-foreground/80 transition-colors outline-none hover:bg-muted hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50 lg:size-[2.125rem]',
+        phone ? 'max-md:size-11' : 'max-md:hidden',
+        active && 'bg-primary/10 text-primary',
+      )}
+    >
+      <ShoppingCartIcon className="size-5" aria-hidden />
+      {n > 0 && (
+        <span
+          data-cart-badge
+          aria-hidden
+          className="absolute -top-0.5 -right-0.5 grid h-[1.125rem] min-w-[1.125rem] place-items-center rounded-full bg-primary px-1 text-[0.6875rem] leading-none font-bold text-primary-foreground tabular-nums ring-2 ring-background max-md:top-0.5 max-md:right-0.5"
+        >
+          {n > 99 ? '99+' : n}
+        </span>
+      )}
+      <span
+        aria-hidden
+        className="pointer-events-none absolute top-full left-1/2 mt-1.5 -translate-x-1/2 rounded-md bg-brand-deep px-2 py-1 text-xs whitespace-nowrap text-white opacity-0 transition-opacity group-hover:opacity-100 group-hover:delay-200 group-focus-visible:opacity-100 max-md:hidden"
+      >
+        Sepetim
+      </span>
+    </Link>
+  )
+}
+
 /** Simgeli bağlantı (Favorilerim): SoonButton ile aynı görünüm ve ipucu; o sayfadayken seçili (petrol, dolu simge) */
 function HeaderLink({
   to,
@@ -211,8 +253,8 @@ function HeaderLink({
 }
 
 /**
- * Yeri hazır, sayfası henüz yapılmamış simge: tıklayınca bir yere gitmez. Telefonda yalnız `phone` verilenler (bildirim,
- * sepet) görünür, dokunma alanı orada 44 px; favori telefonda alt çubukta, mesaj yer darlığından görünmez.
+ * Yeri hazır, sayfası henüz yapılmamış simge: tıklayınca bir yere gitmez. Telefonda yalnız `phone` verilenler (bildirim)
+ * görünür, dokunma alanı orada 44 px; favori telefonda alt çubukta, mesaj yer darlığından görünmez.
  * `disabled` değil `aria-disabled`: klavyeyle gelen ve ekran okuyucu kullanan da "yakında" olduğunu öğrenir. Dokunmatik
  * ekranda ipucu çıkmadığı için tıklayınca kısa bir bildirim nedenini söyler (alt çubuktaki Favoriler gibi).
  */

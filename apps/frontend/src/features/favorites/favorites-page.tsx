@@ -29,6 +29,7 @@ import { useLatestListings } from '@/features/search/queries'
 import { categorySearchHref, listingHref } from '@/features/search/search-params'
 import { useFavoriteList } from './queries'
 import { useUndoableRemoval } from './use-undoable-removal'
+import { FavoriteCartButton } from '@/features/cart/favorite-cart-button'
 
 /*
  * Favorilerim (karar #79; görünüm C · Hibrit, 2. turda inceltildi). Bütün liste tek seferde gelir (en çok 500);
@@ -421,6 +422,8 @@ const ROW =
 
 function FavoriteRow({ item: f, onRemove }: { item: AvailableFavorite; onRemove: () => void }) {
   const out = f.stock === 0
+  // Sepete yalnız stoklu ve TL fiyatlı ilan girer (sunucu kuralı, karar #83)
+  const purchasable = !out && f.price !== null && f.currency === 'TRY'
   const meta = [f.condition && ITEM_CONDITION_LABELS[f.condition], f.city, f.brand].filter(Boolean)
   return (
     <li className={ROW}>
@@ -466,9 +469,17 @@ function FavoriteRow({ item: f, onRemove }: { item: AvailableFavorite; onRemove:
         <p className="hidden text-[0.8rem] text-muted-foreground md:block">{addedLabel(f.addedAt)}</p>
       </div>
 
+
       <PriceCell favorite={f} />
+      {purchasable && (
+        <div className="relative z-10 col-start-2 row-start-3 mt-2.5 md:hidden">
+          <FavoriteCartButton number={f.number} title={f.title} className="h-9" />
+        </div>
+      )}
 
       <div className="relative z-10 col-start-3 row-start-1 -mt-1.5 -mr-2 flex flex-col items-stretch gap-1.5 md:col-start-auto md:row-start-auto md:m-0 md:min-w-[7.5rem]">
+        {/* Sepete ekle (karar #83): geniş ekranda işlem sütununda; telefonda fiyatın altında (aşağıda) */}
+        {purchasable && <FavoriteCartButton number={f.number} title={f.title} className="hidden md:inline-flex" />}
         {out && f.categoryId && (
           <Button asChild variant="outline" className="hidden h-10 md:flex">
             <Link to={categorySearchHref(f.categoryId)}>Benzerlerini gör</Link>

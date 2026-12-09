@@ -2,6 +2,7 @@ import { Outlet, useMatches } from 'react-router'
 import { cn } from '@/lib/utils'
 import { SiteFooter } from './site-footer'
 import { SiteHeader } from './site-header'
+import { CartDrawer } from '@/features/cart/cart-drawer'
 
 /**
  * Rota `handle: { fullBleed: true }` verirse sayfa tam genişlikte çizilir (ör. ana sayfa vitrini).
@@ -73,6 +74,8 @@ export function AppFrame({
         {children}
       </main>
       <SiteFooter wide={wide} />
+      {/* Sepete eklenince açılan panel (karar #83): sitede tek yerde kurulur */}
+      <CartDrawer />
     </div>
   )
 }

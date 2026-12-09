@@ -112,6 +112,12 @@ export const router = createBrowserRouter([
               import('@/features/listing-detail/listing-detail-page').then((m) => ({ Component: m.ListingDetailPage })),
           },
           {
+            // Sepetim (karar #83): misafire sayfanın içinde giriş formu, bu yüzden RequireAuth dışında. Beyaz zemin.
+            path: '/sepetim',
+            handle: { plain: true },
+            lazy: () => import('@/features/cart/cart-page').then((m) => ({ Component: m.CartPage })),
+          },
+          {
             // Karar #81 · herkese açık satıcı sayfası (rastgele satıcı adresiyle; kimlik ve e-posta dışarı çıkmaz)
             path: '/satici/:handle',
             handle: { plain: true },

@@ -27,6 +27,7 @@ import { cn } from '@/lib/utils'
 import { formatDateTime, formatRelative } from '@/features/admin-users/format'
 import { categorySearchHref, listingHref } from '@/features/search/search-params'
 import { FavoriteButton } from '@/features/favorites/favorite-button'
+import { AddToCart } from '@/features/cart/add-to-cart'
 import { copyText } from './copy-link'
 import { sellerHref } from '@/features/seller/queries'
 import { cityHref, conditionHref, searchWith, stockStatus } from './detail-format'
@@ -171,7 +172,7 @@ function StockLine({ stock }: { stock: number }) {
 }
 
 /**
- * Eylemler. Başkasının ilanında ana eylem "Sepete ekle" (o güne kadar pasif ve nedeni yazılı), yanında favori
+ * Eylemler. Başkasının ilanında ana eylem "Sepete ekle" (karar #83: stok 2+ ise adet; `features/cart/add-to-cart.tsx`), yanında favori
  * düğmesi. Mesaj ve şikâyet sonra açılır, tek satırda söylenir (pasif düğme yığını sayfayı
  * yarım gösterir). Tükenen ilanda ana eylem "Benzer ilanları gör": alıcı sayfadan boş dönmez; favori yine eklenebilir
  * (satıcı stok eklerse ilan geri gelir).
@@ -210,6 +211,18 @@ export function ListingActions({ listing: l, soonId }: { listing: ListingDetail;
       </div>
     )
   }
+  if (!out) {
+    return (
+      <div className="space-y-2.5">
+        <AddToCart listing={l}>
+          <FavoriteButton number={l.number} title={l.title} variant="labeled" className={l.stock > 1 ? 'w-12 px-0 [&>span]:sr-only' : undefined} />
+        </AddToCart>
+        <p id={soonId} className="text-[0.8125rem] text-muted-foreground">
+          Satıcıya mesaj ve şikâyet çok yakında açılıyor.
+        </p>
+      </div>
+    )
+  }
   return (
     <div className="space-y-2.5">
       <div className="flex gap-2">
@@ -228,16 +241,11 @@ export function ListingActions({ listing: l, soonId }: { listing: ListingDetail;
               </Link>
             )}
           </Button>
-        ) : (
-          <Button size="lg" variant="outline" className="h-12 min-w-0 flex-1 bg-card text-[0.94rem]" disabled aria-describedby={soonId}>
-            Sepete ekle
-            <span className="rounded-sm bg-muted px-1.5 text-[0.6875rem] font-semibold text-muted-foreground">Yakında</span>
-          </Button>
-        )}
+        ) : null}
         <FavoriteButton number={l.number} title={l.title} variant="labeled" />
       </div>
       <p id={soonId} className="text-[0.8125rem] text-muted-foreground">
-        {out ? 'Satıcıya mesaj ve şikâyet çok yakında açılıyor.' : 'Sepet, satıcıya mesaj ve şikâyet çok yakında açılıyor.'}
+        Satıcıya mesaj ve şikâyet çok yakında açılıyor.
       </p>
     </div>
   )
@@ -394,30 +402,6 @@ export function SellerCard({ seller, isOwn }: { seller: ListingSeller; isOwn: bo
           'den paylaşabilir veya gizleyebilirsiniz.
         </p>
       )}
-    </section>
-  )
-}
-
-/** Güvenli alışveriş ipuçları: üç kısa kutu (telefonda alt alta) */
-export function SafetyTips() {
-  const tips = [
-    ['Görmeden ödeme yapmayın', 'Kapora ya da ön ödeme isteyen satıcıdan uzak durun.'],
-    ['Kalabalık yerde buluşun', 'Elden teslimatı gündüz, aydınlık ve kalabalık bir yerde yapın.'],
-    ['Şüpheliyse bildirin', 'Kurallara aykırı ilanı şikâyet edin; moderatörler inceler.'],
-  ] as const
-  return (
-    <section aria-labelledby="safety-heading" className="space-y-4">
-      <h2 id="safety-heading" className="text-xl font-semibold tracking-[-0.015em]">
-        Güvenli alışveriş için
-      </h2>
-      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        {tips.map(([title, text]) => (
-          <li key={title} className="rounded-md bg-muted/70 p-4 text-sm text-muted-foreground">
-            <b className="mb-1 block font-semibold text-foreground">{title}</b>
-            {text}
-          </li>
-        ))}
-      </ul>
     </section>
   )
 }
