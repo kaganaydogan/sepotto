@@ -64,9 +64,6 @@ export function MyListingsPage() {
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1">
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">İlanlarım</h1>
-          <p className="text-sm text-muted-foreground sm:text-base">
-            İlanlarınızın durumunu takip edin; satılanı tamamlandı olarak işaretleyin, gerekirse pasife alın.
-          </p>
         </div>
         {/* Üst menüde altın sarısı "İlan Ver" zaten var (ana eylem sayfada bir kez); burada sakin düğme */}
         <Button asChild variant="outline" size="lg" className="h-10 bg-card px-4">
@@ -86,8 +83,7 @@ export function MyListingsPage() {
             <p className="min-w-0 flex-1">
               <span className="font-semibold">
                 {rejected === 1 ? '1 ilanınız' : `${rejected} ilanınız`} düzeltme bekliyor.
-              </span>{' '}
-              Moderatörün gerekçesine göre düzenleyip yeniden onaya gönderebilirsiniz.
+              </span>
             </p>
             <Link
               to={hrefFor('reddedilen', 1, '')}
@@ -296,9 +292,6 @@ function Empty({
         </span>
         <div className="space-y-1">
           <p className="text-lg font-semibold">Henüz ilanınız yok</p>
-          <p className="max-w-sm text-sm text-muted-foreground">
-            Kullanmadığınız eşyaları birkaç dakikada ilan olarak satışa sunabilirsiniz.
-          </p>
         </div>
         <Button asChild variant="cta" size="lg" className="h-10 px-5">
           <Link to="/ilan-ver">

@@ -11,6 +11,7 @@ import { closeCartDrawer, useCartDrawer } from './cart-drawer-store'
 import { useCart, useSetQuantity } from './queries'
 import { useSellerPage } from '@/features/seller/queries'
 import { useAddToCartFlow } from './use-add-to-cart-flow'
+import { useGuestCartMerge } from './use-guest-cart-merge'
 import { QuantityStepper } from './quantity-stepper'
 import { useCartActions, withRemoved } from './use-cart-actions'
 import type { RemovedLine } from './use-removed-lines'
@@ -24,6 +25,7 @@ const shipText = (l: CartLine) => (l.shippingFee ? `Kargo ${tl(l.shippingFee)}` 
  * Toplam sunucunun hesabıdır. Odak panelde döner, Esc kapatır, kapanınca odak ekleyen düğmeye döner (Sheet).
  */
 export function CartDrawer() {
+  useGuestCartMerge()
   const { open, number } = useCartDrawer()
   const phone = useMediaQuery('(max-width: 767px)')
   return (

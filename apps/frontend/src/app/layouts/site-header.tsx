@@ -127,7 +127,7 @@ export function SiteHeader({ bottomNav = true }: { bottomNav?: boolean }) {
                       )}
                     </>
                   )}
-                  <CartLink active={pathname === '/sepetim'} phone={bottomNav} member={!!me} />
+                  <CartLink active={pathname === '/sepetim'} phone={bottomNav} />
                   {/* Telefonda hesap ve İlan Ver alt çubukta (karar #68) */}
                   <div className={cn('flex items-center gap-1 max-[18em]:gap-0.5 sm:gap-1.5', bottomNav && 'max-md:hidden')}>
                     <span aria-hidden className="mx-1.5 hidden h-5 w-px bg-foreground/12 lg:block" />
@@ -174,12 +174,12 @@ export function SiteHeader({ bottomNav = true }: { bottomNav?: boolean }) {
 
 /**
  * Sepetim (karar #83): rozet satın alınabilir ürün adedidir (sepet yapılacak bir iş: rozet burada doğru; favori kalbinde
- * yok). Telefonda da üstte (karar #68), dokunma alanı 44 px. Misafire de görünür: sepet sayfası girişi orada ister.
+ * yok). Telefonda da üstte (karar #68), dokunma alanı 44 px. Misafirde rozet tarayıcıdaki sepetin adedidir (karar #83 değişikliği).
  * `data-cart-icon` / `data-cart-badge`: sepete uçan görselin hedefi ve yaylanan rozet (cart-fly.ts).
  */
-function CartLink({ active, phone, member }: { active: boolean; phone: boolean; member: boolean }) {
-  const { data: count } = useCartCount()
-  const n = member && count ? count : 0
+function CartLink({ active, phone }: { active: boolean; phone: boolean }) {
+  const count = useCartCount()
+  const n = count ?? 0
   const label = n ? `Sepetim, ${n} ürün` : 'Sepetim'
   return (
     <Link

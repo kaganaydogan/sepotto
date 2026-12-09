@@ -135,7 +135,7 @@ function PendingRegistrationsPanel() {
       ) : (
         <>
           <p className="border-b bg-surface px-4 py-2 text-xs text-muted-foreground sm:px-5">
-            E-postasını doğrulayınca hesap kendiliğinden açılır; sizden bir işlem beklenmez. Gerekirse elle onaylayabilirsiniz.
+            E-posta doğrulanınca hesap kendiliğinden açılır.
           </p>
           <ul className="divide-y">
             {s.pending.map((u) => (

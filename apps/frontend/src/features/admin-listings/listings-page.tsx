@@ -75,7 +75,6 @@ export function AdminListingsPage() {
         <Breadcrumb items={[{ label: 'Yönetim', to: '/yonetim' }, { label: 'İlanlar' }]} />
         <PageHeader
           title="İlanlar"
-          description="Onay bekleyenler en eski gönderilen en üstte. Hedef: her ilan 1 iş günü içinde karara bağlanır."
         >
           <QueueSummary />
         </PageHeader>
@@ -141,7 +140,7 @@ export function AdminListingsPage() {
               <EmptyState
                 icon={SearchXIcon}
                 title="Sonuç bulunamadı"
-                description="Aramanıza veya kategori filtrenize uyan ilan yok. Başlıktan bir kelime, ilan numarası veya ilan sahibinin adını deneyin."
+                description="Aramanıza veya kategori filtrenize uyan ilan yok."
               >
                 <Button asChild variant="outline" size="sm">
                   <Link to={hrefWith({ ara: null, kategori: null, sahip: null })}>Filtreleri temizle</Link>
@@ -151,9 +150,6 @@ export function AdminListingsPage() {
               <EmptyState
                 icon={ClipboardListIcon}
                 title={tab.status === 'PENDING_REVIEW' ? 'Onay bekleyen ilan yok' : `"${tab.label}" durumunda ilan yok`}
-                description={
-                  tab.status === 'PENDING_REVIEW' ? 'Üyeler ilan gönderdiğinde burada, ilk gelen en üstte listelenir.' : undefined
-                }
               />
             )}
           </div>

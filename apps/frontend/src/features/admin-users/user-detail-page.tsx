@@ -207,7 +207,7 @@ function UserDetail({ user }: { user: AdminUserDetail }) {
         >
           {user.history.length === 0 ? (
             <p className="px-4 py-4 text-sm text-muted-foreground sm:px-5">
-              Henüz işlem yok. Bu hesapta yapılan onay, ret, askı ve etkinleştirme burada görünür.
+              Henüz işlem yok.
             </p>
           ) : (
             <ActivityFeed entries={user.history} withTarget={false} fullReason />

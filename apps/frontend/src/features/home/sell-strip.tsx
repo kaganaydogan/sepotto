@@ -122,8 +122,7 @@ export function SellStrip({ categories }: { categories: CategoryOption[] }) {
             ))}
           </h2>
           <p className="sell-lead">
-            Ne sattığını yaz; kategoriyi biz önerelim. Bilgileri tamamla, moderatör onayından sonra ilanın herkese açılsın. İlan vermek
-            ücretsiz.
+            Ne sattığını yaz, kategoriyi biz önerelim. İlan vermek ücretsiz.
           </p>
           <form
             aria-label="Satışa başla"

@@ -13,6 +13,8 @@ const DOCS = [
   ['/aydinlatma-metni', 'Aydınlatma Metni'],
   ['/cerez-politikasi', 'Çerez Politikası'],
   ['/satis-ve-iade', 'Satış ve İade Koşulları'],
+  ['/on-bilgilendirme-formu', 'Ön Bilgilendirme Formu'],
+  ['/mesafeli-satis-sozlesmesi', 'Mesafeli Satış Sözleşmesi'],
 ] as const
 
 const docNav = (page: Page) => page.getByRole('navigation', { name: 'Yasal bilgiler' })

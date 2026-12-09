@@ -132,14 +132,27 @@ test('Favorilerim: "Sepete ekle" → yan panel; satır "Sepette (1)" olur', asyn
 test('boş sepet; telefonda altta toplam çubuğu, sitenin alt çubuğu gizli; 320 px taşmaz', async ({ page, api, createListing }) => {
   await page.goto('/sepetim')
   await expect(page.getByText('Sepetin şimdilik boş.')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Göz at' })).toHaveAttribute('href', '/ilanlar')
 
   const l = await createListing({ title: `Sepet telefon ${uniq()}`, price: 1250 })
   await (await api('other')).post(`/api/v1/my/cart/items/${l.number}`, { data: { quantity: 1 } })
   await page.setViewportSize({ width: 320, height: 720 })
   await page.goto('/sepetim')
-  await expect(page.getByRole('button', { name: 'Alışverişi tamamla' }).filter({ visible: true })).toBeVisible()
+  const checkout = page.getByRole('button', { name: 'Alışverişi tamamla' }).filter({ visible: true })
   await expect(page.getByRole('navigation', { name: 'Alt menü' })).toBeHidden()
   await expectNoHorizontalOverflow(page, 'Sepetim 320 px')
+  // İki onay da işaretlenmeden ilerlemez: alt çubuktaki düğme eksiklerin altına hata yazar, odağı ilk eksik kutuya taşır
+  const consents = page.getByRole('group', { name: 'Sipariş onayları' }).getByRole('checkbox')
+  await expect(consents).toHaveCount(2)
+  await consents.nth(1).check()
+  await checkout.click()
+  await expect(page.getByText('Devam etmek için onaylayın.')).toHaveCount(1)
+  await expect(consents.nth(0)).toBeFocused()
+  await expect(page.getByText('Adres ve ödeme adımı çok yakında açılıyor.')).toHaveCount(0)
+  await consents.nth(0).check()
+  await expect(page.getByText('Devam etmek için onaylayın.')).toHaveCount(0)
+  await checkout.click()
+  await expect(page.getByText('Adres ve ödeme adımı çok yakında açılıyor.')).toBeVisible()
   // Başka sayfaya geçince alt çubuk geri gelir
   await page.goto('/ilanlar')
   await expect(page.getByRole('navigation', { name: 'Alt menü' })).toBeVisible()
@@ -154,12 +167,10 @@ test('boş sepette favoriden eklenince panel açılmaz, sayfa dolu sepete döner
   expect((await (await api('other')).put(`/api/v1/my/favorites/${l.number}`)).ok()).toBe(true)
   await page.goto('/sepetim')
   await expect(page.getByText('Sepetin şimdilik boş.')).toBeVisible()
-  await page
-    .getByRole('region', { name: 'Favorilerinden' })
-    .getByRole('listitem')
-    .filter({ hasText: l.title })
-    .getByRole('button', { name: 'Sepete ekle' })
-    .click()
+  // Tek bölüm "Keşfet": önce favoriler (en son eklenen favori ilk kart), sonra en yeni ilanlar
+  const discover = page.getByRole('region', { name: 'Keşfet' })
+  await expect(discover.getByRole('listitem').first()).toContainText(l.title)
+  await discover.getByRole('button', { name: `Sepete ekle: ${l.title}` }).click()
   await expect(page.getByRole('article', { name: l.title })).toBeVisible()
   await expect(panel(page)).toHaveCount(0)
 
@@ -174,22 +185,39 @@ test('boş sepette favoriden eklenince panel açılmaz, sayfa dolu sepete döner
 test.describe('misafir', () => {
   test.use({ storageState: NO_SESSION })
 
-  test('sepet sayfasında giriş formu; girişten sonra sepet burada açılır. İlan Detay\'da "Sepete ekle" girişe götürür', async ({
+  test('misafir de ekler (sepet tarayıcıda, tutar sunucudan); ödemeye geçerken girişe gider; girişte sepet hesaba aktarılır', async ({
     page,
     createListing,
   }) => {
-    const l = await createListing({ title: `Sepet misafir ${uniq()}` })
-    await page.goto(`/ilan/${l.number}`)
-    await page.getByRole('button', { name: 'Sepete ekle' }).click()
-    await expect(page).toHaveURL(/\/giris$/)
-
+    // Sepeti boş misafir: yanda giriş formu
     await page.goto('/sepetim')
     await expect(page.getByRole('heading', { name: 'Giriş yap' })).toBeVisible()
+
+    const l = await createListing({ title: `Sepet misafir ${uniq()}`, price: 320, stock: 3 })
+    await page.goto(`/ilan/${l.number}`)
+    await page.getByRole('button', { name: 'Sepete ekle' }).click()
+    await expect(panel(page)).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(panel(page)).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'Sepetim, 1 ürün' }).first()).toBeVisible()
+
+    // Dolu misafir sepeti: sunucunun toplamı; favoriye taşıma ve onay kutuları yok (giriş ister)
+    await page.goto('/sepetim')
+    await expect(page.getByRole('article', { name: l.title })).toBeVisible()
+    await expect(page.getByRole('complementary', { name: 'Sipariş özeti' })).toContainText('320')
+    await expect(page.getByRole('button', { name: 'Favorilere taşı' })).toHaveCount(0)
+    await expect(page.getByRole('group', { name: 'Sipariş onayları' })).toHaveCount(0)
+    await page.getByRole('button', { name: 'Alışverişi tamamla' }).filter({ visible: true }).first().click()
+    await expect(page).toHaveURL(/\/giris$/)
+
     const { accounts, password } = runData()
     await page.getByLabel('E-posta').fill(accounts.other.email)
     await page.getByLabel('Şifre', { exact: true }).fill(password)
     await page.getByRole('button', { name: 'Giriş Yap', exact: true }).click()
     await expect(page).toHaveURL(/\/sepetim$/)
-    await expect(page.getByText('Sepetin şimdilik boş.')).toBeVisible()
+    // Hesaba aktarıldı: ürün hesaptaki sepette, tarayıcıdaki kopya silindi
+    await expect(page.getByRole('article', { name: l.title })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Favorilere taşı' }).first()).toBeVisible()
+    expect(await page.evaluate(() => localStorage.getItem('sepotto-guest-cart'))).toBeNull()
   })
 })

@@ -45,7 +45,7 @@ export function ContactSection({ profile }: { profile: MyProfile }) {
           <h2 id="contact-heading" className="text-base font-semibold">
             İletişim bilgileri
           </h2>
-          <p className="text-sm text-muted-foreground">İlanlarınıza ilgi duyan üyeler size bu bilgiyle ulaşabilir; giriş yapmayanlar göremez.</p>
+          <p className="text-sm text-muted-foreground">Yalnız giriş yapmış üyeler görür.</p>
         </div>
         {!editing && (
           <Button

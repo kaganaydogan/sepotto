@@ -18,7 +18,7 @@ test.describe('misafir', () => {
       ['Alışveriş', ['Tüm ilanlar', 'Sıfır ürünler', 'İkinci el']],
       ['Satış', ['İlan Ver', 'İlanlarım']],
       ['Hesap', ['Giriş Yap', 'Kayıt Ol']],
-      ['Yasal', ['Kullanım Koşulları', 'Aydınlatma Metni', 'Çerez Politikası', 'Satış ve İade Koşulları']],
+      ['Yasal', ['Kullanım Koşulları', 'Aydınlatma Metni', 'Çerez Politikası', 'Satış ve İade Koşulları', 'Ön Bilgilendirme Formu', 'Mesafeli Satış Sözleşmesi']],
     ] as const) {
       await expect(column(page, name).getByRole('link')).toHaveText([...links])
     }

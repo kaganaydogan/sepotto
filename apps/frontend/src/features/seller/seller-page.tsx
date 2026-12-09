@@ -120,7 +120,7 @@ function SellerNotFound() {
         <UserRoundXIcon className="size-8" aria-hidden />
       </span>
       <h1 className="mt-6 text-2xl font-bold tracking-tight sm:text-3xl">Satıcı bulunamadı</h1>
-      <p className="mt-3 text-muted-foreground">Satıcının hesabı artık kullanılmıyor ya da bağlantı hatalı olabilir.</p>
+      <p className="mt-3 text-muted-foreground">Hesap kapanmış ya da bağlantı hatalı olabilir.</p>
       <div className="mt-8 flex flex-wrap justify-center gap-3">
         <Button asChild size="lg" className="h-10 px-5">
           <Link to="/ilanlar">

@@ -5,6 +5,7 @@ import {
   type CartCountResponse,
   type CartLine,
   type CartResponse,
+  type GuestCartItem,
   type UnavailableCartLine,
 } from '@sepotto/shared';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -67,7 +68,66 @@ export class CartService {
       take: CART_LIMIT,
       select: CART_SELECT,
     });
-    const ok = rows.filter((r) => purchasable(r.listing))
+    return this.build(rows, rows.filter((r) => !purchasable(r.listing)).map(toUnavailable));
+  }
+
+  /**
+   * Misafir sepeti (oturumsuz): tarayıcıdaki numara + adet, üye sepetiyle aynı hesap. Herkese açık OLMAYAN ilan (taslak, kapanan,
+   * hiç olmayan numara) için ilandan hiçbir şey okunmaz: tek tip "satın alınamıyor" satırı, başlık misafirin kendi kaydettiği.
+   * Böylece numara taranarak taslağın varlığı, başlığı ya da kategorisi öğrenilemez. Eklenme fiyatı tutulmaz (uyarı yok).
+   */
+  async preview(items: GuestCartItem[]): Promise<CartResponse> {
+    const listings = items.length
+      ? await this.prisma.listing.findMany({ where: { number: { in: items.map((i) => i.number) } }, select: CART_SELECT.listing.select })
+      : [];
+    const byNumber = new Map(listings.map((l) => [l.number, l]));
+    const rows: CartRow[] = [];
+    const unavailable: UnavailableCartLine[] = [];
+    for (const i of items) {
+      const l = byNumber.get(i.number);
+      if (l && isPubliclyVisible(l)) {
+        const row: CartRow = { quantity: i.quantity, priceAtAdd: null, titleAtAdd: l.title, createdAt: new Date(0), listing: l };
+        rows.push(row);
+        if (!purchasable(l)) unavailable.push(toUnavailable(row));
+      } else {
+        unavailable.push({ number: i.number, title: i.title || `İlan no ${i.number}`, coverThumbUrl: null, reason: 'NOT_AVAILABLE', categoryId: null });
+      }
+    }
+    return this.build(rows, unavailable);
+  }
+
+  /**
+   * Girişte misafir sepetini hesaba aktarır. Her ürün tek tek ekleme kurallarından geçer (herkese açık, kendi ilanı değil, TL fiyatlı,
+   * stokta); geçemeyen sessizce atlanır. Aynı ürün hesapta varsa büyük adet alınır (toplanmaz: iki cihazda eklenen ürün ikiye katlanmasın),
+   * stokla sınırlı. Üst sınır dolunca kalanlar eklenmez. Kullanıcının satırı kilitlenir: aynı anda gelen eklemeyle karışmaz.
+   */
+  async merge(user: AuthUser, items: GuestCartItem[]): Promise<CartCountResponse> {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM "User" WHERE "id" = ${user.id}::uuid FOR UPDATE`;
+      let rowCount = await tx.cartItem.count({ where: { userId: user.id } });
+      for (const item of items) {
+        const listing = await tx.listing.findFirst({
+          where: { AND: [{ number: item.number }, PUBLIC_LISTING_WHERE] },
+          select: { id: true, ownerId: true, title: true, price: true, currency: true, stock: true },
+        });
+        if (!listing || listing.ownerId === user.id || listing.currency !== 'TRY' || listing.price === null || listing.stock <= 0) continue;
+        const key = { userId_listingId: { userId: user.id, listingId: listing.id } };
+        const current = await tx.cartItem.findUnique({ where: key, select: { quantity: true } });
+        const quantity = Math.min(Math.max(current?.quantity ?? 0, item.quantity), listing.stock);
+        if (current) {
+          if (quantity !== current.quantity) await tx.cartItem.update({ where: key, data: { quantity } });
+        } else if (rowCount < CART_LIMIT) {
+          await tx.cartItem.create({ data: { userId: user.id, listingId: listing.id, quantity, priceAtAdd: listing.price, titleAtAdd: listing.title } });
+          rowCount++;
+        }
+      }
+      return { count: await this.countIn(tx, user.id) };
+    });
+  }
+
+  /** Satırlardan yanıt: satın alınabilenler, verilen satın alınamayanlar ve kuruşla toplanan tutarlar */
+  private async build(rows: CartRow[], unavailable: UnavailableCartLine[]): Promise<CartResponse> {
+    const ok = rows.filter((r) => purchasable(r.listing));
 
     // "Diğer ilanları (N)": satıcının listelenen ilanları, bu sepette olanlar hariç
     const sellerIds = [...new Set(ok.map((r) => r.listing.owner.id))];
@@ -79,7 +139,6 @@ export class CartService {
     const others = new Map(listed.map((g) => [g.ownerId, Math.max(0, g._count._all - (inCart.get(g.ownerId) ?? 0))]));
 
     const lines = ok.map((r) => toLine(r, others.get(r.listing.owner.id) ?? 0));
-    const unavailable = rows.filter((r) => !purchasable(r.listing)).map(toUnavailable);
     let items = 0;
     let ship = 0;
     for (const r of ok) {

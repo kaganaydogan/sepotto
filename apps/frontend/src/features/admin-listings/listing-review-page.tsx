@@ -76,7 +76,7 @@ export function AdminListingReviewPage() {
             <EmptyState
               icon={FileSearchIcon}
               title="İlan bulunamadı"
-              description="Bağlantı hatalı olabilir, ilan silinmiş olabilir veya henüz onaya gönderilmemiş bir taslaktır."
+              description="Bağlantı hatalı ya da ilan silinmiş olabilir."
             >
               <Button asChild variant="outline" size="sm">
                 <Link to={listHref}>İlan listesine dön</Link>
@@ -675,7 +675,7 @@ function FinalState({ listing, lastDecision }: { listing: AdminListingDetail; la
     return (
       <p className="flex gap-2 rounded-lg bg-muted/60 px-3 py-2.5 text-sm text-muted-foreground">
         <InfoIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
-        Bu sizin ilanınız. Kendi ilanınız hakkında karar veremezsiniz; başka bir moderatör inceleyecek.
+        Kendi ilanınız hakkında karar veremezsiniz.
       </p>
     )
   }

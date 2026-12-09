@@ -557,7 +557,7 @@ export function StockField({
 /** Şehir: 81 il, Türkçe alfabeyle (karar #69). Tarayıcının kendi seçicisi: telefonda alışılmış liste açılır. */
 export function CityField({ register, error }: { register: UseFormRegister<ListingFormValues>; error?: { message?: string } }) {
   return (
-    <FloatField id="city" label="Şehir" required floated error={error} hint="Ürünün bulunduğu şehir; ilanda ve şehir süzgecinde görünür. Adresiniz görünmez.">
+    <FloatField id="city" label="Şehir" required floated error={error} hint="Adresiniz görünmez.">
       {({ placeholder: _p, ...a11y }) => (
         <select {...a11y} {...register('city', { setValueAs: (v: string | null) => v || null })} style={SELECT_CHEVRON} className={FLOAT_SELECT}>
           <option value="">Seçin</option>

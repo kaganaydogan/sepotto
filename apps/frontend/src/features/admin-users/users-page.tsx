@@ -59,7 +59,7 @@ export function AdminUsersPage() {
   return (
     <div className="space-y-5">
       <Breadcrumb items={[{ label: 'Yönetim', to: '/yonetim' }, { label: 'Kullanıcılar' }]} />
-      <PageHeader title="Kullanıcılar" description="Kayıtları onaylayın, hesapları askıya alın; dondurma ve silme taleplerini görün." />
+      <PageHeader title="Kullanıcılar" />
 
       <section aria-label="Kullanıcı listesi">
         <StatusTabs
@@ -113,7 +113,7 @@ export function AdminUsersPage() {
               <EmptyState
                 icon={SearchXIcon}
                 title="Sonuç bulunamadı"
-                description="Aramanıza veya süzgece uyan hesap yok. Farklı bir kelime deneyin ya da süzgeci kaldırın."
+                description="Aramanıza veya süzgece uyan hesap yok."
               >
                 <Button asChild variant="outline" size="sm">
                   <Link to={hrefWith({ ara: null, talep: null })}>Aramayı temizle</Link>
@@ -123,11 +123,6 @@ export function AdminUsersPage() {
               <EmptyState
                 icon={UsersIcon}
                 title={tab.status === 'PENDING' ? 'Doğrulama bekleyen kayıt yok' : `"${tab.label}" durumunda hesap yok`}
-                description={
-                  tab.status === 'PENDING'
-                    ? 'E-postasını henüz doğrulamamış kayıtlar burada listelenir; doğrulayınca kendiliğinden açılırlar.'
-                    : undefined
-                }
               />
             )}
           </div>

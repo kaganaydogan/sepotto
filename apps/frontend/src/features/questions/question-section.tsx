@@ -240,7 +240,7 @@ function OwnQuestions({ questions }: { questions: OwnQuestion[] }) {
       <h3 id="own-questions-heading" className="font-semibold">
         Sorularınız
       </h3>
-      <p className="mt-1 text-[0.82rem] text-muted-foreground">Bunları yalnız siz görüyorsunuz. Satıcı cevaplayınca herkese açık olur.</p>
+      <p className="mt-1 text-[0.82rem] text-muted-foreground">Yalnız siz görüyorsunuz.</p>
       <ul className="mt-3">
         {questions.map((q) => (
           <li key={q.id} className="border-t py-3 first:border-t-0 first:pt-1 last:pb-0">
@@ -282,7 +282,7 @@ function Inbox({
         Cevap bekleyen sorular ({questions.length})
       </h3>
       <p className="mt-1 text-[0.82rem] leading-relaxed text-muted-foreground">
-        Cevapladığınız soru, cevabınızla birlikte ilanda herkese açık görünür; cevap sonradan değiştirilemez. Soranın adı gösterilmez.
+        Cevap ilanda herkese açık görünür ve sonradan değiştirilemez.
         {questions.length >= QUESTION_INBOX_LIMIT &&
           ` Bir seferde en eski ${QUESTION_INBOX_LIMIT} soru gösterilir; cevapladıkça sıradakiler gelir.`}
       </p>
@@ -655,7 +655,7 @@ function RemoveForm({
       <DialogHeader className="pr-0">
         <DialogTitle>Soruyu kaldır</DialogTitle>
         <DialogDescription>
-          Soru ve cevabı ilandan kalkar. Gerekçe işlem geçmişine yazılır; soran ve satıcıya gösterilmez.
+          Soru ve cevabı ilandan kalkar; gerekçeyi yalnız yönetim görür.
         </DialogDescription>
       </DialogHeader>
       <div className="rounded-md bg-muted/60 px-3.5 py-2.5 text-sm">

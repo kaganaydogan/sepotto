@@ -133,7 +133,6 @@ export function AdminCategoriesPage() {
       <Breadcrumb items={[{ label: 'Yönetim', to: '/yonetim' }, { label: 'Kategoriler' }]} />
       <PageHeader
         title="Kategoriler"
-        description="Üye ilan verirken önce ana kategoriyi, sonra alt kategoriyi seçer ve o alt kategorinin özel alanlarını doldurur."
       />
 
       {tree.isPending ? (
@@ -147,7 +146,6 @@ export function AdminCategoriesPage() {
           <EmptyState
             icon={FolderTreeIcon}
             title="Henüz kategori yok"
-            description="Önce bir ana kategori (ör. Vasıta), sonra altına alt kategoriler (ör. Otomobil) ekleyin."
           >
             <Button size="sm" onClick={open.addRoot}>
               <PlusIcon aria-hidden /> Ana kategori ekle
@@ -211,7 +209,7 @@ export function AdminCategoriesPage() {
 
       <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
         <InfoIcon className="mt-px size-3.5 shrink-0" aria-hidden />
-        Kategoriler silinmez, pasife alınır: pasif kategori yeni ilanda seçilemez, eski ilanlar kategorisini korur.
+        Kategoriler silinmez, pasife alınır.
       </p>
 
       <CategoryNameDialog
@@ -408,7 +406,7 @@ function RootPanel({
           </p>
           {filter === 'tumu' && (
             <p className="max-w-sm text-sm text-muted-foreground">
-              Alt kategorisi olmayan ana kategori ilan verirken listede görünmez. Ör. Vasıta için Otomobil, Motosiklet.
+              Alt kategorisi olmayan ana kategori ilan verirken görünmez.
             </p>
           )}
         </div>

@@ -15,3 +15,36 @@
     margin-bottom: calc(-3.6rem - 1px);
   }
 }
+
+/* Boş sepet / misafir çizimi: çanta yavaşça süzülür, gölgesi onunla daralır; hareket azaltma açıksa durağan */
+@media (prefers-reduced-motion: no-preference) {
+  .cart-art-bag {
+    animation: cart-art-float 4.2s ease-in-out infinite;
+  }
+  .cart-art-shadow {
+    transform-origin: 100px 166px;
+    animation: cart-art-shadow 4.2s ease-in-out infinite;
+  }
+  .cart-art-spark {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: cart-art-spark 2.8s ease-in-out infinite;
+  }
+}
+@keyframes cart-art-float {
+  50% {
+    transform: translateY(-6px);
+  }
+}
+@keyframes cart-art-shadow {
+  50% {
+    transform: scaleX(0.86);
+    opacity: 0.7;
+  }
+}
+@keyframes cart-art-spark {
+  50% {
+    transform: scale(0.6);
+    opacity: 0.5;
+  }
+}

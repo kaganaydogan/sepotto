@@ -66,7 +66,6 @@ export function RegisterPage() {
   return (
     <AuthShell
       title="Kayıt Ol"
-      description="E-postanı doğruladıktan sonra alışverişe ve satışa başlayabilirsin."
       footer={loginLink}
     >
       <form onSubmit={onSubmit} noValidate>

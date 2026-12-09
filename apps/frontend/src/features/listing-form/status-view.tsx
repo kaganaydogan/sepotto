@@ -68,9 +68,6 @@ function SubmittedScene({ listing }: { listing: MyListing }) {
                 </li>
               ))}
             </ol>
-            <p className="lf-in mt-4 text-[0.8rem] text-white/55 [--lf-delay:1700ms]">
-              Düzeltme istenirse nedeni İlanlarım'da yazar; düzeltip yeniden gönderebilirsiniz.
-            </p>
             <div className="lf-in mt-[clamp(1.25rem,4vh,2rem)] flex gap-2.5 [--lf-delay:1200ms] max-sm:[&>*]:flex-1">
               <Button asChild variant="cta" size="lg" className="h-11 rounded-full px-6">
                 <Link to="/ilanlarim?durum=onay-bekleyen">İlanlarıma git</Link>
@@ -103,7 +100,7 @@ function LockedView({ listing }: { listing: MyListing }) {
       <div className="mx-auto -mt-20 w-full max-w-2xl px-4 pb-12 sm:px-6">
         <div className="lf-in rounded-lg bg-card p-5 lf-soft ring-1 ring-border sm:p-8">
           <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Bu ilan “{LISTING_STATUS_LABELS[listing.status]}” durumunda</h1>
-          <p className="mt-1.5 text-muted-foreground">Bu durumdaki ilan bu sayfadan düzenlenemez. İlanlarım sayfasından işlem yapabilirsiniz.</p>
+          <p className="mt-1.5 text-muted-foreground">Bu ilan İlanlarım'dan yönetilir.</p>
           <div className="mt-5 max-w-sm">
             <ListingCardFace card={cardOf(listing)} label={`İlan no ${listing.number}`} />
           </div>

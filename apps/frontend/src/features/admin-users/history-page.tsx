@@ -39,7 +39,6 @@ export function AdminUserHistoryPage() {
       />
       <PageHeader
         title="İşlem geçmişi"
-        description="Hesaplarda yapılan onay, ret, askı ve etkinleştirme kayıtları. Kategori ve ilan kararları burada listelenmez."
       >
         {userId && (
           <Link
@@ -69,7 +68,6 @@ export function AdminUserHistoryPage() {
           <EmptyState
             icon={HistoryIcon}
             title={page > 1 ? 'Bu sayfada kayıt yok' : 'Henüz işlem yapılmadı'}
-            description={page > 1 ? undefined : 'Onay, ret, askı ve etkinleştirme işlemleri burada, en yenisi üstte listelenir.'}
           />
         ) : (
           <div className={cn('transition-opacity', history.isPlaceholderData && 'opacity-60')}>
@@ -87,7 +85,7 @@ export function AdminUserHistoryPage() {
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t px-4 py-2.5 text-xs text-muted-foreground sm:px-5">
           <span className="flex items-center gap-1.5">
             <ShieldCheckIcon className="size-3.5 text-success" aria-hidden />
-            Kayıtlar değiştirilemez ve silinemez; parola ve oturum bilgisi tutulmaz.
+            Kayıtlar değiştirilemez ve silinemez.
           </span>
           {history.data && history.data.items.length > 0 && (
             <Pager page={page} pageSize={history.data.pageSize} total={history.data.total} hrefFor={hrefForPage} />

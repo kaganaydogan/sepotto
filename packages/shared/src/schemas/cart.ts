@@ -11,8 +11,14 @@ import type { ItemCondition, ShippingPayer } from './listings.js';
  *   DELETE /my/cart/items/:ilanNo                → 204 (sepette değilse de 204)
  *   POST   /my/cart/items/:ilanNo/save-for-later → 204 (favorilere ekler, sepetten çıkarır)
  *   DELETE /my/cart/unavailable                  → 204 (satın alınamayanların hepsini çıkarır)
+ *   POST   /my/cart/merge                        { items } → CartCountResponse (misafir sepetini girişte hesaba aktarır)
+ *   POST   /cart/preview (oturumsuz)             { items } → CartResponse (misafir sepeti: tarayıcıda tutulan numara + adet)
  * Kurallar: yalnız herkese açık ve TL fiyatlı ilan; kendi ilanı eklenemez; adet 1 ile stok arası; en çok `CART_LIMIT` farklı ürün.
  * İstekte fiyat yoktur: hiçbir tutar istemciden alınmaz.
+ *
+ * Misafir sepeti (karar #83 değişikliği, 2026-12-09): giriş yapmamış kullanıcı da sepete ekler. Sepet tarayıcıda yalnız ilan
+ * numarası, adet ve eklendiği andaki başlık olarak durur; fiyat ve toplamı yine sunucu hesaplar (`/cart/preview`). Girişte
+ * `/my/cart/merge` ile hesaptaki sepete aktarılır (aynı ürün varsa büyük adet, stokla sınırlı). Ödemeye geçmek oturum ister.
  */
 
 /** Sepetteki en çok farklı ürün (satır) */
@@ -101,3 +107,19 @@ export interface CartChangeResponse {
   quantity: number;
   count: number;
 }
+
+/** Misafir sepetinin bir satırı: numara, adet ve (kapanan ilanda gösterilmek üzere) eklendiği andaki başlık. Fiyat YOK. */
+export const guestCartItemSchema = z.strictObject({
+  number: z.number().int().min(1).max(2_147_483_647),
+  quantity: z.number().int().min(1).max(CART_QUANTITY_MAX),
+  title: z.string().trim().max(200).optional(),
+});
+export type GuestCartItem = z.infer<typeof guestCartItemSchema>;
+
+export const guestCartSchema = z.strictObject({
+  items: z
+    .array(guestCartItemSchema)
+    .max(CART_LIMIT)
+    .refine((a) => new Set(a.map((i) => i.number)).size === a.length, 'Aynı ilan iki kez gönderilemez'),
+});
+export type GuestCartInput = z.infer<typeof guestCartSchema>;

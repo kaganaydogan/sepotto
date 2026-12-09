@@ -287,7 +287,7 @@ function Suggestions({ q, open, onPick, onSubmit }: { q: string; open: boolean; 
         <section aria-label={q ? 'İlanlar' : 'Yeni eklenenler'} className="px-3 pt-3 pb-2">
           <p className="px-3 pb-1 text-xs text-muted-foreground">{q ? 'İlanlar' : 'Yeni eklenenler'}</p>
           {listings.isError ? (
-            <p className="px-3 py-3 text-sm text-muted-foreground">Öneriler yüklenemedi. Enter’a basıp arayabilirsin.</p>
+            <p className="px-3 py-3 text-sm text-muted-foreground">Öneriler yüklenemedi.</p>
           ) : !ready ? (
             <div aria-hidden>
               {[0, 1, 2].map((i) => (

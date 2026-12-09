@@ -228,9 +228,6 @@ function NoListings() {
       <PackageOpenIcon className="size-8 text-muted-foreground" aria-hidden />
       <div className="space-y-1.5">
         <h3 className="text-lg font-semibold">Henüz yayında ilan yok</h3>
-        <p className="max-w-md text-sm text-muted-foreground">
-          Moderatörün onayladığı ilanlar burada en yeniden eskiye listelenir. İlk ilanı vermek ister misin?
-        </p>
       </div>
       <Button asChild variant="cta" size="lg" className="h-11 px-5">
         <Link to="/ilan-ver">

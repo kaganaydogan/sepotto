@@ -3,10 +3,13 @@ import type { CartChangeResponse, CartCountResponse, CartLine, CartResponse, Una
 import { api, ApiRequestError, INVALID_RESPONSE } from '@/lib/api'
 import { useMe } from '@/features/auth/use-me'
 import { FAVORITES_KEY } from '@/features/favorites/queries'
+import { guestCart, useGuestCartItems } from './guest-cart-store'
 
 /*
  * Sepet (karar #83). Sepet sunucuda, hesaba bağlı; tutarlar sunucuda hesaplanır. Üst menüdeki rozet ayrı ve hafif
  * bir uçtan okunur. Kullanıcı değişince bu önbellek `lib/query-client.ts` tarafından silinir (ortak bilgisayar).
+ * Misafir (karar #83 değişikliği): sepet tarayıcıda (`guest-cart-store.ts`), tutarı sunucu hesaplar (`/cart/preview`); aşağıdaki
+ * kancalar oturuma göre ikisinden birini kullanır, ekranlar farkı bilmez. "Favorilere taşı" yalnız üyede.
  */
 export const CART_KEY = ['cart'] as const
 const COUNT_KEY = [...CART_KEY, 'count'] as const
@@ -45,25 +48,36 @@ function isCart(b: unknown): b is CartResponse {
   )
 }
 
-/** Sepet (yalnız oturum açıkken) */
+const EMPTY: CartResponse = {
+  lines: [],
+  unavailable: [],
+  summary: { itemCount: 0, itemsTotal: 0, shippingTotal: 0, total: 0, sellerCount: 0 },
+  limit: 50,
+}
+
+/** Sepet: üyede hesaptaki, misafirde tarayıcıdaki (tutarı sunucu hesaplar; adet değişirken eski hâl ekranda kalır) */
 export function useCart() {
-  const { data: me } = useMe()
+  const { data: me, isPending: mePending } = useMe()
+  const guest = useGuestCartItems()
   return useQuery({
-    queryKey: DETAIL_KEY,
+    queryKey: me ? DETAIL_KEY : [...DETAIL_KEY, 'guest', guest],
     queryFn: async () => {
-      const body: unknown = await api('/my/cart')
+      if (!me && !guest.length) return EMPTY
+      const body: unknown = me ? await api('/my/cart') : await api('/cart/preview', { method: 'POST', body: { items: guest } })
       if (!isCart(body)) throw new ApiRequestError(200, INVALID_RESPONSE)
       return body
     },
-    enabled: !!me,
+    enabled: !mePending,
     staleTime: 0,
+    placeholderData: me ? undefined : (prev) => prev,
   })
 }
 
-/** Üst menüdeki rozet: satın alınabilir ürün adedi */
-export function useCartCount() {
+/** Üst menüdeki rozet: üyede satın alınabilir ürün adedi (sunucu), misafirde tarayıcıdaki adetlerin toplamı */
+export function useCartCount(): number | undefined {
   const { data: me } = useMe()
-  return useQuery({
+  const guest = useGuestCartItems()
+  const q = useQuery({
     queryKey: COUNT_KEY,
     queryFn: async () => {
       const body = await api<CartCountResponse>('/my/cart/count')
@@ -73,6 +87,7 @@ export function useCartCount() {
     enabled: !!me,
     staleTime: 30_000,
   })
+  return me ? q.data : guest.reduce((a, i) => a + i.quantity, 0)
 }
 
 /** Sepet değişince: rozet yanıttaki sayıdır (ek istek yok), sepet yeniden okunur */
@@ -85,9 +100,12 @@ function settle(qc: QueryClient, change?: CartChangeResponse) {
 /** Ekler (sepettekine eklenir). Sayı ve onay sunucu "tamam" deyince değişir: yanlış "eklendi" gösterilmez. */
 export function useAddToCart() {
   const qc = useQueryClient()
+  const { data: me } = useMe()
   return useMutation({
-    mutationFn: ({ number, quantity }: { number: number; quantity: number }) =>
-      api<CartChangeResponse>(`/my/cart/items/${number}`, { method: 'POST', body: { quantity } }),
+    mutationFn: async ({ number, quantity }: { number: number; quantity: number }) =>
+      me
+        ? api<CartChangeResponse>(`/my/cart/items/${number}`, { method: 'POST', body: { quantity } })
+        : { quantity: guestCart.add(number, quantity), count: guestCart.count() },
     onSuccess: (r) => settle(qc, r),
     onError: () => settle(qc),
   })
@@ -96,9 +114,14 @@ export function useAddToCart() {
 /** Adedi değiştirir. Aynı satırın istekleri sırayla gider (art arda + basınca son basış geçerli olur). */
 export function useSetQuantity(number: number) {
   const qc = useQueryClient()
+  const { data: me } = useMe()
   return useMutation({
     scope: { id: `cart-${number}` },
-    mutationFn: (quantity: number) => api<CartChangeResponse>(`/my/cart/items/${number}`, { method: 'PATCH', body: { quantity } }),
+    mutationFn: async (quantity: number): Promise<CartChangeResponse> => {
+      if (me) return api<CartChangeResponse>(`/my/cart/items/${number}`, { method: 'PATCH', body: { quantity } })
+      guestCart.set(number, quantity)
+      return { quantity, count: guestCart.count() }
+    },
     onSuccess: (r) => settle(qc, r),
     onError: () => settle(qc),
   })
@@ -106,8 +129,9 @@ export function useSetQuantity(number: number) {
 
 export function useRemoveFromCart() {
   const qc = useQueryClient()
+  const { data: me } = useMe()
   return useMutation({
-    mutationFn: (number: number) => api(`/my/cart/items/${number}`, { method: 'DELETE' }),
+    mutationFn: async (number: number) => (me ? api(`/my/cart/items/${number}`, { method: 'DELETE' }) : guestCart.remove([number])),
     onSettled: () => settle(qc),
   })
 }
@@ -124,10 +148,12 @@ export function useSaveForLater() {
   })
 }
 
+/** Satın alınamayanları çıkarır; misafirde ekrandaki numaralar tarayıcıdaki sepetten silinir */
 export function useRemoveUnavailable() {
   const qc = useQueryClient()
+  const { data: me } = useMe()
   return useMutation({
-    mutationFn: () => api('/my/cart/unavailable', { method: 'DELETE' }),
+    mutationFn: async (numbers: number[]) => (me ? api('/my/cart/unavailable', { method: 'DELETE' }) : guestCart.remove(numbers)),
     onSettled: () => settle(qc),
   })
 }

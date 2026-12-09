@@ -292,7 +292,6 @@ test('5. ürün bilgisi: durum, marka, şehir ve stok görünür, aramaya bağla
   await page.reload()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(listing.title)
   await expect(summary(page)).toContainText('Tükendi')
-  await expect(summary(page)).toContainText('Satıcı stok eklerse yeniden satışa çıkar')
   await expect(summary(page).getByRole('link', { name: 'Benzer ilanları gör' })).toBeVisible()
   await expect(addToCart(page)).toHaveCount(0)
   await expect(fact(page, 'Stok')).toHaveText('Tükendi')

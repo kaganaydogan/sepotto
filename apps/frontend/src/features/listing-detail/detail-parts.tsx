@@ -164,9 +164,6 @@ function StockLine({ stock }: { stock: number }) {
         )}
       />
       {s.label}
-      {s.tone === 'out' && (
-        <span className="font-normal text-muted-foreground">· Satıcı stok eklerse yeniden satışa çıkar</span>
-      )}
     </p>
   )
 }
@@ -186,12 +183,12 @@ export function ListingActions({ listing: l, soonId }: { listing: ListingDetail;
         {out ? (
           <p className="rounded-md bg-warning-soft px-3.5 py-2.5 text-sm text-warning-strong ring-1 ring-warning/25">
             <b className="block font-semibold">Stoğunuz bitti</b>
-            İlan aramada ve ana sayfada görünmüyor. Stok eklediğiniz anda geri gelir; yeniden onay gerekmez.
+            İlan şu an görünmüyor; stok ekleyince geri gelir.
           </p>
         ) : (
           <p className="rounded-md bg-info-soft px-3.5 py-2.5 text-sm text-info-strong ring-1 ring-info/20">
             <b className="block font-semibold">Bu sizin ilanınız</b>
-            Alıcılar sayfayı böyle görür; sepet, mesaj ve şikâyet düğmeleri size gösterilmez.
+            Alıcılar sayfayı böyle görür.
           </p>
         )}
         <div className="grid grid-cols-1 gap-2 min-[400px]:grid-cols-2">

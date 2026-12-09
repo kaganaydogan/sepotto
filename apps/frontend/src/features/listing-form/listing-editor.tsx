@@ -902,7 +902,7 @@ export function ListingEditor({ formKey, startTitle = '', initial, categories, l
                     {!published && <StockField register={register} value={values.stock} error={errors.stock} onStep={stepStock} />}
                   </div>
                   <PriceHintNote categoryId={selected?.child.id ?? null} condition={values.condition} categoryName={selected?.child.name ?? null} />
-                  {published && <p className="text-[0.8rem] text-muted-foreground">Stok bu düzenlemede değişmez; İlanlarım'dan, onaya gerek kalmadan değiştirilir.</p>}
+                  {published && <p className="text-[0.8rem] text-muted-foreground">Stok İlanlarım'dan değiştirilir.</p>}
                   <ShippingField
                     register={register}
                     payer={values.shippingPayer}
@@ -1119,8 +1119,7 @@ function ModeNotice({ mode, listing }: { mode: EditorMode; listing: MyListing | 
         <div>
           <p className="font-semibold">Bu ilan şu an yayında</p>
           <p className="mt-1 text-muted-foreground">
-            Kaydedene kadar ilan olduğu gibi yayında kalır. Kaydettiğinizde ilan yeniden moderatör onayına gider ve onaylanana kadar listelerde
-            görünmez. Vazgeçerseniz hiçbir şey değişmez.
+            Kaydedince ilan yeniden onaya gider ve onaylanana kadar görünmez.
           </p>
         </div>
       </div>
@@ -1133,7 +1132,7 @@ function ModeNotice({ mode, listing }: { mode: EditorMode; listing: MyListing | 
         <div>
           <p className="font-semibold">Bu ilan pasif</p>
           <p className="mt-1 text-muted-foreground">
-            Pasif ilanı kimse görmez. Değişiklikleri kaydedebilir, hazır olunca yeniden yayına gönderebilirsiniz; ilan yeniden moderatör onayından geçer.
+            Pasif ilanı kimse görmez. Yayına gönderince yeniden onaydan geçer.
           </p>
         </div>
       </div>

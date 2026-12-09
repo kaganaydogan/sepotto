@@ -13,6 +13,10 @@
  *   6. Başka hesabın sepeti okunamaz, değiştirilemez.
  *   7. Aynı anda gelen eklemeler: tek satır, stok aşılmaz; en çok 50 farklı ürün.
  *   8. Favorilere taşı; veritabanı kısıtı (adet 1–999).
+ *   9. Misafir sepeti (oturumsuz önizleme): sunucunun toplamı, stoğa inen adet; herkese açık olmayan ilan ile hiç olmayan numara
+ *      aynı yanıtı alır (taslağın başlığı, kategorisi, varlığı sızmaz); sıkı şema, en çok 50 satır, aynı numara iki kez olmaz.
+ *  10. Girişte aktarma: giriş ister; büyük adet (toplanmaz), stokla sınırlı; kendi / kapalı / tükenen ilan atlanır; tekrar
+ *      gönderilince ikiye katlanmaz; 50 satır sınırı aşılmaz.
  */
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -54,7 +58,7 @@ describe('Karar #83 · Sepet (e2e)', () => {
     prisma = app.get(PrismaService);
     const passwordHash = await hashPassword(PASSWORD);
     // Her test kendi alıcısını kullanır: sepetler birbirini etkilemez
-    for (const name of ['satici', 'satici2', 'askiya', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8']) {
+    for (const name of ['satici', 'satici2', 'askiya', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8', 'a9', 'a10']) {
       const u = await prisma.user.create({
         data: { email: testEmail(name), passwordHash, firstName: 'Test', lastName: name, role: 'MEMBER', status: 'ACTIVE' },
         select: { id: true },
@@ -257,5 +261,81 @@ describe('Karar #83 · Sepet (e2e)', () => {
     for (const quantity of [0, 1000]) {
       await expect(prisma.cartItem.create({ data: { userId: userId.a8, listingId: l.id, quantity, titleAtAdd: 'x' } })).rejects.toThrow();
     }
+  });
+
+  const preview = (items: object[]) => request(app.getHttpServer()).post('/api/v1/cart/preview').send({ items });
+
+  it('9. misafir sepeti: sunucunun toplamı; kapalı ilan ile olmayan numara aynı yanıt (sızıntı yok); sıkı şema', async () => {
+    const a = await listing({ price: 250, stock: 2, shippingPayer: 'BUYER', shippingFee: 30 });
+    const sold = await listing({ stock: 0 });
+    const draft = await listing({ status: 'DRAFT', title: `${runId} gizli taslak` });
+    const missing = 2_000_000_000;
+    const res = await preview([
+      { number: a.number, quantity: 5 },
+      { number: sold.number, quantity: 1, title: 'Eski başlık' },
+      { number: draft.number, quantity: 1, title: 'Misafirin başlığı' },
+      { number: missing, quantity: 1 },
+    ]).expect(200);
+    expect(res.headers['cache-control']).toBe('no-store');
+    const body = res.body as CartResponse;
+    // Adet stoğa iner (5 → 2); kargo ilan başına bir kez
+    expect(body.lines).toHaveLength(1);
+    expect(body.lines[0]).toMatchObject({ number: a.number, quantity: 2, savedQuantity: 5, price: 250, priceAtAdd: null });
+    expect(body.summary).toEqual({ itemCount: 2, itemsTotal: 500, shippingTotal: 30, total: 530, sellerCount: 1 });
+    // Tükenen herkese açık ilan: kendi başlığı; taslak ve olmayan numara: tek tip, ilandan hiçbir şey yok
+    const un = Object.fromEntries(body.unavailable.map((u) => [u.number, u]));
+    expect(un[sold.number]).toMatchObject({ reason: 'SOLD_OUT', title: `${runId} sepet ilanı ${seq - 1}` });
+    expect(un[draft.number]).toEqual({ number: draft.number, title: 'Misafirin başlığı', coverThumbUrl: null, reason: 'NOT_AVAILABLE', categoryId: null });
+    expect(un[missing]).toEqual({ number: missing, title: `İlan no ${missing}`, coverThumbUrl: null, reason: 'NOT_AVAILABLE', categoryId: null });
+    expect(JSON.stringify(body)).not.toContain('gizli taslak');
+    // Sıkı şema: fiyat alanı, aynı numara iki kez, 50'den fazla satır, geçersiz adet reddedilir
+    await preview([{ number: a.number, quantity: 1, price: 1 }]).expect(400);
+    await preview([{ number: a.number, quantity: 1 }, { number: a.number, quantity: 2 }]).expect(400);
+    await preview(Array.from({ length: CART_LIMIT + 1 }, (_, i) => ({ number: i + 1, quantity: 1 }))).expect(400);
+    await preview([{ number: a.number, quantity: 0 }]).expect(400);
+    expect((await preview([]).expect(200)).body).toMatchObject({ lines: [], unavailable: [], summary: { total: 0 } });
+    // Hiçbir şey yazmaz
+    expect(await prisma.cartItem.count({ where: { listingId: { in: [a.id, sold.id, draft.id] } } })).toBe(0);
+  });
+
+  it('10. girişte aktarma: büyük adet, stok sınırı, kurala uymayan atlanır, tekrar gönderilince ikiye katlanmaz, 50 satır sınırı', async () => {
+    const merge = (who: string, items: object[]) => as(who).post('/api/v1/my/cart/merge', { items });
+    const x = await listing({ stock: 5 });
+    const y = await listing({ stock: 2 });
+    const own = await listing({ ownerId: userId.a9 });
+    const draft = await listing({ status: 'DRAFT' });
+    const sold = await listing({ stock: 0 });
+    await request(app.getHttpServer()).post('/api/v1/my/cart/merge').send({ items: [] }).expect(401);
+    await add('a9', x.number, 4).expect(200);
+    const items = [
+      { number: x.number, quantity: 2 },
+      { number: y.number, quantity: 9 },
+      { number: own.number, quantity: 1 },
+      { number: draft.number, quantity: 1 },
+      { number: sold.number, quantity: 1 },
+    ];
+    expect((await merge('a9', items).expect(200)).body).toEqual({ count: 6 });
+    const qty = async () =>
+      Object.fromEntries((await cart('a9')).lines.map((l) => [l.number, l.quantity]));
+    // x: hesaptaki 4 > misafirin 2 → 4 (toplanmaz); y: 9 → stok 2; kendi, taslak, tükenen atlanır
+    expect(await qty()).toEqual({ [x.number]: 4, [y.number]: 2 });
+    expect(await prisma.cartItem.count({ where: { userId: userId.a9 } })).toBe(2);
+    // Kayıtlı adet de stokla sınırlı (yanıt zaten stoğa indirir; veritabanına 9 yazılmamalı)
+    expect((await prisma.cartItem.findFirst({ where: { userId: userId.a9, listingId: y.id }, select: { quantity: true } }))?.quantity).toBe(2);
+    // Aynı liste yeniden gelince değişmez; büyük adet gelince büyür (stokla sınırlı)
+    await merge('a9', items).expect(200);
+    expect(await qty()).toEqual({ [x.number]: 4, [y.number]: 2 });
+    await merge('a9', [{ number: x.number, quantity: 99 }]).expect(200);
+    expect(await qty()).toEqual({ [x.number]: 5, [y.number]: 2 });
+    await merge('a9', [{ number: x.number, quantity: 1, price: 1 }]).expect(400);
+
+    // 50 satır sınırı: dolu sepete yeni ürün eklenmez, var olanın adedi güncellenir
+    const many = await Promise.all(Array.from({ length: CART_LIMIT - 1 }, () => listing()));
+    await prisma.cartItem.createMany({ data: many.map((m) => ({ userId: userId.a10, listingId: m.id, quantity: 1, titleAtAdd: 'x' })) });
+    const [p, q] = await Promise.all([listing(), listing()]);
+    await merge('a10', [{ number: p.number, quantity: 1 }, { number: q.number, quantity: 1 }, { number: many[0].number, quantity: 3 }]).expect(200);
+    expect(await prisma.cartItem.count({ where: { userId: userId.a10 } })).toBe(CART_LIMIT);
+    expect(await prisma.cartItem.count({ where: { userId: userId.a10, listingId: q.id } })).toBe(0);
+    expect((await prisma.cartItem.findFirst({ where: { userId: userId.a10, listingId: many[0].id }, select: { quantity: true } }))?.quantity).toBe(3);
   });
 });

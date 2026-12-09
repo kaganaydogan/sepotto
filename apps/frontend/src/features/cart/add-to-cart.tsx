@@ -4,7 +4,6 @@ import { CheckIcon, Loader2Icon, ShoppingCartIcon } from 'lucide-react'
 import type { ListingDetail } from '@sepotto/shared'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { useMe } from '@/features/auth/use-me'
 import { useCart } from './queries'
 import { QuantityStepper } from './quantity-stepper'
 import { useAddToCartFlow } from './use-add-to-cart-flow'
@@ -24,15 +23,14 @@ function galleryPhoto(): HTMLElement | null {
 
 /**
  * İlan Detay'ın "Sepete ekle"si (karar #83). Stok 2 ve üstüyse yanında adet (sepettekiyle birlikte stoğu aşamaz). Ekleyince kısa
- * bir an "Sepete eklendi"; altında "Sepetinde N adet · Sepete git". Stoğun tamamı sepetteyse düğme bunu söyler. Misafir girişe gider.
+ * bir an "Sepete eklendi"; altında "Sepetinde N adet · Sepete git". Stoğun tamamı sepetteyse düğme bunu söyler. Misafir de ekler (sepeti tarayıcıda).
  */
 export function AddToCart({ listing: l, children }: { listing: ListingDetail; children?: React.ReactNode }) {
-  const { data: me } = useMe()
   const { data: cart } = useCart()
   const flow = useAddToCartFlow()
   const [pick, setPick] = useState(1)
   const [justAdded, setJustAdded] = useState(false)
-  const have = me ? (cart?.lines.find((x) => x.number === l.number)?.quantity ?? 0) : 0
+  const have = cart?.lines.find((x) => x.number === l.number)?.quantity ?? 0
   const left = Math.max(0, l.stock - have)
   const qty = Math.min(pick, Math.max(1, left))
   const full = left <= 0

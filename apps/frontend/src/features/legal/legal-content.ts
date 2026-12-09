@@ -1,10 +1,10 @@
 import { LEGAL_VERSION } from '@sepotto/shared'
-import { COOKIES_LINK, PRIVACY_LINK, SALES_LINK, TERMS_LINK } from '@/app/layouts/legal-links'
+import { COOKIES_LINK, DISTANCE_SALES_LINK, PRE_INFO_LINK, PRIVACY_LINK, SALES_LINK, TERMS_LINK } from '@/app/layouts/legal-links'
 import { BRAND } from '@/lib/brand'
 
 /**
- * Yasal metinlerin sözleri (karar #15, #77). Dört belge: Kullanım Koşulları, Aydınlatma Metni, Çerez Politikası, Satış ve
- * İade Koşulları. Sayfa (legal-pages.tsx) ve Kayıt Ol penceresi (legal-dialog.tsx) aynı metni `LegalArticle` ile gösterir.
+ * Yasal metinlerin sözleri (karar #15, #77). Altı belge: Kullanım Koşulları, Aydınlatma Metni, Çerez Politikası, Satış ve
+ * İade Koşulları; sipariş öncesi onaylanan Ön Bilgilendirme Formu ve Mesafeli Satış Sözleşmesi (Sepetim'deki onay kutuları). Sayfa (legal-pages.tsx) ve Kayıt Ol penceresi (legal-dialog.tsx) aynı metni `LegalArticle` ile gösterir.
  *
  * Metin değişirse `LEGAL_VERSION` (packages/shared/src/legal.ts) ileri alınır: "Son güncelleme" ondan okunur, yeni kayıtlar o
  * sürümü kabul etmiş olarak yazılır. Metinde HTML yok; bağlantı `[görünen yazı](/yol)` biçimindedir, destek adresi kendiliğinden
@@ -12,7 +12,7 @@ import { BRAND } from '@/lib/brand'
  * moderatörün inceleme ölçütleri de birlikte güncellenir.
  */
 
-/** "1 Aralık 2026" */
+/** "9 Aralık 2026" */
 export const LEGAL_UPDATED = new Date(`${LEGAL_VERSION}T12:00:00`).toLocaleDateString('tr-TR', {
   day: 'numeric',
   month: 'long',
@@ -430,5 +430,117 @@ export const SALES: LegalDoc = {
   ],
 }
 
+export const PRE_INFO: LegalDoc = {
+  ...PRE_INFO_LINK,
+  summary: 'Siparişten önce satıcı, ürün, fiyat, teslimat ve cayma hakkı bilgileri',
+  highlights: [
+    'Siparişe özel bilgiler (satıcı, ürün, adet, toplam tutar, teslimat adresi) ödeme adımında bu forma işlenir ve siparişle birlikte e-postanıza gönderilir.',
+    'Gösterilen fiyatlara KDV dahildir; kargo ücreti varsa sipariş özetinde ayrıca yazılır.',
+    'Sıfır ürünlerde ve ticari satıcıdan alınan her üründe teslimden itibaren 14 gün cayma hakkınız vardır.',
+  ],
+  sections: [
+    {
+      id: 'taraflar',
+      title: 'Satıcı ve aracı hizmet sağlayıcı',
+      paragraphs: [
+        `Ürünün satıcısı, ilanı veren üyedir. Satıcının adı ve ticari satıcıysa unvanı, adresi ve iletişim bilgisi sipariş özetinde gösterilir. ${BRAND.name}, 6563 sayılı Elektronik Ticaretin Düzenlenmesi Hakkında Kanun kapsamında aracı hizmet sağlayıcıdır; satış sözleşmesinin tarafı değildir.`,
+      ],
+    },
+    {
+      id: 'urun-ve-fiyat',
+      title: 'Ürün ve fiyat',
+      items: [
+        'Ürünün temel nitelikleri, durumu (sıfır veya ikinci el) ve fotoğrafları ilan sayfasında yer alır.',
+        'Ürün fiyatı, adet ve toplam tutar vergiler dahil olarak sipariş özetinde gösterilir.',
+        'Kargo ücretini alıcı ödüyorsa tutarı ürün satırında ve sipariş özetinde ayrıca yazılır; bunun dışında ek ücret alınmaz.',
+      ],
+    },
+    {
+      id: 'odeme-ve-teslimat',
+      title: 'Ödeme ve teslimat',
+      items: [
+        `Ödeme ${BRAND.name} üzerinden kartla yapılır.`,
+        'Satıcı siparişi en geç 3 iş günü içinde kargoya verir; tahmini teslim tarihi sipariş özetinde gösterilir.',
+        'Ürün, siparişte belirttiğiniz teslimat adresine gönderilir.',
+      ],
+    },
+    {
+      id: 'cayma-hakki',
+      title: 'Cayma hakkı',
+      paragraphs: [
+        `Sıfır ürünlerde ve ticari amaçla satış yapan satıcıdan alınan her üründe, teslimden itibaren 14 gün içinde gerekçe göstermeden cayabilirsiniz. Cayma hakkının kullanılışı, istisnaları ve bireysel satıcının ikinci el ürünlerinde iade [Satış ve İade Koşulları](/satis-ve-iade)'nda yazılıdır.`,
+      ],
+    },
+    {
+      id: 'sikayet-ve-basvuru',
+      title: 'Şikâyet ve başvuru',
+      paragraphs: [
+        `Sorunlarınızı Siparişlerim üzerinden ya da ${MAIL} adresinden iletebilirsiniz. Tüketici sıfatıyla, yasal parasal sınırlar içinde Tüketici Hakem Heyeti'ne, sınırın üstünde Tüketici Mahkemesi'ne başvurabilirsiniz.`,
+      ],
+    },
+  ],
+}
+
+export const DISTANCE_SALES: LegalDoc = {
+  ...DISTANCE_SALES_LINK,
+  summary: 'Satıcı ile alıcı arasında kurulan satış sözleşmesi',
+  highlights: [
+    `Sözleşme satıcı ile sizin aranızda kurulur; ${BRAND.name} aracı hizmet sağlayıcıdır.`,
+    'Siparişi onayladığınızda sözleşme kurulur ve bir örneği e-postanıza gönderilir.',
+    'Satıcı ürünü 3 iş günü içinde kargoya verir; vermezse sipariş iptal edilir ve tutar tamamen iade edilir.',
+  ],
+  sections: [
+    {
+      id: 'taraflar',
+      title: 'Taraflar',
+      items: [
+        { term: 'Satıcı', text: 'Ürünün ilanını veren üye. Adı (ticari satıcıda unvanı, adresi ve iletişim bilgisi) sipariş özetinde yer alır.' },
+        { term: 'Alıcı', text: 'Siparişi veren üye. Adı, teslimat adresi ve e-posta adresi siparişte kayıtlıdır.' },
+        { term: 'Aracı hizmet sağlayıcı', text: `${BRAND.name}. Ödemeyi alır, süreci izler ve anlaşmazlıkta devreye girer; sözleşmenin tarafı değildir.` },
+      ],
+    },
+    {
+      id: 'konu',
+      title: 'Sözleşmenin konusu',
+      paragraphs: [
+        "Bu sözleşme, alıcının Platform üzerinden sipariş verdiği ürünün satışı ve teslimine ilişkin tarafların hak ve yükümlülüklerini, 6502 sayılı Tüketicinin Korunması Hakkında Kanun ve Mesafeli Sözleşmeler Yönetmeliği'ne uygun olarak düzenler.",
+      ],
+    },
+    {
+      id: 'urun-fiyat-odeme',
+      title: 'Ürün, fiyat ve ödeme',
+      items: [
+        'Ürünün nitelikleri, adedi, vergiler dahil fiyatı ve varsa kargo ücreti sipariş özetinde yazılı olduğu gibidir.',
+        'Sipariş anındaki fiyat geçerlidir; sipariş verildikten sonra değiştirilemez.',
+        `Ödeme ${BRAND.name} üzerinden kartla yapılır.`,
+      ],
+    },
+    {
+      id: 'teslimat',
+      title: 'Teslimat',
+      items: [
+        'Satıcı ürünü en geç 3 iş günü içinde kargoya verir ve takip bilgisini Platforma girer.',
+        'Satıcı bu sürede göndermezse alıcı siparişi iptal edebilir; ödenen tutarın tamamı iade edilir.',
+        'Ürün, teslimden önce oluşan kayıp ve hasardan satıcı sorumludur.',
+      ],
+    },
+    {
+      id: 'cayma-ve-iade',
+      title: 'Cayma hakkı ve iade',
+      paragraphs: [
+        "Cayma hakkı, istisnaları, iade süreleri ve ayıplı ürün hakları [Satış ve İade Koşulları](/satis-ve-iade)'nda yazıldığı gibidir ve bu sözleşmenin parçasıdır.",
+      ],
+    },
+    {
+      id: 'uyusmazlik',
+      title: 'Uyuşmazlıklar ve yürürlük',
+      paragraphs: [
+        "Uyuşmazlıklarda yasal parasal sınırlar içinde Tüketici Hakem Heyeti'ne, sınırın üstünde Tüketici Mahkemesi'ne başvurulabilir.",
+        'Sözleşme, alıcının siparişi onaylamasıyla kurulur. Alıcı, Ön Bilgilendirme Formu\'nu okuyup onayladığını kabul eder.',
+      ],
+    },
+  ],
+}
+
 /** Sıra legal-links.ts'teki gibi */
-export const LEGAL_DOCS = [TERMS, PRIVACY, COOKIES, SALES]
+export const LEGAL_DOCS = [TERMS, PRIVACY, COOKIES, SALES, PRE_INFO, DISTANCE_SALES]

@@ -137,7 +137,6 @@ export function NotificationBell({ me }: { me: SessionUser }) {
             <div className="flex flex-col items-center gap-2 px-3 py-6 text-center">
               <CheckCircle2Icon className="size-7 text-success" aria-hidden />
               <p className="text-sm font-medium">Bekleyen iş yok</p>
-              <p className="text-xs text-muted-foreground">Yeni ilan veya talep gelince burada görünür.</p>
             </div>
           ) : (
             tasks.map(({ key, icon: Icon, tone, title, detail, fresh: n, to }) => (

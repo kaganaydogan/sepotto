@@ -538,7 +538,7 @@ function PanelContent({
           <p className="mt-3 text-sm text-muted-foreground">İlanlar yüklenemedi.</p>
         ) : home.data && items.length === 0 ? (
           <div className="mt-3 space-y-2">
-            <p className="text-sm text-muted-foreground">Bu kategoride henüz ilan yok. Satacak bir şeyin varsa ilk ilanı sen ver.</p>
+            <p className="text-sm text-muted-foreground">Bu kategoride henüz ilan yok.</p>
             <Link
               to="/ilan-ver"
               onClick={onClose}

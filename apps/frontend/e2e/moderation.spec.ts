@@ -215,7 +215,7 @@ test('moderatör kendi ilanı hakkında karar veremez', async ({ page, api, crea
   await expect(page.getByRole('link', { name: new RegExp(own.title) })).toContainText('Sizin ilanınız')
 
   await page.goto(reviewUrl(own.id))
-  await expect(side(page).getByText(/Bu sizin ilanınız\. Kendi ilanınız hakkında karar veremezsiniz/)).toBeVisible()
+  await expect(side(page).getByText('Kendi ilanınız hakkında karar veremezsiniz.')).toBeVisible()
   await expect(panel(page)).toHaveCount(0)
 
   // Doğrudan istek de reddedilir

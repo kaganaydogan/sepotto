@@ -48,7 +48,7 @@ function Highlights({ doc, headingAs: Heading }: { doc: LegalDoc; headingAs: 'h2
         ))}
       </ul>
       <p className="mt-3 text-[0.8125rem] leading-5 text-muted-foreground">
-        Bu özet kolay okunsun diye hazırlandı; bağlayıcı olan aşağıdaki tam metindir.
+        Bağlayıcı olan aşağıdaki tam metindir.
       </p>
     </section>
   )

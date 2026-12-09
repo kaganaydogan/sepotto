@@ -451,9 +451,6 @@ function NoResults({ filters, applied, lastAdded }: { filters: SearchFilters; ap
       </span>
       <div className="space-y-1">
         <p className="text-lg font-semibold">Henüz yayında ilan yok</p>
-        <p className="max-w-sm text-sm text-muted-foreground">
-          Onaylanan ilanlar burada listelenir. Kullanmadığınız bir eşyanız varsa ilk ilanı siz verin.
-        </p>
       </div>
       <Button asChild variant="cta" size="lg" className="h-10 px-5">
         <Link to="/ilan-ver">

@@ -208,7 +208,7 @@ function ListingNotFound() {
       </span>
       <h1 className="mt-6 text-2xl font-bold tracking-tight sm:text-3xl">İlan bulunamadı</h1>
       <p className="mt-3 text-muted-foreground">
-        İlan yayından kaldırılmış, satılmış ya da bağlantı hatalı olabilir. Benzer ilanları aramada bulabilirsiniz.
+        İlan yayından kaldırılmış, satılmış ya da bağlantı hatalı olabilir.
       </p>
       <div className="mt-8 flex flex-wrap justify-center gap-3">
         <Button asChild size="lg" className="h-10 px-5">

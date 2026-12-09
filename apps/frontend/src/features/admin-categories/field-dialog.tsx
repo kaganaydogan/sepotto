@@ -197,8 +197,7 @@ function FieldFormBody({
             <div>
               <p className="font-medium">{FIELD_TYPE_LABELS[editing.type]}</p>
               <p className="text-muted-foreground">
-                Tür sonradan değiştirilemez; eski ilanlardaki değerler bozulmasın diye. Yanlışsa bu alanı pasife alıp
-                yenisini ekleyin.
+                Tür sonradan değiştirilemez.
               </p>
             </div>
           </div>

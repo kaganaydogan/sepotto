@@ -1,13 +1,15 @@
 import { Body, Controller, Delete, Get, Header, HttpCode, Param, Patch, Post } from '@nestjs/common';
 import {
   cartQuantitySchema,
+  guestCartSchema,
   listingNumberSchema,
   type CartChangeResponse,
   type CartCountResponse,
   type CartQuantityInput,
   type CartResponse,
+  type GuestCartInput,
 } from '@sepotto/shared';
-import { CurrentUser, type AuthUser } from '../auth/decorators.js';
+import { CurrentUser, Public, type AuthUser } from '../auth/decorators.js';
 import { CartService } from './cart.service.js';
 
 /**
@@ -67,10 +69,35 @@ export class CartController {
     await this.cart.remove(user, no);
   }
 
+  /** POST /my/cart/merge { items } — girişte misafir sepetini hesaba aktarır (aynı ürün: büyük adet, stokla sınırlı) */
+  @Post('merge')
+  @HttpCode(200)
+  merge(@CurrentUser() user: AuthUser, @Body({ schema: guestCartSchema }) body: GuestCartInput): Promise<CartCountResponse> {
+    return this.cart.merge(user, body.items);
+  }
+
   /** DELETE /my/cart/unavailable — satın alınamayanların hepsini çıkarır */
   @Delete('unavailable')
   @HttpCode(204)
   async removeUnavailable(@CurrentUser() user: AuthUser): Promise<void> {
     await this.cart.removeUnavailable(user);
+  }
+}
+
+/**
+ * Misafir sepeti (karar #83 değişikliği): oturumsuz. Tarayıcıda tutulan numara + adet listesinin tutarını sunucu hesaplar; hiçbir
+ * şey yazmaz. Herkese açık olmayan ilan için ilandan bilgi dönmez (CartService.preview). Varsayılan istek sınırı geçerli.
+ */
+@Controller('cart')
+export class GuestCartController {
+  constructor(private readonly cart: CartService) {}
+
+  /** POST /cart/preview { items } */
+  @Public()
+  @Post('preview')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  preview(@Body({ schema: guestCartSchema }) body: GuestCartInput): Promise<CartResponse> {
+    return this.cart.preview(body.items);
   }
 }

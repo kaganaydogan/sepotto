@@ -61,7 +61,7 @@ export function ListingQueuePanel() {
       ) : items.length === 0 ? (
         <p className="flex items-center gap-2.5 px-4 py-4 text-sm text-muted-foreground sm:px-5">
           <CheckCircle2Icon className="size-4 text-success" aria-hidden />
-          Onay bekleyen ilan yok. Üyeler ilan gönderdiğinde burada, ilk gelen en üstte sıralanır.
+          Onay bekleyen ilan yok.
         </p>
       ) : (
         <ul className="divide-y">

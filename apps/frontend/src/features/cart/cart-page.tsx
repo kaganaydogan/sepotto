@@ -1,39 +1,53 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { ArrowRightIcon, ChevronUpIcon, ImageIcon } from 'lucide-react'
-import { ITEM_CONDITION_LABELS, formatPrice, shippingSchedule, type CartLine, type CartResponse } from '@sepotto/shared'
+import {
+  ITEM_CONDITION_LABELS,
+  formatPrice,
+  shippingSchedule,
+  type AvailableFavorite,
+  type CartLine,
+  type CartResponse,
+  type FavoriteItem,
+  type SearchListingItem,
+} from '@sepotto/shared'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useDocumentTitle } from '@/lib/document-title'
 import { useMe } from '@/features/auth/use-me'
 import { LoginForm } from '@/features/auth/login-form'
 import { LoadError } from '@/features/admin/page-parts'
-import { useCategoryOptions } from '@/features/catalog/queries'
 import { useFavoriteList } from '@/features/favorites/queries'
 import { formatDayRange, formatShipDay } from '@/features/listing-detail/detail-format'
 import { categorySearchHref, listingHref } from '@/features/search/search-params'
 import { sellerHref } from '@/features/seller/queries'
+import { useLatestListings } from '@/features/search/queries'
+import { ListingTile, ListingTileSkeleton } from '@/features/search/listing-tile'
 import { cartError, useCart, useRemoveFromCart, useRemoveUnavailable, useSetQuantity } from './queries'
 import { QuantityStepper } from './quantity-stepper'
 import { UndoRow } from './cart-drawer'
 import { useAddToCartFlow } from './use-add-to-cart-flow'
+import { useGuestCartItems } from './guest-cart-store'
+import { CONSENT_DOCS, CheckoutConsent, NO_CONSENT, consentId, type ConsentState } from './checkout-consent'
 import { useCartActions, withRemoved } from './use-cart-actions'
 import './cart.css'
 
 /*
  * Sepetim (`/sepetim`, karar #83). Satıcıya göre gruplar (kutu
  * değil başlık + ince çizgi), satır = fotoğraf · bilgi · adet · tutar; sağda yapışık sipariş özeti, telefonda altta toplam çubuğu.
- * Tutarlar sunucunun hesabıdır. Misafire sayfanın içinde giriş formu (girişten sonra sepet burada açılır); boş sepette favorilerden
- * tek tıkla ekleme ve kategoriler. Simgeli madde listesi, rozet yığını yok.
+ * Tutarlar sunucunun hesabıdır. Misafire sayfanın içinde giriş formu (girişten sonra sepet burada açılır); boş sepet bir çizim,
+ * tek başlık ve "Göz at" düğmesi, altında tek bölüm "Keşfet" (önce favoriler, sonra en yeni ilanlar; tek tıkla ekleme). Açıklayıcı/eğitici metin yok (ürün kararı).
  */
 const tl = (n: number) => formatPrice(n, 'TRY')
 
 export function CartPage() {
   useDocumentTitle('Sepetim')
   const { data: me, isPending } = useMe()
+  const guestItems = useGuestCartItems()
   if (isPending) return <PageSkeleton />
-  if (!me) return <GuestCart />
+  // Misafir: sepeti boşsa yandan giriş ekranı; ürün eklediyse sepetin kendisi (ödemeye geçerken giriş istenir)
+  if (!me && !guestItems.length) return <GuestCart />
   return <MemberCart />
 }
 
@@ -92,28 +106,15 @@ function GuestCart() {
   return (
     <>
       <Title />
-      <div className="grid items-start gap-9 pb-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,25rem)] lg:gap-x-18">
-        <div className="border-t border-foreground pt-7 max-lg:order-2">
-          <p className="max-w-[30rem] text-2xl leading-tight font-semibold tracking-[-0.025em]">
-            Sepetin hesabında durur, nereden girersen gir seninle gelir.
-          </p>
-          <p className="mt-3 max-w-[32rem] leading-relaxed text-muted-foreground">
-            Giriş yapınca sepetin bu sayfada açılır. Telefonda eklediğin ürünü bilgisayarda, bilgisayarda eklediğini telefonda görürsün.
-          </p>
-          <dl className="mt-7 grid max-w-[32rem] grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-3 text-sm">
-            <dt className="font-semibold">Fiyat değişirse</dt>
-            <dd className="text-muted-foreground">Sepetteki üründe hemen söyleriz; toplam her zaman güncel fiyatla.</dd>
-            <dt className="font-semibold">Stok azalırsa</dt>
-            <dd className="text-muted-foreground">Adedi stoğa göre indirir, tükeneni ayırırız; siparişe girmez.</dd>
-            <dt className="font-semibold">Sipariş verince</dt>
-            <dd className="text-muted-foreground">Her satıcının paketini Siparişlerim'den adım adım izlersin.</dd>
-          </dl>
+      <div className="grid items-stretch gap-9 pb-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,25rem)] lg:gap-x-12">
+        <div className="flex flex-col items-center justify-center rounded-2xl bg-muted/45 px-6 py-14 text-center max-lg:hidden">
+          <BagArt />
+          <p className="mt-7 text-[1.375rem] font-semibold tracking-[-0.025em]">Sepetin seni bekliyor</p>
         </div>
         <section aria-labelledby="cart-login-h" className="rounded-xl border p-7 max-sm:p-5">
-          <h2 id="cart-login-h" className="text-xl font-semibold tracking-[-0.02em]">
+          <h2 id="cart-login-h" className="mb-5 text-xl font-semibold tracking-[-0.02em]">
             Giriş yap
           </h2>
-          <p className="mt-1 mb-5 text-sm text-muted-foreground">Sepetine ve favorilerine devam et.</p>
           <LoginForm
             idPrefix="cart-"
             submitClassName="h-12 w-full rounded-full bg-foreground text-[0.97rem] font-semibold text-background hover:bg-primary"
@@ -127,6 +128,31 @@ function GuestCart() {
         </section>
       </div>
     </>
+  )
+}
+
+/* Boş sepet ve misafir ekranının çizimi: alışveriş çantası, hafifçe süzülür (hareket azaltma açıksa durur; cart.css) */
+function BagArt({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 200 180" aria-hidden className={cn('w-44 sm:w-52', className)}>
+      <ellipse cx="100" cy="166" rx="46" ry="5" className="cart-art-shadow fill-foreground/10" />
+      <g className="cart-art-bag">
+        <circle cx="100" cy="86" r="70" className="fill-background" />
+        <path
+          d="M58 64h84l7 76a10 10 0 0 1-10 11H61a10 10 0 0 1-10-11z"
+          className="fill-background stroke-foreground"
+          strokeWidth="3"
+          strokeLinejoin="round"
+        />
+        <path d="M58 64h84l1.6 18H56.4z" className="fill-primary/12" />
+        <path d="M78 76V58a22 22 0 0 1 44 0v18" fill="none" className="stroke-foreground" strokeWidth="3" strokeLinecap="round" />
+        <circle cx="78" cy="78" r="3.5" className="fill-foreground" />
+        <circle cx="122" cy="78" r="3.5" className="fill-foreground" />
+        <path d="M86 112q14 9 28 0" fill="none" className="stroke-primary" strokeWidth="3" strokeLinecap="round" />
+      </g>
+      <path d="M156 40l3 7 7 3-7 3-3 7-3-7-7-3 7-3z" className="cart-art-spark fill-primary" />
+      <circle cx="42" cy="52" r="3" className="cart-art-spark fill-primary/60" />
+    </svg>
   )
 }
 
@@ -151,6 +177,8 @@ type Actions = ReturnType<typeof useCartActions>
 
 function FullCart({ cart, actions }: { cart: CartResponse; actions: Actions }) {
   const [noteOpen, setNoteOpen] = useState(true)
+  const { data: me } = useMe()
+  const consent = useConsent(!!me)
   const changed = cart.lines.filter((l) => l.priceAtAdd !== null && l.priceAtAdd !== l.price).length
   const limited = cart.lines.filter((l) => l.savedQuantity > l.quantity).length
   // Satıcıya göre gruplar (ilk eklenen ürünün satıcısı önce); iz kendi satıcısının altında durur
@@ -260,7 +288,7 @@ function FullCart({ cart, actions }: { cart: CartResponse; actions: Actions }) {
                           line={it.line}
                           busy={actions.busy(it.line.number)}
                           onRemove={() => actions.removeLine(it.line, g.lines.indexOf(it.line), focusUndo(it.line.number))}
-                          onSave={() => actions.saveLine(it.line, g.lines.indexOf(it.line), focusUndo(it.line.number))}
+                          onSave={me ? () => actions.saveLine(it.line, g.lines.indexOf(it.line), focusUndo(it.line.number)) : undefined}
                         />
                       </li>
                     ),
@@ -273,7 +301,7 @@ function FullCart({ cart, actions }: { cart: CartResponse; actions: Actions }) {
           {cart.unavailable.length > 0 && <Unavailable cart={cart} />}
         </div>
 
-        {has && <Summary cart={cart} />}
+        {has && <Summary cart={cart} consent={consent} />}
       </div>
       {has && (
         <div className="cart-paybar sticky bottom-0 z-20 -mx-4 flex items-center gap-3.5 border-t bg-background/92 px-4 py-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] backdrop-blur-md sm:-mx-6 sm:px-6 lg:hidden">
@@ -288,7 +316,7 @@ function FullCart({ cart, actions }: { cart: CartResponse; actions: Actions }) {
             </span>
             <b className="text-lg tracking-[-0.03em] tabular-nums">{tl(cart.summary.total)}</b>
           </button>
-          <CheckoutButton className="h-12 flex-1" />
+          <CheckoutButton className="h-12 flex-1" onClick={consent.checkout} />
         </div>
       )}
     </>
@@ -299,7 +327,7 @@ function FullCart({ cart, actions }: { cart: CartResponse; actions: Actions }) {
 const focusUndo = (number: number) => () =>
   requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-undo="${number}"]`)?.focus())
 
-function LineRow({ line, busy, onRemove, onSave }: { line: CartLine; busy: boolean; onRemove: () => void; onSave: () => void }) {
+function LineRow({ line, busy, onRemove, onSave }: { line: CartLine; busy: boolean; onRemove: () => void; onSave?: () => void }) {
   const set = useSetQuantity(line.number)
   const shown = set.isPending && typeof set.variables === 'number' ? set.variables : line.quantity
   const diff = line.priceAtAdd !== null ? line.price - line.priceAtAdd : 0
@@ -381,9 +409,11 @@ function LineRow({ line, busy, onRemove, onSave }: { line: CartLine; busy: boole
       </div>
       <div className="hidden pt-0.5 text-right md:col-start-4 md:row-start-1 md:block">{price}</div>
       <div className="col-start-2 mt-3 flex gap-5 text-[0.84rem] md:row-start-2 md:mt-3 md:self-end">
-        <button type="button" disabled={busy} onClick={onSave} className="text-muted-foreground hover:text-foreground disabled:opacity-60">
-          Favorilere taşı
-        </button>
+        {onSave && (
+          <button type="button" disabled={busy} onClick={onSave} className="text-muted-foreground hover:text-foreground disabled:opacity-60">
+            Favorilere taşı
+          </button>
+        )}
         <button
           type="button"
           disabled={busy}
@@ -409,7 +439,7 @@ function Unavailable({ cart }: { cart: CartResponse }) {
         <button
           type="button"
           disabled={removeAll.isPending}
-          onClick={() => removeAll.mutate(undefined, { onError: (e) => toast.error(cartError(e, 'Kaldırılamadı.')) })}
+          onClick={() => removeAll.mutate(cart.unavailable.map((u) => u.number), { onError: (e) => toast.error(cartError(e, 'Kaldırılamadı.')) })}
           className="text-[0.84rem] text-muted-foreground hover:text-destructive"
         >
           Hepsini kaldır
@@ -461,7 +491,38 @@ function Unavailable({ cart }: { cart: CartResponse }) {
   )
 }
 
-function Summary({ cart }: { cart: CartResponse }) {
+type Consent = ReturnType<typeof useConsent>
+
+/** İki onay da işaretlenmeden "Alışverişi tamamla" ilerlemez: eksiklerin altına hata yazar, ilk eksiğe kaydırıp odaklar (telefonda alt çubuktan da) */
+function useConsent(member: boolean) {
+  const [value, setValue] = useState<ConsentState>(NO_CONSENT)
+  const [showErrors, setShowErrors] = useState(false)
+  const navigate = useNavigate()
+  return {
+    member,
+    value,
+    showErrors,
+    set: (key: keyof ConsentState, checked: boolean) => setValue((v) => ({ ...v, [key]: checked })),
+    checkout: () => {
+      // Misafir: önce giriş (sepet girişte hesaba aktarılır, onaylar orada verilir); dönüş sepete
+      if (!member) {
+        void navigate('/giris', { state: { from: '/sepetim' } })
+        return
+      }
+      const missing = CONSENT_DOCS.find((d) => !value[d.key])
+      if (missing) {
+        setShowErrors(true)
+        const box = document.getElementById(consentId(missing.key))
+        box?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        box?.focus({ preventScroll: true })
+        return
+      }
+      toast.info('Adres ve ödeme adımı çok yakında açılıyor.', { id: 'checkout-soon' })
+    },
+  }
+}
+
+function Summary({ cart, consent }: { cart: CartResponse; consent: Consent }) {
   const s = cart.summary
   return (
     <aside id="siparis-ozeti" aria-labelledby="cart-sum-h" className="scroll-mt-28 lg:sticky lg:top-28">
@@ -491,31 +552,25 @@ function Summary({ cart }: { cart: CartResponse }) {
           </dd>
         </div>
       </dl>
-      <CheckoutButton className="mt-5 hidden h-13 w-full lg:flex" />
-      <p className="mt-3.5 text-[0.8125rem] leading-relaxed text-muted-foreground">
-        Ödeme yöntemi ve taksit bir sonraki adımda seçilir; bu toplama sonradan ücret eklenmez.{' '}
-        <Link to="/satis-ve-iade" className="text-foreground/80 underline decoration-foreground/25 underline-offset-3 hover:text-primary">
-          Satış ve İade Koşulları
-        </Link>
-      </p>
-      <p className="mt-5 border-t pt-4 text-sm leading-relaxed text-foreground/80">
-        Siparişin satıcılara ayrı ayrı gider; her paketi <b className="font-semibold text-foreground">Siparişlerim</b>'den izlersin. Sıfır
-        üründe teslimden sonra 14 gün içinde cayabilirsin.
-      </p>
+      {consent.member && (
+        <div className="mt-5">
+          <CheckoutConsent value={consent.value} onChange={consent.set} showErrors={consent.showErrors} />
+        </div>
+      )}
+      <CheckoutButton className="mt-4 hidden h-13 w-full lg:flex" onClick={consent.checkout} />
     </aside>
   )
 }
 
 /**
- * "Alışverişi tamamla": adres ve ödeme adımı sonra açılır. O güne kadar düğme yerinde durur, basınca nedenini söyler
- * (`aria-disabled`: klavye ve ekran okuyucu da öğrenir).
+ * "Alışverişi tamamla": önce iki onay (`useConsent`); adres ve ödeme adımı sonra açılır, o güne kadar basınca nedenini söyler.
+ * Düğme hiç devre dışı olmaz: basınca eksik olanı gösterir (gri düğme nedenini söylemez).
  */
-function CheckoutButton({ className }: { className?: string }) {
+function CheckoutButton({ className, onClick }: { className?: string; onClick: () => void }) {
   return (
     <button
       type="button"
-      aria-disabled
-      onClick={() => toast.info('Adres ve ödeme adımı çok yakında açılıyor.', { id: 'checkout-soon' })}
+      onClick={onClick}
       className={cn(
         'group items-center justify-center gap-2.5 rounded-full bg-foreground text-[0.97rem] font-semibold text-background transition-colors outline-none hover:bg-primary focus-visible:ring-3 focus-visible:ring-ring/50',
         !className?.includes('hidden') && 'flex',
@@ -584,103 +639,106 @@ function EmptyCart({ actions }: { actions: Actions }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const favorites = useFavoriteList()
-  const categories = useCategoryOptions()
-  const flow = useAddToCartFlow()
-  const items = (favorites.data?.items ?? [])
-    .filter((f) => f.available && f.stock > 0 && f.price !== null && f.currency === 'TRY')
-    .slice(0, 3)
   return (
     <>
       <Title />
-      <div className="grid gap-10 pb-16 lg:grid-cols-[minmax(0,1fr)_20.5rem] lg:gap-x-14">
-        <div className="min-w-0">
-          {actions.removed.length > 0 && (
-            <ul aria-label="Az önce kaldırılanlar" className="mb-4 border-y">
-              {actions.removed.map((r) => (
-                <li key={r.number} className="border-b last:border-b-0">
-                  <UndoRow r={r} onUndo={() => actions.undo(r)} />
-                </li>
-              ))}
-            </ul>
-          )}
-          <div className="border-t border-foreground pt-7">
-            <p className="text-[1.375rem] font-semibold tracking-[-0.02em]">Sepetin şimdilik boş.</p>
-            <p className="mt-2 max-w-[34rem] leading-relaxed text-muted-foreground">
-              Beğendiğin ürünü ilan sayfasından ya da Favorilerim'den ekle. Fiyat ya da stok değişirse sepette sana söyleriz.
-            </p>
-            <div className="mt-6 flex flex-wrap gap-2.5">
-              <Button
-                asChild
-                className="h-12 rounded-full bg-foreground px-6 text-[0.97rem] font-semibold text-background hover:bg-primary"
-              >
-                <Link to="/ilanlar">Alışverişe başla</Link>
-              </Button>
-              <Button asChild variant="outline" className="h-12 rounded-full px-6 text-[0.97rem] font-semibold">
-                <Link to="/favorilerim">Favorilerim</Link>
-              </Button>
-            </div>
-          </div>
-          {items.length > 0 && (
-            <section aria-labelledby="cart-favs-h" className="mt-12">
-              <div className="mb-4 flex items-baseline justify-between">
-                <h2 id="cart-favs-h" className="text-[1.0625rem] font-semibold tracking-[-0.015em]">
-                  Favorilerinden
-                </h2>
-                <Link to="/favorilerim" className="text-sm font-semibold text-primary hover:underline">
-                  Tümünü gör
-                </Link>
-              </div>
-              <ul className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-4">
-                {items.map((f) =>
-                  f.available ? (
-                    <li key={f.number} className="group">
-                      <Link to={listingHref(f.number)} className="block aspect-square overflow-hidden rounded-md bg-muted">
-                        {f.coverThumbUrl && (
-                          <img
-                            src={f.coverThumbUrl}
-                            alt=""
-                            loading="lazy"
-                            className="size-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-                          />
-                        )}
-                      </Link>
-                      <p className="mt-2.5 font-bold tracking-[-0.01em] tabular-nums">{formatPrice(f.price, f.currency)}</p>
-                      <p className="mt-0.5 line-clamp-2 text-sm text-foreground/80">{f.title}</p>
-                      <Button
-                        variant="outline"
-                        className="mt-2.5 h-9 rounded-full px-3.5 text-[0.84rem] font-semibold"
-                        disabled={flow.pendingNumber === f.number}
-                        onClick={(e) => flow.add(f.number, 1, e.currentTarget.closest('li')?.querySelector('img'))}
-                      >
-                        Sepete ekle
-                      </Button>
-                    </li>
-                  ) : null,
-                )}
-              </ul>
-            </section>
-          )}
-        </div>
-        {categories.data && categories.data.length > 0 && (
-          <aside aria-labelledby="cart-cats-h" className="border-t pt-7 lg:mt-0">
-            <h2 id="cart-cats-h" className="mb-3.5 text-[0.9375rem] font-semibold">
-              Kategoriler
-            </h2>
-            <ul className="flex flex-wrap gap-2">
-              {categories.data.map((c) => (
-                <li key={c.id}>
-                  <Link
-                    to={categorySearchHref(c.id)}
-                    className="inline-flex h-10 items-center rounded-full border px-4 text-sm font-medium hover:border-foreground"
-                  >
-                    {c.name}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </aside>
+      <div className="pb-16">
+        {actions.removed.length > 0 && (
+          <ul aria-label="Az önce kaldırılanlar" className="mx-auto mb-2 max-w-xl border-y">
+            {actions.removed.map((r) => (
+              <li key={r.number} className="border-b last:border-b-0">
+                <UndoRow r={r} onUndo={() => actions.undo(r)} />
+              </li>
+            ))}
+          </ul>
         )}
+        <div className="flex flex-col items-center rounded-2xl bg-muted/45 px-6 py-12 text-center sm:py-14">
+          <BagArt />
+          <p className="mt-6 text-[1.375rem] font-semibold tracking-[-0.025em]">Sepetin şimdilik boş.</p>
+          <Button
+            asChild
+            className="mt-6 h-12 rounded-full bg-foreground px-9 text-[0.97rem] font-semibold text-background hover:bg-primary"
+          >
+            <Link to="/ilanlar">
+              Göz at
+              <ArrowRightIcon aria-hidden />
+            </Link>
+          </Button>
+        </div>
+        {!favorites.isPending && <Discover favorites={favorites.data?.items ?? []} />}
       </div>
     </>
+  )
+}
+
+const DISCOVER_COUNT = 8
+
+/** Favori satırını sitenin ilan kartının biçimine çevirir (kartta kalp dolu görünür: neden ilk sırada olduğu belli) */
+function favoriteTile(f: AvailableFavorite): SearchListingItem {
+  return {
+    id: `favori-${f.number}`,
+    number: f.number,
+    title: f.title,
+    price: f.price,
+    currency: f.currency,
+    condition: f.condition,
+    city: f.city,
+    categoryPath: f.categoryName,
+    coverThumbUrl: f.coverThumbUrl,
+    secondThumbUrl: null,
+    photoCount: f.coverThumbUrl ? 1 : 0,
+    publishedAt: f.addedAt,
+    isOwn: false,
+  }
+}
+
+/**
+ * Boş sepetin altı, tek bölüm "Keşfet" (ürün kararı): önce satın alınabilir favoriler, kalan yerler en yeni ilanlarla dolar;
+ * toplam iki sıra. Kendi ilanı ve aynı ilan iki kez çıkmaz. Sitenin ilan kartı + altında "Sepete ekle" (boş sepetten tek tıkla
+ * ekleme; panel açılmaz, sayfa dolu sepete döner: `use-add-to-cart-flow.ts`). Kişiye özel öneri verisi yok: başlık "Keşfet".
+ */
+function Discover({ favorites }: { favorites: FavoriteItem[] }) {
+  const latest = useLatestListings()
+  const flow = useAddToCartFlow()
+  const favs = favorites
+    .flatMap((f) => (f.available && f.stock > 0 && f.price !== null && f.currency === 'TRY' ? [favoriteTile(f)] : []))
+    .slice(0, DISCOVER_COUNT)
+  const favNumbers = new Set(favorites.map((f) => f.number))
+  const fresh = (latest.data?.items ?? []).filter((l) => !l.isOwn && !favNumbers.has(l.number) && l.price !== null && l.currency === 'TRY')
+  const items = latest.isPending && favs.length < DISCOVER_COUNT ? null : [...favs, ...fresh].slice(0, DISCOVER_COUNT)
+  if (items && !items.length) return null
+  return (
+    <section aria-labelledby="cart-discover-h" className="mt-12">
+      <div className="mb-4 flex items-baseline justify-between">
+        <h2 id="cart-discover-h" className="text-[1.0625rem] font-semibold tracking-[-0.015em]">
+          Keşfet
+        </h2>
+        <Link to="/ilanlar" className="text-sm font-semibold text-primary hover:underline">
+          Tümünü gör
+        </Link>
+      </div>
+      <ul className="grid grid-cols-2 gap-x-3.5 gap-y-8 md:grid-cols-4 md:gap-x-5">
+        {(items ?? Array.from({ length: DISCOVER_COUNT }, () => null)).map((l, i) => (
+          <li key={l?.id ?? i} className="flex min-w-0 flex-col">
+            {l ? (
+              <>
+                <ListingTile listing={l} />
+                <Button
+                  variant="outline"
+                  className="mt-3 h-9 self-start rounded-full px-3.5 text-[0.84rem] font-semibold"
+                  aria-label={`Sepete ekle: ${l.title}`}
+                  disabled={flow.pendingNumber === l.number}
+                  onClick={(e) => flow.add(l.number, 1, e.currentTarget.closest('li')?.querySelector('img'))}
+                >
+                  Sepete ekle
+                </Button>
+              </>
+            ) : (
+              <ListingTileSkeleton />
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }

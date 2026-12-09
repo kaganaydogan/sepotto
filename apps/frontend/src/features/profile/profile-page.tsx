@@ -22,9 +22,6 @@ export function ProfilePage() {
     <div className="mx-auto max-w-4xl space-y-5 sm:space-y-6">
       <header className="space-y-1">
         <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Profilim</h1>
-        <p className="text-sm text-muted-foreground sm:text-base">
-          Hesap bilgileriniz, ilanlarınızın özeti ve diğer üyelerle paylaştığınız iletişim bilgisi.
-        </p>
       </header>
 
       {profile.isPending ? (
@@ -162,7 +159,7 @@ function AccountSection({ profile, memberSince }: { profile: MyProfile; memberSi
         ))}
       </dl>
       <p className="mt-4 border-t pt-4 text-xs text-muted-foreground">
-        Bu bilgiler buradan değiştirilemez. Ad, e-posta veya rol değişikliği için site yönetimine başvurun.
+        Değişiklik için site yönetimine başvurun.
       </p>
     </section>
   )

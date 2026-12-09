@@ -214,9 +214,6 @@ function FieldsPanel({
           <h2 id="ozel-alanlar" className="text-[0.9375rem] font-semibold">
             Özel alanlar <span className="ml-1 text-muted-foreground tabular-nums">{category.fields.length}</span>
           </h2>
-          <p className="text-xs text-muted-foreground">
-            Bu alt kategoride ilan verirken başlık, açıklama ve fiyatın yanında sorulacak bilgiler. Bu sırayla sorulur.
-          </p>
         </div>
         <Button size="sm" onClick={onAdd} disabled={full} title={full ? `En fazla ${CATEGORY_FIELDS_MAX} alan` : undefined}>
           <PlusIcon aria-hidden /> Alan ekle
@@ -227,7 +224,7 @@ function FieldsPanel({
         <EmptyState
           icon={ListChecksIcon}
           title="Henüz özel alan yok"
-          description="Ör. Otomobil için Kilometre ve Model yılı, Telefon için Ürün durumu. Alan eklenmezse ilan verirken yalnız temel bilgiler sorulur."
+          description="Alan eklenmezse yalnız temel bilgiler sorulur."
         >
           <Button size="sm" variant="outline" onClick={onAdd}>
             <PlusIcon aria-hidden /> İlk alanı ekle
@@ -331,7 +328,7 @@ function FormPreview({ category, parentName }: { category: AdminCategoryDetail; 
           </div>
         </div>
         <p className="border-t border-dashed pt-3 text-xs text-muted-foreground">
-          Başlık, açıklama, fiyat ve fotoğraflar her ilanda sorulur. Bu alt kategoriye özel olanlar:
+          Bu alt kategoriye özel alanlar:
         </p>
         {active.length === 0 ? (
           <p className="rounded-lg border border-dashed px-3 py-6 text-center text-sm text-muted-foreground">

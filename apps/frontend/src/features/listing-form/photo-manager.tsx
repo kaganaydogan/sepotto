@@ -248,7 +248,6 @@ export function PhotoManager({ photos, limits, actions, error, disabled, note }:
     return (
       <div className="space-y-3">
         {dropZone}
-        <p className="text-[0.8rem] text-muted-foreground">Gün ışığında, sade bir zeminde çekin; kusur varsa yakından gösterin.</p>
         {footer}
       </div>
     )

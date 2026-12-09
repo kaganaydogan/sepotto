@@ -16,7 +16,6 @@ export function LoginPage() {
   return (
     <AuthShell
       title="Giriş Yap"
-      description="E-posta adresiniz ve şifrenizle giriş yapın."
       footer={
         <>
           Hesabınız yok mu?{' '}

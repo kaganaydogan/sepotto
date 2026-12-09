@@ -255,9 +255,6 @@ export function FavoritesPage() {
                   ))}
                 </FilterGroup>
               )}
-              <p className="mt-4 text-[0.8rem] leading-relaxed text-muted-foreground">
-                Fiyat değişimi, ilanı favorilerine eklediğin andaki fiyata göre gösterilir.
-              </p>
             </div>
           </aside>
 
@@ -615,9 +612,6 @@ function EmptyFavorites() {
           <HeartIcon className="size-7" />
         </span>
         <h2 className="mt-5 text-xl font-semibold tracking-tight">Favori listen boş</h2>
-        <p className="mt-2 leading-relaxed text-muted-foreground">
-          Beğendiğin ilanlardaki kalbe dokun; hepsi burada toplanır, fiyatlarını yan yana görürsün.
-        </p>
         <Button asChild size="lg" className="mt-6 h-11 px-5">
           <Link to="/ilanlar">İlanlara göz at</Link>
         </Button>
