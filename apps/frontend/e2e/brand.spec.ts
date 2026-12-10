@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures.ts'
 import { sessionFile } from './support/run-data.ts'
 
-/** Marka (karar #66): ad, logo ve açılış hareketi; hiçbir ekranda yarım kalmış metin yok. */
+/** Marka (karar #66, #85): ad, logo ve açılış hareketi; hiçbir ekranda yarım kalmış metin yok. */
 
 const logo = (page: Page) => page.getByRole('banner').getByRole('link', { name: 'Sepotto – Ana Sayfa' })
 /** Üst menüdeki görünen logo çizimi */
@@ -11,7 +11,7 @@ const drawing = (page: Page) => logo(page).locator('svg').filter({ visible: true
 test('başlık, sekme simgesi ve logo; logo ana sayfaya götürür', async ({ page, request }) => {
   await page.goto('/ilanlar')
   await expect(page).toHaveTitle(/Sepotto/)
-  for (const href of ['/sepotto-simge.svg', '/favicon.png', '/apple-touch-icon.png']) {
+  for (const href of ['/sepotto-simge.svg', '/favicon.svg', '/favicon.png', '/apple-touch-icon.png']) {
     const res = await request.get(href)
     expect(res.headers()['content-type'], href).toMatch(/^image\//)
   }
@@ -25,7 +25,8 @@ test('logo sayfa açılınca bir kez oynar ("animasyonları azalt" ayarında da)
   await page.goto('/ilanlar')
   const letter = drawing(page).locator('.brand-logo-letter').first()
   const animation = () => letter.evaluate((el) => getComputedStyle(el).animationName)
-  expect(await animation()).toBe('brand-logo-drop')
+  // Sayfa sakinleşene kadar ilk karede bekleyebilir (page-quiet.ts); hareketin adı o arada da harfin üstündedir
+  expect(await animation()).toBe('brand-logo-rise')
   // Hareket bitince logo tam yerinde ve görünür
   await expect.poll(animation).toBe('none')
   await expect(letter).toHaveCSS('opacity', '1')

@@ -121,8 +121,11 @@ export function useFavorite(number: number) {
       if (!add) return
       pingFavoritesIcon()
       // Sabit kimlik: art arda eklemede bildirimler üst üste yığılmaz, yenisi eskisinin yerine geçer
+      // Sağ altta, 3 sn (ürün kararı): üstteki menüyü ve sepet bildirimini kapatmasın
       toast.success('Favorilerine eklendi.', {
         id: 'favorite-added',
+        position: 'bottom-right',
+        duration: 3000,
         action: { label: 'Favorilerim', onClick: () => void navigate('/favorilerim') },
       })
     },

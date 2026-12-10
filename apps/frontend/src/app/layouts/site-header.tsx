@@ -6,6 +6,7 @@ import { BellIcon, HeartIcon, MenuIcon, MessageCircleIcon, PlusIcon, ShoppingCar
 import { isStaff } from '@sepotto/shared'
 import { useMe } from '@/features/auth/use-me'
 import { useCartCount } from '@/features/cart/queries'
+import { useFavoriteNumbers } from '@/features/favorites/queries'
 import { NotificationBell } from '@/features/admin/notification-bell'
 import { BrandLogo } from '@/components/brand-logo'
 import { Button } from '@/components/ui/button'
@@ -109,14 +110,7 @@ export function SiteHeader({ bottomNav = true }: { bottomNav?: boolean }) {
               {!isPending && (
                 <>
                   {/* Telefonda Favoriler alt çubukta (karar #68); misafir girişe gider, girişten sonra listeye döner */}
-                  <HeaderLink
-                    to="/favorilerim"
-                    icon={HeartIcon}
-                    label="Favorilerim"
-                    active={pathname === '/favorilerim'}
-                    className={bottomNav ? 'max-md:hidden' : undefined}
-                    favoritesIcon
-                  />
+                  <FavoritesLink active={pathname === '/favorilerim'} className={bottomNav ? 'max-md:hidden' : undefined} />
                   {me && (
                     <>
                       <SoonButton icon={MessageCircleIcon} label="Mesajlarım" />
@@ -173,8 +167,8 @@ export function SiteHeader({ bottomNav = true }: { bottomNav?: boolean }) {
 }
 
 /**
- * Sepetim (karar #83): rozet satın alınabilir ürün adedidir (sepet yapılacak bir iş: rozet burada doğru; favori kalbinde
- * yok). Telefonda da üstte (karar #68), dokunma alanı 44 px. Misafirde rozet tarayıcıdaki sepetin adedidir (karar #83 değişikliği).
+ * Sepetim (karar #83): rozet satın alınabilir ürün adedidir (favori kalbinde de rozet var:
+ * `FavoritesLink`). Telefonda da üstte (karar #68), dokunma alanı 44 px. Misafirde rozet tarayıcıdaki sepetin adedidir (karar #83 değişikliği).
  * `data-cart-icon` / `data-cart-badge`: sepete uçan görselin hedefi ve yaylanan rozet (cart-fly.ts).
  */
 function CartLink({ active, phone }: { active: boolean; phone: boolean }) {
@@ -213,40 +207,40 @@ function CartLink({ active, phone }: { active: boolean; phone: boolean }) {
   )
 }
 
-/** Simgeli bağlantı (Favorilerim): SoonButton ile aynı görünüm ve ipucu; o sayfadayken seçili (petrol, dolu simge) */
-function HeaderLink({
-  to,
-  icon: Icon,
-  label,
-  active,
-  className,
-  favoritesIcon = false,
-}: {
-  to: string
-  icon: LucideIcon
-  label: string
-  active: boolean
-  className?: string
-  /** Favoriye eklenince bir kez zıplar (`pingFavoritesIcon`) */
-  favoritesIcon?: boolean
-}) {
+/**
+ * Favorilerim: Sepetim gibi adet rozetiyle (ürün kararı, #83'teki "favori kalbinde rozet yok"un yerine). Rozet ve seçili
+ * hâl favorinin kırmızısıyla (ilan kartındaki dolu kalp gibi); o sayfadayken kalp kırmızı dolar. Misafirde rozet yok.
+ * `data-favorites-icon`: favoriye eklenince bir kez zıplar (`pingFavoritesIcon`).
+ */
+function FavoritesLink({ active, className }: { active: boolean; className?: string }) {
+  const { data: numbers } = useFavoriteNumbers()
+  const n = numbers?.length ?? 0
+  const label = n ? `Favorilerim, ${n} ilan` : 'Favorilerim'
   return (
     <Link
-      to={to}
+      to="/favorilerim"
       aria-label={label}
       aria-current={active ? 'page' : undefined}
       className={cn(
-        'group relative grid size-9 place-items-center rounded-full text-foreground/80 transition-colors outline-none hover:bg-muted hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50 lg:size-[2.125rem]',
-        active && 'bg-primary/10 text-primary',
+        'group relative grid size-9 place-items-center rounded-full text-foreground/80 transition-colors outline-none hover:bg-muted hover:text-favorite focus-visible:ring-3 focus-visible:ring-ring/50 lg:size-[2.125rem]',
+        active && 'bg-favorite-soft text-favorite hover:bg-favorite-soft',
         className,
       )}
     >
-      <Icon className={cn('size-5', active && 'fill-current')} aria-hidden data-favorites-icon={favoritesIcon || undefined} />
+      <HeartIcon className={cn('size-5', active && 'fill-current')} aria-hidden data-favorites-icon />
+      {n > 0 && (
+        <span
+          aria-hidden
+          className="absolute -top-0.5 -right-0.5 grid h-[1.125rem] min-w-[1.125rem] place-items-center rounded-full bg-favorite px-1 text-[0.6875rem] leading-none font-bold text-white tabular-nums ring-2 ring-background max-md:top-0.5 max-md:right-0.5"
+        >
+          {n > 99 ? '99+' : n}
+        </span>
+      )}
       <span
         aria-hidden
         className="pointer-events-none absolute top-full left-1/2 mt-1.5 -translate-x-1/2 rounded-md bg-brand-deep px-2 py-1 text-xs whitespace-nowrap text-white opacity-0 transition-opacity group-hover:opacity-100 group-hover:delay-200 group-focus-visible:opacity-100 max-md:hidden"
       >
-        {label}
+        Favorilerim
       </span>
     </Link>
   )

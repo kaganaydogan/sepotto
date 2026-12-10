@@ -85,3 +85,11 @@
 @keyframes capsule-in {
   from { opacity: 0; }
 }
+
+/* Sayfa ilk açılırken (F5) sakinleşene kadar üst menüde renk ve yükseklik geçişi oynamaz: yüklenirken takılarak oynuyordu
+   (page-quiet.ts `<html data-booting>`'i kaldırır) */
+html[data-booting] .site-header,
+html[data-booting] .site-header *,
+html[data-booting] .site-header::before {
+  transition: none !important;
+}

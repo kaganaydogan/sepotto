@@ -13,6 +13,7 @@ import {
   type SearchListingItem,
 } from '@sepotto/shared'
 import { Button } from '@/components/ui/button'
+import { BrandLogo } from '@/components/brand-logo'
 import { cn } from '@/lib/utils'
 import { useDocumentTitle } from '@/lib/document-title'
 import { useMe } from '@/features/auth/use-me'
@@ -117,28 +118,13 @@ function GuestCart() {
   )
 }
 
-/* Boş sepet ve misafir ekranının çizimi: alışveriş çantası, hafifçe süzülür (hareket azaltma açıksa durur; cart.css) */
+/* Boş sepet ve misafir ekranının çizimi: Sepotto simgesi birleşerek gelir, sonra süzülür (cart.css). Yalnız süs. */
 function BagArt({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 200 180" aria-hidden className={cn('w-44 sm:w-52', className)}>
-      <ellipse cx="100" cy="166" rx="46" ry="5" className="cart-art-shadow fill-foreground/10" />
-      <g className="cart-art-bag">
-        <circle cx="100" cy="86" r="70" className="fill-background" />
-        <path
-          d="M58 64h84l7 76a10 10 0 0 1-10 11H61a10 10 0 0 1-10-11z"
-          className="fill-background stroke-foreground"
-          strokeWidth="3"
-          strokeLinejoin="round"
-        />
-        <path d="M58 64h84l1.6 18H56.4z" className="fill-primary/12" />
-        <path d="M78 76V58a22 22 0 0 1 44 0v18" fill="none" className="stroke-foreground" strokeWidth="3" strokeLinecap="round" />
-        <circle cx="78" cy="78" r="3.5" className="fill-foreground" />
-        <circle cx="122" cy="78" r="3.5" className="fill-foreground" />
-        <path d="M86 112q14 9 28 0" fill="none" className="stroke-primary" strokeWidth="3" strokeLinecap="round" />
-      </g>
-      <path d="M156 40l3 7 7 3-7 3-3 7-3-7-7-3 7-3z" className="cart-art-spark fill-primary" />
-      <circle cx="42" cy="52" r="3" className="cart-art-spark fill-primary/60" />
-    </svg>
+    <div aria-hidden className={cn('flex flex-col items-center', className)}>
+      <BrandLogo variant="mark" animate="always" className="cart-art-bag h-28 sm:h-32" />
+      <span className="cart-art-shadow mt-3 h-2.5 w-20 rounded-[50%] bg-foreground/10" />
+    </div>
   )
 }
 
@@ -639,27 +625,24 @@ function Odometer({ value }: { value: number }) {
 
 /* ───────── Boş sepet ───────── */
 function EmptyCart({ actions }: { actions: Actions }) {
-  // Son ürün kalkınca dolu sepetteki "Geri al" (odak oradaydı) bu ekranla yer değiştirir: odak boşa düşmesin, buradakine geçer
+  // Son ürün kalkınca dolu sepetteki "Geri al" (odak oradaydı) bu ekranla yer değiştirir: odak boşa düşmesin, "Göz at"a geçer
   useEffect(() => {
     const lost = !document.activeElement || document.activeElement === document.body
-    if (lost) document.querySelector<HTMLElement>('[data-undo]')?.focus()
-    // Yalnız ekran açılırken
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (lost) document.querySelector<HTMLElement>('[data-empty-cta]')?.focus()
   }, [])
+  // Boş sepette "Geri al" izi gösterilmez (ürün kararı: boş sayfanın üstünde hata gibi duruyordu). İz, ekran açıldıktan sonra
+  // da eklenebilir (sunucu onayı sepetin boşaldığını gösteren okumadan sonra gelir): her yeni izde silinir; sonra bir ürün
+  // eklenince dolu sepette eski iz belirmesin.
+  const { clear } = actions
+  const traces = actions.removed.length
+  useEffect(() => {
+    if (traces) clear()
+  }, [traces, clear])
   const favorites = useFavoriteList()
   return (
     <>
       <Title />
       <div className="pb-16">
-        {actions.removed.length > 0 && (
-          <ul aria-label="Az önce kaldırılanlar" className="mx-auto mb-2 max-w-xl border-y">
-            {actions.removed.map((r) => (
-              <li key={r.number} className="border-b last:border-b-0">
-                <UndoRow r={r} onUndo={() => actions.undo(r)} />
-              </li>
-            ))}
-          </ul>
-        )}
         <div className="flex flex-col items-center rounded-2xl bg-muted/45 px-6 py-12 text-center sm:py-14">
           <BagArt />
           <p className="mt-6 text-[1.375rem] font-semibold tracking-[-0.025em]">Sepetin şimdilik boş.</p>
@@ -667,7 +650,7 @@ function EmptyCart({ actions }: { actions: Actions }) {
             asChild
             className="mt-6 h-12 rounded-full bg-foreground px-9 text-[0.97rem] font-semibold text-background hover:bg-primary"
           >
-            <Link to="/ilanlar">
+            <Link to="/ilanlar" data-empty-cta>
               Göz at
               <ArrowRightIcon aria-hidden />
             </Link>

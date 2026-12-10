@@ -160,7 +160,7 @@ test('boş sepet; telefonda altta toplam çubuğu, sitenin alt çubuğu gizli; 3
   await expect(page.getByRole('navigation', { name: 'Alt menü' })).toBeVisible()
 })
 
-test('boş sepette favoriden eklenince panel açılmaz, sayfa dolu sepete döner; son ürün kalkınca doğrudan boş sepet ve üstte "Geri al"', async ({
+test('boş sepette favoriden eklenince panel açılmaz, sayfa dolu sepete döner; son ürün kalkınca doğrudan boş sepet, "Geri al" yok (#85)', async ({
   page,
   api,
   createListing,
@@ -176,12 +176,11 @@ test('boş sepette favoriden eklenince panel açılmaz, sayfa dolu sepete döner
   await expect(page.getByRole('article', { name: l.title })).toBeVisible()
   await expect(panel(page)).toHaveCount(0)
 
-  // Son ürün kalkınca: boş sayfada iz beklemez, doğrudan boş sepet; üstte Geri al (odak orada)
+  // Son ürün kalkınca: doğrudan boş sepet, üstünde "Geri al" izi yok (ürün kararı #85); odak boşa düşmez, "Göz at"ta
   await page.getByRole('article', { name: l.title }).getByRole('button', { name: 'Kaldır' }).click()
   await expect(page.getByText('Sepetin şimdilik boş.')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Geri al' })).toBeFocused()
-  await page.getByRole('button', { name: 'Geri al' }).click()
-  await expect(page.getByRole('article', { name: l.title })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Geri al' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Göz at' })).toBeFocused()
 })
 
 test.describe('misafir', () => {

@@ -28,11 +28,13 @@ export function useRemovedLines() {
   const add = useCallback((line: RemovedLine) => {
     setRemoved((r) => [...r.filter((x) => x.number !== line.number), { ...line, until: Date.now() + UNDO_MS }])
   }, [])
+  /** Bütün izleri siler (boş sepete geçilince: orada "Geri al" gösterilmez) */
+  const clear = useCallback(() => setRemoved((r) => (r.length ? [] : r)), [])
   useEffect(() => {
     if (!removed.length) return
     const next = Math.min(...removed.map((r) => r.until))
     const id = window.setTimeout(() => setRemoved((r) => r.filter((x) => x.until > Date.now())), Math.max(0, next - Date.now()) + 20)
     return () => window.clearTimeout(id)
   }, [removed])
-  return { removed, add, drop }
+  return { removed, add, drop, clear }
 }

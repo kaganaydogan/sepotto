@@ -1,6 +1,6 @@
 @import "tailwindcss";
 @import "tw-animate-css";
-@import "shadcn/tailwind.css";
+@import "./styles/shadcn-tailwind.css";
 @import "@fontsource-variable/libre-franklin";
 
 @custom-variant dark (&:is(.dark *));
@@ -285,4 +285,13 @@
   html {
     @apply font-sans;
     }
+}
+/*
+ * Sağ alttaki bildirimler (ör. "Favorilerine eklendi") telefonda alt menünün (md altı) üstünde durur, menüyü kapatmaz.
+ * Sonner'ın kendi konum değişkenini ezer; üstteki bildirimler etkilenmez.
+ */
+@media (width < 48rem) {
+  [data-sonner-toaster][data-y-position='bottom'] {
+    bottom: calc(4.5rem + env(safe-area-inset-bottom)) !important;
+  }
 }

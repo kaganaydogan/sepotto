@@ -8,7 +8,7 @@ import { useRemovedLines, type RemovedLine } from './use-removed-lines'
  * satırın yerinde "Geri al" izi bırakır; geri alma aynı adetle yeniden ekler (bu arada stok azaldıysa nedeni söylenir).
  */
 export function useCartActions() {
-  const { removed, add: mark, drop } = useRemovedLines()
+  const { removed, add: mark, drop, clear } = useRemovedLines()
   const remove = useRemoveFromCart()
   const save = useSaveForLater()
   const restore = useAddToCart()
@@ -50,7 +50,7 @@ export function useCartActions() {
       },
     )
 
-  return { removed, removeLine, saveLine, undo, busy }
+  return { removed, removeLine, saveLine, undo, busy, clear }
 }
 
 const groupOf = (l: CartLine) => ({ group: l.seller.handle, groupName: l.seller.displayName, groupOthers: l.seller.otherListings })

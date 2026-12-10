@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { HeartIcon, HomeIcon, LayoutGridIcon, PlusIcon, type LucideIcon } from 'lucide-react'
 import { useMe } from '@/features/auth/use-me'
+import { useFavoriteNumbers } from '@/features/favorites/queries'
 import { cn } from '@/lib/utils'
 import { AccountMenu, GuestMenu } from './account-menu'
 import { barItemClass, barLabelClass } from './bottom-nav-item'
@@ -37,7 +38,7 @@ export function SiteBottomNav({ onOpenCategories }: { onOpenCategories: () => vo
         </span>
         <span className={barLabelClass}>İlan Ver</span>
       </Link>
-      <BarLink to="/favorilerim" icon={HeartIcon} label="Favoriler" active={pathname === '/favorilerim'} fillWhenActive />
+      <FavoritesBarLink active={pathname === '/favorilerim'} />
       {/* Oturum bilgisi gelene kadar yer boş durur: misafir menüsü bir an görünüp kaybolmasın */}
       {isPending ? (
         <span className={barItemClass} />
@@ -50,28 +51,38 @@ export function SiteBottomNav({ onOpenCategories }: { onOpenCategories: () => vo
   )
 }
 
-function BarLink({
-  to,
-  icon: Icon,
-  label,
-  active,
-  fillWhenActive = false,
-}: {
-  to: string
-  icon: LucideIcon
-  label: string
-  active: boolean
-  /** Seçiliyken simge dolu çizilir (Favoriler: dolu kalp) */
-  fillWhenActive?: boolean
-}) {
+function BarLink({ to, icon: Icon, label, active }: { to: string; icon: LucideIcon; label: string; active: boolean }) {
   return (
     <Link to={to} aria-current={active ? 'page' : undefined} data-active={active || undefined} className={barItemClass}>
-      <Icon
-        className={cn('size-5.5', active && fillWhenActive && 'fill-current')}
-        aria-hidden
-        data-favorites-icon={to === '/favorilerim' || undefined}
-      />
+      <Icon className="size-5.5" aria-hidden />
       <span className={barLabelClass}>{label}</span>
+    </Link>
+  )
+}
+
+/** Favoriler: üst menüdeki gibi adet rozeti; seçiliyken kalp ve yazı favorinin kırmızısı, kalp dolu */
+function FavoritesBarLink({ active }: { active: boolean }) {
+  const { data: numbers } = useFavoriteNumbers()
+  const n = numbers?.length ?? 0
+  return (
+    <Link
+      to="/favorilerim"
+      aria-label={n ? `Favoriler, ${n} ilan` : undefined}
+      aria-current={active ? 'page' : undefined}
+      className={cn(barItemClass, active && 'font-semibold text-favorite')}
+    >
+      <span className="relative my-0.75">
+        <HeartIcon className={cn('size-5.5', active && 'fill-current')} aria-hidden data-favorites-icon />
+        {n > 0 && (
+          <span
+            aria-hidden
+            className="absolute -top-1.5 -right-2.5 grid h-4 min-w-4 place-items-center rounded-full bg-favorite px-1 text-[0.625rem] leading-none font-bold text-white tabular-nums ring-2 ring-card"
+          >
+            {n > 99 ? '99+' : n}
+          </span>
+        )}
+      </span>
+      <span className={barLabelClass}>Favoriler</span>
     </Link>
   )
 }

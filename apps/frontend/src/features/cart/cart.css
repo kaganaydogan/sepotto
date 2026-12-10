@@ -24,19 +24,21 @@ html[data-cart-full] .app-frame {
   }
 }
 
-/* Boş sepet / misafir çizimi: çanta yavaşça süzülür, gölgesi onunla daralır; hareket azaltma açıksa durağan */
+/*
+ * Boş sepet / misafir çizimi: Sepotto simgesi. Halkalar gelip birleşir (brand-logo.css), sonra simge yavaşça süzülür, gölgesi
+ * onunla daralır. Süzülme birleşme bitince başlar; hareket azaltma açıksa yalnız birleşme oynar.
+ */
+.cart-art-shadow {
+  animation: cart-art-shadow-in 700ms 250ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
 @media (prefers-reduced-motion: no-preference) {
   .cart-art-bag {
-    animation: cart-art-float 4.2s ease-in-out infinite;
+    animation: cart-art-float 4.2s 1.5s ease-in-out infinite;
   }
   .cart-art-shadow {
-    transform-origin: 100px 166px;
-    animation: cart-art-shadow 4.2s ease-in-out infinite;
-  }
-  .cart-art-spark {
-    transform-box: fill-box;
-    transform-origin: center;
-    animation: cart-art-spark 2.8s ease-in-out infinite;
+    animation:
+      cart-art-shadow-in 700ms 250ms cubic-bezier(0.22, 1, 0.36, 1) both,
+      cart-art-shadow 4.2s 1.5s ease-in-out infinite;
   }
 }
 @keyframes cart-art-float {
@@ -44,15 +46,15 @@ html[data-cart-full] .app-frame {
     transform: translateY(-6px);
   }
 }
+@keyframes cart-art-shadow-in {
+  from {
+    opacity: 0;
+    transform: scaleX(0.4);
+  }
+}
 @keyframes cart-art-shadow {
   50% {
     transform: scaleX(0.86);
     opacity: 0.7;
-  }
-}
-@keyframes cart-art-spark {
-  50% {
-    transform: scale(0.6);
-    opacity: 0.5;
   }
 }

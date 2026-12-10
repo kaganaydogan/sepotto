@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { ArrowUpIcon } from 'lucide-react'
 import { useMe } from '@/features/auth/use-me'
 import { readFilters, searchPageHref } from '@/features/search/search-params'
-import { BrandLogo } from '@/components/brand-logo'
+import { BrandLogo, BrandWordmark } from '@/components/brand-logo'
 import { BRAND } from '@/lib/brand'
 import { cn } from '@/lib/utils'
 import { LEGAL_LINKS } from './legal-links'
@@ -88,11 +88,7 @@ export function SiteFooter({ wide = false }: { wide?: boolean }) {
       </div>
 
       {/* Sayfanın altından taşan büyük marka yazısı: yalnız süs. Harfin üzerine gelince hafifçe kalkar (site-footer.css) */}
-      <p aria-hidden className="footer-word">
-        {[...BRAND.name.toLocaleLowerCase('tr')].map((letter, i) => (
-          <span key={i}>{letter}</span>
-        ))}
-      </p>
+      <BrandWordmark className="footer-word" letterClassName="footer-word-letter" />
     </footer>
   )
 }
