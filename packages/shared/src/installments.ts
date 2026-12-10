@@ -2,7 +2,7 @@ import type { ItemCondition } from './schemas/listings.js';
 
 /*
  * Karar #81 · Taksit ve kargo süresi. Kuralın TEK YERİ: İlan Detay gösterir, ödeme adımı aynısını kullanır.
- * Gerçek ödeme yoktur, kart bilgisi hiçbir yerde istenmez (karar #64): taksit yalnız gösterimdir.
+ * Gerçek ödeme yoktur (karar #64; #84: yalnız test kartı, kart bilgisi sunucuya gitmez): taksit gösterimdir, sepetin seçenekleri `cartInstallments`.
  *
  *   - Kategorinin taksit sınırı (BDDK, bireysel kredi kartı): cep telefonu 0 (sıfır ya da ikinci el; sitedeki ikinci el telefon
  *     bireyden satılır, yenilenmiş telefona tanınan istisna yalnız yetkili satıcı içindir), elektronik eşya 4, tablet 6, mobilya

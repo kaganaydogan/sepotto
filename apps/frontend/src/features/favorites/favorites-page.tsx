@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import {
   ArrowDownIcon,
@@ -77,7 +77,30 @@ export function FavoritesPage() {
   const category = params.get('kategori')
   const rawQuery = params.get('ara') ?? ''
 
-  const setParam = (key: string, value: string | null, replace = false) =>
+  // Süzgeç, kategori ya da sıralama değişince sayfa baştan görünür: liste kısalınca sayfa ortasında kalınmasın (ürün kararı).
+  // Başlık zaten ekrandaysa sayfa oynamaz; aramada (her harfte) kaydırılmaz.
+  // Hedef, liste YENİ seçimle çizildikten SONRA ama ekrana basılmadan ÖNCE hesaplanır ve tek seferde gidilir: yumuşak kaydırmada
+  // kısalan sayfa önce en alta (alt bilgiye) düşüp oradan yukarı çıkıyordu (kullanıcı fark etti).
+  const listRef = useRef<HTMLElement>(null)
+  const pendingTop = useRef(false)
+  const toListTop = () => {
+    pendingTop.current = true
+  }
+  useLayoutEffect(() => {
+    if (!pendingTop.current) return
+    pendingTop.current = false
+    // Hedef sayfa başlığı (başlık, sıralama, süzgeçler ve liste birlikte görünür); başlık yoksa listenin kendisi
+    const el = listRef.current?.closest('main')?.querySelector('h1') ?? listRef.current
+    if (!el) return
+    // Başlık üst menünün AÇIK hâlinin altında kalsın: geniş ekranda kapsül sabittir ve aşağı kaydırınca katlanır (yukarı
+    // dönünce açılır), yerini önündeki boşluk tutar (--header-space); dar ekranda yapışkan menünün kendi boyu
+    const header = document.querySelector<HTMLElement>('.site-header')
+    const space = header?.previousElementSibling instanceof HTMLElement ? header.previousElementSibling.offsetHeight : 0
+    const offset = (space || header?.offsetHeight || 0) + 16
+    const top = el.getBoundingClientRect().top
+    if (top < offset) window.scrollTo({ top: Math.max(0, window.scrollY + top - offset), behavior: 'instant' })
+  }, [params])
+  const setParam = (key: string, value: string | null, replace = false) => {
     setParams(
       (old) => {
         const next = new URLSearchParams(old)
@@ -87,6 +110,8 @@ export function FavoritesPage() {
       },
       { replace, preventScrollReset: true },
     )
+    if (key !== 'ara') toListTop()
+  }
 
   const items = useMemo(() => (list.data?.items ?? []).filter((f) => !hidden.has(f.number)), [list.data, hidden])
   const available = useMemo(() => items.filter((f): f is AvailableFavorite => f.available), [items])
@@ -258,7 +283,7 @@ export function FavoritesPage() {
             </div>
           </aside>
 
-          <section aria-label="Favori ilanlar" className="min-w-0">
+          <section ref={listRef} aria-label="Favori ilanlar" className="min-w-0">
             <div
               role="group"
               aria-label="Göster"
@@ -299,7 +324,10 @@ export function FavoritesPage() {
                 </p>
                 <Button
                   variant="outline"
-                  onClick={() => setParams(new URLSearchParams(sort === 'yeni' ? {} : { sirala: sort }), { preventScrollReset: true })}
+                  onClick={() => {
+                    setParams(new URLSearchParams(sort === 'yeni' ? {} : { sirala: sort }), { preventScrollReset: true })
+                    toListTop()
+                  }}
                 >
                   Bütün favorileri göster
                 </Button>

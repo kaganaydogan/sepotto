@@ -48,7 +48,7 @@ export function AppFrame({
   return (
     <div
       className={cn(
-        'flex min-h-svh flex-col',
+        'app-frame flex min-h-svh flex-col',
         wide || plain ? 'bg-background' : 'bg-muted/60',
         // Alt çubuğun yüksekliği kadar boşluk: sayfanın sonu (alt bilgi) çubuğun altında kalmasın
         bottomNav && 'max-md:pb-[calc(3.6rem+1px)]',

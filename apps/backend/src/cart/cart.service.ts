@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import {
   CART_LIMIT,
+  cartInstallments,
+  effectiveMaxInstallments,
   type CartChangeResponse,
   type CartCountResponse,
   type CartLine,
@@ -24,6 +26,8 @@ const CART_SELECT = {
   listing: {
     select: {
       ...PUBLIC_VISIBILITY_SELECT,
+      // Görünürlük + taksit sınırı (karar #84: ödeme sayfasının seçenekleri sepetteki en dar kural)
+      category: { select: { isActive: true, maxInstallments: true, parent: { select: { isActive: true, maxInstallments: true } } } },
       owner: { select: { status: true, id: true, firstName: true, lastName: true, sellerHandle: true } },
       number: true,
       title: true,
@@ -155,6 +159,13 @@ export class CartService {
         shippingTotal: tl(ship),
         total: tl(items + ship),
         sellerCount: sellerIds.length,
+        installments: cartInstallments(
+          ok.map((r) => ({
+            condition: r.listing.condition,
+            maxInstallments: effectiveMaxInstallments(r.listing.category?.maxInstallments, r.listing.category?.parent?.maxInstallments),
+          })),
+          tl(items + ship),
+        ),
       },
       limit: CART_LIMIT,
     };

@@ -148,11 +148,13 @@ test('boş sepet; telefonda altta toplam çubuğu, sitenin alt çubuğu gizli; 3
   await checkout.click()
   await expect(page.getByText('Devam etmek için onaylayın.')).toHaveCount(1)
   await expect(consents.nth(0)).toBeFocused()
-  await expect(page.getByText('Adres ve ödeme adımı çok yakında açılıyor.')).toHaveCount(0)
+  await expect(page).toHaveURL(/\/sepetim$/)
   await consents.nth(0).check()
   await expect(page.getByText('Devam etmek için onaylayın.')).toHaveCount(0)
+  // İki onay verilince ödeme sayfası açılır (karar #84); onay bu sekmede taşınır
   await checkout.click()
-  await expect(page.getByText('Adres ve ödeme adımı çok yakında açılıyor.')).toBeVisible()
+  await expect(page).toHaveURL(/\/odeme$/)
+  await expect(page.getByRole('heading', { name: 'Ödeme', level: 1 })).toBeVisible()
   // Başka sayfaya geçince alt çubuk geri gelir
   await page.goto('/ilanlar')
   await expect(page.getByRole('navigation', { name: 'Alt menü' })).toBeVisible()

@@ -21,3 +21,6 @@ export * from './legal.js';
 export * from './installments.js';
 export * from './schemas/questions.js';
 export * from './schemas/cart.js';
+export * from './districts.js';
+export * from './schemas/addresses.js';
+export * from './schemas/orders.js';

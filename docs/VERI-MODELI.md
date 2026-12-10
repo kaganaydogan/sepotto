@@ -24,6 +24,12 @@ erDiagram
     Listing ||--o{ ListingQuestion : "soru ve cevap (#82)"
     User ||--o{ CartItem : "sepet (#83)"
     Listing ||--o{ CartItem : "sepete eklenir"
+    User ||--o{ Address : "adresler (#84)"
+    User ||--o{ Order : "sipariş verir (#84)"
+    Order ||--|{ OrderPackage : "satıcı başına paket"
+    User ||--o{ OrderPackage : "satıcı"
+    OrderPackage ||--|{ OrderItem : "satırlar"
+    Listing ||--o{ OrderItem : "satılır"
     User ||--o{ ListingQuestion : "soru sorar"
     Conversation ||--o{ Message : "mesajlar"
     User ||--o{ Conversation : "alıcı / satıcı"
@@ -87,6 +93,43 @@ erDiagram
         datetime createdAt
         datetime updatedAt
     }
+    Address {
+        uuid userId "yalnız sahibi; kişi başına en çok 10"
+        string title "Ev, İş"
+        string fullName
+        string phone "05XXXXXXXXX"
+        string city "81 ilden"
+        string district "ilin ilçelerinden"
+        string neighborhood
+        string line
+        boolean isDefault "en çok bir varsayılan"
+    }
+    Order {
+        string number "SP- + rastgele 8 hane"
+        uuid buyerId
+        decimal total "ürünler + kargo; sunucu hesaplar"
+        int installments "1-12"
+        decimal installmentTotal
+        string cardLast4 "yalnız test kartı; kart no saklanmaz"
+        json shippingAddress "adresin KOPYASI"
+        json billingAddress
+        json invoice "kurumsal fatura (isteğe bağlı)"
+        string legalVersion "onaylanan sözleşme sürümü"
+        uuid idempotencyKey "alıcıyla tekil: çift tıklama tek sipariş"
+    }
+    OrderPackage {
+        uuid orderId
+        uuid sellerId
+        enum status "PLACED, PREPARING, SHIPPED, DELIVERED, CANCELLED"
+        decimal shippingFee "ilan başına bir kez"
+        date shipBy "en geç kargo günü"
+    }
+    OrderItem {
+        uuid listingId
+        string title "sipariş anındaki ad"
+        decimal unitPrice "sipariş anındaki fiyat"
+        int quantity "1-999"
+    }
     ListingQuestion {
         uuid listingId
         uuid askerId "soranın adı hiçbir yerde gösterilmez (#82)"
@@ -131,6 +174,10 @@ ilişkileri yoktur; kim ve hangi kayıt bilgisi kimlik olarak saklanır.
 | Aynı soru iki kez cevaplanmaz, cevap ile kaldırma çakışmaz (#82) | Koşullu yazım (`updateMany where status = PENDING`) |
 | Sepette aynı ilan tek satır, adet 1–999 (#83) | Birincil anahtar `(userId, listingId)`; `CartItem_quantity` CHECK kısıtı (migration `sepet`) |
 | Aynı anda gelen sepet eklemeleri stoğu ve 50 ürün sınırını aşamaz (#83) | Ekleme ve adet değişikliği kullanıcının `User` satırını kilitler (`FOR UPDATE`) |
+| Kişi başına en çok bir varsayılan adres; telefon ve uzunluklar biçimde (#84) | Kısmi tekil indeks `Address_one_default`; `Address_phone`, `Address_lengths` CHECK (migration `adres_siparis`); 10 adres sınırı kullanıcı satırı kilitlenerek sayılır |
+| Aynı son ürüne aynı anda iki sipariş: yalnız biri alır; stok eksiye düşmez (#84) | Sipariş kullanıcı satırını ve sepetteki ilanları (`FOR UPDATE`, kimlik sırasıyla) kilitler; stok koşullu düşer (`stock >= adet`); `Listing` stok CHECK'i |
+| Sipariş tutarları tutarlı; sipariş sonradan değişmez (#84) | `Order_totals`, `Order_installments`, `Order_card_last4`, `OrderPackage_totals`, `OrderItem_quantity`, `OrderItem_amounts` CHECK; ad, fiyat ve adres siparişe kopyalanır |
+| Aynı sipariş isteği iki kez işlenmez (#84) | `Order (buyerId, idempotencyKey)` tekil |
 | Satıcı sayfasının adresi tahmin edilemez ve hiç değişmez (#81) | `User.sellerHandle` benzersiz; veritabanı üretir (`gen_random_uuid`), uygulama yazmaz |
 | Yayındaki ilanın kaydedilmemiş düzenlemesi ilana sızmaz (#49) | Yeni fotoğraflar ayrı tabloda (`StagedListingPhoto`); ilanı gösteren sorgular yalnız `ListingPhoto`'yu okur |
 | Eski taslak formu başka sekmede kaydedilen içeriği ezmez (#73) | `Listing.contentVersion` taslak kaydının koşulu (`updateMany where contentVersion`); fotoğraf ve stok işlemleri artırmaz |

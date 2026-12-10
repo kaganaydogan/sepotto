@@ -66,6 +66,9 @@ model User {
   blockedBy        Block[]                  @relation("Blocked")
   questionsAsked   ListingQuestion[]        @relation("QuestionAsker")
   cartItems        CartItem[]
+  addresses        Address[]
+  orders           Order[]                  @relation("OrderBuyer")
+  soldPackages     OrderPackage[]           @relation("PackageSeller")
   questionsRemoved ListingQuestion[]        @relation("QuestionRemover")
 
   @@index([status])
@@ -262,6 +265,7 @@ model Listing {
   reports       Report[]
   questions     ListingQuestion[]
   cartItems     CartItem[]
+  orderItems    OrderItem[]
 
   @@unique([ownerId, createKey])
   @@index([status, publishedAt(sort: Desc)])
@@ -362,6 +366,111 @@ model CartItem {
 
   @@id([userId, listingId]) // aynı ilan iki satır olmaz; kullanıcının sepeti bu anahtarla okunur (en çok 50 satır)
   @@index([listingId]) // ilan silinince sepet satırları bu indeksle bulunur
+}
+
+// ───────────────────────── Adres ve sipariş (karar #84) ─────────────────────────
+
+/// Teslimat adresi. Yalnız sahibi okur ve değiştirir; siparişe KOPYASI yazılır (sonradan değişse de sipariş değişmez).
+/// İl ve ilçe listeden (packages/shared/src/districts.ts), mahalle ve açık adres serbest. Kişi başına en çok 10 adres
+/// (`ADDRESS_LIMIT`, kullanıcı satırı kilitlenerek sayılır). En çok bir varsayılan: kısmi tekil indeks `Address_one_default`.
+/// Uzunluklar ve telefon biçimi migration'daki CHECK'lerde de var.
+model Address {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  userId       String   @db.Uuid
+  title        String // "Ev", "İş" (1–30)
+  fullName     String // alıcının adı soyadı (3–80)
+  phone        String // yalnız rakam: 05XXXXXXXXX (11 hane)
+  city         String // il adı (CITIES)
+  district     String // ilçe adı (DISTRICTS)
+  neighborhood String // mahalle (2–80)
+  line         String // cadde, sokak, bina ve daire no (5–250)
+  isDefault    Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+/// Paketin durumu (sipariş takibi ilerletir): sipariş verilince PLACED.
+enum PackageStatus {
+  PLACED
+  PREPARING
+  SHIPPED
+  DELIVERED
+  CANCELLED
+}
+
+/// Sipariş (karar #84). Bir sipariş satıcı başına bir paket içerir. Tutarlar, adres, fatura ve ödeme sipariş anındaki
+/// hâliyle KOPYALANIR: ilan, adres ya da fiyat sonradan değişse de sipariş değişmez. Gerçek ödeme yoktur: yalnız tarayıcıda
+/// doğrulanan test kartının markası, bankası ve son 4 hanesi saklanır; kart numarası sunucuya hiç gelmez.
+model Order {
+  id                 String   @id @default(uuid(7)) @db.Uuid
+  number             String   @unique // "SP-48213907": rastgele 8 hane (sıralı değil: sipariş hacmi sızmaz)
+  buyerId            String   @db.Uuid
+  itemsTotal         Decimal  @db.Decimal(12, 2)
+  shippingTotal      Decimal  @db.Decimal(12, 2)
+  total              Decimal  @db.Decimal(12, 2) // ürünler + kargo (peşin)
+  installments       Int // 1 = tek çekim
+  installmentTotal   Decimal  @db.Decimal(12, 2) // taksitle ödenecek toplam (vade farklı taksitte totalden büyük)
+  cardBrand          String? // VISA | MASTERCARD | TROY
+  cardBank           String? // ilk hanelerden tanınan banka adı (gösterim)
+  cardLast4          String
+  shippingAddress    Json // Address kopyası (title, fullName, phone, city, district, neighborhood, line)
+  billingAddress     Json // teslimatla aynıysa onun kopyası
+  invoice            Json? // kurumsal fatura: { companyName, taxNumber, taxOffice }
+  legalVersion       String // onaylanan Ön Bilgilendirme Formu ve Mesafeli Satış Sözleşmesi sürümü (LEGAL_VERSION)
+  preInfoAcceptedAt  DateTime
+  contractAcceptedAt DateTime
+  // İsteğin tek seferlik anahtarı: aynı anahtarla ikinci istek (çift tıklama, yeniden deneme) yeni sipariş açmaz
+  idempotencyKey     String   @db.Uuid
+  createdAt          DateTime @default(now())
+
+  buyer    User           @relation("OrderBuyer", fields: [buyerId], references: [id])
+  packages OrderPackage[]
+
+  @@unique([buyerId, idempotencyKey])
+  @@index([buyerId, createdAt(sort: Desc)])
+}
+
+/// Satıcı başına paket: kargo ve durum pakettedir (sipariş takibi satıcıya göre ilerletir).
+model OrderPackage {
+  id          String        @id @default(uuid(7)) @db.Uuid
+  orderId     String        @db.Uuid
+  sellerId    String        @db.Uuid
+  status      PackageStatus @default(PLACED)
+  itemsTotal  Decimal       @db.Decimal(12, 2)
+  shippingFee Decimal       @db.Decimal(12, 2) // alıcının ödediği kargo: ilan başına bir kez, satıcı öderse 0
+  shipBy      DateTime      @db.Date // en geç kargoya verilecek gün (3 iş günü, karar #77)
+  createdAt   DateTime      @default(now())
+
+  order  Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  seller User        @relation("PackageSeller", fields: [sellerId], references: [id])
+  items  OrderItem[]
+
+  @@index([orderId])
+  @@index([sellerId, createdAt(sort: Desc)])
+}
+
+/// Sipariş satırı: ilanın sipariş anındaki adı, fiyatı, durumu ve kargo ücreti. Adet 1–999 (CHECK `OrderItem_quantity`).
+model OrderItem {
+  id           String         @id @default(uuid(7)) @db.Uuid
+  packageId    String         @db.Uuid
+  listingId    String         @db.Uuid
+  listingNo    Int
+  title        String
+  condition    ItemCondition?
+  unitPrice    Decimal        @db.Decimal(12, 2)
+  quantity     Int
+  shippingFee  Decimal        @db.Decimal(8, 2) // bu ilan için alıcının ödediği kargo (0: satıcı öder)
+  coverPhotoId String?        @db.Uuid // sipariş anındaki kapak; fotoğraf silinirse arayüz boş kutu gösterir
+
+  package OrderPackage @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  listing Listing      @relation(fields: [listingId], references: [id])
+
+  @@index([packageId])
+  @@index([listingId])
 }
 
 // ───────────────────────── Soru ve cevap (karar #82) ─────────────────────────

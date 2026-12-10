@@ -1,0 +1,406 @@
+import { randomInt } from 'node:crypto';
+import { Injectable, Logger } from '@nestjs/common';
+import {
+  APPROVED_TEST_LAST4,
+  DELIVERY_BUSINESS_DAYS,
+  LEGAL_VERSION,
+  TEST_CARDS,
+  addBusinessDays,
+  cartInstallments,
+  effectiveMaxInstallments,
+  shippingSchedule,
+  type AddressSnapshot,
+  type CalendarDay,
+  type CardBrand,
+  type OrderDetail,
+  type PackageStatus,
+  type PlaceOrderData,
+  type PlaceOrderResponse,
+} from '@sepotto/shared';
+import type { Prisma } from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { ApiException } from '../common/api-exception.js';
+import type { AuthUser } from '../auth/decorators.js';
+import { PUBLIC_VISIBILITY_SELECT, isPubliclyVisible } from '../listings/listing-visibility.js';
+import { PHOTO_ORDER, photoUrl } from '../listings/listings.service.js';
+import { Mailer } from '../mail/mailer-base.js';
+import { BackgroundJobs } from '../common/background-jobs.js';
+
+/** Sipariş anında okunan ilan alanları (kilitlendikten SONRA okunur: stok ve fiyat güncel) */
+const LINE_SELECT = {
+  quantity: true,
+  listing: {
+    select: {
+      ...PUBLIC_VISIBILITY_SELECT,
+      category: {
+        select: {
+          isActive: true,
+          maxInstallments: true,
+          parent: { select: { isActive: true, maxInstallments: true } },
+        },
+      },
+      id: true,
+      number: true,
+      ownerId: true,
+      title: true,
+      price: true,
+      currency: true,
+      condition: true,
+      stock: true,
+      shippingPayer: true,
+      shippingFee: true,
+      photos: { orderBy: PHOTO_ORDER, take: 1, select: { id: true } },
+    },
+  },
+} satisfies Prisma.CartItemSelect;
+
+type Line = Prisma.CartItemGetPayload<{ select: typeof LINE_SELECT }>;
+
+const kurus = (d: Prisma.Decimal | null) => (d === null ? 0 : Math.round(d.toNumber() * 100));
+const money = (k: number) => (k / 100).toFixed(2);
+const pad = (n: number) => String(n).padStart(2, '0');
+const isoDay = (d: CalendarDay) => `${d.year}-${pad(d.month)}-${pad(d.day)}`;
+
+/**
+ * Sipariş (karar #84). GERÇEK ÖDEME YOKTUR: kart numarası sunucuya gelmez; gelen son 4 hane yalnız onaylanan test
+ * kartlarından biri olabilir. Sipariş tek işlemdir: kullanıcı satırı ve sepetteki ilanlar kilitlenir (`FOR UPDATE`), fiyat, adet ve
+ * stok kilitten SONRA okunur, toplam burada hesaplanır; istemcinin gördüğü toplamdan farklıysa sipariş oluşmaz. Aynı son ürüne
+ * aynı anda gelen iki siparişten ikincisi güncel stoğu görür (toplam değişti ya da sepet boş).
+ */
+@Injectable()
+export class OrdersService {
+  private readonly jobs = new BackgroundJobs(new Logger('Orders'));
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly mailer: Mailer,
+  ) {}
+
+  /** Testler için: arka planda süren e-postaların bitmesini bekler */
+  whenIdle(): Promise<void> {
+    return this.jobs.whenIdle();
+  }
+
+  async place(user: AuthUser, input: PlaceOrderData): Promise<PlaceOrderResponse> {
+    if (input.legalVersion !== LEGAL_VERSION) {
+      throw new ApiException(409, 'LEGAL_OUTDATED', 'Sözleşme metinleri güncellendi. Sayfayı yenileyip güncel metni onaylayın.');
+    }
+    const testCard = TEST_CARDS.find((c) => c.result === 'APPROVED' && c.number.endsWith(input.card.last4));
+    if (!APPROVED_TEST_LAST4.includes(input.card.last4) || !testCard || testCard.brand !== input.card.brand) {
+      throw new ApiException(422, 'CARD_NOT_ALLOWED', 'Bu tanıtım sitesinde yalnız test kartları geçer.');
+    }
+
+    const placed = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM "User" WHERE "id" = ${user.id}::uuid FOR UPDATE`;
+
+      // Çift tıklama / yeniden deneme: aynı anahtarla verilmiş sipariş varsa o döner
+      const done = await tx.order.findUnique({
+        where: {
+          buyerId_idempotencyKey: {
+            buyerId: user.id,
+            idempotencyKey: input.idempotencyKey,
+          },
+        },
+        select: { number: true },
+      });
+      if (done) return { number: done.number, mail: null };
+
+      const shipping = await this.ownAddress(tx, user.id, input.addressId);
+      const billing = input.billingAddressId ? await this.ownAddress(tx, user.id, input.billingAddressId) : shipping;
+
+      // Sepetteki ilanları kilitle (hep aynı sırayla: iki sipariş birbirini beklerken kilitlenmesin), sonra güncel hâlini oku
+      const ids = (
+        await tx.cartItem.findMany({
+          where: { userId: user.id },
+          select: { listingId: true },
+        })
+      ).map((r) => r.listingId);
+      if (ids.length) await tx.$queryRaw`SELECT 1 FROM "Listing" WHERE "id" = ANY(${ids}::uuid[]) ORDER BY "id" FOR UPDATE`;
+      const rows = await tx.cartItem.findMany({
+        where: { userId: user.id },
+        orderBy: [{ createdAt: 'asc' }, { listingId: 'asc' }],
+        select: LINE_SELECT,
+      });
+      const lines = rows
+        .filter((r) => buyable(r, user.id))
+        .map((r) => ({
+          row: r,
+          l: r.listing,
+          q: Math.min(r.quantity, r.listing.stock),
+        }));
+      if (!lines.length) throw new ApiException(409, 'CART_EMPTY', 'Sepetinizde satın alınabilecek ürün kalmadı.');
+
+      let items = 0;
+      let ship = 0;
+      for (const { l, q } of lines) {
+        items += kurus(l.price) * q;
+        if (l.shippingPayer === 'BUYER') ship += kurus(l.shippingFee); // ilan başına bir kez
+      }
+      const total = items + ship;
+      if (Math.round(input.expectedTotal * 100) !== total) {
+        throw new ApiException(
+          409,
+          'ORDER_TOTAL_CHANGED',
+          'Sepetinizdeki bir ürünün fiyatı ya da stoğu değişti. Yeni tutarı kontrol edip yeniden onaylayın.',
+        );
+      }
+
+      const plan = cartInstallments(
+        lines.map(({ l }) => ({
+          condition: l.condition,
+          maxInstallments: effectiveMaxInstallments(l.category?.maxInstallments, l.category?.parent?.maxInstallments),
+        })),
+        total / 100,
+      ).options.find((o) => o.count === input.installments);
+      if (!plan) throw new ApiException(409, 'INSTALLMENT_NOT_AVAILABLE', 'Bu taksit seçeneği sepetiniz için kullanılamıyor.');
+
+      // Stok: kilitli satırda koşullu düşüm (ham SQL: ilanın içerik sürümü ve updatedAt değişmez, karar #73)
+      for (const { l, q } of lines) {
+        const n = await tx.$executeRaw`UPDATE "Listing" SET "stock" = "stock" - ${q} WHERE "id" = ${l.id}::uuid AND "stock" >= ${q}`;
+        if (n !== 1) throw new ApiException(409, 'ORDER_TOTAL_CHANGED', 'Bir ürünün stoğu değişti. Sepetinizi kontrol edin.');
+      }
+
+      const now = new Date();
+      const { shipBy } = shippingSchedule(now);
+      const bySeller = new Map<string, typeof lines>();
+      for (const x of lines) bySeller.set(x.l.ownerId, [...(bySeller.get(x.l.ownerId) ?? []), x]);
+
+      const order = await tx.order.create({
+        data: {
+          number: await uniqueNumber(tx),
+          buyerId: user.id,
+          itemsTotal: money(items),
+          shippingTotal: money(ship),
+          total: money(total),
+          installments: plan.count,
+          installmentTotal: plan.total.toFixed(2),
+          cardBrand: input.card.brand,
+          cardBank: input.card.bank,
+          cardLast4: input.card.last4,
+          shippingAddress: shipping,
+          billingAddress: billing,
+          invoice: input.corporate ?? undefined,
+          legalVersion: input.legalVersion,
+          preInfoAcceptedAt: now,
+          contractAcceptedAt: now,
+          idempotencyKey: input.idempotencyKey,
+          packages: {
+            create: [...bySeller.entries()].map(([sellerId, xs]) => ({
+              sellerId,
+              itemsTotal: money(xs.reduce((a, { l, q }) => a + kurus(l.price) * q, 0)),
+              shippingFee: money(xs.reduce((a, { l }) => a + (l.shippingPayer === 'BUYER' ? kurus(l.shippingFee) : 0), 0)),
+              shipBy: new Date(Date.UTC(shipBy.year, shipBy.month - 1, shipBy.day)),
+              items: {
+                create: xs.map(({ l, q }) => ({
+                  listingId: l.id,
+                  listingNo: l.number,
+                  title: l.title,
+                  condition: l.condition,
+                  unitPrice: money(kurus(l.price)),
+                  quantity: q,
+                  shippingFee: money(l.shippingPayer === 'BUYER' ? kurus(l.shippingFee) : 0),
+                  coverPhotoId: l.photos[0]?.id ?? null,
+                })),
+              },
+            })),
+          },
+        },
+        select: { number: true },
+      });
+
+      // Satın alınan satırlar sepetten çıkar; satın alınamayanlar (tükenen, kapanan) yerinde kalır
+      await tx.cartItem.deleteMany({
+        where: {
+          userId: user.id,
+          listingId: { in: lines.map(({ l }) => l.id) },
+        },
+      });
+      const mail = orderMail(user, order.number, {
+        lines: lines.map(({ l, q }) => ({ title: l.title, quantity: q, amount: kurus(l.price) * q })),
+        ship,
+        total: plan.total,
+        installments: plan.count,
+        address: shipping,
+        legalVersion: input.legalVersion,
+      });
+      return { number: order.number, mail };
+    });
+    // Sipariş onayı ve sözleşmelerin siparişe özel özeti e-postayla (yasal metinlerdeki söz; yalnız YENİ siparişte). Gönderim
+    // siparişi bekletmez ve başarısızlığı siparişi geri almaz: arka planda, hata yalnız log'a.
+    if (placed.mail) {
+      const mail = placed.mail;
+      this.jobs.run(() => this.mailer.send(mail), 'Sipariş e-postası gönderilemedi');
+    }
+    return { number: placed.number };
+  }
+
+  /** Yalnız alıcısı görür; başkasının siparişi ve olmayan numara aynı 404 */
+  async detail(user: AuthUser, number: string): Promise<OrderDetail> {
+    const o = await this.prisma.order.findFirst({
+      where: { number, buyerId: user.id },
+      select: {
+        number: true,
+        createdAt: true,
+        itemsTotal: true,
+        shippingTotal: true,
+        total: true,
+        installments: true,
+        installmentTotal: true,
+        cardBrand: true,
+        cardBank: true,
+        cardLast4: true,
+        shippingAddress: true,
+        billingAddress: true,
+        invoice: true,
+        packages: {
+          orderBy: { createdAt: 'asc' },
+          select: {
+            status: true,
+            itemsTotal: true,
+            shippingFee: true,
+            shipBy: true,
+            seller: {
+              select: { firstName: true, lastName: true, sellerHandle: true },
+            },
+            items: {
+              orderBy: { id: 'asc' },
+              select: {
+                listingNo: true,
+                title: true,
+                condition: true,
+                unitPrice: true,
+                quantity: true,
+                coverPhotoId: true,
+              },
+            },
+          },
+        },
+      },
+    });
+    if (!o) throw new ApiException(404, 'ORDER_NOT_FOUND', 'Sipariş bulunamadı.');
+    return {
+      number: o.number,
+      createdAt: o.createdAt.toISOString(),
+      itemsTotal: o.itemsTotal.toNumber(),
+      shippingTotal: o.shippingTotal.toNumber(),
+      total: o.total.toNumber(),
+      installments: o.installments,
+      installmentTotal: o.installmentTotal.toNumber(),
+      card: {
+        brand: (o.cardBrand as CardBrand | null) ?? null,
+        bank: o.cardBank,
+        last4: o.cardLast4,
+      },
+      shippingAddress: o.shippingAddress as unknown as AddressSnapshot,
+      billingAddress: o.billingAddress as unknown as AddressSnapshot,
+      invoice: (o.invoice as OrderDetail['invoice']) ?? null,
+      packages: o.packages.map((p) => {
+        const shipBy = {
+          year: p.shipBy.getUTCFullYear(),
+          month: p.shipBy.getUTCMonth() + 1,
+          day: p.shipBy.getUTCDate(),
+        };
+        const first = p.seller.firstName.trim();
+        const initial = p.seller.lastName.trim().charAt(0).toLocaleUpperCase('tr');
+        return {
+          seller: {
+            handle: p.seller.sellerHandle,
+            displayName: initial ? `${first} ${initial}.` : first,
+          },
+          status: p.status as PackageStatus,
+          itemsTotal: p.itemsTotal.toNumber(),
+          shippingFee: p.shippingFee.toNumber(),
+          shipBy: isoDay(shipBy),
+          deliveryFrom: isoDay(addBusinessDays(shipBy, DELIVERY_BUSINESS_DAYS.min)),
+          deliveryTo: isoDay(addBusinessDays(shipBy, DELIVERY_BUSINESS_DAYS.max)),
+          items: p.items.map((i) => ({
+            listingNo: i.listingNo,
+            title: i.title,
+            condition: i.condition,
+            unitPrice: i.unitPrice.toNumber(),
+            quantity: i.quantity,
+            coverThumbUrl: i.coverPhotoId ? photoUrl(i.coverPhotoId, 'sm') : null,
+          })),
+        };
+      }),
+    };
+  }
+
+  /** Kullanıcının kendi adresinin kopyası; başkasınınki ya da olmayan: 404 */
+  private async ownAddress(tx: Prisma.TransactionClient, userId: string, id: string): Promise<AddressSnapshot> {
+    const a = await tx.address.findFirst({
+      where: { id, userId },
+      select: {
+        title: true,
+        fullName: true,
+        phone: true,
+        city: true,
+        district: true,
+        neighborhood: true,
+        line: true,
+      },
+    });
+    if (!a) throw new ApiException(404, 'ADDRESS_NOT_FOUND', 'Adres bulunamadı. Sayfayı yenileyip adresinizi yeniden seçin.');
+    return a;
+  }
+}
+
+/** Satın alınabilir: herkese açık, TL fiyatlı, stokta ve alıcının kendi ilanı değil */
+function buyable(r: Line, buyerId: string): boolean {
+  const l = r.listing;
+  return isPubliclyVisible(l) && l.currency === 'TRY' && l.price !== null && l.stock > 0 && l.ownerId !== buyerId;
+}
+
+/** "SP-" + rastgele 8 hane (sıralı değil). Çakışma olasılığı çok düşük; yine de denetlenir. */
+async function uniqueNumber(tx: Prisma.TransactionClient): Promise<string> {
+  for (;;) {
+    const n = `SP-${String(randomInt(10_000_000, 100_000_000))}`;
+    if (
+      !(await tx.order.findUnique({
+        where: { number: n },
+        select: { id: true },
+      }))
+    )
+      return n;
+  }
+}
+
+/** Sipariş onayı e-postası: düz metin; Ön Bilgilendirme Formu ve Mesafeli Satış Sözleşmesi'nin siparişe özel bilgileri ve sürümü */
+function orderMail(
+  user: AuthUser,
+  number: string,
+  o: {
+    lines: { title: string; quantity: number; amount: number }[];
+    ship: number;
+    total: number;
+    installments: number;
+    address: AddressSnapshot;
+    legalVersion: string;
+  },
+) {
+  const tlText = (k: number) => `${(k / 100).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} TL`;
+  const web = (process.env.WEB_URL ?? 'http://localhost:5173').replace(/\/+$/, '');
+  const a = o.address;
+  return {
+    to: user.email,
+    subject: `Siparişiniz alındı: ${number}`,
+    text: [
+      `Merhaba ${user.firstName},`,
+      '',
+      `${number} numaralı siparişiniz alındı. Satıcılar siparişinizi 3 iş günü içinde kargoya verir.`,
+      '',
+      ...o.lines.map((l) => `- ${l.title} × ${l.quantity}: ${tlText(l.amount)}`),
+      `Kargo: ${o.ship ? tlText(o.ship) : 'Ücretsiz'}`,
+      `Toplam: ${tlText(Math.round(o.total * 100))}${o.installments > 1 ? ` (${o.installments} taksit)` : ''}`,
+      '',
+      `Teslimat: ${a.fullName}, ${a.neighborhood} ${a.line}, ${a.district} / ${a.city}`,
+      '',
+      `Onayladığınız Ön Bilgilendirme Formu ve Mesafeli Satış Sözleşmesi (sürüm ${o.legalVersion}) bu siparişin bilgileriyle geçerlidir:`,
+      `${web}/on-bilgilendirme-formu`,
+      `${web}/mesafeli-satis-sozlesmesi`,
+      '',
+      `Siparişiniz: ${web}/siparis/${number}`,
+      'Bu bir tanıtım sitesidir; gerçek ödeme alınmaz.',
+    ].join('\n'),
+  };
+}

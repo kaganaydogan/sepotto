@@ -14,6 +14,7 @@ import { LEGAL_LINKS } from './layouts/legal-links'
  *   /eposta-dogrula#<token>                   → kayıt sonrası doğrulama (karar #62)
  *   /ilan-ver, /ilanlarim, /ilanlarim/:id/duzenle
  *   /satici/:handle → karar #81 (herkese açık satıcı sayfası)
+ *   /sepetim, /odeme, /siparis/:no
  *   /ilanlar (İlan Ara), /ilan/:no (İlan Detay)
  *   /yonetim/...  (AdminLayout: yalnız MODERATOR, ADMIN)
  *   /yonetim/kullanicilar/...  (RequireAuth roles=[ADMIN])
@@ -152,6 +153,18 @@ export const router = createBrowserRouter([
                 path: '/favorilerim',
                 handle: { plain: true },
                 lazy: () => import('@/features/favorites/favorites-page').then((m) => ({ Component: m.FavoritesPage })),
+              },
+              {
+                // Ödeme (karar #84): odak ekranı, sade üst şerit (site menüsü yok). Sepetim'deki onay bu sekmede taşınır.
+                path: '/odeme',
+                handle: { focus: true },
+                lazy: () => import('@/features/checkout/checkout-page').then((m) => ({ Component: m.CheckoutPage })),
+              },
+              {
+                // Sipariş alındı (karar #84): yalnız alıcısı açar
+                path: '/siparis/:no',
+                handle: { focus: true },
+                lazy: () => import('@/features/checkout/order-page').then((m) => ({ Component: m.OrderPage })),
               },
               {
                 // Profilim (karar #56): oturumdaki kullanıcının kendi profili; adreste kimlik yok

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { ItemCondition, ShippingPayer } from './listings.js';
+import type { CartInstallments } from './orders.js';
 
 /*
  * Sepet (karar #83). Sepet hesaba bağlıdır ve sunucuda durur (telefonda eklenen bilgisayarda görünür). Uçlar oturumdaki
@@ -88,6 +89,8 @@ export interface CartSummary {
   shippingTotal: number;
   total: number;
   sellerCount: number;
+  /** Ödeme sayfasının taksit seçenekleri: sepetteki kuralların en darı (karar #84), toplam üzerinden */
+  installments: CartInstallments;
 }
 
 export interface CartResponse {

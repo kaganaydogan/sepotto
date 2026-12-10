@@ -1,0 +1,473 @@
+/*
+ * Ödeme ve Sipariş alındı (karar #84). Tailwind sınıflarıyla
+ * yazılamayan parçalar: kartın 3B dönüşü, ışıltısı ve odak çerçevesi, fotoğrafın zemine erimesi, giriş ve ödeme animasyonları.
+ * Kullanıcının Windows'unda animasyonlar kapalı; istediği geçişler hareket azaltma ayarına bakmaz (karar #60).
+ */
+
+/* ── Kart: lacivert, ışığı yakalar; bilgiler kartın üstüne yazılır, güvenlik koduna geçince döner ── */
+.pay-card-wrap {
+  container-type: inline-size;
+  max-width: 19.5rem;
+}
+.pay-card {
+  position: relative;
+  aspect-ratio: 1.586;
+  --mx: 70%;
+  --my: 20%;
+}
+/* 3B yalnız dönerken açılır: dururken düz çizilir, yazı keskin kalır (3B katmandaki yazı tarayıcıda yumuşar) */
+.pay-card:not(.is-turning):not(.is-flipped) .pay-card-back,
+.pay-card:not(.is-turning).is-flipped .pay-card-front {
+  opacity: 0;
+  pointer-events: none;
+}
+.pay-card.is-turning {
+  transform-style: preserve-3d;
+  transition: transform 0.85s cubic-bezier(0.3, 0.7, 0.15, 1);
+  transform: perspective(1400px) rotateY(0deg);
+}
+.pay-card.is-turning.is-flipped {
+  transform: perspective(1400px) rotateY(180deg);
+}
+.pay-card.is-turning .pay-card-face {
+  backface-visibility: hidden;
+}
+.pay-card.is-turning .pay-card-back {
+  transform: rotateY(180deg);
+}
+.pay-card-face {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 4.6cqw;
+  color: #fff;
+  background-color: #16264a;
+  box-shadow:
+    0 14px 24px -16px rgb(10 24 40 / 0.6),
+    inset 0 0 0 1px rgb(255 255 255 / 0.07);
+  transition: box-shadow 0.4s;
+}
+.pay-card-wrap:hover .pay-card-face {
+  box-shadow:
+    0 24px 34px -20px rgb(10 24 40 / 0.6),
+    inset 0 0 0 1px rgb(255 255 255 / 0.1);
+}
+/* Işıltı 1: imleci izleyen yumuşak parıltı (dokunmatikte yok) */
+.pay-card-face::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at var(--mx) var(--my), rgb(255 255 255 / 0.16), transparent 42%);
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+@media (hover: hover) {
+  .pay-card-wrap:hover .pay-card-face::before {
+    opacity: 1;
+  }
+}
+/* Işıltı 2: banka tanınınca (ve sayfa açılınca) kartın üstünden bir ışık geçer */
+.pay-card-face::after {
+  content: '';
+  position: absolute;
+  inset: -20% -60%;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 38%, rgb(255 255 255 / 0.22) 48%, rgb(186 220 255 / 0.12) 52%, transparent 62%);
+  transform: translateX(-70%);
+}
+.pay-card.is-shining .pay-card-face::after {
+  animation: pay-card-shine 1.25s cubic-bezier(0.3, 0.6, 0.2, 1);
+}
+@keyframes pay-card-shine {
+  to {
+    transform: translateX(70%);
+  }
+}
+/* İnce çizgili doku: kartın sağ üstünde, düz zemini canlandırır (desen değil, kart baskısı gibi) */
+.pay-card-lines {
+  position: absolute;
+  right: -8cqw;
+  top: -10cqw;
+  width: 62cqw;
+  height: 62cqw;
+  border-radius: 50%;
+  pointer-events: none;
+  background: repeating-radial-gradient(circle, transparent 0 3.2cqw, rgb(255 255 255 / 0.045) 3.2cqw 3.4cqw);
+}
+.pay-card-bank {
+  position: absolute;
+  left: 7.5cqw;
+  top: 6.4cqw;
+  z-index: 1;
+  display: grid;
+  line-height: 1.15;
+}
+.pay-card-bank b {
+  font-size: 4.4cqw;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.pay-card-bank small {
+  font-size: 2.7cqw;
+  color: #a9b8cc;
+  letter-spacing: 0.04em;
+}
+.pay-card-bank.is-new b,
+.pay-card-bank.is-new small {
+  animation: pay-card-text 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes pay-card-text {
+  from {
+    opacity: 0;
+    transform: translateY(35%);
+  }
+}
+.pay-card-brand {
+  position: absolute;
+  right: 7cqw;
+  top: 6cqw;
+  z-index: 1;
+  font-size: 5.4cqw;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: -0.02em;
+}
+.pay-card-brand[data-brand='TROY'] {
+  font-style: normal;
+  letter-spacing: 0.05em;
+  font-size: 4.6cqw;
+}
+.pay-card-brand[data-brand='MASTERCARD'] {
+  display: flex;
+  font-style: normal;
+}
+.pay-card-brand[data-brand='MASTERCARD'] i {
+  width: 7cqw;
+  height: 7cqw;
+  border-radius: 50%;
+  background: #eb001b;
+}
+.pay-card-brand[data-brand='MASTERCARD'] i + i {
+  margin-left: -2.8cqw;
+  background: #f79e1b;
+  mix-blend-mode: screen;
+}
+.pay-card-back .pay-card-brand {
+  top: auto;
+  bottom: 6cqw;
+}
+.pay-card-chip {
+  position: absolute;
+  left: 7.5cqw;
+  top: 19cqw;
+  width: 12cqw;
+  height: 9cqw;
+  overflow: hidden;
+  border-radius: 1.6cqw;
+  background: #d9c27e;
+}
+.pay-card-chip::before,
+.pay-card-chip::after {
+  content: '';
+  position: absolute;
+  border: 1px solid rgb(80 60 10 / 0.35);
+}
+.pay-card-chip::before {
+  inset: 2.6cqw -1px;
+  border-inline: 0;
+}
+.pay-card-chip::after {
+  inset: -1px 4.2cqw;
+  border-block: 0;
+}
+.pay-card-nfc {
+  position: absolute;
+  left: 22cqw;
+  top: 20.5cqw;
+  width: 5.5cqw;
+  opacity: 0.7;
+}
+.pay-card-field {
+  position: absolute;
+  z-index: 2;
+  display: block;
+}
+.pay-card-field > span {
+  display: block;
+  margin-bottom: 0.8cqw;
+  font-size: 2.55cqw;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #c2ccd8;
+}
+.pay-card-field input {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #fff;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  caret-color: #ffc94d;
+}
+.pay-card-field input::placeholder {
+  color: #8e9bb0;
+}
+.pay-card-field[data-f='number'] {
+  left: 7.5cqw;
+  right: 7.5cqw;
+  top: 34cqw;
+}
+.pay-card-field[data-f='number'] input {
+  height: 9cqw;
+  font-size: 6.6cqw;
+  letter-spacing: 0.06em;
+}
+.pay-card-field[data-f='holder'] {
+  left: 7.5cqw;
+  right: 34cqw;
+  bottom: 5.5cqw;
+}
+.pay-card-field[data-f='holder'] input,
+.pay-card-field[data-f='expiry'] input {
+  height: 5.6cqw;
+  font-size: 3.9cqw;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.pay-card-field[data-f='expiry'] {
+  right: 7.5cqw;
+  bottom: 5.5cqw;
+  width: 20cqw;
+}
+.pay-card-stripe {
+  position: absolute;
+  inset-inline: 0;
+  top: 11cqw;
+  height: 14cqw;
+  background: #0b1424;
+}
+.pay-card-sign {
+  position: absolute;
+  left: 7.5cqw;
+  right: 7.5cqw;
+  top: 33cqw;
+  height: 11cqw;
+  display: flex;
+  gap: 3cqw;
+}
+.pay-card-sign::before {
+  content: '';
+  flex: 1;
+  border-radius: 1.2cqw;
+  background: repeating-linear-gradient(-45deg, #eef2f1 0 2px, #e2e8e6 2px 4px);
+}
+.pay-card-field[data-f='cvc'] {
+  position: static;
+  width: 20cqw;
+  padding: 1.2cqw 2.4cqw;
+  border-radius: 1.2cqw;
+  background: #fff;
+}
+.pay-card-field[data-f='cvc'] > span {
+  margin: 0;
+  font-size: 2.3cqw;
+  color: #5d7372;
+}
+.pay-card-field[data-f='cvc'] input {
+  height: 5.6cqw;
+  font-size: 4.4cqw;
+  letter-spacing: 0.12em;
+  color: #173533;
+  caret-color: #0b7271;
+}
+.pay-card-field[data-f='cvc'] input::placeholder {
+  color: #b7c3c1;
+}
+.pay-card-note {
+  position: absolute;
+  left: 7.5cqw;
+  right: 30cqw;
+  bottom: 6.5cqw;
+  font-size: 2.6cqw;
+  line-height: 1.45;
+  color: #a9b5c3;
+}
+/* Odaktaki alanın çevresinde kayan çerçeve */
+.pay-card-focus {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  border: 1.5px solid rgb(255 255 255 / 0.75);
+  border-radius: 1.6cqw;
+  opacity: 0;
+  transition:
+    left 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+    top 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+    width 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+    height 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.2s,
+    border-color 0.2s;
+}
+.pay-card-focus.is-bad {
+  border-color: #ffb4ab;
+}
+/* Yüksek Karşıtlık: kart sistem renklerine döner, alanlar yine okunur */
+@media (forced-colors: active) {
+  .pay-card-face {
+    border: 1px solid CanvasText;
+  }
+  .pay-card-focus {
+    border-color: Highlight;
+  }
+}
+
+/* ── Ödeme kutusu: kart solda, taksit sağda; kutu daralınca (tablet, telefon) alt alta ── */
+.pay-card-section {
+  container-type: inline-size;
+}
+.pay-box {
+  grid-template-columns: minmax(0, 19.5rem) minmax(15rem, 1fr);
+  align-items: start;
+}
+@container (max-width: 560px) {
+  .pay-box {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ── Taksit: seçili satırın vurgusu seçenekler arasında kayar ── */
+.pay-inst-ind {
+  position: absolute;
+  inset-inline: 0;
+  pointer-events: none;
+  background: var(--color-primary-soft, color-mix(in oklab, var(--color-primary) 9%, white));
+  box-shadow: inset 3px 0 0 var(--color-primary);
+  transition:
+    top 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+    height 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ── Sahne: sağda sayfa kenarına uzanan fotoğraf, sol kenarı gri zemine erir ── */
+.pay-photo {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  margin-bottom: -100svh;
+  overflow: hidden;
+}
+.pay-photo img,
+.order-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  mask-image: linear-gradient(90deg, transparent, #000 30%);
+  animation: pay-photo-in 1.1s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.pay-photo img {
+  object-position: 38% 50%;
+}
+.order-photo {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  overflow: hidden;
+}
+.order-photo img {
+  object-position: 46% 55%;
+  mask-image: linear-gradient(90deg, transparent, #000 26%);
+}
+@media (max-width: 1023px) {
+  .order-photo {
+    position: relative;
+    height: 18.75rem;
+  }
+  .order-photo img {
+    object-position: 50% 40%;
+    mask-image: linear-gradient(180deg, #000 55%, transparent);
+  }
+}
+@keyframes pay-photo-in {
+  from {
+    opacity: 0;
+    transform: scale(1.04);
+  }
+}
+
+/* ── Giriş: kutular sırayla yükselir; kart hafif yatık açıdan dönüp yerine oturur (sonunda düz, keskin) ── */
+.pay-rise {
+  animation: pay-rise 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--d, 0s);
+}
+@keyframes pay-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+.pay-card-enter {
+  animation: pay-card-enter 1s 0.25s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes pay-card-enter {
+  from {
+    opacity: 0;
+    transform: perspective(1200px) rotateX(22deg) translateY(28px) scale(0.95);
+  }
+}
+
+/* ── Ödeme düğmesi: doğrulanırken içinde bir çubuk dolar; onaylanınca yeşile döner ── */
+.pay-btn-fill {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 0;
+  background: rgb(255 255 255 / 0.18);
+  animation: pay-btn-fill 1.5s cubic-bezier(0.4, 0.1, 0.3, 1) forwards;
+}
+@keyframes pay-btn-fill {
+  to {
+    width: 100%;
+  }
+}
+.pay-btn-ok svg {
+  animation: pay-pop 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes pay-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+
+/* Adım çubuğu (Sepet → Adres ve ödeme → Onay): dolum ilk açılışta kayar */
+.pay-steps-fill {
+  transition: width 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.pay-steps-fill.is-growing {
+  animation: pay-steps-grow 1s 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes pay-steps-grow {
+  from {
+    width: 0;
+  }
+}
+
+/* Sipariş alındı: onay işareti çizilir */
+.order-check path {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  animation: order-check 0.5s 0.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes order-check {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.45s;
+}

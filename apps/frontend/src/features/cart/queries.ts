@@ -51,7 +51,7 @@ function isCart(b: unknown): b is CartResponse {
 const EMPTY: CartResponse = {
   lines: [],
   unavailable: [],
-  summary: { itemCount: 0, itemsTotal: 0, shippingTotal: 0, total: 0, sellerCount: 0 },
+  summary: { itemCount: 0, itemsTotal: 0, shippingTotal: 0, total: 0, sellerCount: 0, installments: { options: [], limitedBy: null } },
   limit: 50,
 }
 

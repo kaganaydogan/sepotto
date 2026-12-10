@@ -31,11 +31,14 @@ import { useAddToCartFlow } from './use-add-to-cart-flow'
 import { useGuestCartItems } from './guest-cart-store'
 import { CONSENT_DOCS, CheckoutConsent, NO_CONSENT, consentId, type ConsentState } from './checkout-consent'
 import { useCartActions, withRemoved } from './use-cart-actions'
+import { StepsBar } from '@/features/checkout/checkout-parts'
+import { saveCheckoutConsent } from '@/features/checkout/checkout-consent-store'
 import './cart.css'
 
 /*
- * Sepetim (`/sepetim`, karar #83). Satıcıya göre gruplar (kutu
- * değil başlık + ince çizgi), satır = fotoğraf · bilgi · adet · tutar; sağda yapışık sipariş özeti, telefonda altta toplam çubuğu.
+ * Sepetim (`/sepetim`, karar #83). Dolu
+ * sepet ödeme ve sipariş sayfalarıyla aynı dilde: gri zemin, satıcı başına çerçeveli kutu,
+ * satır = fotoğraf · bilgi · adet · tutar; sağda yapışık özet kutusu (üstünde adım çubuğu), telefonda altta toplam çubuğu.
  * Tutarlar sunucunun hesabıdır. Misafire sayfanın içinde giriş formu (girişten sonra sepet burada açılır); boş sepet bir çizim,
  * tek başlık ve "Göz at" düğmesi, altında tek bölüm "Keşfet" (önce favoriler, sonra en yeni ilanlar; tek tıkla ekleme). Açıklayıcı/eğitici metin yok (ürün kararı).
  */
@@ -60,23 +63,6 @@ function Title({ count }: { count?: number }) {
           <span className="ml-2.5 text-[0.9375rem] font-medium tracking-normal text-muted-foreground tabular-nums">{count} ürün</span>
         )}
       </h1>
-      {!!count && (
-        <ol
-          aria-label="Alışveriş adımları"
-          className="cart-steps hidden items-center gap-2.5 text-[0.8125rem] text-muted-foreground/80 sm:flex"
-        >
-          {['Sepet', 'Adres', 'Ödeme', 'Onay'].map((s, i) => (
-            <li
-              key={s}
-              aria-current={i === 0 ? 'step' : undefined}
-              className={cn('flex items-center gap-2.5', i === 0 && 'font-semibold text-foreground')}
-            >
-              {i === 0 && <span aria-hidden className="size-1.5 rounded-full bg-primary" />}
-              {s}
-            </li>
-          ))}
-        </ol>
-      )}
     </div>
   )
 }
@@ -209,6 +195,11 @@ function FullCart({ cart, actions }: { cart: CartResponse; actions: Actions }) {
     document.documentElement.dataset.paybar = ''
     return () => void delete document.documentElement.dataset.paybar
   }, [has])
+  // Dolu sepet gri zeminde (ödeme ve sipariş sayfalarıyla aynı dil, karar #84); boş ve misafir sepeti beyaz kalır
+  useEffect(() => {
+    document.documentElement.dataset.cartFull = ''
+    return () => void delete document.documentElement.dataset.cartFull
+  }, [])
 
   return (
     <>
@@ -253,8 +244,13 @@ function FullCart({ cart, actions }: { cart: CartResponse; actions: Actions }) {
             )
             const live = g.lines.length > 0
             return (
-              <section key={g.handle} aria-label={`${g.name} tarafından gönderilenler`} className={cn(gi > 0 && 'mt-9')}>
-                <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-foreground pb-3">
+              <section
+                key={g.handle}
+                aria-label={`${g.name} tarafından gönderilenler`}
+                className={cn('cart-rise overflow-hidden rounded-xl border bg-card', gi > 0 && 'mt-5')}
+                style={{ '--d': `${Math.min(gi, 4) * 0.07}s` } as React.CSSProperties}
+              >
+                <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b bg-muted/35 px-5 py-3.5 max-sm:px-4">
                   <h2 className="flex items-baseline gap-1.5 text-[0.9375rem] font-semibold">
                     <span className="font-normal text-muted-foreground">Satıcı</span>
                     <Link to={sellerHref(g.handle)} className="hover:text-primary">
@@ -276,7 +272,7 @@ function FullCart({ cart, actions }: { cart: CartResponse; actions: Actions }) {
                     </p>
                   )}
                 </div>
-                <ul>
+                <ul className="px-5 max-sm:px-4 [&>li:last-child]:border-b-0">
                   {items.map((it) =>
                     'gone' in it ? (
                       <li key={`g${it.gone.number}`} className="border-b">
@@ -431,7 +427,7 @@ function Unavailable({ cart }: { cart: CartResponse }) {
   const remove = useRemoveFromCart()
   const removeAll = useRemoveUnavailable()
   return (
-    <section aria-labelledby="cart-gone-h" className="mt-11">
+    <section aria-labelledby="cart-gone-h" className="mt-5 rounded-xl border bg-card px-5 pt-3.5 pb-4 max-sm:px-4">
       <div className="flex items-baseline justify-between border-b pb-3">
         <h2 id="cart-gone-h" className="text-[0.9375rem] font-semibold">
           Satın alınamayanlar ({cart.unavailable.length})
@@ -517,7 +513,9 @@ function useConsent(member: boolean) {
         box?.focus({ preventScroll: true })
         return
       }
-      toast.info('Adres ve ödeme adımı çok yakında açılıyor.', { id: 'checkout-soon' })
+      // Onay ödeme sayfasına taşınır (orada kutu yok, belgeler siparişe göre dolu açılır; karar #84)
+      saveCheckoutConsent()
+      void navigate('/odeme')
     },
   }
 }
@@ -525,45 +523,55 @@ function useConsent(member: boolean) {
 function Summary({ cart, consent }: { cart: CartResponse; consent: Consent }) {
   const s = cart.summary
   return (
-    <aside id="siparis-ozeti" aria-labelledby="cart-sum-h" className="scroll-mt-28 lg:sticky lg:top-28">
-      <h2 id="cart-sum-h" className="mb-4 text-xl font-semibold tracking-[-0.02em]">
-        Sipariş özeti
-      </h2>
-      <dl className="text-[0.9375rem] text-foreground/80">
-        <div className="flex justify-between py-1.5">
-          <dt>Ürünler ({s.itemCount})</dt>
-          <dd className="tabular-nums">{tl(s.itemsTotal)}</dd>
-        </div>
-        <div className="flex justify-between gap-3 py-1.5">
-          <dt>
-            Kargo
-            {s.sellerCount > 1 && (
-              <span className="block text-[0.78rem] text-muted-foreground">{s.sellerCount} satıcıdan ayrı paketler</span>
-            )}
-          </dt>
-          <dd className={cn('tabular-nums', !s.shippingTotal && 'text-success-strong')}>
-            {s.shippingTotal ? tl(s.shippingTotal) : 'Ücretsiz'}
-          </dd>
-        </div>
-        <div className="mt-3 flex items-baseline justify-between border-t border-foreground pt-4 text-foreground">
-          <dt className="font-semibold">Toplam</dt>
-          <dd>
-            <Odometer value={s.total} />
-          </dd>
-        </div>
-      </dl>
-      {consent.member && (
-        <div className="mt-5">
-          <CheckoutConsent value={consent.value} onChange={consent.set} showErrors={consent.showErrors} />
-        </div>
-      )}
-      <CheckoutButton className="mt-4 hidden h-13 w-full lg:flex" onClick={consent.checkout} />
+    <aside
+      id="siparis-ozeti"
+      aria-labelledby="cart-sum-h"
+      className="cart-rise scroll-mt-28 overflow-hidden rounded-xl border bg-card shadow-[0_26px_50px_-34px_rgb(16_40_38/0.4)] lg:sticky lg:top-28 max-lg:shadow-none"
+      style={{ '--d': '0.12s' } as React.CSSProperties}
+    >
+      <div className="border-b px-5 py-4 max-lg:hidden">
+        <StepsBar step={0} />
+      </div>
+      <div className="p-5 max-sm:p-4">
+        <h2 id="cart-sum-h" className="mb-4 text-[1.15rem] font-semibold tracking-[-0.02em]">
+          Sipariş özeti
+        </h2>
+        <dl className="text-[0.9375rem] text-foreground/80">
+          <div className="flex justify-between py-1.5">
+            <dt>Ürünler ({s.itemCount})</dt>
+            <dd className="tabular-nums">{tl(s.itemsTotal)}</dd>
+          </div>
+          <div className="flex justify-between gap-3 py-1.5">
+            <dt>
+              Kargo
+              {s.sellerCount > 1 && (
+                <span className="block text-[0.78rem] text-muted-foreground">{s.sellerCount} satıcıdan ayrı paketler</span>
+              )}
+            </dt>
+            <dd className={cn('tabular-nums', !s.shippingTotal && 'text-success-strong')}>
+              {s.shippingTotal ? tl(s.shippingTotal) : 'Ücretsiz'}
+            </dd>
+          </div>
+          <div className="mt-3 flex items-baseline justify-between border-t border-foreground pt-4 text-foreground">
+            <dt className="font-semibold">Toplam</dt>
+            <dd>
+              <Odometer value={s.total} />
+            </dd>
+          </div>
+        </dl>
+        {consent.member && (
+          <div className="mt-5">
+            <CheckoutConsent value={consent.value} onChange={consent.set} showErrors={consent.showErrors} />
+          </div>
+        )}
+        <CheckoutButton className="mt-4 hidden h-13 w-full lg:flex" onClick={consent.checkout} />
+      </div>
     </aside>
   )
 }
 
 /**
- * "Alışverişi tamamla": önce iki onay (`useConsent`); adres ve ödeme adımı sonra açılır, o güne kadar basınca nedenini söyler.
+ * "Alışverişi tamamla": önce iki onay (`useConsent`), sonra ödeme sayfası (`/odeme`).
  * Düğme hiç devre dışı olmaz: basınca eksik olanı gösterir (gri düğme nedenini söylemez).
  */
 function CheckoutButton({ className, onClick }: { className?: string; onClick: () => void }) {
