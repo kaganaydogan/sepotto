@@ -50,7 +50,7 @@
    Tarayıcıda http://localhost:5173 adresini aç; ana sayfa gelmeli ve deneme hesabıyla giriş yapılabilmeli.
    API ve veritabanı kontrolü: http://localhost:3000/api/v1/health
 
-   **E-postalar (geliştirme):** `.env`'de `SMTP_*` doluysa gerçek e-posta gider (karar #65); boşsa gönderilmez. Kayıt doğrulama ve Şifremi Unuttum bağlantıları `pnpm dev`
+   **E-postalar (geliştirme):** `.env`'de `SMTP_*` doluysa gerçek e-posta gider (karar #65); boşsa gönderilmez. Kayıt doğrulama ve Şifremi Unuttum bağlantıları ile sipariş e-postası `pnpm dev`
    çalışan terminale `[Mail]` başlığıyla yazdırılır; bağlantıyı oradan kopyalayıp tarayıcıda aç. Bu yalnız
    `.env` → `WEB_URL` yerel adresken (`localhost`) olur; sunucuda e-posta içeriği güvenlik gereği log'a yazılmaz.
 
@@ -80,7 +80,7 @@ sitede yoktur). Bu hesaplar ve şifre yalnız yerel denemeler içindir, canlıda
 | `pnpm test:ui` | Arayüz testleri (Playwright, kurulu Google Chrome ile). Kendi sunucularını 3100/5180'de açar, açık `pnpm dev`'e dokunmaz; aynı test veritabanını kullanır, kendi hesap ve ilanlarını kurup sonunda yalnız onları siler. Hata raporu: `pnpm --filter @sepotto/frontend exec playwright show-report` |
 | `pnpm typecheck` | Tip kontrolü |
 | `pnpm lint` | Kod kontrolü (oxlint) |
-| `pnpm db:migrate` | Şema değişikliğinden migration üretir ve uygular |
+| `pnpm db:migrate` | Prisma'nın etkileşimli migration komutu; Prisma 7'de istemciyi üretmez, migration yazımı için [docs/GELISTIRME-KURALLARI.md](docs/GELISTIRME-KURALLARI.md) › Backend › "Şema değişince" |
 | `pnpm db:deploy` | Bekleyen migration'ları uygular (yeni kurulum, sunucu) |
 | `pnpm db:seed` | Deneme verisini yükler (tekrar çalıştırmak güvenli) |
 | `pnpm db:demo` | Deneme ilanlarını kurar: `uye` hesabında İlanlarım'ın her sekmesi, `uye2`'de onay kuyruğu, ikisinde vitrini dolduran 18 fotoğraflı ilan (üçünde aynı fotoğraftan yakın plan kesitlerle 2–5 fotoğraf). `--sifirla` ile baştan kurar (ilan numaraları değişir) |

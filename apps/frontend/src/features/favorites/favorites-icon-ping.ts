@@ -1,7 +1,7 @@
 /**
  * Favoriye ekleme sunucuda onaylanınca üst menüdeki (telefonda alt çubuktaki) Favorilerim kalbi bir kez dolu kırmızı olup hafifçe
- * büyür, sonra kırmızı yumuşakça soluklaşarak normal hâline döner (~1,4 sn): "eklendi, burada duruyor". Kalıcı sayı ya da renk
- * yok (rozet okunmamış iş içindir: zil, sepet).
+ * büyür, sonra kırmızı yumuşakça soluklaşarak normal hâline döner (~1,4 sn): "eklendi, burada duruyor". Adedi kalbin
+ * üstündeki rozet gösterir (karar #85; `site-header.tsx` › FavoritesLink).
  *
  * Hız: React yeniden çizilmez, durum tutulmaz. Simge `data-favorites-icon` ile işaretlidir; tarayıcının animasyon arayüzü
  * (Web Animations) büyütmeyi ekran kartında yapar, bitince animasyon kendiliğinden kalkar. Art arda eklemede önceki iptal edilir,

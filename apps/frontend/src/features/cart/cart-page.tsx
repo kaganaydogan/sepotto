@@ -140,7 +140,7 @@ function MemberCart() {
       </div>
     )
   }
-  // Son ürün de kalkınca doğrudan boş sepet (izlerle boş bir sayfada beklenmez); geri alma boş sepetin üstünde kısa süre durur
+  // Son ürün de kalkınca doğrudan boş sepet (izlerle boş bir sayfada beklenmez); boş sepette "Geri al" izi gösterilmez (karar #85)
   if (!cart.lines.length && !cart.unavailable.length) return <EmptyCart actions={actions} />
   return <FullCart cart={cart} actions={actions} />
 }

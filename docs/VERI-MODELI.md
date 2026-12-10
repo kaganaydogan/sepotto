@@ -107,28 +107,40 @@ erDiagram
     Order {
         string number "SP- + rastgele 8 hane"
         uuid buyerId
+        decimal itemsTotal "ürünler toplamı"
+        decimal shippingTotal "kargo toplamı"
         decimal total "ürünler + kargo; sunucu hesaplar"
         int installments "1-12"
         decimal installmentTotal
+        string cardBrand "VISA | MASTERCARD"
+        string cardBank "tanıtım amaçlı banka adı (#84)"
         string cardLast4 "yalnız test kartı; kart no saklanmaz"
         json shippingAddress "adresin KOPYASI"
         json billingAddress
         json invoice "kurumsal fatura (isteğe bağlı)"
         string legalVersion "onaylanan sözleşme sürümü"
+        datetime preInfoAcceptedAt "Ön Bilgilendirme Formu onayı"
+        datetime contractAcceptedAt "Mesafeli Satış Sözleşmesi onayı"
         uuid idempotencyKey "alıcıyla tekil: çift tıklama tek sipariş"
     }
     OrderPackage {
         uuid orderId
         uuid sellerId
         enum status "PLACED, PREPARING, SHIPPED, DELIVERED, CANCELLED"
+        decimal itemsTotal
         decimal shippingFee "ilan başına bir kez"
         date shipBy "en geç kargo günü"
     }
     OrderItem {
+        uuid packageId
         uuid listingId
+        int listingNo "ilan no (kopya)"
         string title "sipariş anındaki ad"
+        enum condition "NEW | USED (kopya)"
         decimal unitPrice "sipariş anındaki fiyat"
         int quantity "1-999"
+        decimal shippingFee "satırın kargosu (kopya)"
+        uuid coverPhotoId "sipariş anındaki kapak fotoğrafı"
     }
     ListingQuestion {
         uuid listingId
