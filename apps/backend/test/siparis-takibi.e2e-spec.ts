@@ -13,6 +13,8 @@
  *   6. Kendiliğinden geçişler: kargodan 14 gün sonra teslim, 3 iş günü yanıtlanmayan iade onayı.
  *   7. "Satıcı zamanında kargoya vermedi" yalnız son gün geçince.
  *   8. Aynı pakete aynı anda alıcı iptali ve satıcı kargosu: yalnız biri olur, stok bir kez döner.
+ *   9. Süre kullanıcı işleminde de geçerli: tarama gelmeden süresi dolan iade reddedilemez (kendiliğinden onaylanır,
+ *      stok bir kez döner); kargodan 14 gün sonra basılan "Teslim aldım" teslim anını ileri taşımaz.
  */
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -158,7 +160,8 @@ describe('Karar #86 · Siparişlerim ve Satışlarım (e2e)', () => {
   /** Alıcı ilanları sepete koyup sipariş verir; tek paketin kimliği ve sipariş no döner */
   async function order(lines: { number: number; quantity?: number }[]) {
     for (const l of lines) await as('alici').post(`/api/v1/my/cart/items/${l.number}`, { quantity: l.quantity ?? 1 }).expect(200);
-    const total = ((await as('alici').get('/api/v1/my/cart').expect(200)).body as { summary: { total: number } }).summary.total;
+    const { total, contentKey } = ((await as('alici').get('/api/v1/my/cart').expect(200)).body as { summary: { total: number; contentKey: string } })
+      .summary;
     const { number } = (
       await as('alici')
         .post('/api/v1/my/orders', {
@@ -170,6 +173,7 @@ describe('Karar #86 · Siparişlerim ve Satışlarım (e2e)', () => {
           acceptPreInfo: true,
           acceptContract: true,
           expectedTotal: total,
+          cartKey: contentKey,
         })
         .expect(201)
     ).body as { number: string };
@@ -321,7 +325,9 @@ describe('Karar #86 · Siparişlerim ve Satışlarım (e2e)', () => {
     expect((await detail(mixed.number)).packages[0].status).toBe('RETURNED');
     expect(await stockOf(mixed.listings[0].id)).toBe(1);
     expect(await stockOf(mixed.listings[1].id)).toBe(1);
-    await as('satici').post(`/api/v1/my/sales/${mixed.id}/return/approve`).expect(409);
+    // İkinci onay sonucu değiştirmez (aynı sonuç: 204), stok ikinci kez artmaz
+    await as('satici').post(`/api/v1/my/sales/${mixed.id}/return/approve`).expect(204);
+    expect(await stockOf(mixed.listings[0].id)).toBe(1);
   });
 
   it('6. kendiliğinden geçişler: kargodan 14 gün sonra teslim, 3 iş günü yanıtsız iade onayı', async () => {
@@ -375,5 +381,36 @@ describe('Karar #86 · Siparişlerim ve Satışlarım (e2e)', () => {
     const status = (await detail(o.number)).packages[0].status;
     expect(status).toBe(cancel.status === 204 ? 'CANCELLED' : 'SHIPPED');
     expect(await stockOf(l.id)).toBe(cancel.status === 204 ? 1 : 0);
+  });
+
+  it('9. süre kullanıcı işleminde de geçerli: süresi dolan iade reddedilemez; geç "Teslim aldım" teslim anını taşımaz', async () => {
+    const l = await listing({ stock: 1 });
+    const o = await order([{ number: l.number }]);
+    await as('satici').post(`/api/v1/my/sales/${o.id}/ship`, SHIP).expect(204);
+    await as('alici').post(`/api/v1/my/orders/packages/${o.id}/deliver`).expect(204);
+    await as('alici').post(`/api/v1/my/orders/packages/${o.id}/return`, { reason: 'CHANGED_MIND' }).expect(204);
+    // İstek 10 gün önce yapılmış olsun (3 iş günü çoktan geçti); tarama henüz çalışmadı
+    await prisma.orderPackage.update({ where: { id: o.id }, data: { returnRequestedAt: new Date(Date.now() - 10 * DAY) } });
+    const rejected = await as('satici').post(`/api/v1/my/sales/${o.id}/return/reject`, { reason: 'Ürün kullanılmış geldi' }).expect(409);
+    expect(rejected.body.code).toBe('RETURN_AUTO_APPROVED');
+    const p = (await detail(o.number)).packages[0];
+    expect(p).toMatchObject({ status: 'RETURNED', returnRequest: { rejectedAt: null } });
+    expect(p.events.at(-1)).toMatchObject({ status: 'RETURNED', actor: 'SYSTEM' });
+    expect(await stockOf(l.id)).toBe(1);
+    // Onaylamak ise sorun değil (sonuç aynı), stok yine bir kez
+    await as('satici').post(`/api/v1/my/sales/${o.id}/return/approve`).expect(204);
+    expect(await stockOf(l.id)).toBe(1);
+
+    // Kargodan 15 gün sonra "Teslim aldım": teslim anı kargo + 14 gün (iade süresi ileri kaymaz)
+    const l2 = await listing({ stock: 1 });
+    const o2 = await order([{ number: l2.number }]);
+    await as('satici').post(`/api/v1/my/sales/${o2.id}/ship`, SHIP).expect(204);
+    const shippedAt = new Date(Date.now() - 15 * DAY);
+    await prisma.orderPackage.update({ where: { id: o2.id }, data: { shippedAt } });
+    await as('alici').post(`/api/v1/my/orders/packages/${o2.id}/deliver`).expect(204);
+    const p2 = (await detail(o2.number)).packages[0];
+    expect(p2).toMatchObject({ status: 'DELIVERED', deliveredAt: new Date(shippedAt.getTime() + 14 * DAY).toISOString() });
+    // (kargo anı testte geriye alındı: olay sırasına değil olayın kendisine bakılır)
+    expect(p2.events.find((e) => e.status === 'DELIVERED')).toMatchObject({ actor: 'SYSTEM' });
   });
 });

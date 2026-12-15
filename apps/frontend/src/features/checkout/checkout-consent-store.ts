@@ -5,20 +5,24 @@ import { LEGAL_VERSION } from '@sepotto/shared'
  * sayfasında onay kutusu yok, belgeler orada siparişe göre doldurulmuş hâliyle açılır. Onay bu sekmede (`sessionStorage`) ve
  * metin sürümüyle tutulur; sürüm değişmişse ya da sekme kapanmışsa yeniden Sepetim'de onaylanır. Sunucu da onayı ve sürümü
  * siparişle birlikte zorunlu tutar ve kaydeder.
+ * Onay onu veren kullanıcıya bağlıdır: aynı sekmede başka hesaba geçilince geçmez, kullanıcı değişince
+ * `lib/query-client.ts` onu siler.
  */
 const KEY = 'sepotto:checkout-consent'
 
-export function saveCheckoutConsent() {
+const value = (userId: string) => `${userId}|${LEGAL_VERSION}`
+
+export function saveCheckoutConsent(userId: string) {
   try {
-    sessionStorage.setItem(KEY, LEGAL_VERSION)
+    sessionStorage.setItem(KEY, value(userId))
   } catch {
     /* depolama kapalıysa ödeme sayfası yeniden onay ister */
   }
 }
 
-export function hasCheckoutConsent(): boolean {
+export function hasCheckoutConsent(userId: string | undefined): boolean {
   try {
-    return sessionStorage.getItem(KEY) === LEGAL_VERSION
+    return !!userId && sessionStorage.getItem(KEY) === value(userId)
   } catch {
     return false
   }

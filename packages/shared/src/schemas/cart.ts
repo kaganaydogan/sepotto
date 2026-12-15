@@ -89,6 +89,8 @@ export interface CartSummary {
   shippingTotal: number;
   total: number;
   sellerCount: number;
+  /** Satın alınabilir satırların içerik anahtarı: ödeme isteği bunu geri yollar, sepet içeriği değiştiyse sipariş açılmaz (toplam aynı olsa da) */
+  contentKey: string;
   /** Ödeme sayfasının taksit seçenekleri: sepetteki kuralların en darı (karar #84), toplam üzerinden */
   installments: CartInstallments;
 }

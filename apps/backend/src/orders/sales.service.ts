@@ -13,9 +13,10 @@ import {
 } from '@sepotto/shared';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { ApiException } from '../common/api-exception.js';
 import type { AuthUser } from '../auth/decorators.js';
-import { lockPackage, packageNotFound, transition, type LockedPackage } from './package-workflow.js';
-import { PACKAGE_CORE_SELECT, foldedSql, likePattern, packageCoreView } from './package-view.js';
+import { catchUpPackage, lockPackage, packageNotFound, transition, type LockedPackage } from './package-workflow.js';
+import { PACKAGE_CORE_SELECT, PAID_SHARE_SELECT, foldedSql, likePattern, packageCoreView, paidShares } from './package-view.js';
 import { OrderSweeper } from './order-sweeper.service.js';
 
 const statusArray = (s: readonly string[]) => Prisma.sql`ARRAY[${Prisma.join(s)}]::"PackageStatus"[]`;
@@ -75,7 +76,7 @@ export class SalesService {
 
     const rows = await this.prisma.orderPackage.findMany({
       where: { id: { in: ids.map((r) => r.id) } },
-      select: { ...PACKAGE_CORE_SELECT, order: { select: { number: true, createdAt: true, shippingAddress: true } } },
+      select: { ...PACKAGE_CORE_SELECT, order: { select: { number: true, createdAt: true, shippingAddress: true, ...PAID_SHARE_SELECT } } },
     });
     const byId = new Map(rows.map((r) => [r.id, r]));
     const { dueToday, overdue, ...tabCounts } = counts;
@@ -86,7 +87,7 @@ export class SalesService {
         const a = p.order.shippingAddress as Record<string, string | undefined>;
         return [
           {
-            ...packageCoreView(p),
+            ...packageCoreView(p, paidShares(p.order).get(p.id) ?? p.itemsTotal.toNumber() + p.shippingFee.toNumber()),
             orderNumber: p.order.number,
             createdAt: p.order.createdAt.toISOString(),
             // Yalnız bu alanlar: adres kopyasındaki telefon satıcıya GİTMEZ
@@ -146,6 +147,7 @@ export class SalesService {
 
   approveReturn(user: AuthUser, id: string): Promise<void> {
     return this.own(user, id, async (tx, p) => {
+      if (p.status === 'RETURNED') return; // süre dolup kendiliğinden onaylandı: sonuç aynı
       const now = new Date();
       await transition(tx, p, { action: 'APPROVE_RETURN', actor: 'SELLER', actorId: user.id, at: now, data: { returnedAt: now } });
     });
@@ -154,6 +156,9 @@ export class SalesService {
   /** Reddedince paket Teslim edildi'ye döner; gerekçe alıcıya gösterilir, aynı paket yeniden iade istenemez */
   rejectReturn(user: AuthUser, id: string, input: RejectReturnData): Promise<void> {
     return this.own(user, id, async (tx, p) => {
+      if (p.status === 'RETURNED' && p.returnRequestedAt) {
+        throw new ApiException(409, 'RETURN_AUTO_APPROVED', 'Yanıt süresi dolduğu için iade kendiliğinden onaylandı; artık reddedilemez.');
+      }
       const now = new Date();
       await transition(tx, p, {
         action: 'REJECT_RETURN',
@@ -167,7 +172,9 @@ export class SalesService {
   }
 
   /** Paketi kilitler; satıcısı değilse 404 */
-  private own(user: AuthUser, id: string, work: (tx: Prisma.TransactionClient, p: LockedPackage) => Promise<void>): Promise<void> {
+  private async own(user: AuthUser, id: string, work: (tx: Prisma.TransactionClient, p: LockedPackage) => Promise<void>): Promise<void> {
+    // Önce vakti gelmiş kendiliğinden geçiş (ayrı işlem): süresi dolan iade reddedilemez, geç "Teslim aldım" süreyi uzatmaz
+    await catchUpPackage(this.prisma, id);
     return this.prisma.$transaction(async (tx) => {
       const p = await lockPackage(tx, id);
       if (!p || p.sellerId !== user.id) throw packageNotFound();

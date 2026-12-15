@@ -32,7 +32,7 @@ async function buy(a: APIRequestContext, listingNo: number): Promise<string> {
   for (const n of [...cart.lines.map((l) => l.number), ...cart.unavailable.map((u) => u.number)])
     await a.delete(`/api/v1/my/cart/items/${n}`)
   await a.post(`/api/v1/my/cart/items/${listingNo}`, { data: { quantity: 1 } })
-  const total = ((await (await a.get('/api/v1/my/cart')).json()) as CartResponse).summary.total
+  const { total, contentKey } = ((await (await a.get('/api/v1/my/cart')).json()) as CartResponse).summary
   const r = await a.post('/api/v1/my/orders', {
     data: {
       idempotencyKey: crypto.randomUUID(),
@@ -43,6 +43,7 @@ async function buy(a: APIRequestContext, listingNo: number): Promise<string> {
       acceptPreInfo: true,
       acceptContract: true,
       expectedTotal: total,
+      cartKey: contentKey,
     },
   })
   expect(r.status()).toBe(201)

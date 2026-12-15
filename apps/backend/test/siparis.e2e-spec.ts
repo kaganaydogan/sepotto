@@ -14,6 +14,7 @@
  *   7. Son ürüne aynı anda iki sipariş: yalnız biri alır, stok eksiye düşmez.
  *   8. Sipariş yalnız alıcısına açılır; başkasına ve olmayan numaraya aynı 404. Başka hesabın adresiyle sipariş verilemez.
  *   9. Sipariş e-postası yalnız yeni siparişte gider (tekrar istekte gitmez).
+ *  10. Toplam aynı kalsa da sepet içeriği değiştiyse (başka sekmede ürün değişti) sipariş açılmaz; stok ve sepet değişmez.
  */
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -93,7 +94,7 @@ describe('Karar #84 · Adres ve sipariş (e2e)', () => {
     prisma = app.get(PrismaService);
     orders = app.get(OrdersService);
     const passwordHash = await hashPassword(PASSWORD);
-    for (const name of ['satici', 'satici2', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8', 'yaris1', 'yaris2', 'baska']) {
+    for (const name of ['satici', 'satici2', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8', 'a9', 'yaris1', 'yaris2', 'baska']) {
       const u = await prisma.user.create({
         data: { email: testEmail(name), passwordHash, firstName: 'Test', lastName: name, role: 'MEMBER', status: 'ACTIVE' },
         select: { id: true },
@@ -146,7 +147,9 @@ describe('Karar #84 · Adres ve sipariş (e2e)', () => {
     ).body as Address;
   const cart = async (who: string) => (await as(who).get('/api/v1/my/cart').expect(200)).body as CartResponse;
   const addToCart = (who: string, no: number, quantity = 1) => as(who).post(`/api/v1/my/cart/items/${no}`, { quantity }).expect(200);
-  const orderBody = (addressId: string, expectedTotal: number, extra: object = {}) => ({
+  /** Sipariş isteği: ekrandaki sepetin içerik anahtarı alıcının o anki sepetinden */
+  const orderBody = async (who: string, addressId: string, expectedTotal: number, extra: object = {}) => ({
+    cartKey: (await cart(who)).summary.contentKey,
     idempotencyKey: randomUUID(),
     addressId,
     installments: 1,
@@ -233,7 +236,7 @@ describe('Karar #84 · Adres ve sipariş (e2e)', () => {
     const c = await cart('a2');
     expect(c.summary.total).toBe(640); // 2 × 250 + 100 + kargo 40 (ilan başına bir kez)
 
-    const { number } = (await as('a2').post('/api/v1/my/orders', orderBody(a.id, 640)).expect(201)).body as { number: string };
+    const { number } = (await as('a2').post('/api/v1/my/orders', await orderBody('a2', a.id, 640)).expect(201)).body as { number: string };
     expect(number).toMatch(/^SP-\d{8}$/);
     expect((await prisma.listing.findUnique({ where: { id: l1.id }, select: { stock: true } }))?.stock).toBe(2);
     expect((await prisma.listing.findUnique({ where: { id: l2.id }, select: { stock: true } }))?.stock).toBe(0);
@@ -260,10 +263,10 @@ describe('Karar #84 · Adres ve sipariş (e2e)', () => {
     const a = await addAddress('a3');
     const l = await listing({ price: 120 });
     await addToCart('a3', l.number);
-    const changed = await as('a3').post('/api/v1/my/orders', orderBody(a.id, 100)).expect(409);
+    const changed = await as('a3').post('/api/v1/my/orders', await orderBody('a3', a.id, 100)).expect(409);
     expect(changed.body.code).toBe('ORDER_TOTAL_CHANGED');
     await as('a3')
-      .post('/api/v1/my/orders', { ...orderBody(a.id, 120), price: 1 })
+      .post('/api/v1/my/orders', { ...await orderBody('a3', a.id, 120), price: 1 })
       .expect(400);
     expect(await prisma.order.count({ where: { buyerId: userId.a3 } })).toBe(0);
     expect((await prisma.listing.findUnique({ where: { id: l.id }, select: { stock: true } }))?.stock).toBe(5);
@@ -274,18 +277,18 @@ describe('Karar #84 · Adres ve sipariş (e2e)', () => {
     const l = await listing();
     await addToCart('a4', l.number);
     const real = await as('a4')
-      .post('/api/v1/my/orders', orderBody(a.id, 100, { card: { brand: 'VISA', bank: null, last4: '1234' } }))
+      .post('/api/v1/my/orders', await orderBody('a4', a.id, 100, { card: { brand: 'VISA', bank: null, last4: '1234' } }))
       .expect(422);
     expect(real.body.code).toBe('CARD_NOT_ALLOWED');
     await as('a4')
-      .post('/api/v1/my/orders', orderBody(a.id, 100, { card: { brand: 'MASTERCARD', bank: null, last4: '4242' } }))
+      .post('/api/v1/my/orders', await orderBody('a4', a.id, 100, { card: { brand: 'MASTERCARD', bank: null, last4: '4242' } }))
       .expect(422);
     // Reddedilen test kartı da geçmez (tarayıcıda durur; sunucuya gelirse yine ret)
     await as('a4')
-      .post('/api/v1/my/orders', orderBody(a.id, 100, { card: { brand: 'VISA', bank: null, last4: '0002' } }))
+      .post('/api/v1/my/orders', await orderBody('a4', a.id, 100, { card: { brand: 'VISA', bank: null, last4: '0002' } }))
       .expect(422);
     await as('a4')
-      .post('/api/v1/my/orders', orderBody(a.id, 100, { card: { brand: 'VISA', bank: null, last4: '4242', number: '4242424242424242' } }))
+      .post('/api/v1/my/orders', await orderBody('a4', a.id, 100, { card: { brand: 'VISA', bank: null, last4: '4242', number: '4242424242424242' } }))
       .expect(400);
     expect(await prisma.order.count({ where: { buyerId: userId.a4 } })).toBe(0);
   });
@@ -300,7 +303,7 @@ describe('Karar #84 · Adres ve sipariş (e2e)', () => {
     expect(
       (
         await as('a5')
-          .post('/api/v1/my/orders', orderBody(a.id, 300, { installments: 6 }))
+          .post('/api/v1/my/orders', await orderBody('a5', a.id, 300, { installments: 6 }))
           .expect(409)
       ).body.code,
     ).toBe('INSTALLMENT_NOT_AVAILABLE');
@@ -312,7 +315,7 @@ describe('Karar #84 · Adres ve sipariş (e2e)', () => {
     expect(six.interestFree).toBe(false);
     const { number } = (
       await as('a5')
-        .post('/api/v1/my/orders', orderBody(a.id, 1000, { installments: 6 }))
+        .post('/api/v1/my/orders', await orderBody('a5', a.id, 1000, { installments: 6 }))
         .expect(201)
     ).body as {
       number: string;
@@ -330,20 +333,20 @@ describe('Karar #84 · Adres ve sipariş (e2e)', () => {
     const l = await listing();
     await addToCart('a6', l.number);
     await as('a6')
-      .post('/api/v1/my/orders', orderBody(a.id, 100, { acceptContract: false }))
+      .post('/api/v1/my/orders', await orderBody('a6', a.id, 100, { acceptContract: false }))
       .expect(400);
     await as('a6')
-      .post('/api/v1/my/orders', orderBody(a.id, 100, { acceptPreInfo: false }))
+      .post('/api/v1/my/orders', await orderBody('a6', a.id, 100, { acceptPreInfo: false }))
       .expect(400);
     expect(
       (
         await as('a6')
-          .post('/api/v1/my/orders', orderBody(a.id, 100, { legalVersion: '2000-01-01' }))
+          .post('/api/v1/my/orders', await orderBody('a6', a.id, 100, { legalVersion: '2000-01-01' }))
           .expect(409)
       ).body.code,
     ).toBe('LEGAL_OUTDATED');
     const before = mailer.sent.length;
-    const body = orderBody(a.id, 100);
+    const body = await orderBody('a6', a.id, 100);
     const first = (await as('a6').post('/api/v1/my/orders', body).expect(201)).body as { number: string };
     const again = (await as('a6').post('/api/v1/my/orders', body).expect(201)).body as { number: string };
     expect(again.number).toBe(first.number);
@@ -367,8 +370,8 @@ describe('Karar #84 · Adres ve sipariş (e2e)', () => {
     await addToCart('yaris1', l.number);
     await addToCart('yaris2', l.number);
     const [r1, r2] = await Promise.all([
-      as('yaris1').post('/api/v1/my/orders', orderBody(a1.id, 100)),
-      as('yaris2').post('/api/v1/my/orders', orderBody(a2.id, 100)),
+      as('yaris1').post('/api/v1/my/orders', await orderBody('yaris1', a1.id, 100)),
+      as('yaris2').post('/api/v1/my/orders', await orderBody('yaris2', a2.id, 100)),
     ]);
     expect([r1.status, r2.status].sort((x, y) => x - y)).toEqual([201, 409]);
     expect((await prisma.listing.findUnique({ where: { id: l.id }, select: { stock: true } }))?.stock).toBe(0);
@@ -380,8 +383,8 @@ describe('Karar #84 · Adres ve sipariş (e2e)', () => {
     const other = await addAddress('baska');
     const l = await listing();
     await addToCart('a7', l.number);
-    expect((await as('a7').post('/api/v1/my/orders', orderBody(other.id, 100)).expect(404)).body.code).toBe('ADDRESS_NOT_FOUND');
-    const { number } = (await as('a7').post('/api/v1/my/orders', orderBody(own.id, 100)).expect(201)).body as { number: string };
+    expect((await as('a7').post('/api/v1/my/orders', await orderBody('a7', other.id, 100)).expect(404)).body.code).toBe('ADDRESS_NOT_FOUND');
+    const { number } = (await as('a7').post('/api/v1/my/orders', await orderBody('a7', own.id, 100)).expect(201)).body as { number: string };
     const theirs = await as('baska').get(`/api/v1/my/orders/${number}`).expect(404);
     const missing = await as('baska').get('/api/v1/my/orders/SP-00000000').expect(404);
     expect(theirs.body.code).toBe(missing.body.code);
@@ -392,11 +395,38 @@ describe('Karar #84 · Adres ve sipariş (e2e)', () => {
 
   it('9. boş ya da yalnız satın alınamayan sepet: sipariş yok; kendi ilanı satın alınamaz', async () => {
     const a = await addAddress('a8');
-    expect((await as('a8').post('/api/v1/my/orders', orderBody(a.id, 0)).expect(409)).body.code).toBe('CART_EMPTY');
+    expect((await as('a8').post('/api/v1/my/orders', await orderBody('a8', a.id, 0)).expect(409)).body.code).toBe('CART_EMPTY');
     const l = await listing({ stock: 1 });
     await addToCart('a8', l.number);
     await prisma.listing.update({ where: { id: l.id }, data: { status: 'INACTIVE' } });
-    expect((await as('a8').post('/api/v1/my/orders', orderBody(a.id, 100)).expect(409)).body.code).toBe('CART_EMPTY');
+    expect((await as('a8').post('/api/v1/my/orders', await orderBody('a8', a.id, 100)).expect(409)).body.code).toBe('CART_EMPTY');
     expect(await prisma.cartItem.count({ where: { userId: userId.a8 } })).toBe(1);
+  });
+
+  it('10. aynı toplamlı farklı sepet: ekrandaki içerik değiştiyse sipariş yok, stok ve sepet olduğu gibi', async () => {
+    const a = await addAddress('a9');
+    const phone = await listing({ price: 1000, stock: 1 });
+    const laptop = await listing({ price: 1000, stock: 1 });
+    await addToCart('a9', phone.number);
+    const seen = await orderBody('a9', a.id, 1000); // ödeme sayfası telefonla açıldı
+    // Başka sekmede telefon çıkarıldı, aynı fiyatlı bilgisayar eklendi: toplam yine 1.000 TL
+    await as('a9').del(`/api/v1/my/cart/items/${phone.number}`).expect(204);
+    await addToCart('a9', laptop.number);
+    expect((await cart('a9')).summary.total).toBe(1000);
+    const res = await as('a9').post('/api/v1/my/orders', seen).expect(409);
+    expect(res.body.code).toBe('ORDER_TOTAL_CHANGED');
+    expect(await prisma.order.count({ where: { buyerId: userId.a9 } })).toBe(0);
+    expect((await prisma.listing.findUniqueOrThrow({ where: { id: laptop.id }, select: { stock: true } })).stock).toBe(1);
+    expect((await cart('a9')).lines.map((l) => l.number)).toEqual([laptop.number]);
+    // Aynı ürün, farklı adet de içerik değişikliğidir
+    const two = await listing({ price: 500, stock: 3 });
+    await as('a9').del(`/api/v1/my/cart/items/${laptop.number}`).expect(204);
+    await addToCart('a9', two.number, 2);
+    const seenTwo = await orderBody('a9', a.id, 1000);
+    await as('a9').patch(`/api/v1/my/cart/items/${two.number}`, { quantity: 1 }).expect(200);
+    await addToCart('a9', (await listing({ price: 500, stock: 1 })).number);
+    expect((await as('a9').post('/api/v1/my/orders', seenTwo).expect(409)).body.code).toBe('ORDER_TOTAL_CHANGED');
+    // Güncel anahtarla sipariş verilir
+    await as('a9').post('/api/v1/my/orders', await orderBody('a9', a.id, 1000)).expect(201);
   });
 });

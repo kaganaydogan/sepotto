@@ -2,6 +2,7 @@ import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query'
 import type { SessionUser } from '@sepotto/shared'
 import { ApiRequestError } from './api'
 import { ME_QUERY_KEY } from '@/features/auth/use-me'
+import { clearCheckoutConsent } from '@/features/checkout/checkout-consent-store'
 
 /**
  * Herhangi bir istek "oturum yok" (401 UNAUTHENTICATED) dönerse oturum sunucuda kapanmıştır
@@ -44,4 +45,6 @@ queryClient.getQueryCache().subscribe((event) => {
   currentUserId = me?.id ?? null
   if (previous === undefined || previous === currentUserId) return
   void queryClient.resetQueries({ predicate: isPrivate })
+  // Önceki kullanıcının ödeme onayı da gider; onay zaten kullanıcıya bağlı, bu ikinci kilit
+  clearCheckoutConsent()
 })

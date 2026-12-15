@@ -1,8 +1,8 @@
 import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
-import { AUTO_DELIVER_DAYS, autoDeliverAt, autoReturnApproveDay, dayAfter, istanbulDay } from '@sepotto/shared';
+import { AUTO_DELIVER_DAYS } from '@sepotto/shared';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { errorText } from '../common/background-jobs.js';
-import { lockPackage, transition } from './package-workflow.js';
+import { applyDueTransition, lockPackage } from './package-workflow.js';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -64,10 +64,7 @@ export class OrderSweeper implements OnModuleInit, OnModuleDestroy {
     for (const { id } of shipped) {
       const done = await this.prisma.$transaction(async (tx) => {
         const p = await lockPackage(tx, id);
-        if (!p || p.status !== 'SHIPPED' || !p.shippedAt || autoDeliverAt(p.shippedAt) > now) return false;
-        const at = autoDeliverAt(p.shippedAt);
-        await transition(tx, p, { action: 'DELIVER', actor: 'SYSTEM', actorId: null, at, data: { deliveredAt: at } });
-        return true;
+        return !!p && p.status === 'SHIPPED' && (await applyDueTransition(tx, p, now));
       });
       if (done) delivered++;
     }
@@ -79,14 +76,10 @@ export class OrderSweeper implements OnModuleInit, OnModuleDestroy {
       orderBy: { returnRequestedAt: 'asc' },
       take: BATCH,
     });
-    const today = istanbulDay(now);
     for (const { id } of requested) {
       const done = await this.prisma.$transaction(async (tx) => {
         const p = await lockPackage(tx, id);
-        if (!p || p.status !== 'RETURN_REQUESTED' || !p.returnRequestedAt) return false;
-        if (!dayAfter(today, autoReturnApproveDay(p.returnRequestedAt))) return false;
-        await transition(tx, p, { action: 'APPROVE_RETURN', actor: 'SYSTEM', actorId: null, at: now, data: { returnedAt: now } });
-        return true;
+        return !!p && p.status === 'RETURN_REQUESTED' && (await applyDueTransition(tx, p, now));
       });
       if (done) returned++;
     }

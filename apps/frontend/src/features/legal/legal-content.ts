@@ -497,7 +497,7 @@ export const DISTANCE_SALES: LegalDoc = {
   highlights: [
     `Sözleşme satıcı ile sizin aranızda kurulur; ${BRAND.name} aracı hizmet sağlayıcıdır.`,
     'Siparişi onayladığınızda sözleşme kurulur ve bir örneği e-postanıza gönderilir.',
-    'Satıcı ürünü 3 iş günü içinde kargoya verir; vermezse sipariş iptal edilir ve tutar tamamen iade edilir.',
+    'Satıcı ürünü 3 iş günü içinde kargoya verir; vermezse siparişi iptal edebilirsiniz ve tutar tamamen iade edilir.',
   ],
   sections: [
     {

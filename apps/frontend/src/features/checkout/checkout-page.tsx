@@ -24,6 +24,7 @@ import { CardPreview } from './card-preview'
 import { EMPTY_CARD, TEST_CARDS, bankFor, checkCard, groupDigits, type CardFields } from './card'
 import { CheckoutHeader, OrderDocLinks, StepsBar } from './checkout-parts'
 import { clearCheckoutConsent, hasCheckoutConsent } from './checkout-consent-store'
+import { useMe } from '@/features/auth/use-me'
 import { useAddresses, usePlaceOrder } from './queries'
 import photo800 from './img/odeme-posetler-800.webp'
 import photo1400 from './img/odeme-posetler-1400.webp'
@@ -42,7 +43,9 @@ export function CheckoutPage() {
   useDocumentTitle('Ödeme')
   const cart = useCart()
   const addresses = useAddresses()
-  const [consent] = useState(hasCheckoutConsent)
+  // Ödeme sayfası oturum isteyen rotada: kullanıcı burada bellidir
+  const { data: me } = useMe()
+  const [consent] = useState(() => hasCheckoutConsent(me?.id))
 
   if (!consent) {
     toast.info('Ödemeye geçmeden önce Sepetim’de iki onayı verin.', { id: 'pay-consent' })
@@ -206,6 +209,7 @@ function Checkout({ cart, refetchCart, addresses }: { cart: CartResponse; refetc
           acceptPreInfo: true,
           acceptContract: true,
           expectedTotal: s.total,
+          cartKey: s.contentKey,
         }),
         wait(1500),
       ])
@@ -249,7 +253,7 @@ function Checkout({ cart, refetchCart, addresses }: { cart: CartResponse; refetc
     }
   }
 
-  const payLabel = priceNote ? 'Yeni tutarla öde' : 'Ödemeyi tamamla'
+  const payLabel = priceNote && priceNote.from !== priceNote.to ? 'Yeni tutarla öde' : 'Ödemeyi tamamla'
   const payButton = (className?: string) => (
     <button
       type="button"
@@ -384,8 +388,10 @@ function Checkout({ cart, refetchCart, addresses }: { cart: CartResponse; refetc
                   role="alert"
                   className="mx-5 mt-4 rounded-r-md border-l-3 border-warning bg-warning-soft px-3.5 py-3 text-[0.875rem] leading-relaxed text-warning-strong max-sm:mx-4"
                 >
-                  <b className="block font-semibold">Bir ürünün fiyatı ya da stoğu değişti</b>
-                  Toplam {tl(priceNote.from)} yerine {tl(priceNote.to)}. Kontrol edip yeni tutarla ödeyebilirsin.
+                  <b className="block font-semibold">Sepetin değişti</b>
+                  {priceNote.from === priceNote.to
+                    ? 'Toplam aynı ama ürünler değişti. Aşağıdaki güncel ürünleri kontrol edip öde.'
+                    : `Toplam ${tl(priceNote.from)} yerine ${tl(priceNote.to)}. Kontrol edip yeni tutarla ödeyebilirsin.`}
                 </div>
               )}
               {groups.map((g) => (

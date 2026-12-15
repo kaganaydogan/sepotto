@@ -1,4 +1,4 @@
-import { Link, useParams } from 'react-router'
+import { Link, Navigate, useParams } from 'react-router'
 import { toast } from 'sonner'
 import { CopyIcon, ImageIcon } from 'lucide-react'
 import { ITEM_CONDITION_LABELS, formatPhone, formatPrice, type CalendarDay, type OrderDetail } from '@sepotto/shared'
@@ -44,6 +44,10 @@ export function OrderPage() {
             <LoadError message={error?.message ?? 'Sipariş bulunamadı'} onRetry={() => void refetch()} />
           </div>
         </div>
+      ) : o.packages.some((p) => p.status !== 'PLACED') ? (
+        // Sipariş ilerlemiş (ya da iptal / iade): "Sipariş alındı" ekranı yeni siparişi anlatır; güncel durum ayrıntı sayfasında
+        // (eski e-posta bağlantısıyla açılan siparişte sabit "kargoya verir" yazmasın)
+        <Navigate to={`/siparislerim/${o.number}`} replace />
       ) : (
         <Order o={o} />
       )}

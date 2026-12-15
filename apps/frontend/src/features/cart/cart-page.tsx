@@ -34,6 +34,7 @@ import { CONSENT_DOCS, CheckoutConsent, NO_CONSENT, consentId, type ConsentState
 import { useCartActions, withRemoved } from './use-cart-actions'
 import { StepsBar } from '@/features/checkout/checkout-parts'
 import { saveCheckoutConsent } from '@/features/checkout/checkout-consent-store'
+import { ServerUnavailable } from '@/app/guards/server-unavailable'
 import './cart.css'
 
 /*
@@ -47,9 +48,11 @@ const tl = (n: number) => formatPrice(n, 'TRY')
 
 export function CartPage() {
   useDocumentTitle('Sepetim')
-  const { data: me, isPending } = useMe()
+  const { data: me, isPending, isError, isFetching, refetch } = useMe()
   const guestItems = useGuestCartItems()
   if (isPending) return <PageSkeleton />
+  // Oturum bilinmiyor (sunucu / ağ hatası): misafir ekranı gösterilmez
+  if (isError && me === undefined) return <ServerUnavailable onRetry={() => void refetch()} retrying={isFetching} />
   // Misafir: sepeti boşsa yandan giriş ekranı; ürün eklediyse sepetin kendisi (ödemeye geçerken giriş istenir)
   if (!me && !guestItems.length) return <GuestCart />
   return <MemberCart />
@@ -165,7 +168,7 @@ function FullCart({ cart, actions }: { cart: CartResponse; actions: Actions }) {
   useTopWhenFilled()
   const [noteOpen, setNoteOpen] = useState(true)
   const { data: me } = useMe()
-  const consent = useConsent(!!me)
+  const consent = useConsent(me?.id)
   const changed = cart.lines.filter((l) => l.priceAtAdd !== null && l.priceAtAdd !== l.price).length
   const limited = cart.lines.filter((l) => l.savedQuantity > l.quantity).length
   // Satıcıya göre gruplar (ilk eklenen ürünün satıcısı önce); iz kendi satıcısının altında durur
@@ -491,7 +494,8 @@ function Unavailable({ cart }: { cart: CartResponse }) {
 type Consent = ReturnType<typeof useConsent>
 
 /** İki onay da işaretlenmeden "Alışverişi tamamla" ilerlemez: eksiklerin altına hata yazar, ilk eksiğe kaydırıp odaklar (telefonda alt çubuktan da) */
-function useConsent(member: boolean) {
+function useConsent(userId: string | undefined) {
+  const member = !!userId
   const [value, setValue] = useState<ConsentState>(NO_CONSENT)
   const [showErrors, setShowErrors] = useState(false)
   const navigate = useNavigate()
@@ -515,7 +519,7 @@ function useConsent(member: boolean) {
         return
       }
       // Onay ödeme sayfasına taşınır (orada kutu yok, belgeler siparişe göre dolu açılır; karar #84)
-      saveCheckoutConsent()
+      if (userId) saveCheckoutConsent(userId)
       void navigate('/odeme')
     },
   }

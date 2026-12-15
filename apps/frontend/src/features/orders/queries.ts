@@ -32,6 +32,7 @@ const isPackage = (p: unknown) =>
   isStr(p.shipBy) &&
   isNum(p.itemsTotal) &&
   isNum(p.shippingFee) &&
+  isNum(p.paidTotal) &&
   Array.isArray(p.items) &&
   Array.isArray(p.events)
 

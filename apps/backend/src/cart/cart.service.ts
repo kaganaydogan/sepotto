@@ -17,6 +17,7 @@ import type { AuthUser } from '../auth/decorators.js';
 import { LISTED_WHERE, PUBLIC_LISTING_WHERE, PUBLIC_VISIBILITY_SELECT, isCategoryOpen, isPubliclyVisible } from '../listings/listing-visibility.js';
 import { PHOTO_ORDER, photoUrl } from '../listings/listings.service.js';
 import { FavoritesService } from '../favorites/favorites.service.js';
+import { cartContentKey } from './cart-key.js';
 
 const CART_SELECT = {
   quantity: true,
@@ -159,6 +160,14 @@ export class CartService {
         shippingTotal: tl(ship),
         total: tl(items + ship),
         sellerCount: sellerIds.length,
+        contentKey: cartContentKey(
+          ok.map((r) => ({
+            listingNo: r.listing.number,
+            quantity: Math.min(r.quantity, r.listing.stock),
+            unitKurus: kurus(r.listing.price),
+            shippingKurus: r.listing.shippingPayer === 'BUYER' ? kurus(r.listing.shippingFee) : 0,
+          })),
+        ),
         installments: cartInstallments(
           ok.map((r) => ({
             condition: r.listing.condition,

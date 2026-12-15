@@ -17,21 +17,41 @@ import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ApiException } from '../common/api-exception.js';
 import type { AuthUser } from '../auth/decorators.js';
-import { lockPackage, packageNotFound, policyOf, transition, type LockedPackage } from './package-workflow.js';
-import { PACKAGE_CORE_SELECT, dbDay, foldedSql, isoDay, likePattern, packageCoreView, sellerDisplayName } from './package-view.js';
+import { catchUpPackage, lockPackage, packageNotFound, policyOf, transition, type LockedPackage } from './package-workflow.js';
+import {
+  PACKAGE_CORE_SELECT,
+  PAID_SHARE_SELECT,
+  dbDay,
+  foldedSql,
+  isoDay,
+  likePattern,
+  packageCoreView,
+  paidShares,
+  sellerDisplayName,
+} from './package-view.js';
 import { OrderSweeper } from './order-sweeper.service.js';
 
 const statusArray = (s: readonly string[]) => Prisma.sql`ARRAY[${Prisma.join(s)}]::"PackageStatus"[]`;
+
+/**
+ * Takvimde N ay geri, gün o ayın son gününe sabitlenir: 31 Mayıs'tan 3 ay geri 28 / 29 Şubat'tır, 3 Mart değil
+ * (`setUTCMonth` taşan günü sonraki aya atar).
+ */
+export function monthsBack(now: Date, months: number): Date {
+  const y = now.getUTCFullYear();
+  const m = now.getUTCMonth() - months;
+  const lastDay = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return new Date(
+    Date.UTC(y, m, Math.min(now.getUTCDate(), lastDay), now.getUTCHours(), now.getUTCMinutes(), now.getUTCSeconds(), now.getUTCMilliseconds()),
+  );
+}
 
 /** Dönemin başlangıcı (Türkiye saatiyle). "Bu yıl" 1 Ocak 00:00 (UTC+3). */
 function periodStart(period: OrderPeriod, now: Date): Date | null {
   switch (period) {
     case '3ay':
-    case '6ay': {
-      const d = new Date(now);
-      d.setUTCMonth(d.getUTCMonth() - (period === '3ay' ? 3 : 6));
-      return d;
-    }
+    case '6ay':
+      return monthsBack(now, period === '3ay' ? 3 : 6);
     case 'yil': {
       const year = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul', year: 'numeric' }).format(now));
       return new Date(Date.UTC(year, 0, 1) - 3 * 60 * 60 * 1000);
@@ -92,7 +112,7 @@ export class MyOrdersService {
         id: true,
         number: true,
         createdAt: true,
-        total: true,
+        installmentTotal: true,
         shippingAddress: true,
         _count: { select: { packages: true } },
         packages: {
@@ -103,20 +123,28 @@ export class MyOrdersService {
       },
     });
     const byId = new Map(rows.map((r) => [r.id, r]));
+    // Paketlerin ödenen payı siparişin BÜTÜN paketlerinden hesaplanır (sekme yalnız bir kısmını gösterse de)
+    const paid = new Map(
+      (
+        await this.prisma.order.findMany({ where: { id: { in: ids.map((r) => r.id) } }, select: { id: true, ...PAID_SHARE_SELECT } })
+      ).map((o) => [o.id, paidShares(o)]),
+    );
     return {
       items: ids.flatMap(({ id }) => {
         const o = byId.get(id);
         if (!o) return [];
+        const shares = paid.get(id) ?? new Map<string, number>();
         const addr = o.shippingAddress as { fullName?: string; district?: string };
         return [
           {
             number: o.number,
             createdAt: o.createdAt.toISOString(),
-            total: o.total.toNumber(),
+            // Ödenen toplam (taksitli siparişte vade farkı dahil)
+            total: o.installmentTotal.toNumber(),
             shipTo: { firstName: (addr.fullName ?? '').trim().split(/\s+/)[0] ?? '', district: addr.district ?? '' },
             packageCount: o._count.packages,
             packages: o.packages.map((p) => ({
-              ...packageCoreView(p),
+              ...packageCoreView(p, shares.get(p.id) ?? p.itemsTotal.toNumber() + p.shippingFee.toNumber()),
               seller: { handle: p.seller.sellerHandle, displayName: sellerDisplayName(p.seller) },
             })),
           },
@@ -149,6 +177,7 @@ export class MyOrdersService {
 
   deliver(user: AuthUser, id: string): Promise<void> {
     return this.own(user, id, async (tx, p) => {
+      if (p.status === 'DELIVERED') return; // kargodan 14 gün geçmiş, kendiliğinden teslim edildi sayıldı: sonuç aynı
       const now = new Date();
       await transition(tx, p, { action: 'DELIVER', actor: 'BUYER', actorId: user.id, at: now, data: { deliveredAt: now } });
     });
@@ -182,7 +211,9 @@ export class MyOrdersService {
   }
 
   /** Paketi kilitler; alıcısı değilse 404 (olmayanla aynı yanıt) */
-  private own(user: AuthUser, id: string, work: (tx: Prisma.TransactionClient, p: LockedPackage) => Promise<void>): Promise<void> {
+  private async own(user: AuthUser, id: string, work: (tx: Prisma.TransactionClient, p: LockedPackage) => Promise<void>): Promise<void> {
+    // Önce vakti gelmiş kendiliğinden geçiş (ayrı işlem): süresi dolan iade reddedilemez, geç "Teslim aldım" süreyi uzatmaz
+    await catchUpPackage(this.prisma, id);
     return this.prisma.$transaction(async (tx) => {
       const p = await lockPackage(tx, id);
       if (!p || p.order.buyerId !== user.id) throw packageNotFound();

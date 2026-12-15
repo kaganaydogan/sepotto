@@ -23,8 +23,9 @@ import { PUBLIC_VISIBILITY_SELECT, isPubliclyVisible } from '../listings/listing
 import { PHOTO_ORDER } from '../listings/listings.service.js';
 import { Mailer } from '../mail/mailer-base.js';
 import { BackgroundJobs } from '../common/background-jobs.js';
-import { PACKAGE_CORE_SELECT, dbDay, isoDay, packageCoreView, sellerDisplayName } from './package-view.js';
+import { PACKAGE_CORE_SELECT, dbDay, isoDay, packageCoreView, paidShares, sellerDisplayName } from './package-view.js';
 import { OrderSweeper } from './order-sweeper.service.js';
+import { cartContentKey } from '../cart/cart-key.js';
 
 /** Sipariş anında okunan ilan alanları (kilitlendikten SONRA okunur: stok ve fiyat güncel) */
 const LINE_SELECT = {
@@ -136,6 +137,22 @@ export class OrdersService {
         if (l.shippingPayer === 'BUYER') ship += kurus(l.shippingFee); // ilan başına bir kez
       }
       const total = items + ship;
+      // Ekrandaki sepetle aynı içerik mi: toplam tutsa da ürün, adet, fiyat ya da kargo değiştiyse sipariş yok
+      const key = cartContentKey(
+        lines.map(({ l, q }) => ({
+          listingNo: l.number,
+          quantity: q,
+          unitKurus: kurus(l.price),
+          shippingKurus: l.shippingPayer === 'BUYER' ? kurus(l.shippingFee) : 0,
+        })),
+      );
+      if (key !== input.cartKey) {
+        throw new ApiException(
+          409,
+          'ORDER_TOTAL_CHANGED',
+          'Sepetiniz ödeme sayfası açıldıktan sonra değişti. Güncel sepeti kontrol edip yeniden onaylayın.',
+        );
+      }
       if (Math.round(input.expectedTotal * 100) !== total) {
         throw new ApiException(
           409,
@@ -261,6 +278,7 @@ export class OrdersService {
       },
     });
     if (!o) throw new ApiException(404, 'ORDER_NOT_FOUND', 'Sipariş bulunamadı.');
+    const shares = paidShares(o);
     return {
       number: o.number,
       createdAt: o.createdAt.toISOString(),
@@ -280,7 +298,7 @@ export class OrdersService {
       packages: o.packages.map((p) => {
         const shipBy = dbDay(p.shipBy);
         return {
-          ...packageCoreView(p),
+          ...packageCoreView(p, shares.get(p.id) ?? p.itemsTotal.toNumber() + p.shippingFee.toNumber()),
           seller: { handle: p.seller.sellerHandle, displayName: sellerDisplayName(p.seller) },
           deliveryFrom: isoDay(addBusinessDays(shipBy, DELIVERY_BUSINESS_DAYS.min)),
           deliveryTo: isoDay(addBusinessDays(shipBy, DELIVERY_BUSINESS_DAYS.max)),
@@ -362,7 +380,7 @@ function orderMail(
       `${web}/on-bilgilendirme-formu`,
       `${web}/mesafeli-satis-sozlesmesi`,
       '',
-      `Siparişiniz: ${web}/siparis/${number}`,
+      `Siparişiniz: ${web}/siparislerim/${number}`,
       'Bu bir tanıtım sitesidir; gerçek ödeme alınmaz.',
     ].join('\n'),
   };

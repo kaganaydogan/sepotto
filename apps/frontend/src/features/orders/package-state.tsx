@@ -108,7 +108,7 @@ export function buyerState(p: PackageCoreView, now: Date): StateText {
         ) : null,
       }
     case 'RETURNED':
-      return { tone: 'mute', title: 'İade edildi', note: <>{tl(pkgTotal(p))} kartına iade edildi.</> }
+      return { tone: 'mute', title: 'İade edildi', note: <>{tl(p.paidTotal)} kartına iade edildi.</> }
     case 'CANCELLED':
       return {
         tone: 'err',

@@ -31,8 +31,10 @@ async function ensureAddress(api: APIRequestContext) {
     },
   })
 }
-async function withConsent(page: Page) {
-  await page.addInitScript((v) => sessionStorage.setItem('sepotto:checkout-consent', v), LEGAL_VERSION)
+/** Sepetim'deki onay bu sekmede, onu veren kullanıcıya bağlı tutulur (`<kullanıcı>|<sürüm>`) */
+async function withConsent(page: Page, api: (who: 'owner' | 'other') => Promise<APIRequestContext>, who: 'owner' | 'other' = 'other') {
+  const me = (await (await (await api(who)).get('/api/v1/auth/me')).json()) as { id: string }
+  await page.addInitScript((v) => sessionStorage.setItem('sepotto:checkout-consent', v), `${me.id}|${LEGAL_VERSION}`)
 }
 async function fillTestCard(page: Page, label: RegExp) {
   await page.getByRole('button', { name: 'Test kartını doldur' }).click()
@@ -54,6 +56,18 @@ test("onayı olmadan ödeme sayfası açılmaz, Sepetim'e döner", async ({ page
   await expect(page).toHaveURL(/\/sepetim$/)
 })
 
+test('başka hesabın onayı geçmez: aynı sekmede A onayladıysa B ödeme sayfasında yeniden onaya döner', async ({
+  page,
+  api,
+  createListing,
+}) => {
+  const l = await createListing({ title: `Ödeme onay hesabı ${uniq()}`, price: 210 })
+  await (await api('other')).post(`/api/v1/my/cart/items/${l.number}`, { data: { quantity: 1 } })
+  await withConsent(page, api, 'owner') // onay owner'ın, oturum other'ın
+  await page.goto('/odeme')
+  await expect(page).toHaveURL(/\/sepetim$/)
+})
+
 test('test kartıyla ödeme: kartın üstüne yazılır, banka adı belirir, sipariş alınır, stok düşer, sepet boşalır', async ({
   page,
   api,
@@ -62,7 +76,7 @@ test('test kartıyla ödeme: kartın üstüne yazılır, banka adı belirir, sip
   const l = await createListing({ title: `Ödeme ürünü ${uniq()}`, price: 480, stock: 2 })
   const a = await api('other')
   await a.post(`/api/v1/my/cart/items/${l.number}`, { data: { quantity: 1 } })
-  await withConsent(page)
+  await withConsent(page, api)
   await page.goto('/odeme')
   await expect(page.getByRole('heading', { name: 'Ödeme', level: 1 })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Teslimat adresi' })).toBeVisible()
@@ -95,7 +109,7 @@ test('test kartıyla ödeme: kartın üstüne yazılır, banka adı belirir, sip
 test('reddedilen test kartı ve gerçek kart numarası: sipariş verilmez, hata kartın altında', async ({ page, api, createListing }) => {
   const l = await createListing({ title: `Ödeme ret ${uniq()}`, price: 200 })
   await (await api('other')).post(`/api/v1/my/cart/items/${l.number}`, { data: { quantity: 1 } })
-  await withConsent(page)
+  await withConsent(page, api)
   await page.goto('/odeme')
 
   await fillTestCard(page, /Reddedilen kart/)
@@ -119,7 +133,7 @@ test('yeni adres: il seçilince ilçeler dolar; boş alanlar işaretlenir; kayde
 }) => {
   const l = await createListing({ title: `Ödeme adres ${uniq()}`, price: 150 })
   await (await api('other')).post(`/api/v1/my/cart/items/${l.number}`, { data: { quantity: 1 } })
-  await withConsent(page)
+  await withConsent(page, api)
   await page.goto('/odeme')
   await page.getByRole('button', { name: 'Teslimat adresini değiştir' }).click()
   await page.getByRole('button', { name: 'Yeni adres ekle' }).click()
@@ -151,7 +165,7 @@ test('telefon ve 320 px: altta toplam ve ödeme düğmesi, sayfa yana taşmaz; S
 }) => {
   const l = await createListing({ title: `Ödeme telefon ${uniq()}`, price: 1250 })
   await (await api('other')).post(`/api/v1/my/cart/items/${l.number}`, { data: { quantity: 1 } })
-  await withConsent(page)
+  await withConsent(page, api)
   await page.setViewportSize({ width: 320, height: 720 })
   await page.goto('/odeme')
   await expect(payButton(page)).toBeVisible()

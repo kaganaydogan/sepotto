@@ -27,7 +27,6 @@ import { FormField } from '@/components/form-field'
 import { applyApiErrors } from '@/lib/form-errors'
 import { cn } from '@/lib/utils'
 import { usePackageAction, type PackageRequest } from './queries'
-import { pkgTotal } from './package-state'
 import { tl } from './format'
 
 /*
@@ -86,7 +85,7 @@ function Body({ target, mutation, onClose }: { target: DialogTarget; mutation: M
       return (
         <ConfirmBody {...props} title="İadeyi onayla" confirm="Onayla" request={{ kind: 'approve-return', id: p.id }}>
           <p>
-            <b className="font-semibold tabular-nums">{tl(pkgTotal(p))}</b> alıcıya iade edilir, ürünler stoğa geri eklenir.
+            <b className="font-semibold tabular-nums">{tl(p.paidTotal)}</b> alıcıya iade edilir, ürünler stoğa geri eklenir.
           </p>
         </ConfirmBody>
       )
@@ -247,7 +246,7 @@ function BuyerCancel(props: BodyProps) {
   return (
     <Shell title="Siparişi iptal et" confirm="İptal et" destructive formId={formId} error={error} busy={busy} onClose={props.onClose}>
       <p>
-        {props.what} · <b className="font-semibold tabular-nums">{tl(pkgTotal(props.pkg))}</b> kartına iade edilir.
+        {props.what} · <b className="font-semibold tabular-nums">{tl(props.pkg.paidTotal)}</b> kartına iade edilir.
       </p>
       <form id={formId} noValidate onSubmit={form.handleSubmit((v) => send({ kind: 'buyer-cancel', id: props.pkg.id, body: v }))}>
         <ReasonRadios name="reason" options={reasons} register={form.register} error={form.formState.errors.reason?.message} />

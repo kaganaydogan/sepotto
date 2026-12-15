@@ -145,6 +145,12 @@ export function cartInstallments(lines: { condition: ItemCondition | null; maxIn
 
 // ───────────────────────── Sipariş isteği ─────────────────────────
 
+/**
+ * Sipariş toplamının üst sınırı (TL). Veritabanındaki tutar alanları `Decimal(12, 2)` (en çok 9.999.999.999,99): sepetin en büyük olası
+ * toplamı (50 ilan × en yüksek fiyat + kargo, vade farkıyla) bunun altında kalır, sınır yalnız bozuk isteği keser.
+ */
+export const ORDER_TOTAL_MAX = 9_999_999_999;
+
 export const placeOrderSchema = z.strictObject({
   /** Ödeme sayfası açılışında üretilir: aynı anahtarla ikinci istek yeni sipariş açmaz, ilkini döner */
   idempotencyKey: z.uuid({ error: 'Geçersiz istek' }),
@@ -177,7 +183,9 @@ export const placeOrderSchema = z.strictObject({
     error: 'Mesafeli Satış Sözleşmesi onaylanmalı',
   }),
   /** İstemcinin ekranda gösterdiği peşin toplam (TL); sunucunun hesabından farklıysa sipariş oluşmaz */
-  expectedTotal: z.number().nonnegative().max(100_000_000),
+  expectedTotal: z.number().nonnegative().max(ORDER_TOTAL_MAX),
+  /** Ekrandaki sepetin içerik anahtarı (`CartSummary.contentKey`): ürün, adet, fiyat ya da kargo değiştiyse sipariş oluşmaz */
+  cartKey: z.string().regex(/^[0-9a-f]{32}$/, { error: 'Geçersiz istek' }),
 });
 export type PlaceOrderInput = z.input<typeof placeOrderSchema>;
 export type PlaceOrderData = z.output<typeof placeOrderSchema>;

@@ -50,13 +50,14 @@ export const dbDay = (d: Date): CalendarDay => ({ year: d.getUTCFullYear(), mont
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
-export function packageCoreView(p: PackageCoreRow): PackageCoreView {
+export function packageCoreView(p: PackageCoreRow, paidTotal: number): PackageCoreView {
   const policy = returnPolicyOf(p.items.map((i) => i.condition));
   return {
     id: p.id,
     status: p.status as PackageStatus,
     itemsTotal: p.itemsTotal.toNumber(),
     shippingFee: p.shippingFee.toNumber(),
+    paidTotal,
     shipBy: isoDay(dbDay(p.shipBy)),
     carrier: p.carrier,
     trackingNo: p.trackingNo,
@@ -114,3 +115,36 @@ export const likePattern = (q: string) => `%${q.replace(/[\\%_]/g, (c) => `\\${c
  * Türkçe büyük harfler önce elle çevrilir: veritabanının harf kuralı ne olursa olsun `lower` doğru çalışsın.
  */
 export const foldedSql = (column: Prisma.Sql) => Prisma.sql`lower(translate(${column}, 'İIıÇĞÖŞÜ', 'iiiçğöşü'))`;
+
+const toKurus = (d: Prisma.Decimal) => Math.round(d.toNumber() * 100);
+
+/** Paket ödemesini hesaplamak için siparişten okunan alanlar */
+export const PAID_SHARE_SELECT = {
+  total: true,
+  installmentTotal: true,
+  packages: { select: { id: true, itemsTotal: true, shippingFee: true } },
+} satisfies Prisma.OrderSelect;
+
+/**
+ * Her paket için alıcının ödediği tutar: ürünler + kargo + vade farkının payı. Vade farkı (taksitli toplam −
+ * peşin toplam) paketlere tutarlarıyla orantılı bölünür, kuruşa aşağı yuvarlanır, artan kuruş son pakete (kimlik sırasıyla) eklenir:
+ * payların toplamı ödenen tutara birebir eşittir. Tek çekimde ya da vade farksız taksitte paket tutarına eşittir.
+ */
+export function paidShares(order: {
+  total: Prisma.Decimal;
+  installmentTotal: Prisma.Decimal;
+  packages: { id: string; itemsTotal: Prisma.Decimal; shippingFee: Prisma.Decimal }[];
+}): Map<string, number> {
+  const total = toKurus(order.total);
+  const extra = toKurus(order.installmentTotal) - total;
+  const pkgs = [...order.packages].sort((a, b) => (a.id < b.id ? -1 : 1));
+  const out = new Map<string, number>();
+  let given = 0;
+  pkgs.forEach((p, i) => {
+    const own = toKurus(p.itemsTotal) + toKurus(p.shippingFee);
+    const share = extra <= 0 || total <= 0 ? 0 : i === pkgs.length - 1 ? extra - given : Math.floor((own * extra) / total);
+    given += share;
+    out.set(p.id, (own + share) / 100);
+  });
+  return out;
+}

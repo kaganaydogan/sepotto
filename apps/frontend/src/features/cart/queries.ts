@@ -51,7 +51,15 @@ function isCart(b: unknown): b is CartResponse {
 const EMPTY: CartResponse = {
   lines: [],
   unavailable: [],
-  summary: { itemCount: 0, itemsTotal: 0, shippingTotal: 0, total: 0, sellerCount: 0, installments: { options: [], limitedBy: null } },
+  summary: {
+    itemCount: 0,
+    itemsTotal: 0,
+    shippingTotal: 0,
+    total: 0,
+    sellerCount: 0,
+    contentKey: '',
+    installments: { options: [], limitedBy: null },
+  },
   limit: 50,
 }
 
@@ -87,7 +95,18 @@ export function useCartCount(): number | undefined {
     enabled: !!me,
     staleTime: 30_000,
   })
-  return me ? q.data : guest.reduce((a, i) => a + i.quantity, 0)
+  // Oturum bilinmiyorsa rozet yok (misafirin tarayıcıdaki sayısı üyeye gösterilmesin)
+  return me ? q.data : me === null ? guest.reduce((a, i) => a + i.quantity, 0) : undefined
+}
+
+/**
+ * Oturum bilinmiyorsa (`/auth/me` sunucu ya da ağ hatası verdi: `undefined`) sepete yazılmaz: üye sanılıp
+ * misafir sepetine, ya da misafir sanılıp hesaba yazılmasın. Kesin misafir `null`dır (401).
+ */
+function requireKnownSession(me: unknown) {
+  if (me === undefined) {
+    throw new ApiRequestError(0, { code: 'SESSION_UNKNOWN', message: 'Oturum bilgisi alınamadı. Sayfayı yenileyip yeniden deneyin.' })
+  }
 }
 
 /** Sepet değişince: rozet yanıttaki sayıdır (ek istek yok), sepet yeniden okunur */
@@ -102,10 +121,12 @@ export function useAddToCart() {
   const qc = useQueryClient()
   const { data: me } = useMe()
   return useMutation({
-    mutationFn: async ({ number, quantity }: { number: number; quantity: number }) =>
-      me
+    mutationFn: async ({ number, quantity }: { number: number; quantity: number }) => {
+      requireKnownSession(me)
+      return me
         ? api<CartChangeResponse>(`/my/cart/items/${number}`, { method: 'POST', body: { quantity } })
-        : { quantity: guestCart.add(number, quantity), count: guestCart.count() },
+        : { quantity: guestCart.add(number, quantity), count: guestCart.count() }
+    },
     onSuccess: (r) => settle(qc, r),
     onError: () => settle(qc),
   })
@@ -118,6 +139,7 @@ export function useSetQuantity(number: number) {
   return useMutation({
     scope: { id: `cart-${number}` },
     mutationFn: async (quantity: number): Promise<CartChangeResponse> => {
+      requireKnownSession(me)
       if (me) return api<CartChangeResponse>(`/my/cart/items/${number}`, { method: 'PATCH', body: { quantity } })
       guestCart.set(number, quantity)
       return { quantity, count: guestCart.count() }
@@ -131,7 +153,10 @@ export function useRemoveFromCart() {
   const qc = useQueryClient()
   const { data: me } = useMe()
   return useMutation({
-    mutationFn: async (number: number) => (me ? api(`/my/cart/items/${number}`, { method: 'DELETE' }) : guestCart.remove([number])),
+    mutationFn: async (number: number) => {
+      requireKnownSession(me)
+      return me ? api(`/my/cart/items/${number}`, { method: 'DELETE' }) : guestCart.remove([number])
+    },
     onSettled: () => settle(qc),
   })
 }
@@ -153,7 +178,10 @@ export function useRemoveUnavailable() {
   const qc = useQueryClient()
   const { data: me } = useMe()
   return useMutation({
-    mutationFn: async (numbers: number[]) => (me ? api('/my/cart/unavailable', { method: 'DELETE' }) : guestCart.remove(numbers)),
+    mutationFn: async (numbers: number[]) => {
+      requireKnownSession(me)
+      return me ? api('/my/cart/unavailable', { method: 'DELETE' }) : guestCart.remove(numbers)
+    },
     onSettled: () => settle(qc),
   })
 }

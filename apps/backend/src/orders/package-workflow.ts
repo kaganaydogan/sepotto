@@ -1,5 +1,9 @@
 import {
   STOCK_RETURNING_STATUSES,
+  autoDeliverAt,
+  autoReturnApproveDay,
+  dayAfter,
+  istanbulDay,
   canPackageTransition,
   packageTargetStatus,
   returnPolicyOf,
@@ -98,4 +102,31 @@ export async function transition(tx: Prisma.TransactionClient, p: LockedPackage,
     }
   }
   return to;
+}
+
+/**
+ * Vakti gelmiş kendiliğinden geçişi uygular: kargodan 14 gün geçtiyse Teslim edildi (teslim anı kargo + 14 gün),
+ * iade isteğine 3 iş günü yanıt verilmediyse İade edildi. Tarama (`OrderSweeper`) ve kullanıcı işlemleri aynı kuralı kullanır: kullanıcı
+ * işleminden ÖNCE ayrı bir işlemde çağrılır, böylece taramanın gecikmesi süreyi uzatmaz (süresi dolmuş iade reddedilemez, geç basılan
+ * "Teslim aldım" iade süresini ileri taşımaz). Paket kilitli olmalı. Geçiş olduysa true.
+ */
+export async function applyDueTransition(tx: Prisma.TransactionClient, p: LockedPackage, now: Date): Promise<boolean> {
+  if (p.status === 'SHIPPED' && p.shippedAt && autoDeliverAt(p.shippedAt) <= now) {
+    const at = autoDeliverAt(p.shippedAt);
+    await transition(tx, p, { action: 'DELIVER', actor: 'SYSTEM', actorId: null, at, data: { deliveredAt: at } });
+    return true;
+  }
+  if (p.status === 'RETURN_REQUESTED' && p.returnRequestedAt && dayAfter(istanbulDay(now), autoReturnApproveDay(p.returnRequestedAt))) {
+    await transition(tx, p, { action: 'APPROVE_RETURN', actor: 'SYSTEM', actorId: null, at: now, data: { returnedAt: now } });
+    return true;
+  }
+  return false;
+}
+
+/** Kullanıcı işleminden önce: paketi kilitleyip vakti gelmiş geçişi ayrı işlemde uygular (sonraki işlem hata verse de kalıcı) */
+export async function catchUpPackage(prisma: { $transaction: <T>(fn: (tx: Prisma.TransactionClient) => Promise<T>) => Promise<T> }, id: string) {
+  await prisma.$transaction(async (tx) => {
+    const p = await lockPackage(tx, id);
+    if (p) await applyDueTransition(tx, p, new Date());
+  });
 }

@@ -208,6 +208,8 @@ export interface PackageCoreView {
   status: PackageStatus;
   itemsTotal: number;
   shippingFee: number;
+  /** Alıcının bu paket için ödediği tutar: ürünler + kargo + (taksitliyse) vade farkının payı; iptal ve iadede geri ödenen budur */
+  paidTotal: number;
   /** Takvim günü "2026-12-14" (Türkiye): en geç kargoya verilecek gün */
   shipBy: string;
   carrier: string | null;
