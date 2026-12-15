@@ -10,10 +10,8 @@ import {
   effectiveMaxInstallments,
   shippingSchedule,
   type AddressSnapshot,
-  type CalendarDay,
   type CardBrand,
   type OrderDetail,
-  type PackageStatus,
   type PlaceOrderData,
   type PlaceOrderResponse,
 } from '@sepotto/shared';
@@ -22,9 +20,11 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { ApiException } from '../common/api-exception.js';
 import type { AuthUser } from '../auth/decorators.js';
 import { PUBLIC_VISIBILITY_SELECT, isPubliclyVisible } from '../listings/listing-visibility.js';
-import { PHOTO_ORDER, photoUrl } from '../listings/listings.service.js';
+import { PHOTO_ORDER } from '../listings/listings.service.js';
 import { Mailer } from '../mail/mailer-base.js';
 import { BackgroundJobs } from '../common/background-jobs.js';
+import { PACKAGE_CORE_SELECT, dbDay, isoDay, packageCoreView, sellerDisplayName } from './package-view.js';
+import { OrderSweeper } from './order-sweeper.service.js';
 
 /** Sipariş anında okunan ilan alanları (kilitlendikten SONRA okunur: stok ve fiyat güncel) */
 const LINE_SELECT = {
@@ -58,8 +58,6 @@ type Line = Prisma.CartItemGetPayload<{ select: typeof LINE_SELECT }>;
 
 const kurus = (d: Prisma.Decimal | null) => (d === null ? 0 : Math.round(d.toNumber() * 100));
 const money = (k: number) => (k / 100).toFixed(2);
-const pad = (n: number) => String(n).padStart(2, '0');
-const isoDay = (d: CalendarDay) => `${d.year}-${pad(d.month)}-${pad(d.day)}`;
 
 /**
  * Sipariş (karar #84). GERÇEK ÖDEME YOKTUR: kart numarası sunucuya gelmez; gelen son 4 hane yalnız onaylanan test
@@ -74,6 +72,7 @@ export class OrdersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly mailer: Mailer,
+    private readonly sweeper: OrderSweeper,
   ) {}
 
   /** Testler için: arka planda süren e-postaların bitmesini bekler */
@@ -190,6 +189,8 @@ export class OrdersService {
               itemsTotal: money(xs.reduce((a, { l, q }) => a + kurus(l.price) * q, 0)),
               shippingFee: money(xs.reduce((a, { l }) => a + (l.shippingPayer === 'BUYER' ? kurus(l.shippingFee) : 0), 0)),
               shipBy: new Date(Date.UTC(shipBy.year, shipBy.month - 1, shipBy.day)),
+              // Paket geçmişinin ilk adımı
+              events: { create: { toStatus: 'PLACED', actor: 'BUYER', actorId: user.id, createdAt: now } },
               items: {
                 create: xs.map(({ l, q }) => ({
                   listingId: l.id,
@@ -236,6 +237,7 @@ export class OrdersService {
 
   /** Yalnız alıcısı görür; başkasının siparişi ve olmayan numara aynı 404 */
   async detail(user: AuthUser, number: string): Promise<OrderDetail> {
+    await this.sweeper.sweepIfDue();
     const o = await this.prisma.order.findFirst({
       where: { number, buyerId: user.id },
       select: {
@@ -254,26 +256,7 @@ export class OrdersService {
         invoice: true,
         packages: {
           orderBy: { createdAt: 'asc' },
-          select: {
-            status: true,
-            itemsTotal: true,
-            shippingFee: true,
-            shipBy: true,
-            seller: {
-              select: { firstName: true, lastName: true, sellerHandle: true },
-            },
-            items: {
-              orderBy: { id: 'asc' },
-              select: {
-                listingNo: true,
-                title: true,
-                condition: true,
-                unitPrice: true,
-                quantity: true,
-                coverPhotoId: true,
-              },
-            },
-          },
+          select: { ...PACKAGE_CORE_SELECT, seller: { select: { firstName: true, lastName: true, sellerHandle: true } } },
         },
       },
     });
@@ -295,32 +278,12 @@ export class OrdersService {
       billingAddress: o.billingAddress as unknown as AddressSnapshot,
       invoice: (o.invoice as OrderDetail['invoice']) ?? null,
       packages: o.packages.map((p) => {
-        const shipBy = {
-          year: p.shipBy.getUTCFullYear(),
-          month: p.shipBy.getUTCMonth() + 1,
-          day: p.shipBy.getUTCDate(),
-        };
-        const first = p.seller.firstName.trim();
-        const initial = p.seller.lastName.trim().charAt(0).toLocaleUpperCase('tr');
+        const shipBy = dbDay(p.shipBy);
         return {
-          seller: {
-            handle: p.seller.sellerHandle,
-            displayName: initial ? `${first} ${initial}.` : first,
-          },
-          status: p.status as PackageStatus,
-          itemsTotal: p.itemsTotal.toNumber(),
-          shippingFee: p.shippingFee.toNumber(),
-          shipBy: isoDay(shipBy),
+          ...packageCoreView(p),
+          seller: { handle: p.seller.sellerHandle, displayName: sellerDisplayName(p.seller) },
           deliveryFrom: isoDay(addBusinessDays(shipBy, DELIVERY_BUSINESS_DAYS.min)),
           deliveryTo: isoDay(addBusinessDays(shipBy, DELIVERY_BUSINESS_DAYS.max)),
-          items: p.items.map((i) => ({
-            listingNo: i.listingNo,
-            title: i.title,
-            condition: i.condition,
-            unitPrice: i.unitPrice.toNumber(),
-            quantity: i.quantity,
-            coverThumbUrl: i.coverPhotoId ? photoUrl(i.coverPhotoId, 'sm') : null,
-          })),
         };
       }),
     };

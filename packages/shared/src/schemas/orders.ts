@@ -2,11 +2,12 @@ import { z } from 'zod';
 import { INSTALLMENT_RATES, MAX_INSTALLMENTS, USED_CAMPAIGN_INSTALLMENTS, type InstallmentCount } from '../installments.js';
 import type { AddressSnapshot } from './addresses.js';
 import type { ItemCondition } from './listings.js';
+import type { BuyerPackageView } from './my-orders.js';
 
 /*
  * Sipariş ve test kartlı ödeme (karar #84; #64'ün ödeme maddesi değişti).
  *   POST /my/orders          PlaceOrderInput → PlaceOrderResponse (sepetten sipariş: tek işlem)
- *   GET  /my/orders/:number  → OrderDetail (yalnız alıcısı; başkasına 404)
+ *   GET  /my/orders/:number  → OrderDetail (yalnız alıcısı; başkasına 404). Sipariş takibinin uçları `my-orders.ts`'te.
  *
  * GERÇEK ÖDEME YOKTUR. Ödeme sayfası yalnız aşağıdaki TEST KARTLARINI kabul eder; gerçek kart numarası tarayıcıda reddedilir ve
  * kart numarası sunucuya HİÇ gönderilmez. Sunucuya yalnız tarayıcının doğruladığı kartın markası, (tanındıysa) bankası ve son 4
@@ -189,27 +190,10 @@ export const orderNumberSchema = z.string().regex(/^SP-\d{8}$/, 'Sipariş buluna
 
 // ───────────────────────── Sipariş ayrıntısı ─────────────────────────
 
-export type PackageStatus = 'PLACED' | 'PREPARING' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED';
-
-export interface OrderItemView {
-  listingNo: number;
-  title: string;
-  condition: ItemCondition | null;
-  unitPrice: number;
-  quantity: number;
-  coverThumbUrl: string | null;
-}
-
-export interface OrderPackageView {
-  seller: { handle: string; displayName: string };
-  status: PackageStatus;
-  itemsTotal: number;
-  shippingFee: number;
-  /** Takvim günü "2026-12-14" (Türkiye) */
-  shipBy: string;
+/** Sipariş alındı sayfası için tahmini teslim aralığıyla paket (durum, geçmiş ve iade bilgisi de gelir) */
+export interface OrderPackageView extends BuyerPackageView {
   deliveryFrom: string;
   deliveryTo: string;
-  items: OrderItemView[];
 }
 
 export interface OrderDetail {

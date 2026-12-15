@@ -324,10 +324,9 @@ test('taksit ve kargo (karar #81): ikinci elde kampanya, sıfırda tablo, telefo
   // 1.000 / 3: aylık kuruşa aşağı yuvarlı, artan kuruş son taksitte yazılı (taksitlerin toplamı fiyata eşit)
   await expect(payment()).toContainText('Aylık 333,33 TL (son taksit 333,34 TL), vade farkı yok.')
   await expect(payment()).toContainText('Kargo ücreti 120 TL')
-  // Satıcının ticari mi bireysel mi olduğu veride yok: ikinci elde iki hak birlikte yazılır (Satış ve İade Koşulları)
-  await expect(payment()).toContainText('İade ve cayma hakkı')
-  await expect(payment()).toContainText('Bireysel satıcıdan: ürün ilandaki tanıma uymazsa teslimden itibaren 3 gün içinde iade talebi.')
-  await expect(payment()).toContainText('Ticari satıcıdan: 14 gün içinde gerekçe göstermeden cayma hakkı.')
+  // İkinci elde 3 gün, yalnız kusur / tanıma aykırılık / yanlış ürün (karar #86; satıcı ayrımı yok)
+  await expect(payment()).toContainText('3 gün içinde iade')
+  await expect(payment()).toContainText('Ürün kusurlu, ilandaki tanıma aykırı ya da yanlış gelirse teslimden itibaren 3 gün içinde iade isteyebilirsiniz.')
   await expect(payment().getByRole('link', { name: 'Satış ve İade Koşulları' })).toHaveAttribute('href', '/satis-ve-iade')
   // Fiyatın altındaki "Ayrıntı" bölüm çubuğuyla aynı davranır: bölüme kayar, odak başlıkta, geçmişe yeni kayıt eklemez
   const historyLength = await page.evaluate(() => history.length)

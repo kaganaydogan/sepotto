@@ -29,6 +29,7 @@ erDiagram
     Order ||--|{ OrderPackage : "satıcı başına paket"
     User ||--o{ OrderPackage : "satıcı"
     OrderPackage ||--|{ OrderItem : "satırlar"
+    OrderPackage ||--|{ OrderPackageEvent : "durum geçmişi (#86)"
     Listing ||--o{ OrderItem : "satılır"
     User ||--o{ ListingQuestion : "soru sorar"
     Conversation ||--o{ Message : "mesajlar"
@@ -126,10 +127,29 @@ erDiagram
     OrderPackage {
         uuid orderId
         uuid sellerId
-        enum status "PLACED, PREPARING, SHIPPED, DELIVERED, CANCELLED"
+        enum status "PLACED, PREPARING, SHIPPED, DELIVERED, CANCELLED, RETURN_REQUESTED, RETURNED"
         decimal itemsTotal
         decimal shippingFee "ilan başına bir kez"
         date shipBy "en geç kargo günü"
+        string carrier "kargo firması kodu (#86)"
+        string trackingNo
+        datetime shippedAt "ilk kargo anı"
+        datetime deliveredAt "iade süresi buradan"
+        enum cancelledBy "BUYER | SELLER | SYSTEM"
+        string cancelReason "gerekçe kodu"
+        datetime returnRequestedAt
+        string returnReason
+        datetime returnRejectedAt "reddedilen yeniden istenemez"
+        datetime returnedAt
+    }
+    OrderPackageEvent {
+        uuid packageId
+        enum fromStatus
+        enum toStatus
+        enum actor "BUYER | SELLER | SYSTEM"
+        uuid actorId "sistemde boş"
+        string reason
+        datetime createdAt
     }
     OrderItem {
         uuid packageId
@@ -190,6 +210,7 @@ ilişkileri yoktur; kim ve hangi kayıt bilgisi kimlik olarak saklanır.
 | Aynı son ürüne aynı anda iki sipariş: yalnız biri alır; stok eksiye düşmez (#84) | Sipariş kullanıcı satırını ve sepetteki ilanları (`FOR UPDATE`, kimlik sırasıyla) kilitler; stok koşullu düşer (`stock >= adet`); `Listing` stok CHECK'i |
 | Sipariş tutarları tutarlı; sipariş sonradan değişmez (#84) | `Order_totals`, `Order_installments`, `Order_card_last4`, `OrderPackage_totals`, `OrderItem_quantity`, `OrderItem_amounts` CHECK; ad, fiyat ve adres siparişe kopyalanır |
 | Aynı sipariş isteği iki kez işlenmez (#84) | `Order (buyerId, idempotencyKey)` tekil |
+| Paketin durumu yalnız izinli geçişle değişir; aynı pakete aynı anda gelen iki işlemden yalnız biri olur; stok bir kez döner (#86) | Paket satırı kilitlenir (`FOR UPDATE`), yazım beklenen durum koşullu (`updateMany where status`); `OrderPackage_shipped`, `_delivered`, `_cancelled`, `_return`, `_text_lengths` CHECK (her durum kendi bilgisini taşır; migration `siparis_takibi`) |
 | Satıcı sayfasının adresi tahmin edilemez ve hiç değişmez (#81) | `User.sellerHandle` benzersiz; veritabanı üretir (`gen_random_uuid`), uygulama yazmaz |
 | Yayındaki ilanın kaydedilmemiş düzenlemesi ilana sızmaz (#49) | Yeni fotoğraflar ayrı tabloda (`StagedListingPhoto`); ilanı gösteren sorgular yalnız `ListingPhoto`'yu okur |
 | Eski taslak formu başka sekmede kaydedilen içeriği ezmez (#73) | `Listing.contentVersion` taslak kaydının koşulu (`updateMany where contentVersion`); fotoğraf ve stok işlemleri artırmaz |

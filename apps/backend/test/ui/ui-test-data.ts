@@ -539,7 +539,7 @@ async function cleanupRun(m: Manifest) {
     injectedFault('after-first-photo-dir');
   }
 
-  // 2) Kayıtlar tek transaction'da. Kendiliğinden silinmeyen bağlar önce (konuşma/şikâyet sonra dolacak; şimdiden
+  // 2) Kayıtlar tek transaction'da. Kendiliğinden silinmeyen bağlar önce (siparişler; konuşma/şikâyet sonra dolacak; şimdiden
   // temizlenir). Fotoğraf, bekleyen fotoğraf ve durum geçmişi ilanla; oturum, başvuru ve bildirim kullanıcıyla birlikte silinir
   // (cascade). Kategoriler yalnız doğrulanmış kimliklerle (üst kategoriye göre toplu silme yok); özel alanları cascade.
   await prisma.$transaction([
@@ -563,6 +563,17 @@ async function cleanupRun(m: Manifest) {
         OR: [
           { actorId: { in: userIds } },
           { targetId: { in: [...listingIds, ...userIds, ...categoryIds] } },
+        ],
+      },
+    }),
+    // Siparişler ilana ve kullanıcıya silinmeyen bağla bağlı: önce onlar (paket, satır ve geçmiş siparişle birlikte silinir).
+    // Turun hesaplarının aldığı ya da sattığı siparişler; turun ilanına verilmiş başka bir sipariş de ilanı tutar.
+    prisma.order.deleteMany({
+      where: {
+        OR: [
+          { buyerId: { in: userIds } },
+          { packages: { some: { sellerId: { in: userIds } } } },
+          { packages: { some: { items: { some: { listingId: { in: listingIds } } } } } },
         ],
       },
     }),

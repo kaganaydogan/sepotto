@@ -66,6 +66,8 @@ test.describe('üye', () => {
         '/ilan-ver',
         '/profilim',
         '/favorilerim',
+        '/siparislerim?donem=tumu',
+        '/satislarim?sekme=tumu',
         '/kullanim-kosullari#uyelik-ve-hesap',
       ],
       everything,

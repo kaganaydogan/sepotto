@@ -80,7 +80,27 @@ export class MyListingsService {
     for (const g of groups) if (g.status !== 'DELETED') counts[g.status] = g._count._all;
     const total = query.status ? counts[query.status] : Object.values(counts).reduce((a, b) => a + b, 0);
 
-    return { items: rows.map(toListItem), total, page: query.page, pageSize, counts };
+    const sales = await this.salesOf(user.id, rows.map((r) => r.id));
+    return {
+      items: rows.map((r) => ({ ...toListItem(r), sales: sales.get(r.id) ?? { sold: 0, openOrders: 0 } })),
+      total,
+      page: query.page,
+      pageSize,
+      counts,
+    };
+  }
+
+  /** Sayfadaki ilanların satış özeti (yalnız bu satıcının paketleri; iptal ve iade satılmış sayılmaz) */
+  private async salesOf(sellerId: string, ids: string[]): Promise<Map<string, { sold: number; openOrders: number }>> {
+    if (!ids.length) return new Map();
+    const rows = await this.prisma.$queryRaw<{ listingId: string; sold: number; openOrders: number }[]>`
+      SELECT i."listingId",
+        COALESCE(sum(i."quantity") FILTER (WHERE p."status" NOT IN ('CANCELLED', 'RETURNED')), 0)::int AS "sold",
+        count(DISTINCT p."id") FILTER (WHERE p."status" IN ('PLACED', 'PREPARING', 'RETURN_REQUESTED'))::int AS "openOrders"
+      FROM "OrderItem" i JOIN "OrderPackage" p ON p."id" = i."packageId"
+      WHERE i."listingId" = ANY(${ids}::uuid[]) AND p."sellerId" = ${sellerId}::uuid
+      GROUP BY i."listingId"`;
+    return new Map(rows.map((r) => [r.listingId, { sold: r.sold, openOrders: r.openOrders }]));
   }
 
   /** Pasife Al / Tamamlandı / Sil. Geçiş kuralları durum makinesinden gelir (packages/shared/listing-status.ts). */
@@ -106,7 +126,7 @@ export class MyListingsService {
   }
 }
 
-function toListItem(row: Prisma.ListingGetPayload<{ select: typeof LIST_SELECT }>): MyListingListItem {
+function toListItem(row: Prisma.ListingGetPayload<{ select: typeof LIST_SELECT }>): Omit<MyListingListItem, 'sales'> {
   const cover = row.photos[0];
   return {
     id: row.id,

@@ -1,0 +1,192 @@
+import { Injectable } from '@nestjs/common';
+import {
+  BUYER_CANCEL_REASONS,
+  MY_ORDERS_PAGE_SIZE,
+  MY_ORDER_TAB_STATUSES,
+  foldForSearch,
+  isShipLate,
+  returnDeadline,
+  type BuyerCancelData,
+  type MyOrderTab,
+  type MyOrdersPage,
+  type MyOrdersQuery,
+  type OrderPeriod,
+  type ReturnRequestData,
+} from '@sepotto/shared';
+import { Prisma } from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { ApiException } from '../common/api-exception.js';
+import type { AuthUser } from '../auth/decorators.js';
+import { lockPackage, packageNotFound, policyOf, transition, type LockedPackage } from './package-workflow.js';
+import { PACKAGE_CORE_SELECT, dbDay, foldedSql, isoDay, likePattern, packageCoreView, sellerDisplayName } from './package-view.js';
+import { OrderSweeper } from './order-sweeper.service.js';
+
+const statusArray = (s: readonly string[]) => Prisma.sql`ARRAY[${Prisma.join(s)}]::"PackageStatus"[]`;
+
+/** Dönemin başlangıcı (Türkiye saatiyle). "Bu yıl" 1 Ocak 00:00 (UTC+3). */
+function periodStart(period: OrderPeriod, now: Date): Date | null {
+  switch (period) {
+    case '3ay':
+    case '6ay': {
+      const d = new Date(now);
+      d.setUTCMonth(d.getUTCMonth() - (period === '3ay' ? 3 : 6));
+      return d;
+    }
+    case 'yil': {
+      const year = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul', year: 'numeric' }).format(now));
+      return new Date(Date.UTC(year, 0, 1) - 3 * 60 * 60 * 1000);
+    }
+    case 'tumu':
+      return null;
+  }
+}
+
+/**
+ * Siparişlerim (alıcı, karar #86). Herkes yalnız kendi siparişini görür ve yalnız kendi paketinde işlem yapar; başkasının
+ * paketi ve olmayan paket aynı 404. Durum geçişleri `package-workflow.ts`'ten geçer.
+ */
+@Injectable()
+export class MyOrdersService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly sweeper: OrderSweeper,
+  ) {}
+
+  async list(user: AuthUser, query: MyOrdersQuery): Promise<MyOrdersPage> {
+    await this.sweeper.sweepIfDue();
+    const since = periodStart(query.donem, new Date());
+    const base = Prisma.sql`o."buyerId" = ${user.id}::uuid ${since ? Prisma.sql`AND o."createdAt" >= ${since}` : Prisma.empty}`;
+    const hasStatus = (statuses: readonly string[]) =>
+      Prisma.sql`EXISTS (SELECT 1 FROM "OrderPackage" p WHERE p."orderId" = o."id" AND p."status" = ANY(${statusArray(statuses)}))`;
+
+    const tabStatuses = MY_ORDER_TAB_STATUSES[query.sekme];
+    const q = query.q ? likePattern(foldForSearch(query.q)) : null;
+    const where = Prisma.sql`${base}
+      ${tabStatuses ? Prisma.sql`AND ${hasStatus(tabStatuses)}` : Prisma.empty}
+      ${
+        q
+          ? Prisma.sql`AND (${foldedSql(Prisma.raw('o."number"'))} LIKE ${q} OR EXISTS (
+              SELECT 1 FROM "OrderItem" i JOIN "OrderPackage" p2 ON p2."id" = i."packageId"
+              WHERE p2."orderId" = o."id" AND ${foldedSql(Prisma.raw('i."title"'))} LIKE ${q}))`
+          : Prisma.empty
+      }`;
+
+    const offset = (query.page - 1) * MY_ORDERS_PAGE_SIZE;
+    const [ids, [{ total }], [counts]] = await Promise.all([
+      this.prisma.$queryRaw<{ id: string }[]>`
+        SELECT o."id" FROM "Order" o WHERE ${where}
+        ORDER BY o."createdAt" DESC, o."id" DESC LIMIT ${MY_ORDERS_PAGE_SIZE} OFFSET ${offset}`,
+      this.prisma.$queryRaw<{ total: number }[]>`SELECT count(*)::int AS "total" FROM "Order" o WHERE ${where}`,
+      // Sekme sayıları dönemle süzülür, aramayla süzülmez
+      this.prisma.$queryRaw<Record<MyOrderTab, number>[]>`
+        SELECT count(*)::int AS "tumu",
+          count(*) FILTER (WHERE ${hasStatus(MY_ORDER_TAB_STATUSES.devam!)})::int AS "devam",
+          count(*) FILTER (WHERE ${hasStatus(MY_ORDER_TAB_STATUSES.teslim!)})::int AS "teslim",
+          count(*) FILTER (WHERE ${hasStatus(MY_ORDER_TAB_STATUSES.iptal!)})::int AS "iptal"
+        FROM "Order" o WHERE ${base}`,
+    ]);
+
+    const rows = await this.prisma.order.findMany({
+      where: { id: { in: ids.map((r) => r.id) } },
+      select: {
+        id: true,
+        number: true,
+        createdAt: true,
+        total: true,
+        shippingAddress: true,
+        _count: { select: { packages: true } },
+        packages: {
+          where: tabStatuses ? { status: { in: [...tabStatuses] as never } } : undefined,
+          orderBy: { createdAt: 'asc' },
+          select: { ...PACKAGE_CORE_SELECT, seller: { select: { firstName: true, lastName: true, sellerHandle: true } } },
+        },
+      },
+    });
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    return {
+      items: ids.flatMap(({ id }) => {
+        const o = byId.get(id);
+        if (!o) return [];
+        const addr = o.shippingAddress as { fullName?: string; district?: string };
+        return [
+          {
+            number: o.number,
+            createdAt: o.createdAt.toISOString(),
+            total: o.total.toNumber(),
+            shipTo: { firstName: (addr.fullName ?? '').trim().split(/\s+/)[0] ?? '', district: addr.district ?? '' },
+            packageCount: o._count.packages,
+            packages: o.packages.map((p) => ({
+              ...packageCoreView(p),
+              seller: { handle: p.seller.sellerHandle, displayName: sellerDisplayName(p.seller) },
+            })),
+          },
+        ];
+      }),
+      total,
+      page: query.page,
+      pageSize: MY_ORDERS_PAGE_SIZE,
+      counts,
+    };
+  }
+
+  /** Alıcı iptali: kargoya verilmeden. "Satıcı zamanında kargoya vermedi" yalnız son gün geçtiyse. */
+  cancel(user: AuthUser, id: string, input: BuyerCancelData): Promise<void> {
+    return this.own(user, id, async (tx, p) => {
+      if (input.reason === 'SELLER_LATE' && !isShipLate(p.status, isoDay(dbDay(p.shipBy)), new Date())) {
+        throw new ApiException(422, 'REASON_NOT_ALLOWED', `"${BUYER_CANCEL_REASONS.SELLER_LATE}" kargoya son gün geçince seçilebilir.`);
+      }
+      const now = new Date();
+      await transition(tx, p, {
+        action: 'CANCEL',
+        actor: 'BUYER',
+        actorId: user.id,
+        at: now,
+        data: { cancelledAt: now, cancelledBy: 'BUYER', cancelReason: input.reason, cancelNote: null },
+        event: { reason: input.reason },
+      });
+    });
+  }
+
+  deliver(user: AuthUser, id: string): Promise<void> {
+    return this.own(user, id, async (tx, p) => {
+      const now = new Date();
+      await transition(tx, p, { action: 'DELIVER', actor: 'BUYER', actorId: user.id, at: now, data: { deliveredAt: now } });
+    });
+  }
+
+  /** İade isteği: teslimden sonra süre içinde, bir kez (reddedilen paket yeniden istenemez); cayma yalnız bütün ürünler sıfırsa */
+  requestReturn(user: AuthUser, id: string, input: ReturnRequestData): Promise<void> {
+    return this.own(user, id, async (tx, p) => {
+      const now = new Date();
+      const policy = policyOf(p);
+      if (p.status === 'DELIVERED') {
+        if (p.returnRejectedAt) {
+          throw new ApiException(409, 'RETURN_ALREADY_REJECTED', 'Bu paket için iade isteğin daha önce reddedildi.');
+        }
+        if (!p.deliveredAt || now > returnDeadline(p.deliveredAt, policy.days)) {
+          throw new ApiException(409, 'RETURN_WINDOW_CLOSED', `İade süresi doldu (teslimden sonra ${policy.days} gün).`);
+        }
+        if (input.reason === 'CHANGED_MIND' && !policy.allowChangeOfMind) {
+          throw new ApiException(422, 'REASON_NOT_ALLOWED', 'İkinci el üründe iade yalnız kusur, açıklamaya uymama ya da yanlış ürün için istenebilir.');
+        }
+      }
+      await transition(tx, p, {
+        action: 'REQUEST_RETURN',
+        actor: 'BUYER',
+        actorId: user.id,
+        at: now,
+        data: { returnRequestedAt: now, returnReason: input.reason, returnNote: input.note },
+        event: { reason: input.reason },
+      });
+    });
+  }
+
+  /** Paketi kilitler; alıcısı değilse 404 (olmayanla aynı yanıt) */
+  private own(user: AuthUser, id: string, work: (tx: Prisma.TransactionClient, p: LockedPackage) => Promise<void>): Promise<void> {
+    return this.prisma.$transaction(async (tx) => {
+      const p = await lockPackage(tx, id);
+      if (!p || p.order.buyerId !== user.id) throw packageNotFound();
+      await work(tx, p);
+    });
+  }
+}

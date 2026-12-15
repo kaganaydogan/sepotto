@@ -1,5 +1,5 @@
 import { Link } from 'react-router'
-import { ChevronUpIcon, HomeIcon, ListIcon, LogOutIcon, MonitorIcon, MoonIcon, SunIcon, UserIcon } from 'lucide-react'
+import { ChevronUpIcon, HomeIcon, ListIcon, LogOutIcon, MonitorIcon, MoonIcon, PackageIcon, StoreIcon, SunIcon, UserIcon } from 'lucide-react'
 import { ROLE_LABELS, type SessionUser } from '@sepotto/shared'
 import { useLogout } from '@/features/auth/use-logout'
 import { THEME_LABELS, type ThemePref } from '@/features/admin/panel-prefs'
@@ -85,6 +85,18 @@ export function AdminAccountMenu({
           <Link to="/ilanlarim">
             <ListIcon className="text-muted-foreground" aria-hidden />
             İlanlarım
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild className="px-2 py-2">
+          <Link to="/siparislerim">
+            <PackageIcon className="text-muted-foreground" aria-hidden />
+            Siparişlerim
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild className="px-2 py-2">
+          <Link to="/satislarim">
+            <StoreIcon className="text-muted-foreground" aria-hidden />
+            Satışlarım
           </Link>
         </DropdownMenuItem>
         {/* Yan menüde "Siteye dön" ayrıca görünür; çekmecede (telefon) menü kapalıyken tek yol burası */}

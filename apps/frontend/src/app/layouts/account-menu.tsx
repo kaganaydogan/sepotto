@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
-import { LayoutDashboardIcon, ListIcon, LogInIcon, LogOutIcon, UserIcon, UserPlusIcon } from 'lucide-react'
+import { LayoutDashboardIcon, ListIcon, LogInIcon, LogOutIcon, PackageIcon, StoreIcon, UserIcon, UserPlusIcon } from 'lucide-react'
 import { ROLE_LABELS, isStaff, type SessionUser } from '@sepotto/shared'
 import type { LoginRedirectState } from '@/features/auth/redirect'
 import { useLogout } from '@/features/auth/use-logout'
@@ -97,6 +97,18 @@ export function AccountMenu({ me, placement = 'header', active = false }: { me: 
           <Link to="/ilanlarim">
             <ListIcon className="text-muted-foreground" aria-hidden />
             İlanlarım
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild className="px-2 py-2">
+          <Link to="/siparislerim">
+            <PackageIcon className="text-muted-foreground" aria-hidden />
+            Siparişlerim
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild className="px-2 py-2">
+          <Link to="/satislarim">
+            <StoreIcon className="text-muted-foreground" aria-hidden />
+            Satışlarım
           </Link>
         </DropdownMenuItem>
 

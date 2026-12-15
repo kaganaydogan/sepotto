@@ -111,14 +111,9 @@ function Order({ o }: { o: OrderDetail }) {
             </button>
           </p>
           <div className="mt-6 flex flex-wrap gap-2.5 max-sm:flex-col">
-            {/* Siparişlerim sonra açılır; o güne kadar sipariş bu sayfadadır */}
             <Link
-              to={`/siparis/${o.number}`}
+              to={`/siparislerim/${o.number}`}
               className="flex h-12 items-center justify-center rounded-full bg-foreground px-6 text-[0.9375rem] font-semibold text-background hover:bg-primary"
-              onClick={(e) => {
-                e.preventDefault()
-                toast.info('Siparişlerim sayfası çok yakında açılıyor.', { id: 'orders-soon' })
-              }}
             >
               Siparişlerime git
             </Link>

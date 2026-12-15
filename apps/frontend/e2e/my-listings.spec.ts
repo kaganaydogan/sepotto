@@ -13,13 +13,13 @@ test.use({ storageState: sessionFile('owner') })
 const tab = (page: Page, label: string) =>
   page.getByRole('navigation', { name: 'İlan durumu' }).getByRole('link', { name: new RegExp(`^${label}(\\s|$)`) })
 
-/** İlanlarım'ın kendi arama kutusu (üst menüde de "Ara" düğmesi var) */
-const listSearch = (page: Page) => page.getByRole('region', { name: 'İlan listesi' }).getByRole('search')
+/** İlanlarım'ın kendi arama kutusu, başlığın sağında (üst menüde de arama var); yazdıkça ya da Enter'la arar (karar #86) */
+const listSearch = (page: Page) => page.getByRole('main').getByRole('textbox', { name: /İlanlarımda ara/ })
 
 const card = (page: Page, title: string) =>
   page.getByRole('article').filter({ has: page.getByRole('heading', { name: title, exact: true }) })
 
-/** Görünen rozet (rozet telefon ve masaüstü için iki kez çizilir, biri gizlidir) */
+/** Satırdaki durum adı (renkli noktanın yanında, karar #86) */
 const badge = (c: Locator, text: string) => c.getByText(text, { exact: true }).filter({ visible: true })
 
 test('her ilan kendi sekmesinde; ret gerekçesi açılıp kapanır, kaldırma gerekçesi görünür', async ({ page, createListing }) => {
@@ -30,8 +30,8 @@ test('her ilan kendi sekmesinde; ret gerekçesi açılıp kapanır, kaldırma ge
   const removed = await createListing({ title: `Eski yatak ${tag}`, to: 'REMOVED' })
 
   await page.goto('/ilanlarim')
-  // Reddedilen ilan sayfanın üstünde uyarılır
-  await expect(page.getByText(/ilanınız düzeltme bekliyor/)).toBeVisible()
+  // Reddedilen ilan başlığın altındaki özette uyarılır ve sekmesine götürür
+  await expect(page.getByRole('link', { name: /tanesi düzeltme bekliyor/ })).toHaveAttribute('href', '/ilanlarim?durum=reddedilen')
 
   await tab(page, 'Taslak').click()
   await expect(page).toHaveURL('/ilanlarim?durum=taslak')
@@ -44,7 +44,6 @@ test('her ilan kendi sekmesinde; ret gerekçesi açılıp kapanır, kaldırma ge
   await tab(page, 'Onay bekleyen').click()
   const p = card(page, pending.title)
   await expect(badge(p, 'Onay bekliyor')).toBeVisible()
-  await expect(p.getByText('Moderatör inceliyor')).toBeVisible()
   await expect(p.getByRole('link', { name: 'Görüntüle', exact: true })).toBeVisible()
   await expect(p.getByRole('link', { name: 'Düzenle' })).toHaveCount(0)
   await expect(card(page, draft.title)).toHaveCount(0)
@@ -55,12 +54,9 @@ test('her ilan kendi sekmesinde; ret gerekçesi açılıp kapanır, kaldırma ge
   await expect(badge(r, 'Reddedildi')).toBeVisible()
   await expect(card(page, draft.title)).toHaveCount(0)
 
-  // Gerekçe kapalı gelir, tek tıkla açılır
-  await expect(r.getByText(REJECT_REASON)).toBeHidden()
-  await r.getByRole('button', { name: 'Ret gerekçesini gör' }).click()
+  // Gerekçe satırda doğrudan görünür (karar #86: düzeltmek için gereken tek bilgi)
+  await expect(r.getByText('Moderatör düzeltme istedi')).toBeVisible()
   await expect(r.getByText(REJECT_REASON)).toBeVisible()
-  await r.getByRole('button', { name: 'Gerekçeyi gizle' }).click()
-  await expect(r.getByText(REJECT_REASON)).toBeHidden()
 
   // Düzeltme yolu: kartta "Düzenle ve gönder" düzenleme sayfasına gider
   await expect(r.getByRole('link', { name: 'Düzenle ve gönder', exact: true })).toHaveAttribute('href', `/ilanlarim/${rejected.id}/duzenle`)
@@ -169,7 +165,7 @@ test('başka üyenin ilanı listede çıkmaz; doğrudan bağlantı ve istekle de
   // Listede ilan numarasıyla aransa bile çıkmaz
   await page.goto(`/ilanlarim?ara=${theirs.number}`)
   // (numara kendi ilanının başlık ekinde rastlantıyla geçebilir: boş sonuç değil, onun ilanının olmaması ölçülür)
-  await expect(page.getByRole('article').or(page.getByText(`"${theirs.number}" ile eşleşen ilan yok`)).first()).toBeVisible()
+  await expect(page.getByRole('article').or(page.getByText(`“${theirs.number}” ile eşleşen ilan yok.`)).first()).toBeVisible()
   await expect(card(page, theirs.title)).toHaveCount(0)
 
   // Düzenleme bağlantısı doğrudan açılınca
@@ -194,11 +190,11 @@ test('arama başlık ve ilan numarasıyla çalışır; adres ve kutu yenilemede 
   const tag = uniq()
   const lamp = await createListing({ title: `Masa lambası ${tag}` })
   const shelf = await createListing({ title: `Kitaplık ${tag}` })
-  const search = listSearch(page).getByRole('textbox', { name: /İlanlarımda ara/ })
+  const search = listSearch(page)
 
   await page.goto('/ilanlarim')
   await search.fill(`lambası ${tag}`)
-  await listSearch(page).getByRole('button', { name: 'Ara', exact: true }).click()
+  await search.press('Enter')
   await expect(page).toHaveURL(`/ilanlarim?ara=${encodeURIComponent(`lambası ${tag}`).replace(/%20/g, '+')}`)
   await expect(card(page, lamp.title)).toBeVisible()
   await expect(card(page, shelf.title)).toHaveCount(0)
@@ -214,7 +210,7 @@ test('arama başlık ve ilan numarasıyla çalışır; adres ve kutu yenilemede 
   await expect(card(page, lamp.title)).toHaveCount(0)
 
   // Temizle: arama kalkar, iki ilan da görünür
-  await listSearch(page).getByRole('button', { name: 'Aramayı temizle' }).click()
+  await page.getByRole('main').getByRole('button', { name: 'Aramayı temizle' }).click()
   await expect(page).toHaveURL('/ilanlarim')
   await expect(card(page, lamp.title)).toBeVisible()
   await expect(card(page, shelf.title)).toBeVisible()
@@ -240,7 +236,6 @@ test('stok İlanlarım\'dan değişir: yayındaki ilan onaya düşmez; 0 olunca 
   await dialog.getByRole('button', { name: 'Kaydet', exact: true }).click()
   await expect(dialog).toBeHidden()
   await expect(c.getByText('Tükendi (stok 0)', { exact: true })).toBeVisible()
-  await expect(c.getByText(/Stok 0: ilan listelerde görünmüyor/)).toBeVisible()
 
   // Sunucuda: stok 0, ilan hâlâ yayında (yeniden onaya düşmedi)
   expect(await myListing(l.id)).toMatchObject({ stock: 0, status: 'PUBLISHED' })

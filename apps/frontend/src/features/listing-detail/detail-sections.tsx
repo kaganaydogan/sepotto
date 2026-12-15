@@ -367,9 +367,8 @@ function InstallmentCard({ offer, max }: { offer: InstallmentOffer; max: number 
 }
 
 /**
- * Kargo ve iade. Süreler Satış ve İade Koşulları'yla aynı (karar #77): satıcı 3 iş günü içinde kargoya verir; sıfır üründe ve
- * ticari satıcının her ürününde 14 gün cayma, bireysel satıcının ikinci el ürününde ilandaki tanıma uymazsa 3 gün içinde iade
- * talebi. Satıcının ticari mi bireysel mi olduğu henüz veride yok: ikinci elde iki durum birlikte yazılır.
+ * Kargo ve iade. Süreler Satış ve İade Koşulları'yla aynı (karar #77, #86): satıcı 3 iş günü içinde kargoya verir; sıfır üründe
+ * 14 gün cayma, ikinci el üründe kusur, açıklamaya uymama ya da yanlış ürün için 3 gün içinde iade (satıcı ayrımı yok, karar #86).
  */
 function ShippingCard({ listing: l }: { listing: ListingDetail }) {
   const ship = useShippingSchedule(l.stock > 0)
@@ -409,11 +408,11 @@ function ShippingCard({ listing: l }: { listing: ListingDetail }) {
         }
       : {
           icon: Undo2Icon,
-          title: 'İade ve cayma hakkı',
+          title: '3 gün içinde iade',
           text: (
             <>
-              Bireysel satıcıdan: ürün ilandaki tanıma uymazsa teslimden itibaren 3 gün içinde iade talebi. Ticari satıcıdan: 14 gün
-              içinde gerekçe göstermeden cayma hakkı. İstisnalar ve ayrıntılar: {terms}
+              Ürün kusurlu, ilandaki tanıma aykırı ya da yanlış gelirse teslimden itibaren 3 gün içinde iade isteyebilirsiniz. Ayrıntılar:{' '}
+              {terms}
             </>
           ),
         },

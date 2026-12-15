@@ -53,10 +53,14 @@ export function SiteFooter({ wide = false }: { wide?: boolean }) {
         <FooterColumn title="Satış">
           <FooterLink to="/ilan-ver">İlan Ver</FooterLink>
           <FooterLink to="/ilanlarim">İlanlarım</FooterLink>
+          <FooterLink to="/satislarim">Satışlarım</FooterLink>
         </FooterColumn>
         <FooterColumn title="Hesap">
           {me ? (
-            <FooterLink to="/profilim">Profilim</FooterLink>
+            <>
+              <FooterLink to="/profilim">Profilim</FooterLink>
+              <FooterLink to="/siparislerim">Siparişlerim</FooterLink>
+            </>
           ) : (
             <>
               <FooterLink to="/giris">Giriş Yap</FooterLink>

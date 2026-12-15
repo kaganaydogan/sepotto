@@ -345,8 +345,8 @@ export const SALES: LegalDoc = {
   highlights: [
     `Satış sözleşmesi satıcı ile sizin aranızda kurulur; ${BRAND.name} süreci izler ve anlaşmazlıkta devreye girer.`,
     'Satıcı siparişi en geç 3 iş günü içinde kargoya verir.',
-    'Sıfır ürünlerde ve ticari satıcıdan alınan her üründe teslimden itibaren 14 gün içinde gerekçe göstermeden cayabilirsiniz.',
-    'Bireysel satıcının ikinci el ürünü ilandaki tanıma uymuyorsa 3 gün içinde iade edebilirsiniz.',
+    'Sıfır ürünlerde teslimden itibaren 14 gün içinde gerekçe göstermeden cayabilirsiniz.',
+    'İkinci el ürün kusurlu, ilandaki tanıma aykırı ya da yanlış geldiyse teslimden itibaren 3 gün içinde iade isteyebilirsiniz.',
   ],
   sections: [
     {
@@ -372,13 +372,23 @@ export const SALES: LegalDoc = {
         'Satıcı siparişi en geç 3 iş günü içinde kargoya verir ve kargo takip bilgisini Platforma girer.',
         'Satıcı bu süre içinde göndermezse sipariş iptal edilebilir ve ödediğiniz tutarın tamamı iade edilir.',
         "Teslim alırken paketi kontrol edin. Hasarlı paket için kargo görevlisine tutanak tutturun ve durumu Siparişlerim'den bildirin.",
+        "Ürünü aldığınızda Siparişlerim'de \"Teslim aldım\"ı işaretlersiniz. İşaretlenmezse paket, kargoya verildiği günden 14 gün sonra teslim edilmiş sayılır.",
+      ],
+    },
+    {
+      id: 'siparis-iptali',
+      title: 'Sipariş iptali',
+      items: [
+        "Ürün kargoya verilene kadar siparişinizi Siparişlerim'den gerekçe seçerek iptal edebilirsiniz.",
+        'Satıcı da stok ya da hasar gibi bir nedenle siparişi kargoya vermeden iptal edebilir; gerekçe size gösterilir.',
+        'İptal edilen siparişin tutarının tamamı ödeme yaptığınız karta iade edilir.',
       ],
     },
     {
       id: 'cayma-hakki',
       title: 'Cayma hakkı',
       paragraphs: [
-        'Sıfır ürünlerde ve ticari amaçla satış yapan satıcıdan alınan her üründe (ikinci el dahil), ürünü teslim aldığınız günden itibaren 14 gün içinde hiçbir gerekçe göstermeden ve cezai şart ödemeden sözleşmeden cayabilirsiniz. Talebinizi Siparişlerim üzerinden iletmeniz yeterlidir.',
+        "Sıfır ürünlerde, ürünü teslim aldığınız günden itibaren 14 gün içinde hiçbir gerekçe göstermeden ve cezai şart ödemeden sözleşmeden cayabilirsiniz. Talebinizi Siparişlerim'den \"Vazgeçtim\" gerekçesiyle iletmeniz yeterlidir. Pakette sıfır ve ikinci el ürün birlikteyse iade süresi 14 gündür; gerekçesiz cayma yalnız bütün ürünler sıfırsa seçilebilir.",
         'Ürünü, cayma bildiriminizi gönderdiğiniz tarihten itibaren 14 gün içinde satıcıya geri gönderirsiniz. Satıcının belirttiği kargo firmasıyla gönderdiğinizde iade masrafı sizden istenmez. Satıcı, cayma bildiriminin kendisine ulaştığı tarihten itibaren 14 gün içinde ödediğiniz tutarın tamamını iade eder.',
         'Ürünü işleyişine, teknik özelliklerine ve kullanım talimatlarına uygun biçimde denemeniz cayma hakkınızı ortadan kaldırmaz; bu kullanımdan doğan değişiklik ve bozulmalardan sorumlu tutulmazsınız.',
       ],
@@ -397,10 +407,10 @@ export const SALES: LegalDoc = {
     },
     {
       id: 'ikinci-el-urunlerde-iade',
-      title: 'Bireysel satıcının ikinci el ürünlerinde iade',
+      title: 'İkinci el ürünlerde iade',
       paragraphs: [
-        'Ticari amaçla satış yapmayan bireysel satıcıların ikinci el ürünlerinde ürünün ilanda belirtilen durumu esas alınır; ilanda açıkça yazılan kusurlar iade nedeni sayılmaz.',
-        `Ürün ilandaki tanıma uymuyorsa (farklı model, belirtilmemiş kusur, çalışmayan parça gibi) teslimden itibaren 3 gün içinde Siparişlerim'den fotoğraflarla birlikte iade talebi oluşturabilirsiniz. Talep satıcı tarafından kabul edildiğinde ya da ${BRAND.name} incelemesiyle haklı bulunduğunda iade kargo ücreti satıcıya aittir.`,
+        'İkinci el ürünlerde ürünün ilanda belirtilen durumu esas alınır; ilanda açıkça yazılan kusurlar iade nedeni sayılmaz.',
+        `Ürün kusurlu ya da hasarlı geldiyse, ilandaki tanıma uymuyorsa (farklı model, belirtilmemiş kusur, çalışmayan parça gibi) ya da yanlış ürün geldiyse teslimden itibaren 3 gün içinde Siparişlerim'den iade isteyebilirsiniz. Talep satıcı tarafından kabul edildiğinde ya da ${BRAND.name} incelemesiyle haklı bulunduğunda iade kargo ücreti satıcıya aittir.`,
       ],
     },
     {
@@ -414,10 +424,10 @@ export const SALES: LegalDoc = {
       id: 'iade-nasil-yapilir',
       title: 'İade nasıl yapılır?',
       items: [
-        "Siparişlerim'de ilgili siparişi açın ve iade talebi oluşturun.",
-        'İade nedenini seçin; gerekiyorsa fotoğraf ekleyin.',
-        'Ürünü, size verilen iade bilgisiyle satıcıya gönderin; mümkünse orijinal ambalajını kullanın.',
-        'Satıcı ürünü teslim alınca iadeyi onaylar; tutar ödeme yaptığınız yönteme iade edilir.',
+        "Siparişlerim'de ilgili paketin \"İade iste\" düğmesine basın, iade nedenini seçin ve gerekiyorsa kısa bir açıklama yazın. İade paket bütünüyle istenir.",
+        'Ürünü satıcıya gönderin; mümkünse orijinal ambalajını kullanın.',
+        'Satıcı talebinizi 3 iş günü içinde onaylar ya da gerekçesini yazarak reddeder. Bu sürede yanıt vermezse iade kendiliğinden onaylanır.',
+        'Onaylanan iadede tutar ödeme yaptığınız karta iade edilir. Reddedilen talep için aşağıdaki Anlaşmazlıklar bölümüne başvurabilirsiniz.',
       ],
     },
     {
@@ -436,7 +446,7 @@ export const PRE_INFO: LegalDoc = {
   highlights: [
     'Siparişe özel bilgiler (satıcı, ürün, adet, toplam tutar, teslimat adresi) ödeme adımında bu forma işlenir ve siparişle birlikte e-postanıza gönderilir.',
     'Gösterilen fiyatlara KDV dahildir; kargo ücreti varsa sipariş özetinde ayrıca yazılır.',
-    'Sıfır ürünlerde ve ticari satıcıdan alınan her üründe teslimden itibaren 14 gün cayma hakkınız vardır.',
+    'Sıfır ürünlerde teslimden itibaren 14 gün cayma hakkınız vardır.',
   ],
   sections: [
     {
@@ -468,7 +478,7 @@ export const PRE_INFO: LegalDoc = {
       id: 'cayma-hakki',
       title: 'Cayma hakkı',
       paragraphs: [
-        `Sıfır ürünlerde ve ticari amaçla satış yapan satıcıdan alınan her üründe, teslimden itibaren 14 gün içinde gerekçe göstermeden cayabilirsiniz. Cayma hakkının kullanılışı, istisnaları ve bireysel satıcının ikinci el ürünlerinde iade [Satış ve İade Koşulları](/satis-ve-iade)'nda yazılıdır.`,
+        `Sıfır ürünlerde teslimden itibaren 14 gün içinde gerekçe göstermeden cayabilirsiniz. Cayma hakkının kullanılışı, istisnaları ve ikinci el ürünlerde iade [Satış ve İade Koşulları](/satis-ve-iade)'nda yazılıdır.`,
       ],
     },
     {

@@ -129,8 +129,8 @@ function DialogBody({
       </ul>
 
       {meta.tip && (
-        <p className="flex gap-2.5 rounded-lg bg-amber-50 px-3 py-2.5 text-sm text-amber-950 ring-1 ring-amber-600/20">
-          <LightbulbIcon className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden />
+        <p className="flex gap-2.5 rounded-lg bg-warning-soft px-3 py-2.5 text-sm text-warning-strong ring-1 ring-warning/20">
+          <LightbulbIcon className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
           {meta.tip}
         </p>
       )}

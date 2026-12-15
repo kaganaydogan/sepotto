@@ -167,7 +167,6 @@ test('gerekçesiz ret yapılamaz; gerekçeyle ret kaydedilir ve ilan sahibi gere
   const ownerPage = await ownerContext.newPage()
   await ownerPage.goto('/ilanlarim?durum=reddedilen')
   const ownerCard = ownerPage.getByRole('article').filter({ hasText: l.title })
-  await ownerCard.getByRole('button', { name: 'Ret gerekçesini gör' }).click()
   await expect(ownerCard.getByText(text)).toBeVisible()
   await ownerContext.close()
 })

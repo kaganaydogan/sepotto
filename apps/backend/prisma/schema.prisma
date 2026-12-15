@@ -400,6 +400,15 @@ enum PackageStatus {
   SHIPPED
   DELIVERED
   CANCELLED
+  RETURN_REQUESTED
+  RETURNED
+}
+
+/// Paket işlemini yapan: alıcı, satıcı ya da kendiliğinden geçişte sistem
+enum PackageActor {
+  BUYER
+  SELLER
+  SYSTEM
 }
 
 /// Sipariş (karar #84). Bir sipariş satıcı başına bir paket içerir. Tutarlar, adres, fatura ve ödeme sipariş anındaki
@@ -445,12 +454,51 @@ model OrderPackage {
   shipBy      DateTime      @db.Date // en geç kargoya verilecek gün (3 iş günü, karar #77)
   createdAt   DateTime      @default(now())
 
-  order  Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  seller User        @relation("PackageSeller", fields: [sellerId], references: [id])
+  // Karar #86 · durumun ayrıntısı. Her geçiş ayrıca OrderPackageEvent'e yazılır (kim, ne zaman).
+  // Migration'daki CHECK'ler: kargodaki ve sonrası firma + takip no + shippedAt, teslim ve sonrası deliveredAt, iptal kim/ne zaman/gerekçe,
+  // iade isteği zaman + gerekçe, iade edildi returnedAt ister; not uzunlukları (OrderPackage_shipped/_delivered/_cancelled/_return/_text_lengths).
+  carrier            String? // CARRIERS kodu (shared); kargodayken satıcı düzeltebilir
+  trackingNo         String?
+  shippedAt          DateTime? // ilk kez kargoya verildiği an (kendiliğinden teslim buradan sayılır)
+  deliveredAt        DateTime? // iade süresi buradan başlar
+  cancelledAt        DateTime?
+  cancelledBy        PackageActor?
+  cancelReason       String? // gerekçe kodu (BUYER_CANCEL_REASONS / SELLER_CANCEL_REASONS)
+  cancelNote         String? // satıcının alıcıya notu
+  returnRequestedAt  DateTime?
+  returnReason       String? // RETURN_REASONS kodu
+  returnNote         String?
+  returnRejectedAt   DateTime? // reddedilen paket yeniden iade istenemez
+  returnRejectReason String?
+  returnedAt         DateTime?
+
+  order  Order                @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  seller User                 @relation("PackageSeller", fields: [sellerId], references: [id])
   items  OrderItem[]
+  events OrderPackageEvent[]
 
   @@index([orderId])
   @@index([sellerId, createdAt(sort: Desc)])
+  @@index([status, shippedAt]) // kendiliğinden teslim taraması
+  @@index([status, returnRequestedAt]) // kendiliğinden iade onayı taraması
+}
+
+/// Paketin durum geçmişi: her geçiş bir satır. Sistem geçişinde actorId boş.
+model OrderPackageEvent {
+  id         String         @id @default(uuid(7)) @db.Uuid
+  packageId  String         @db.Uuid
+  fromStatus PackageStatus?
+  toStatus   PackageStatus
+  actor      PackageActor
+  actorId    String?        @db.Uuid
+  reason     String? // gerekçe kodu ya da (iade reddinde) satıcının yazdığı gerekçe
+  carrier    String? // SHIP adımında o anki firma ve takip no
+  trackingNo String?
+  createdAt  DateTime       @default(now())
+
+  package OrderPackage @relation(fields: [packageId], references: [id], onDelete: Cascade)
+
+  @@index([packageId, createdAt])
 }
 
 /// Sipariş satırı: ilanın sipariş anındaki adı, fiyatı, durumu ve kargo ücreti. Adet 1–999 (CHECK `OrderItem_quantity`).

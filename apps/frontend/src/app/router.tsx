@@ -155,6 +155,21 @@ export const router = createBrowserRouter([
                 lazy: () => import('@/features/favorites/favorites-page').then((m) => ({ Component: m.FavoritesPage })),
               },
               {
+                // Siparişlerim (karar #86): ?sekme=devam&donem=6ay&q=&sayfa=2
+                path: '/siparislerim',
+                lazy: () => import('@/features/orders/my-orders-page').then((m) => ({ Component: m.MyOrdersPage })),
+              },
+              {
+                // Sipariş ayrıntısı: yalnız alıcısı açar
+                path: '/siparislerim/:no',
+                lazy: () => import('@/features/orders/order-detail-page').then((m) => ({ Component: m.OrderDetailPage })),
+              },
+              {
+                // Satışlarım (karar #86): satıcının paketleri; ?sekme=kargo&q=&sayfa=2
+                path: '/satislarim',
+                lazy: () => import('@/features/orders/my-sales-page').then((m) => ({ Component: m.MySalesPage })),
+              },
+              {
                 // Ödeme (karar #84): odak ekranı, sade üst şerit (site menüsü yok). Sepetim'deki onay bu sekmede taşınır.
                 path: '/odeme',
                 handle: { focus: true },

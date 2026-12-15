@@ -66,6 +66,11 @@ export interface MyListingListItem {
   publishedAt: string | null;
   /** Satıcının cevabını bekleyen soru sayısı (karar #82; soranı askıdaki soru sayılmaz) */
   pendingQuestions: number;
+  /**
+   * Karar #86 · satış özeti: `sold` iptal ve iade edilenler dışındaki satılan adet; `openOrders` satıcının işlem
+   * yapması gereken paket sayısı (yeni, hazırlanıyor, iade istendi). İkisi de 0 ise satırda gösterilmez.
+   */
+  sales: { sold: number; openOrders: number };
 }
 
 export interface MyListingListResponse extends Paginated<MyListingListItem> {

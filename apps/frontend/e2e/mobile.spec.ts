@@ -161,10 +161,10 @@ test.describe('yatay taşma yok', () => {
       await expect(page.getByText('Fotoğraf 1 / 2', { exact: true }).filter({ visible: true })).toBeVisible()
       await visit(page, '/ilan/abc')
 
-      // Açılmış ret gerekçesi
+      // Ret gerekçesi satırda açık (karar #86)
       await visit(page, '/ilanlarim?durum=reddedilen')
-      await page.getByRole('button', { name: 'Ret gerekçesini gör' }).first().tap()
-      await expectNoHorizontalOverflow(page, 'İlanlarım › açık ret gerekçesi')
+      await expect(page.getByText('Moderatör düzeltme istedi').first()).toBeVisible()
+      await expectNoHorizontalOverflow(page, 'İlanlarım › ret gerekçesi')
 
       // Yayındaki ilanın düzenleme formu ve önizleme adımı (formun alt çubuğundaki "Önizle")
       await visit(page, `/ilanlarim/${published.id}/duzenle`)
@@ -174,7 +174,9 @@ test.describe('yatay taşma yok', () => {
 
       // İşlem penceresi
       await page.goto('/ilanlarim?durum=yayinda')
-      await page.getByRole('article').filter({ hasText: published.title }).getByRole('button', { name: 'Pasife al', exact: true }).tap()
+      // Telefonda ikincil işlemler "⋯" menüsünde (karar #86)
+      await page.getByRole('article').filter({ hasText: published.title }).getByRole('button', { name: /^Diğer işlemler/ }).tap()
+      await page.getByRole('menuitem', { name: 'Pasife al', exact: true }).tap()
       await expect(page.getByRole('dialog', { name: 'İlan pasife alınsın mı?' })).toBeVisible()
       await expectNoHorizontalOverflow(page, 'İlanlarım › Pasife al penceresi')
     })

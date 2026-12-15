@@ -1,24 +1,18 @@
-import { useId, useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import {
   BanIcon,
-  ChevronDownIcon,
-  CircleCheckIcon,
-  ClockIcon,
   CopyIcon,
-  ExternalLinkIcon,
   EllipsisIcon,
-  EyeIcon,
-  MessageCircleQuestionMarkIcon,
+  ExternalLinkIcon,
   ImageIcon,
-  PauseIcon,
-  PencilIcon,
-  PlayIcon,
+  MessageCircleQuestionMarkIcon,
+  PackageIcon,
   Trash2Icon,
   TriangleAlertIcon,
 } from 'lucide-react'
 import {
+  LISTING_STATUS_LABELS,
   canOwnerEdit,
   formatPrice,
   ownerActionsFor,
@@ -26,7 +20,6 @@ import {
   type OwnerAction,
   type OwnerTabStatus,
 } from '@sepotto/shared'
-import { ListingStatusBadge } from '@/components/listing-status-badge'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -35,186 +28,190 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { BTN_DARK, BTN_LINE } from '@/components/list-page-styles'
 import { cn } from '@/lib/utils'
 import { formatDateTime, formatRelative } from '@/features/admin-users/format'
 import { listingHref } from '@/features/search/search-params'
 import { actionMeta } from './action-meta'
 import { StockControl } from './stock-control'
 
-/** Karttaki zaman: ilanın bu duruma ne zaman geldiği ("Yayınlandı 2 gün önce"); tam tarih üzerine gelince görünür. */
+/*
+ * İlanlarım satırı (karar #86; Siparişlerim / Satışlarım ile aynı dil). Solda kapak; ortada ilan no ve kategori, ad,
+ * fiyat, stok, durum (renkli nokta + ad · ne zaman), satış özeti ve cevap bekleyen sorular; yalnız gerçekten gereken not
+ * (ret / kaldırma gerekçesi, kapanan kategori). Sağda o durumda yapılabilen işlemler (`ownerActionsFor`). Telefonda ana işlem tam
+ * genişlik, diğerleri "⋯" menüsünde; geri dönüşü olmayan "Sil" her zaman menüde.
+ */
+
+/** Durumun bu ilana ne zaman geldiği ("Yayınlandı 2 gün önce"); tam tarih üzerine gelince görünür */
 const DATE_LABEL: Record<OwnerTabStatus, string> = {
   DRAFT: 'Son kayıt',
   PENDING_REVIEW: 'Gönderildi',
   PUBLISHED: 'Yayınlandı',
-  REJECTED: 'Reddedildi',
+  REJECTED: '', // durum adıyla aynı olanlarda yalnız zaman ("Reddedildi · 14 gün önce")
   INACTIVE: 'Pasife alındı',
-  COMPLETED: 'Tamamlandı',
-  REMOVED: 'Kaldırıldı',
+  COMPLETED: '',
+  REMOVED: '',
 }
 
-const ACTION_ICONS: Record<OwnerAction, React.ComponentType<{ className?: string }>> = {
-  SUBMIT: PlayIcon,
-  DEACTIVATE: PauseIcon,
-  COMPLETE: CircleCheckIcon,
-  DELETE: Trash2Icon,
+/** Durum noktası (renkler değişkenden, karar #36) */
+const DOT: Record<OwnerTabStatus, string> = {
+  DRAFT: 'bg-muted-foreground/50',
+  PENDING_REVIEW: 'bg-warning',
+  PUBLISHED: 'bg-success',
+  REJECTED: 'bg-destructive',
+  INACTIVE: 'bg-muted-foreground/50',
+  COMPLETED: 'bg-info',
+  REMOVED: 'bg-destructive',
+}
+const STATUS_TEXT: Partial<Record<OwnerTabStatus, string>> = {
+  PUBLISHED: 'text-success-strong',
+  PENDING_REVIEW: 'text-warning-strong',
+  REJECTED: 'text-destructive-strong',
+  REMOVED: 'text-destructive-strong',
+  COMPLETED: 'text-info-strong',
 }
 
 /** Formu açan düğmenin adı (diğer düzenlenebilir durumlarda "Düzenle") */
 const EDIT_LABEL: Partial<Record<OwnerTabStatus, string>> = { DRAFT: 'Devam et', REJECTED: 'Düzenle ve gönder' }
 
-/** Düğme sırası: pasif ilanda ana işlem "Yeniden yayına al", yayındakinde en sık işlem "Tamamlandı" (satıldı). */
+/** Düğme sırası: pasif ilanda ana işlem "Yeniden yayına al", yayındakinde en sık işlem "Tamamlandı" (satıldı) */
 const BUTTON_ORDER: OwnerAction[] = ['SUBMIT', 'COMPLETE', 'DEACTIVATE']
 
-/**
- * İlanlarım kartı. Solda kapak; sağda ilan no ve kategori, başlık, fiyat, durum; altta duruma özel not
- * (ret/kaldırma gerekçesi, onay bekleme) ve işlem satırı: solda zaman, sağda o durumda yapılabilen işlemler
- * (durum makinesinden: `ownerActionsFor`). Geri dönüşü olmayan "Sil" göz önünde değil, "⋯" menüsünde.
- */
-export function ListingCard({
-  listing: l,
-  onAction,
-}: {
-  listing: MyListingListItem
-  onAction: (action: OwnerAction) => void
-}) {
+export function ListingCard({ listing: l, onAction }: { listing: MyListingListItem; onAction: (action: OwnerAction) => void }) {
   const allowed = ownerActionsFor(l.status)
-  // Taslak/reddedilen ilan formda düzeltilip oradan gönderilir: olduğu gibi göndermek aynı ret sebebini tekrarlar.
-  // Pasif ilanda "Yeniden yayına al" kartta kalır (düzenlemeden göndermek mümkün).
+  // Taslak / reddedilen ilan formda düzeltilip oradan gönderilir: olduğu gibi göndermek aynı ret sebebini tekrarlar
   const fixInForm = l.status === 'DRAFT' || l.status === 'REJECTED'
   const buttons = BUTTON_ORDER.filter((a) => allowed.includes(a) && !(a === 'SUBMIT' && fixInForm))
-  // Taslak "İlan Ver" formunda sürer; reddedilen, pasif ve yayındaki ilan düzenleme sayfasında açılır
   const editHref = l.status === 'DRAFT' ? `/ilan-ver/${l.id}` : canOwnerEdit(l.status) ? `/ilanlarim/${l.id}/duzenle` : null
-  // Başlık/kapak: yayındaki ilan herkese açık sayfasında, diğerleri formda veya durum ekranında açılır
-  const href =
-    l.status === 'PUBLISHED' ? listingHref(l.number) : l.status === 'PENDING_REVIEW' ? `/ilan-ver/${l.id}` : editHref
-  // Taslakta son kayıt; diğerlerinde bu duruma geçiş anı (düzenleme "Pasife alındı az önce" yazdırmasın)
+  const href = l.status === 'PUBLISHED' ? listingHref(l.number) : l.status === 'PENDING_REVIEW' ? `/ilan-ver/${l.id}` : editHref
   const date = l.status === 'PUBLISHED' && l.publishedAt ? l.publishedAt : l.status === 'DRAFT' ? l.updatedAt : l.statusChangedAt
   const title = l.title || 'Başlıksız ilan'
+  // Ana işlem: koyu düğme (formda düzelt, pasifte yeniden yayına al); yoksa çerçeveli
+  const primarySubmit = buttons.includes('SUBMIT')
+  const editDark = fixInForm
 
   return (
-    <article className="group/card grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-4 p-4 transition-colors hover:bg-muted/20 sm:grid-cols-[10.5rem_minmax(0,1fr)] sm:grid-rows-[auto_auto_1fr] sm:gap-x-5 sm:p-5">
-      <Cover listing={l} href={href} className="sm:row-span-3" />
+    <article className="group/card grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-4 px-4 py-4.5 transition-colors hover:bg-muted/25 sm:grid-cols-[8rem_minmax(0,1fr)] sm:gap-x-5 sm:px-5 md:grid-cols-[8rem_minmax(0,1fr)_11rem]">
+      <Cover listing={l} href={href} />
 
-      {/* İlan bilgileri */}
       <div className="min-w-0">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0 space-y-0.5">
-            <p className="truncate text-xs text-muted-foreground">
-              <span className="font-medium tabular-nums">No {l.number}</span>
-              <span aria-hidden> · </span>
-              {l.categoryPath ?? 'Kategori seçilmedi'}
-            </p>
-            <h3 className="line-clamp-2 text-[15px] leading-snug font-semibold break-words sm:text-base">
-              {href ? (
-                <Link to={href} className="hover:text-primary focus-visible:underline focus-visible:outline-none">
-                  {title}
-                </Link>
-              ) : (
-                title
-              )}
-            </h3>
-          </div>
-          <ListingStatusBadge status={l.status} className="max-sm:hidden" />
-        </div>
+        <p className="truncate text-[0.78rem] text-muted-foreground">
+          <span className="tabular-nums">No {l.number}</span>
+          <span aria-hidden> · </span>
+          {l.categoryPath ?? 'Kategori seçilmedi'}
+        </p>
+        <h3 className="mt-0.5 line-clamp-2 text-[0.97rem] leading-snug font-semibold break-words">
+          {href ? (
+            <Link to={href} className="hover:text-primary hover:underline focus-visible:underline focus-visible:outline-none">
+              {title}
+            </Link>
+          ) : (
+            title
+          )}
+        </h3>
         <p
           className={cn(
-            'mt-1.5 leading-tight font-bold tracking-tight',
-            l.price === null ? 'text-sm font-medium text-muted-foreground' : 'text-lg text-primary sm:text-xl',
+            'mt-1 font-bold tracking-tight tabular-nums',
+            l.price === null ? 'text-sm font-medium text-muted-foreground' : 'text-[1.06rem]',
           )}
         >
           {formatPrice(l.price, l.currency)}
         </p>
         <StockControl listing={l} />
-        <PendingQuestions listing={l} />
-        <ListingStatusBadge status={l.status} className="mt-2 sm:hidden" />
-      </div>
-
-      <StatusNote listing={l} className="col-span-2 mt-3 sm:col-span-1 sm:col-start-2" />
-
-      {/* İşlem satırı: telefonda kartın tam genişliğinde, masaüstünde kapağın alt kenarına hizalı */}
-      <div className="col-span-2 mt-3 flex flex-wrap items-center gap-x-2 gap-y-2.5 border-t pt-3 sm:col-span-1 sm:col-start-2 sm:self-end sm:border-t-0 sm:pt-0">
-        <p className="mr-auto flex items-center gap-1.5 pr-1 text-xs text-muted-foreground">
-          <ClockIcon className="size-3.5 shrink-0" aria-hidden />
+        <p className="mt-1.5 flex flex-wrap items-center gap-x-1.5 text-[0.8125rem] text-muted-foreground">
+          <i aria-hidden className={cn('size-2 shrink-0 rounded-full', DOT[l.status])} />
+          <span className={cn('font-semibold text-foreground/80', STATUS_TEXT[l.status])}>{LISTING_STATUS_LABELS[l.status]}</span>
+          <span aria-hidden>·</span>
           <span>
-            {DATE_LABEL[l.status]}{' '}
+            {DATE_LABEL[l.status] && `${DATE_LABEL[l.status]} `}
             <time dateTime={date} title={formatDateTime(date)}>
               {formatRelative(date)}
             </time>
           </span>
         </p>
+        <Activity listing={l} />
+      </div>
 
-        {/* Telefonda "⋯" zamanın sağında, düğmeler alttaki satırda tam genişlik (dar ekranda taşmasın);
-            masaüstünde hepsi tek satırda: zaman | düğmeler | ⋯ */}
-        <div className="flex items-center gap-2 max-sm:order-last max-sm:w-full max-sm:gap-1.5 max-sm:empty:hidden">
-          {editHref && (
-            <Button
-              asChild
-              variant={fixInForm ? 'default' : 'outline'}
-              size="lg"
-              className="h-9 px-3.5 max-sm:min-w-0 max-sm:flex-1 max-sm:px-2 max-[400px]:[&_svg]:hidden"
-            >
-              <Link to={editHref}>
-                <PencilIcon aria-hidden />
-                {EDIT_LABEL[l.status] ?? 'Düzenle'}
-              </Link>
-            </Button>
-          )}
-          {l.status === 'PENDING_REVIEW' && (
-            <Button asChild variant="outline" size="lg" className="h-9 px-3.5 max-sm:min-w-0 max-sm:flex-1">
-              <Link to={`/ilan-ver/${l.id}`}>
-                <EyeIcon aria-hidden />
-                Görüntüle
-              </Link>
-            </Button>
-          )}
-          {buttons.map((a) => {
-            const Icon = ACTION_ICONS[a]
-            return (
-              <Button
-                key={a}
-                variant={a === 'SUBMIT' ? 'default' : 'outline'}
-                size="lg"
-                onClick={() => onAction(a)}
-                className="h-9 px-3.5 max-sm:min-w-0 max-sm:flex-1 max-sm:px-2 max-[400px]:[&_svg]:hidden"
-              >
-                <Icon aria-hidden />
-                {actionMeta(a, l.status).label}
-              </Button>
-            )
-          })}
-        </div>
-        <MoreMenu listing={l} canDelete={allowed.includes('DELETE')} onDelete={() => onAction('DELETE')} />
+      <StatusNote listing={l} className="col-span-2 mt-3 sm:col-span-1 sm:col-start-2" />
+
+      {/* İşlemler: telefonda satırın altında (ana işlem + ⋯), geniş ekranda sağ sütun */}
+      <div className="col-span-2 mt-3.5 flex items-center gap-2 md:col-span-1 md:col-start-3 md:row-span-2 md:row-start-1 md:mt-0 md:flex-col md:items-stretch md:gap-2.25">
+        {editHref && (
+          <Link to={editHref} className={cn(editDark ? BTN_DARK : BTN_LINE, 'max-md:flex-1', primarySubmit && 'max-md:hidden')}>
+            {EDIT_LABEL[l.status] ?? 'Düzenle'}
+          </Link>
+        )}
+        {l.status === 'PENDING_REVIEW' && (
+          <Link to={`/ilan-ver/${l.id}`} className={cn(BTN_LINE, 'max-md:flex-1')}>
+            Görüntüle
+          </Link>
+        )}
+        {buttons.map((a) => (
+          <button
+            key={a}
+            type="button"
+            onClick={() => onAction(a)}
+            className={cn(a === 'SUBMIT' ? BTN_DARK : BTN_LINE, a === 'SUBMIT' ? 'max-md:flex-1' : 'max-md:hidden')}
+          >
+            {actionMeta(a, l.status).label}
+          </button>
+        ))}
+        <MoreMenu
+          listing={l}
+          // Telefonda göze görünmeyen işlemler menüde
+          mobileActions={buttons.filter((a) => a !== 'SUBMIT')}
+          mobileEdit={primarySubmit ? editHref : null}
+          canDelete={allowed.includes('DELETE')}
+          onAction={onAction}
+        />
       </div>
     </article>
   )
 }
 
-/**
- * Karar #82: cevap bekleyen sorular (bildirim sonra gelene kadar satıcı buradan görür). Yalnız herkese açık ilanda:
- * cevap ancak ilan sayfasında verilir.
- */
-function PendingQuestions({ listing: l }: { listing: MyListingListItem }) {
-  if (l.pendingQuestions <= 0 || l.status !== 'PUBLISHED' || !l.categoryActive) return null
+/** Satış özeti (karar #86) ve cevap bekleyen sorular (karar #82): satıcının ilgilenmesi gereken şeyler */
+function Activity({ listing: l }: { listing: MyListingListItem }) {
+  const { sold, openOrders } = l.sales
+  const questions = l.pendingQuestions > 0 && l.status === 'PUBLISHED' && l.categoryActive ? l.pendingQuestions : 0
+  if (!sold && !openOrders && !questions) return null
   return (
-    <Link
-      to={`${listingHref(l.number)}#soru-ve-cevap`}
-      className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
-    >
-      <MessageCircleQuestionMarkIcon className="size-4 shrink-0" aria-hidden />
-      {l.pendingQuestions} soru cevap bekliyor
-    </Link>
+    <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.8125rem]">
+      {(sold > 0 || openOrders > 0) && (
+        <Link
+          to={openOrders ? '/satislarim' : '/satislarim?sekme=tumu'}
+          className="inline-flex items-center gap-1.5 font-semibold text-primary hover:underline"
+        >
+          <PackageIcon className="size-3.75 shrink-0" aria-hidden />
+          {sold > 0 && `${sold} satıldı`}
+          {sold > 0 && openOrders > 0 && ' · '}
+          {openOrders > 0 && `${openOrders} sipariş bekliyor`}
+        </Link>
+      )}
+      {questions > 0 && (
+        <Link
+          to={`${listingHref(l.number)}#soru-ve-cevap`}
+          className="inline-flex items-center gap-1.5 font-semibold text-primary hover:underline"
+        >
+          <MessageCircleQuestionMarkIcon className="size-3.75 shrink-0" aria-hidden />
+          {questions} soru cevap bekliyor
+        </Link>
+      )}
+    </p>
   )
 }
 
-/** "⋯" menüsü: İlanı gör (yayındaysa), ilan numarasını kopyala (destek isterken işe yarar), Sil (yalnız silinebilen ilanda). */
 function MoreMenu({
   listing: l,
+  mobileActions,
+  mobileEdit,
   canDelete,
-  onDelete,
+  onAction,
 }: {
   listing: MyListingListItem
+  mobileActions: OwnerAction[]
+  mobileEdit: string | null
   canDelete: boolean
-  onDelete: () => void
+  onAction: (a: OwnerAction) => void
 }) {
   const copy = () => {
     navigator.clipboard
@@ -225,13 +222,27 @@ function MoreMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-lg" className="shrink-0 text-muted-foreground">
+        <Button
+          variant="ghost"
+          size="icon-lg"
+          className="shrink-0 text-muted-foreground max-md:ml-auto md:-mr-1 md:-mb-2 md:h-7 md:self-end"
+        >
           <EllipsisIcon aria-hidden />
           <span className="sr-only">Diğer işlemler: {l.title || `ilan ${l.number}`}</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-52">
-        {/* Yayındaki ilan: herkesin gördüğü sayfa */}
+        {mobileEdit && (
+          <DropdownMenuItem asChild className="py-2 md:hidden">
+            <Link to={mobileEdit}>Düzenle</Link>
+          </DropdownMenuItem>
+        )}
+        {mobileActions.map((a) => (
+          <DropdownMenuItem key={a} onSelect={() => onAction(a)} className="py-2 md:hidden">
+            {actionMeta(a, l.status).label}
+          </DropdownMenuItem>
+        ))}
+        {(mobileEdit || mobileActions.length > 0) && <DropdownMenuSeparator className="md:hidden" />}
         {l.status === 'PUBLISHED' && (
           <DropdownMenuItem asChild className="py-2">
             <Link to={listingHref(l.number)}>
@@ -247,7 +258,7 @@ function MoreMenu({
         {canDelete && (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" onSelect={onDelete} className="py-2">
+            <DropdownMenuItem variant="destructive" onSelect={() => onAction('DELETE')} className="py-2">
               <Trash2Icon aria-hidden />
               İlanı sil
             </DropdownMenuItem>
@@ -258,11 +269,11 @@ function MoreMenu({
   )
 }
 
-function Cover({ listing: l, href, className }: { listing: MyListingListItem; href: string | null; className?: string }) {
+function Cover({ listing: l, href }: { listing: MyListingListItem; href: string | null }) {
   // Listelerde görünmeyen ilanın kapağı soluk: tek bakışta "yayında değil" anlaşılsın
   const muted = l.status === 'INACTIVE' || l.status === 'COMPLETED' || l.status === 'REMOVED' || l.status === 'REJECTED'
   const img = (
-    <span className="relative grid aspect-[4/3] w-full place-items-center overflow-hidden rounded-xl bg-muted ring-1 ring-border">
+    <span className="grid aspect-square w-full place-items-center overflow-hidden rounded-md bg-muted">
       {l.coverThumbUrl ? (
         <img
           src={l.coverThumbUrl}
@@ -274,101 +285,46 @@ function Cover({ listing: l, href, className }: { listing: MyListingListItem; hr
           )}
         />
       ) : (
-        <span className="flex flex-col items-center gap-1 text-[11px] text-muted-foreground">
-          <ImageIcon className="size-5" aria-hidden />
-          Fotoğraf yok
-        </span>
-      )}
-      {l.photoCount > 1 && (
-        <span className="absolute right-1.5 bottom-1.5 flex items-center gap-0.5 rounded-md bg-black/65 px-1.5 text-[10px] leading-4 font-medium text-white tabular-nums">
-          <ImageIcon className="size-2.5" aria-hidden />
-          {l.photoCount}
-        </span>
+        <ImageIcon className="size-5 text-muted-foreground" aria-hidden />
       )}
     </span>
   )
-  const box = cn('self-start', className)
   return href ? (
-    <Link to={href} tabIndex={-1} aria-hidden className={box}>
+    <Link to={href} tabIndex={-1} aria-hidden className="self-start sm:row-span-2">
       {img}
     </Link>
   ) : (
-    <div className={box}>{img}</div>
+    <div className="self-start sm:row-span-2">{img}</div>
   )
 }
 
-/** Duruma özel kısa bilgi: kullanıcı ilanın neden bu durumda olduğunu ve sırada ne yapabileceğini bilir. */
+/** Yalnız gerçekten gereken not: ret ve kaldırma gerekçesi, kapanan kategori */
 function StatusNote({ listing: l, className }: { listing: MyListingListItem; className?: string }) {
-  const hint = cn('text-[13px] text-muted-foreground', className)
-  switch (l.status) {
-    case 'REJECTED':
-      return <RejectedNote reason={l.statusReason} className={className} />
-    case 'REMOVED':
-      return (
-        <Note className={className} tone="removed" icon={BanIcon} title="Moderatör bu ilanı yayından kaldırdı">
-          {l.statusReason && <p className="break-words whitespace-pre-line">{l.statusReason}</p>}
-          <p className="mt-1 text-xs opacity-75">Kaldırılan ilan yeniden yayına alınamaz ve silinemez.</p>
-        </Note>
-      )
-    case 'PENDING_REVIEW':
-      return (
-        <Note className={className} tone="pending" icon={ClockIcon} title="Moderatör inceliyor">
-          <p>İlanlar genellikle 1 gün içinde incelenir. İnceleme sürerken ilan değiştirilemez.</p>
-        </Note>
-      )
-    case 'PUBLISHED':
-      if (!l.categoryActive)
-        return (
-          <p className={cn(hint, 'text-warning-strong')}>
-            Kategorisi kapatıldı; ilan şu an kimseye görünmüyor. Düzenleyip yeni bir kategori seçin.
-          </p>
-        )
-      if (l.stock === 0) return <p className={hint}>Stok 0: ilan listelerde görünmüyor, ilan sayfasında "Tükendi" yazıyor.</p>
-      return null
-    case 'DRAFT':
-      return <p className={hint}>Henüz gönderilmedi. Eksikleri tamamlayıp onaya gönderebilirsiniz.</p>
-    case 'INACTIVE':
-      return <p className={hint}>Listelerde görünmüyor. Yeniden yayına almak moderatör onayından geçer.</p>
-    case 'COMPLETED':
-      return <p className={hint}>İlan kapandı; listelerde görünmüyor.</p>
-    default:
-      return null
-  }
-}
-
-/** Ret gerekçesi: kart sade kalsın diye kapalı gelir, tek tıkla açılır (görev: "ret gerekçesini aç"). */
-function RejectedNote({ reason, className }: { reason: string | null; className?: string }) {
-  const [open, setOpen] = useState(false)
-  const panelId = useId()
-  return (
-    <Note className={className} tone="rejected" icon={TriangleAlertIcon} title="Moderatör düzeltme istedi">
-      <p>Gerekçeye göre ilanı düzenleyip yeniden onaya gönderebilirsiniz.</p>
-      {reason && (
-        <>
-          <button
-            type="button"
-            aria-expanded={open}
-            aria-controls={panelId}
-            onClick={() => setOpen((v) => !v)}
-            className="mt-1.5 inline-flex items-center gap-1 rounded text-xs font-semibold underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-          >
-            {open ? 'Gerekçeyi gizle' : 'Ret gerekçesini gör'}
-            <ChevronDownIcon className={cn('size-3.5 transition-transform', open && 'rotate-180')} aria-hidden />
-          </button>
-          <div id={panelId} hidden={!open} className="mt-2 rounded-md bg-white/80 px-3 py-2 ring-1 ring-red-600/15">
-            <p className="text-[11px] font-medium tracking-wide text-red-900/70 uppercase">Ret gerekçesi</p>
-            <p className="mt-0.5 break-words whitespace-pre-line text-red-950">{reason}</p>
-          </div>
-        </>
-      )}
-    </Note>
-  )
+  if (l.status === 'REJECTED')
+    return (
+      <Note className={className} tone="err" icon={TriangleAlertIcon} title="Moderatör düzeltme istedi">
+        {l.statusReason}
+      </Note>
+    )
+  if (l.status === 'REMOVED')
+    return (
+      <Note className={className} tone="mute" icon={BanIcon} title="Moderatör bu ilanı yayından kaldırdı">
+        {l.statusReason}
+      </Note>
+    )
+  if (l.status === 'PUBLISHED' && !l.categoryActive)
+    return (
+      <Note className={className} tone="warn" icon={TriangleAlertIcon} title="Kategorisi kapatıldı">
+        İlan şu an kimseye görünmüyor; düzenleyip yeni bir kategori seçin.
+      </Note>
+    )
+  return null
 }
 
 const NOTE_TONES = {
-  rejected: 'bg-red-50 text-red-900 ring-red-600/20 [&>svg]:text-red-600',
-  removed: 'bg-zinc-100 text-zinc-900 ring-zinc-900/15 [&>svg]:text-zinc-700',
-  pending: 'bg-amber-50 text-amber-950 ring-amber-600/20 [&>svg]:text-amber-600',
+  err: 'bg-destructive-soft text-destructive-strong ring-destructive/20 [&>svg]:text-destructive',
+  warn: 'bg-warning-soft text-warning-strong ring-warning/20 [&>svg]:text-warning',
+  mute: 'bg-muted text-foreground ring-border [&>svg]:text-muted-foreground',
 }
 
 function Note({
@@ -382,14 +338,14 @@ function Note({
   tone: keyof typeof NOTE_TONES
   icon: React.ComponentType<{ className?: string }>
   title: string
-  children: React.ReactNode
+  children?: React.ReactNode
 }) {
   return (
-    <div className={cn('flex gap-2.5 rounded-lg px-3 py-2.5 text-sm ring-1 ring-inset', NOTE_TONES[tone], className)}>
+    <div className={cn('flex gap-2.5 rounded-md px-3.5 py-2.5 text-sm ring-1 ring-inset', NOTE_TONES[tone], className)}>
       <Icon className="mt-0.5 size-4 shrink-0" />
       <div className="min-w-0 flex-1">
-        <p className="font-medium">{title}</p>
-        <div className="text-[13px] opacity-90">{children}</div>
+        <p className="font-semibold">{title}</p>
+        {children && <p className="mt-0.5 text-[0.8125rem] break-words whitespace-pre-line">{children}</p>}
       </div>
     </div>
   )
