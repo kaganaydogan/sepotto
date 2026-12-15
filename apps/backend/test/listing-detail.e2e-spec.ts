@@ -56,7 +56,7 @@ describe('İlan Detay (e2e)', () => {
   let storage: PhotoStorage;
   const sid: Record<string, string> = {};
   const userId: Record<string, string> = {};
-  const category = { main: '', phone: '', tablet: '' };
+  const category = { main: '', phone: '', tablet: '', headphones: '' };
   const field = { brand: '', storage: '', boxed: '', old: '' };
 
   beforeAll(async () => {
@@ -110,18 +110,18 @@ describe('İlan Detay (e2e)', () => {
   });
 
   afterAll(async () => {
-    const owners = { owner: { email: { startsWith: `e2e-${runId}-` } } };
-    const listings = await prisma.listing.findMany({ where: owners, select: { id: true } });
-    const users = await prisma.user.findMany({ where: { email: { startsWith: `e2e-${runId}-` } }, select: { id: true } });
-    await prisma.auditLog.deleteMany({ where: { targetId: { in: [...listings, ...users].map((x) => x.id) } } });
-    await prisma.listing.deleteMany({ where: owners });
-    for (const l of listings) await rm(path.join(storage.root, 'listings', l.id), { recursive: true, force: true });
-    const mine = { name: { startsWith: `E2E ${runId}` } };
-    const created = await prisma.category.findMany({ where: mine, select: { id: true } });
-    await prisma.auditLog.deleteMany({ where: { targetId: { in: created.map((x) => x.id) } } });
-    await prisma.category.deleteMany({ where: { ...mine, parentId: { not: null } } });
-    await prisma.category.deleteMany({ where: mine });
-    await prisma.user.deleteMany({ where: { email: { startsWith: `e2e-${runId}-` } } });
+    // Yalnız bu testin oluşturduğu kimlikler silinir (önekle arama başka verilere dokunabilir)
+    const userIds = Object.values(userId);
+    const subIds = [category.phone, category.tablet, category.headphones].filter(Boolean);
+    const categoryIds = [...subIds, category.main].filter(Boolean);
+    const listings = await prisma.listing.findMany({ where: { ownerId: { in: userIds } }, select: { id: true } });
+    const listingIds = listings.map((l) => l.id);
+    await prisma.auditLog.deleteMany({ where: { targetId: { in: [...listingIds, ...userIds, ...categoryIds] } } });
+    await prisma.listing.deleteMany({ where: { id: { in: listingIds } } });
+    for (const id of listingIds) await rm(path.join(storage.root, 'listings', id), { recursive: true, force: true });
+    await prisma.category.deleteMany({ where: { id: { in: subIds } } });
+    await prisma.category.deleteMany({ where: { id: category.main } });
+    await prisma.user.deleteMany({ where: { id: { in: userIds } } });
     await app.close();
   });
 
@@ -445,8 +445,8 @@ describe('İlan Detay (e2e)', () => {
   // ── Benzer ilanlar ─────────────────────────────────────────────────────────
   it('benzer ilanlar: aynı alt kategoriden, en yeni önce, bu ilan ve gizli ilanlar hariç, en fazla 4', async () => {
     // Bu test kendi alt kategorisini kullanır: başka testlerin telefon ilanları karışmaz
-    const sub = ((await as('yonetici').post(CATEGORIES, { name: cat('Kulaklık'), parentId: category.main }).expect(201))
-      .body as AdminCategoryDetail).id;
+    const sub = (category.headphones = ((await as('yonetici').post(CATEGORIES, { name: cat('Kulaklık'), parentId: category.main }).expect(201))
+      .body as AdminCategoryDetail).id);
     const w = word('benzer');
     const opts = { categoryId: sub };
     const main = await listing(`${w} ana ilan`, 'PUBLISHED', opts);

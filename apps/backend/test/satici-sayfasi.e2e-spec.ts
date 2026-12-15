@@ -67,11 +67,12 @@ describe('Karar #81 · Satıcı sayfası (e2e)', () => {
   });
 
   afterAll(async () => {
-    const owners = { owner: { email: { startsWith: `e2e-${runId}-` } } };
-    await prisma.listing.deleteMany({ where: owners });
-    await prisma.category.deleteMany({ where: { name: { startsWith: `E2E ${runId}` }, parentId: { not: null } } });
-    await prisma.category.deleteMany({ where: { name: { startsWith: `E2E ${runId}` } } });
-    await prisma.user.deleteMany({ where: { email: { startsWith: `e2e-${runId}-` } } });
+    // Yalnız bu testin oluşturduğu kimlikler silinir (önekle arama başka verilere dokunabilir)
+    const userIds = Object.values(user).map((u) => u.id);
+    await prisma.listing.deleteMany({ where: { ownerId: { in: userIds } } });
+    await prisma.category.deleteMany({ where: { id: { in: [category.open, category.closed].filter(Boolean) } } });
+    await prisma.category.deleteMany({ where: { id: category.main } });
+    await prisma.user.deleteMany({ where: { id: { in: userIds } } });
     await app.close();
   });
 

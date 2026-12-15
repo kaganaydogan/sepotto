@@ -58,6 +58,7 @@ describe('Karar #81 · Kargo, fatura, garanti (e2e)', () => {
   let prisma: PrismaService;
   let storage: PhotoStorage;
   const sid: Record<string, string> = {};
+  const userId: Record<string, string> = {};
   const category = { main: '', phone: '', laptop: '' };
 
   beforeAll(async () => {
@@ -75,9 +76,10 @@ describe('Karar #81 · Kargo, fatura, garanti (e2e)', () => {
       ['baska', 'MEMBER'],
     ] as const;
     for (const [name, role] of accounts) {
-      await prisma.user.create({
+      const u = await prisma.user.create({
         data: { email: testEmail(name), passwordHash, firstName: 'Test', lastName: name, role, status: 'ACTIVE' },
       });
+      userId[name] = u.id;
       sid[name] = sidFrom(await http().post('/api/v1/auth/login').send({ email: testEmail(name), password: PASSWORD }));
     }
     const create = async (name: string, parentId?: string) =>
@@ -89,17 +91,17 @@ describe('Karar #81 · Kargo, fatura, garanti (e2e)', () => {
   });
 
   afterAll(async () => {
-    const owners = { owner: { email: { startsWith: `e2e-${runId}-` } } };
-    const listings = await prisma.listing.findMany({ where: owners, select: { id: true } });
-    const users = await prisma.user.findMany({ where: { email: { startsWith: `e2e-${runId}-` } }, select: { id: true } });
-    const mine = { name: { startsWith: `E2E ${runId}` } };
-    const created = await prisma.category.findMany({ where: mine, select: { id: true } });
-    await prisma.auditLog.deleteMany({ where: { targetId: { in: [...listings, ...users, ...created].map((x) => x.id) } } });
-    await prisma.listing.deleteMany({ where: owners });
-    for (const l of listings) await rm(path.join(storage.root, 'listings', l.id), { recursive: true, force: true });
-    await prisma.category.deleteMany({ where: { ...mine, parentId: { not: null } } });
-    await prisma.category.deleteMany({ where: mine });
-    await prisma.user.deleteMany({ where: { email: { startsWith: `e2e-${runId}-` } } });
+    // Yalnız bu testin oluşturduğu kimlikler silinir (önekle arama başka verilere dokunabilir)
+    const userIds = Object.values(userId);
+    const categoryIds = [category.phone, category.laptop, category.main].filter(Boolean);
+    const listings = await prisma.listing.findMany({ where: { ownerId: { in: userIds } }, select: { id: true } });
+    const listingIds = listings.map((l) => l.id);
+    await prisma.auditLog.deleteMany({ where: { targetId: { in: [...listingIds, ...userIds, ...categoryIds] } } });
+    await prisma.listing.deleteMany({ where: { id: { in: listingIds } } });
+    for (const id of listingIds) await rm(path.join(storage.root, 'listings', id), { recursive: true, force: true });
+    await prisma.category.deleteMany({ where: { id: { in: [category.phone, category.laptop].filter(Boolean) } } });
+    await prisma.category.deleteMany({ where: { id: category.main } });
+    await prisma.user.deleteMany({ where: { id: { in: userIds } } });
     await app.close();
   });
 

@@ -37,9 +37,9 @@ const LETTERS: { d: string; at?: string; o?: boolean }[] = [
   { d: O, at: 'translate(1932 391)', o: true },
 ]
 
-/** Marka paketindeki renkler (`renkler.css`: --logo-koyu, --logo-mint) */
-const INK = '#005337'
-const MINT = '#30C9A3'
+/** Logo paketin çizimiyle, renkleri sitenin turkuazıyla: --primary (#0C7271) ve koyu temadaki açık turkuaz (#61BDB3) */
+const INK = '#0C7271'
+const MINT = '#61BDB3'
 
 /** Açılış hareketi sayfa her yüklendiğinde bir kez oynar; site içinde gezerken tekrarlamaz */
 let played = false
