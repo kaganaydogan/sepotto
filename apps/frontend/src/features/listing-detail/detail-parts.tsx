@@ -30,7 +30,8 @@ import { FavoriteButton } from '@/features/favorites/favorite-button'
 import { AddToCart } from '@/features/cart/add-to-cart'
 import { copyText } from './copy-link'
 import { sellerHref } from '@/features/seller/queries'
-import { cityHref, conditionHref, searchWith, stockStatus } from './detail-format'
+import { cityHref, conditionHref, jumpToSection, searchWith, stockStatus } from './detail-format'
+import { RatingLine, SellerRatingBadge } from '@/features/reviews/rating-parts'
 
 const monthYear = new Intl.DateTimeFormat('tr-TR', { month: 'long', year: 'numeric', timeZone: 'Europe/Istanbul' })
 
@@ -77,6 +78,26 @@ export function ListingBreadcrumb({ listing: l }: { listing: ListingDetail }) {
  * Satın alma alanının üstü: "● İkinci el · Marka", başlık, fiyat, stok, şehir ve yayın zamanı. Marka, şehir ve durum
  * aramaya bağlanır (aynı markanın / şehrin diğer ilanları).
  */
+/**
+ * Başlığın altındaki puan (karar #87): sıfır üründe ürünün puanı → Değerlendirmeler bölümü; ikinci elde (ürün tek parça) satıcının
+ * puanı → Satıcı bölümü. Değerlendirme yoksa satır çıkmaz.
+ */
+function ListingRating({ listing: l }: { listing: ListingDetail }) {
+  const own = l.condition === 'NEW'
+  const rating = own ? l.rating : l.seller.rating
+  if (!rating) return null
+  const target = own ? 'degerlendirmeler' : 'satici'
+  return (
+    <RatingLine
+      rating={rating}
+      label={own ? undefined : 'Satıcı puanı'}
+      href={`#${target}`}
+      onJump={(e) => jumpToSection(target) && e.preventDefault()}
+      className="-mt-1"
+    />
+  )
+}
+
 export function ListingSummary({ listing: l }: { listing: ListingDetail }) {
   const stock = stockStatus(l.stock)
   const city = l.city ? cityHref(l.city) : null
@@ -108,6 +129,7 @@ export function ListingSummary({ listing: l }: { listing: ListingDetail }) {
       <h1 className="text-[1.6rem] leading-[1.15] font-semibold tracking-[-0.028em] break-words text-balance lg:text-[1.85rem]">
         {l.title}
       </h1>
+      <ListingRating listing={l} />
       <p
         className={cn(
           'text-[2rem] leading-none font-bold tracking-[-0.03em] tabular-nums',
@@ -371,6 +393,7 @@ export function SellerCard({ seller, isOwn }: { seller: ListingSeller; isOwn: bo
             </Link>
             {isOwn && <span className="font-normal text-muted-foreground"> (siz)</span>}
           </p>
+          {seller.rating && <SellerRatingBadge rating={seller.rating} className="mt-0.5" />}
           <p className="text-[0.8125rem] text-muted-foreground">Üyelik tarihi: {monthYear.format(new Date(seller.memberSince))}</p>
         </div>
       </div>

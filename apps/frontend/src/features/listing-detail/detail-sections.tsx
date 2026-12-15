@@ -9,6 +9,7 @@ import {
   formatPrice,
   fromCity,
   MAX_INSTALLMENTS,
+  SELLER_REVIEW_PREVIEW,
   installmentOffer,
   interestFreeRow,
   invoiceLabel,
@@ -23,6 +24,7 @@ import { cn } from '@/lib/utils'
 import { formatDate } from '@/features/admin-users/format'
 import { categorySearchHref } from '@/features/search/search-params'
 import { sellerHref } from '@/features/seller/queries'
+import { SellerRatingBadge, SellerReviewsPreview } from '@/features/reviews/rating-parts'
 import { cityHref, formatDayRange, formatShipDay, jumpToSection, searchWith } from './detail-format'
 
 /*
@@ -440,44 +442,56 @@ function ShippingCard({ listing: l }: { listing: ListingDetail }) {
 const monthYear = new Intl.DateTimeFormat('tr-TR', { month: 'long', year: 'numeric', timeZone: 'Europe/Istanbul' })
 
 /**
- * Satıcı bölümü (karar #81): kim sattığı, ne zamandır üye, kaç ilanı yayında; satıcı sayfasına götürür. Puan ve değerlendirmeler
- * Sonra gelir. Telefon burada yok: sahibi izin verdiyse sağdaki satıcı kartında, yalnız üyelere (karar #63).
+ * Satıcı bölümü (karar #81, #87): kim sattığı, puanı, ne zamandır üye, kaç ilanı yayında; satıcı sayfasına götürür. Telefon burada yok: sahibi izin verdiyse sağdaki satıcı kartında, yalnız üyelere (karar #63).
  */
 export function SellerSection({ listing: l }: { listing: ListingDetail }) {
   const s = l.seller
+  // Karar #87: ikinci elde (ürün tek parça) satıcının son değerlendirmeleri burada
+  const showReviews = l.condition !== 'NEW' && s.rating !== null
   return (
-    <div className="flex flex-wrap items-center gap-x-5 gap-y-4 rounded-md border p-4.5 sm:p-5">
-      <span aria-hidden className="grid size-14 shrink-0 place-items-center rounded-md bg-muted text-lg font-bold text-primary">
-        {s.initials}
-      </span>
-      {/* En az 10rem: büyük yazıda dar ekranda baş harf kutusunun yanına sıkışmaz, altına iner */}
-      <div className="min-w-[min(100%,10rem)] flex-1 space-y-1">
-        <p className="text-[1.05rem] font-semibold">
-          {s.displayName}
-          {l.isOwn && <span className="font-normal text-muted-foreground"> (siz)</span>}
-        </p>
-        <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
-          <span>{monthYear.format(new Date(s.memberSince))} tarihinden beri üye</span>
-          <span>
-            <b className="font-semibold text-foreground tabular-nums">{s.listingCount}</b> ilan yayında
-          </span>
-          {s.emailVerified && (
-            // Satır içi: büyük yazıda dar ekranda sığmazsa alt satıra geçer (esnek kutu taşıyordu)
-            <span className="min-w-0">
-              <MailCheckIcon className="mr-1.5 -mt-0.5 inline size-4 text-success-strong" aria-hidden />
-              E-postası doğrulanmış
+    <div className="rounded-md border">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-4 p-4.5 sm:p-5">
+        <span aria-hidden className="grid size-14 shrink-0 place-items-center rounded-md bg-muted text-lg font-bold text-primary">
+          {s.initials}
+        </span>
+        {/* En az 10rem: büyük yazıda dar ekranda baş harf kutusunun yanına sıkışmaz, altına iner */}
+        <div className="min-w-[min(100%,10rem)] flex-1 space-y-1">
+          <p className="text-[1.05rem] font-semibold">
+            {s.displayName}
+            {l.isOwn && <span className="font-normal text-muted-foreground"> (siz)</span>}
+          </p>
+          <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+            {s.rating && <SellerRatingBadge rating={s.rating} className="text-sm" />}
+            <span>{monthYear.format(new Date(s.memberSince))} tarihinden beri üye</span>
+            <span>
+              <b className="font-semibold text-foreground tabular-nums">{s.listingCount}</b> ilan yayında
             </span>
-          )}
-        </p>
+            {s.emailVerified && (
+              // Satır içi: büyük yazıda dar ekranda sığmazsa alt satıra geçer (esnek kutu taşıyordu)
+              <span className="min-w-0">
+                <MailCheckIcon className="mr-1.5 -mt-0.5 inline size-4 text-success-strong" aria-hidden />
+                E-postası doğrulanmış
+              </span>
+            )}
+          </p>
+        </div>
+        <Link
+          to={sellerHref(s.handle)}
+          // Telefonda kendi satırında (ad ve bilgiler sıkışmasın), geniş ekranda sağda
+          className="flex basis-full items-center gap-1.5 border-t pt-3.5 text-sm font-semibold text-primary hover:underline sm:basis-auto sm:border-t-0 sm:pt-0"
+        >
+          Satıcının sayfasına git
+          <ArrowRightIcon className="size-4" aria-hidden />
+        </Link>
       </div>
-      <Link
-        to={sellerHref(s.handle)}
-        // Telefonda kendi satırında (ad ve bilgiler sıkışmasın), geniş ekranda sağda
-        className="flex basis-full items-center gap-1.5 border-t pt-3.5 text-sm font-semibold text-primary hover:underline sm:basis-auto sm:border-t-0 sm:pt-0"
-      >
-        Satıcının sayfasına git
-        <ArrowRightIcon className="size-4" aria-hidden />
-      </Link>
+      {showReviews && (
+        <>
+          <p className="-mt-1 px-4.5 pb-3.5 text-[0.8125rem] text-muted-foreground sm:px-5">
+            İkinci el ürün tek parça olduğu için satıcının değerlendirmeleri gösterilir.
+          </p>
+          <SellerReviewsPreview handle={s.handle} count={s.rating?.count ?? 0} limit={SELLER_REVIEW_PREVIEW} />
+        </>
+      )}
     </div>
   )
 }

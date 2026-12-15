@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { AttributeValue, Currency, ItemCondition, ListingPhotoView, ShippingPayer, WarrantyStatus } from './listings.js';
 import { SEARCH_PAGE_MAX, type SearchListingItem } from './search.js';
 import type { Paginated } from '../api.js';
+import type { RatingSummary } from './reviews.js';
 
 /*
  * İlan Detay (karar #53). Adres `/ilan/<ilan no>`; API `GET /listings/<ilan no>`.
@@ -56,6 +57,8 @@ export interface ListingSeller {
    * DEĞİLDİR: yönetici doğrulama bekleyen hesabı onaylayabilir. "Doğrulanmış satıcı" rozeti yalnız bununla gösterilir.
    */
   emailVerified: boolean;
+  /** Satıcının bütün ürünlerindeki değerlendirmelerin ortalaması (karar #87); hiç yoksa `null` */
+  rating: RatingSummary | null;
   phone: string | null;
   /** Misafir için: satıcı numarasını paylaşıyor ama görmek için giriş gerekiyor */
   phoneForMembers: boolean;
@@ -103,6 +106,11 @@ export interface ListingDetail {
   sellerListings: SearchListingItem[];
   /** Herkese açık (cevaplanmış) soru sayısı: bölüm çubuğunda "Soru ve cevap (N)" (karar #82) */
   questionCount: number;
+  /**
+   * Bu ilanın (ürünün) değerlendirmeleri (karar #87); hiç yoksa `null`. Sıfır üründe başlığın altında ve Değerlendirmeler bölümünde
+   * gösterilir; ikinci elde yerine satıcının puanı (`seller.rating`).
+   */
+  rating: RatingSummary | null;
 }
 
 /**

@@ -151,7 +151,7 @@ describe('Karar #81 · Satıcı sayfası (e2e)', () => {
     await listing('dogrulanmamis');
     const res = await http().get(`/api/v1/sellers/${user.satici.sellerHandle}`).expect(200).expect('Cache-Control', 'private, no-cache');
     const body = res.body as SellerPage;
-    expect(Object.keys(body.seller).sort()).toEqual(['displayName', 'emailVerified', 'handle', 'initials', 'listingCount', 'memberSince']);
+    expect(Object.keys(body.seller).sort()).toEqual(['displayName', 'emailVerified', 'handle', 'initials', 'listingCount', 'memberSince', 'rating']);
     expect(body.seller).toMatchObject({ displayName: 'Deniz Y.', initials: 'DY', emailVerified: true });
     const raw = JSON.stringify(body);
     for (const secret of [user.satici.id, testEmail('satici'), '0532', 'ACTIVE', 'MEMBER', 'ownerId']) expect(raw).not.toContain(secret);

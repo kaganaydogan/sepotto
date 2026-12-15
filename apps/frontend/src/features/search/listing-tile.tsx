@@ -5,6 +5,8 @@ import { ITEM_CONDITION_LABELS, formatPrice, type SearchListingItem } from '@sep
 import { cn } from '@/lib/utils'
 import { FavoriteButton } from '@/features/favorites/favorite-button'
 import { listingHref } from './search-params'
+import { StarIcon } from '@/features/reviews/stars'
+import { formatRating, ratingLabel } from '@/features/reviews/rating-format'
 
 /** Başlık telefonda (dar sütun) iki satırlık yer tutar: yan yana kartlar ve iskelet aynı boyda kalır */
 const TITLE_ROOM = 'min-h-[2.7em]'
@@ -153,6 +155,18 @@ export function ListingTile({ listing: l }: { listing: SearchListingItem }) {
                   className={cn('size-1.5 rounded-full', l.condition === 'NEW' ? 'bg-primary' : 'bg-muted-foreground/50')}
                 />
                 {ITEM_CONDITION_LABELS[l.condition]}
+              </span>
+            )}
+            {l.rating && (
+              // Karar #87: sıfır ürünün puanı; satırın boyu değişmez (kartlar aynı boyda kalır)
+              <span className="flex shrink-0 items-center gap-1 font-medium text-foreground/80">
+                <span aria-hidden>·</span>
+                <StarIcon className="size-3.5 text-rating" />
+                <span className="tabular-nums">{formatRating(l.rating.average)}</span>
+                <span className="text-muted-foreground tabular-nums">({l.rating.count})</span>
+                <span className="sr-only">
+                  , {ratingLabel(l.rating.average)}, {l.rating.count} değerlendirme
+                </span>
               </span>
             )}
             {l.condition && l.city && <span aria-hidden>·</span>}

@@ -7,6 +7,7 @@ import type { AuthUser } from '../auth/decorators.js';
 import { SELLER_SELECT, toSeller } from './listing-detail.service.js';
 import { LISTED_WHERE } from './listing-visibility.js';
 import { SEARCH_ITEM_SELECT, toSearchItem } from './search.service.js';
+import { ratingSummary, withCardRatings } from '../reviews/review-view.js';
 
 /**
  * Karar #81 · herkese açık satıcı sayfası (`/satici/<handle>`). Yalnız AKTİF hesabın sayfası açılır: askıdaki, doğrulama bekleyen
@@ -25,7 +26,7 @@ export class SellerPageService {
     if (!owner) throw new ApiException(404, 'SELLER_NOT_FOUND', 'Satıcı bulunamadı');
 
     const where = { AND: [LISTED_WHERE, { ownerId: owner.id }] } satisfies Prisma.ListingWhereInput;
-    const [total, rows] = await Promise.all([
+    const [total, rows, rating] = await Promise.all([
       this.prisma.listing.count({ where }),
       this.prisma.listing.findMany({
         where,
@@ -34,11 +35,12 @@ export class SellerPageService {
         skip: (page - 1) * SEARCH_PAGE_SIZE,
         take: SEARCH_PAGE_SIZE,
       }),
+      ratingSummary(this.prisma, { sellerId: owner.id }),
     ]);
-    const { phone: _phone, phoneForMembers: _shared, ...seller } = toSeller(owner, false, total);
+    const { phone: _phone, phoneForMembers: _shared, ...seller } = toSeller(owner, false, total, rating);
     return {
       seller,
-      listings: { items: rows.map((r) => toSearchItem(r, viewer)), total, page, pageSize: SEARCH_PAGE_SIZE },
+      listings: { items: await withCardRatings(this.prisma, rows.map((r) => toSearchItem(r, viewer))), total, page, pageSize: SEARCH_PAGE_SIZE },
     };
   }
 }

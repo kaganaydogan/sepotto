@@ -9,6 +9,7 @@ import {
 } from '@sepotto/shared';
 import { Prisma } from '../generated/prisma/client.js';
 import { photoUrl } from '../listings/listings.service.js';
+import { MY_REVIEW_SELECT, toMyReview } from '../reviews/review-view.js';
 
 /** Alıcı ve satıcı ekranlarının okuduğu paket alanları. Adres ve kart bilgisi burada YOK: onları çağıran ayrıca seçer. */
 export const PACKAGE_CORE_SELECT = {
@@ -33,7 +34,16 @@ export const PACKAGE_CORE_SELECT = {
   returnedAt: true,
   items: {
     orderBy: { id: 'asc' },
-    select: { listingNo: true, title: true, condition: true, unitPrice: true, quantity: true, coverPhotoId: true },
+    select: {
+      id: true,
+      listingNo: true,
+      title: true,
+      condition: true,
+      unitPrice: true,
+      quantity: true,
+      coverPhotoId: true,
+      review: { select: MY_REVIEW_SELECT },
+    },
   },
   events: {
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -50,7 +60,8 @@ export const dbDay = (d: Date): CalendarDay => ({ year: d.getUTCFullYear(), mont
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
-export function packageCoreView(p: PackageCoreRow, paidTotal: number): PackageCoreView {
+/** `forBuyer`: alıcının ekranı (değerlendirmesi gösterilir, karar #87); satıcıya hep `null` */
+export function packageCoreView(p: PackageCoreRow, paidTotal: number, forBuyer = false): PackageCoreView {
   const policy = returnPolicyOf(p.items.map((i) => i.condition));
   return {
     id: p.id,
@@ -82,12 +93,14 @@ export function packageCoreView(p: PackageCoreRow, paidTotal: number): PackageCo
     returnDeadline: p.deliveredAt ? returnDeadline(p.deliveredAt, policy.days).toISOString() : null,
     allowChangeOfMind: policy.allowChangeOfMind,
     items: p.items.map((i) => ({
+      id: i.id,
       listingNo: i.listingNo,
       title: i.title,
       condition: i.condition,
       unitPrice: i.unitPrice.toNumber(),
       quantity: i.quantity,
       coverThumbUrl: i.coverPhotoId ? photoUrl(i.coverPhotoId, 'sm') : null,
+      review: forBuyer && i.review ? toMyReview(i.review) : null,
     })),
     events: p.events.map((e) => ({
       at: e.createdAt.toISOString(),

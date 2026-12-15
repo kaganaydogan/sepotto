@@ -227,10 +227,11 @@ describe('İlan Detay (e2e)', () => {
       [
         'attributes', 'brand', 'category', 'city', 'condition', 'currency', 'description', 'id', 'isOwn', 'number', 'photos', 'price',
         'publishedAt', 'seller', 'similar', 'stock', 'title', 'sellerListings',
-        'shippingPayer', 'shippingFee', 'hasInvoice', 'warranty', 'maxInstallments', 'questionCount',
+        'shippingPayer', 'shippingFee', 'hasInvoice', 'warranty', 'maxInstallments', 'questionCount', 'rating',
       ].sort(),
     );
-    expect(d).toMatchObject({ shippingPayer: 'SELLER', shippingFee: null, hasInvoice: null, warranty: null, maxInstallments: 12, questionCount: 0 });
+    // Karar #87: değerlendirmesi olmayan ilanın ve satıcının puanı yok
+    expect(d).toMatchObject({ shippingPayer: 'SELLER', shippingFee: null, hasInvoice: null, warranty: null, maxInstallments: 12, questionCount: 0, rating: null });
     const raw = JSON.stringify(d);
     for (const secret of [userId.satici, testEmail('satici'), '0500 000 00 00', 'PUBLISHED', 'searchText']) expect(raw).not.toContain(secret);
 
@@ -252,6 +253,7 @@ describe('İlan Detay (e2e)', () => {
       displayName: 'İrem Ç.',
       initials: 'İÇ',
       memberSince: createdAt.toISOString(),
+      rating: null,
       phone: null,
       phoneForMembers: false,
     });
@@ -466,7 +468,7 @@ describe('İlan Detay (e2e)', () => {
     expect((await detail(main.number, 'satici')).similar.every((s) => s.isOwn)).toBe(true);
     // Benzer kartında da sahip bilgisi yok (arama kartıyla aynı biçim)
     expect(Object.keys(d.similar[0]).sort()).toEqual(
-      ['categoryPath', 'city', 'condition', 'coverThumbUrl', 'currency', 'id', 'isOwn', 'number', 'photoCount', 'price', 'publishedAt', 'secondThumbUrl', 'title'].sort(),
+      ['categoryPath', 'city', 'condition', 'coverThumbUrl', 'currency', 'id', 'isOwn', 'number', 'photoCount', 'price', 'publishedAt', 'rating', 'secondThumbUrl', 'title'].sort(),
     );
 
     // Benzer ilanın sahibi askıya alınınca listeden düşer

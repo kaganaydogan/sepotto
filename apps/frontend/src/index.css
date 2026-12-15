@@ -46,6 +46,8 @@
     --color-favorite: var(--favorite);
     --color-favorite-soft: var(--favorite-soft);
     --color-favorite-strong: var(--favorite-strong);
+    --color-rating: var(--rating);
+    --color-rating-track: var(--rating-track);
     --color-accent-foreground: var(--accent-foreground);
     --color-accent: var(--accent);
     --color-muted-foreground: var(--muted-foreground);
@@ -130,6 +132,10 @@
     --favorite: oklch(0.63 0.2 23);
     --favorite-soft: oklch(0.965 0.015 18);
     --favorite-strong: oklch(0.5 0.18 25);
+    /* Değerlendirme yıldızı (karar #87): bilinen kehribar sarısı; puan her zaman yanında sayıyla da yazılır (yıldız tek başına
+       bilgi taşımaz). -track boş yıldız. */
+    --rating: oklch(0.79 0.165 76);
+    --rating-track: oklch(0.9 0.012 190);
     --border: oklch(0.908 0.011 189.8);
     --input: oklch(0.880 0.013 190);
     --ring: oklch(0.62 0.1 193);
@@ -194,6 +200,8 @@
     --warning: oklch(0.79 0.13 72);
     --warning-soft: oklch(0.32 0.045 70);
     --warning-strong: oklch(0.87 0.09 80);
+    --rating: oklch(0.82 0.15 80);
+    --rating-track: oklch(0.4 0.005 260);
     --info: oklch(0.74 0.11 240);
     --info-soft: oklch(0.31 0.04 240);
     --info-strong: oklch(0.86 0.06 240);

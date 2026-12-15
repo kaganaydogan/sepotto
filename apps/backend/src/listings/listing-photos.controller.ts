@@ -66,7 +66,7 @@ export class ListingPhotosController {
 }
 
 /** `If-None-Match` birden fazla ETag ("a", "b") veya zayıf biçim (W/"a") taşıyabilir */
-function matchesEtag(header: string | undefined, etag: string): boolean {
+export function matchesEtag(header: string | undefined, etag: string): boolean {
   if (!header) return false;
   return header.split(',').some((t) => t.trim().replace(/^W\//, '') === etag);
 }

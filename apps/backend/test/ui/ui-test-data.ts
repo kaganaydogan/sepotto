@@ -528,9 +528,15 @@ async function cleanupRun(m: Manifest) {
   });
   const listingIds = listings.map((l) => l.id);
   const categoryIds = verified.categoryIds;
+  // Değerlendirmeler (karar #87) sipariş satırıyla silinir; fotoğraf klasörleri `reviews/<değerlendirme>/`
+  const reviews = await prisma.review.findMany({
+    where: { OR: [{ authorId: { in: userIds } }, { sellerId: { in: userIds } }, { listingId: { in: listingIds } }] },
+    select: { id: true },
+  });
 
-  // 1) Dosyalar (fotoğraflar ve bekleyen fotoğraflar `listings/<ilan>/` altında)
+  // 1) Dosyalar (fotoğraflar ve bekleyen fotoğraflar `listings/<ilan>/` altında, değerlendirme fotoğrafları `reviews/<id>/`)
   const storage = new PhotoStorage();
+  for (const r of reviews) await rm(path.join(storage.root, 'reviews', r.id), { recursive: true, force: true });
   for (const id of listingIds) {
     await rm(path.join(storage.root, 'listings', id), {
       recursive: true,

@@ -144,7 +144,7 @@ export class MyOrdersService {
             shipTo: { firstName: (addr.fullName ?? '').trim().split(/\s+/)[0] ?? '', district: addr.district ?? '' },
             packageCount: o._count.packages,
             packages: o.packages.map((p) => ({
-              ...packageCoreView(p, shares.get(p.id) ?? p.itemsTotal.toNumber() + p.shippingFee.toNumber()),
+              ...packageCoreView(p, shares.get(p.id) ?? p.itemsTotal.toNumber() + p.shippingFee.toNumber(), true),
               seller: { handle: p.seller.sellerHandle, displayName: sellerDisplayName(p.seller) },
             })),
           },

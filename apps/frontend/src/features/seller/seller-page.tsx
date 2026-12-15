@@ -1,4 +1,5 @@
-import { Link, useParams } from 'react-router'
+import { useEffect } from 'react'
+import { Link, useLocation, useParams } from 'react-router'
 import { HomeIcon, MailCheckIcon, SearchIcon, UserRoundXIcon } from 'lucide-react'
 import { isSellerHandle } from '@sepotto/shared'
 import { Button } from '@/components/ui/button'
@@ -7,12 +8,15 @@ import { useDocumentTitle } from '@/lib/document-title'
 import { LoadError } from '@/features/admin/page-parts'
 import { ListingTile, ListingTileSkeleton } from '@/features/search/listing-tile'
 import { useSellerPage } from './queries'
+import { ReviewSection } from '@/features/reviews/review-section'
+import { SellerRatingBadge } from '@/features/reviews/rating-parts'
 
 const monthYear = new Intl.DateTimeFormat('tr-TR', { month: 'long', year: 'numeric', timeZone: 'Europe/Istanbul' })
 const GRID = 'grid grid-cols-2 gap-x-3.5 gap-y-7 sm:gap-x-4 md:grid-cols-3 lg:grid-cols-4'
 
 /**
- * Karar #81 · herkese açık satıcı sayfası (`/satici/<handle>`): ad + soyadın baş harfi, üyelik, yayındaki ilanlar. Telefon ve
+ * Karar #81 · herkese açık satıcı sayfası (`/satici/<handle>`): ad + soyadın baş harfi, puanı, üyelik, yayındaki ilanlar ve
+ * değerlendirmeler (#87). Telefon ve
  * e-posta yoktur (telefon, sahibi izin verdiyse ilan sayfasında üyelere). Askıdaki, doğrulama bekleyen ya da hiç olmayan satıcı,
  * bozuk adresle aynı "Satıcı bulunamadı" ekranını alır.
  */
@@ -21,6 +25,7 @@ export function SellerPage() {
   const query = useSellerPage(handle)
   const first = query.data?.pages[0]
   useDocumentTitle(first ? `${first.seller.displayName} · Satıcı` : null)
+  useJumpToReviews(!!first)
 
   if (!isSellerHandle(handle)) return <SellerNotFound />
   if (query.isPending) return <SellerSkeleton />
@@ -60,6 +65,11 @@ export function SellerPage() {
         <div className="min-w-0 space-y-1.5">
           <h1 className="text-[1.6rem] leading-tight font-semibold tracking-[-0.025em] break-words">{seller.displayName}</h1>
           <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+            {seller.rating && (
+              <a href="#degerlendirmeler" className="rounded-sm hover:underline">
+                <SellerRatingBadge rating={seller.rating} className="text-sm" />
+              </a>
+            )}
             <span>{monthYear.format(new Date(seller.memberSince))} tarihinden beri üye</span>
             <span>
               <b className="font-semibold text-foreground tabular-nums">{seller.listingCount}</b> ilan yayında
@@ -109,8 +119,26 @@ export function SellerPage() {
           </>
         )}
       </section>
+
+      {/* Karar #87: satıcının bütün değerlendirmeleri, aldıkları ürünün adıyla */}
+      <section id="degerlendirmeler" aria-labelledby="degerlendirmeler-baslik" className="scroll-mt-28 space-y-5 border-t pt-8">
+        <h2 id="degerlendirmeler-baslik" className="text-xl font-semibold tracking-[-0.015em] outline-none">
+          Değerlendirmeler
+        </h2>
+        <ReviewSection key={seller.handle} scope={{ kind: 'seller', handle: seller.handle }} headingId="degerlendirmeler-baslik" />
+      </section>
     </div>
   )
+}
+
+/** İkinci el ilandaki "Satıcının tüm değerlendirmeleri" bağlantısıyla gelinince bölüme kayılır (sayfa veri gelince çizilir) */
+function useJumpToReviews(ready: boolean) {
+  const { hash } = useLocation()
+  useEffect(() => {
+    if (!ready || hash !== '#degerlendirmeler') return
+    const frame = requestAnimationFrame(() => document.getElementById('degerlendirmeler')?.scrollIntoView({ block: 'start' }))
+    return () => cancelAnimationFrame(frame)
+  }, [ready, hash])
 }
 
 function SellerNotFound() {

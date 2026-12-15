@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { MY_SALE_TABS, type MySaleTab, type SaleListItem } from '@sepotto/shared'
 import { cn } from '@/lib/utils'
@@ -10,6 +10,9 @@ import { pkgTotal, sellerState } from './package-state'
 import { Crumb, EmptyState, ListSearch, LoadError, PageHead, Pager, TabList } from '@/components/list-page'
 import { BTN_DARK, BTN_LINE, LINK_BTN } from '@/components/list-page-styles'
 import { calDay, calDayWeekday, dayTime, daysFromToday, tl } from './format'
+import { sellerHref } from '@/features/seller/queries'
+import { StarIcon } from '@/features/reviews/stars'
+import { formatRating, ratingLabel } from '@/features/reviews/rating-format'
 
 /*
  * Satışlarım (karar #86). Paket başına kutu: gri şeritte sipariş no, zaman ve kargoya son gün (bugünse sarı, geçtiyse
@@ -74,6 +77,28 @@ export function MySalesPage() {
     ) : (
       'Bekleyen işin yok.'
     ))
+  // Karar #87: satıcının puanı ve yanıt bekleyen değerlendirmeler (satıcı sayfasının bölümüne götürür)
+  const rv = data?.reviews
+  const reviewsHref = rv ? `${sellerHref(rv.handle)}#degerlendirmeler` : ''
+  const reviewLine = rv?.rating && (
+    <>
+      {' · '}
+      <Link to={reviewsHref} className="inline-flex items-center gap-1 align-baseline hover:underline">
+        <StarIcon className="size-3.5 self-center text-rating" />
+        <b className="font-semibold text-foreground tabular-nums">{formatRating(rv.rating.average)}</b>
+        <span className="tabular-nums">({rv.rating.count})</span>
+        <span className="sr-only">, {ratingLabel(rv.rating.average)}</span>
+      </Link>
+      {rv.awaitingReply > 0 && (
+        <>
+          {' · '}
+          <Link to={reviewsHref} className="font-semibold text-primary hover:underline">
+            {rv.awaitingReply} değerlendirme yanıt bekliyor
+          </Link>
+        </>
+      )}
+    </>
+  )
   const dot = data && (data.overdue > 0 ? 'err' : data.dueToday > 0 ? 'warn' : undefined)
 
   return (
@@ -81,7 +106,14 @@ export function MySalesPage() {
       <PageHead
         crumbs={<Crumb>Satışlarım</Crumb>}
         title="Satışlarım"
-        sub={sub || undefined}
+        sub={
+          sub ? (
+            <>
+              {sub}
+              {reviewLine}
+            </>
+          ) : undefined
+        }
         tools={
           // Yüklenirken de görünür (sonradan eklenip başlığı itmesin); yalnız hiç satış yoksa gizli
           !(c && c.tumu === 0) && (

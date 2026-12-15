@@ -9,6 +9,7 @@ import {
   type ItemCondition,
 } from './listings.js';
 import { parseLocaleNumber } from '../locale-number.js';
+import type { RatingSummary } from './reviews.js';
 
 /*
  * İlan Ara (karar #52), ürün bilgisi süzgeçleriyle (karar #69). Listelerde yalnız Yayında, sahibi aktif, kategorisi
@@ -186,6 +187,8 @@ export interface SearchListingItem {
   publishedAt: string;
   /** Aramayı yapanın kendi ilanı ("Sizin ilanınız" etiketi) */
   isOwn: boolean;
+  /** Sıfır ürünün puanı (karar #87); ikinci elde ve değerlendirmesi olmayan üründe `null` */
+  rating: RatingSummary | null;
 }
 
 /** Marka süzgecindeki bir seçenek: anahtar (adreste), en sık yazılan hâli (ekranda) ve süzgeçlere uyan ilan sayısı */

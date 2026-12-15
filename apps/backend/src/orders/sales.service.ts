@@ -18,6 +18,7 @@ import type { AuthUser } from '../auth/decorators.js';
 import { catchUpPackage, lockPackage, packageNotFound, transition, type LockedPackage } from './package-workflow.js';
 import { PACKAGE_CORE_SELECT, PAID_SHARE_SELECT, foldedSql, likePattern, packageCoreView, paidShares } from './package-view.js';
 import { OrderSweeper } from './order-sweeper.service.js';
+import { sellerReviewSummary } from '../reviews/review-view.js';
 
 const statusArray = (s: readonly string[]) => Prisma.sql`ARRAY[${Prisma.join(s)}]::"PackageStatus"[]`;
 const WAITING = Prisma.sql`p."status" IN ('PLACED', 'PREPARING')`;
@@ -107,6 +108,7 @@ export class SalesService {
       counts: tabCounts,
       dueToday,
       overdue,
+      reviews: await sellerReviewSummary(this.prisma, user.id),
     };
   }
 

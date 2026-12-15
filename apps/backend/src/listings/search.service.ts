@@ -25,6 +25,7 @@ import type { AuthUser } from '../auth/decorators.js';
 import { SIBLING_ORDER } from '../categories/categories.service.js';
 import { LISTED_WHERE, listingTextWhere } from './listing-visibility.js';
 import { PHOTO_ORDER, photoUrl } from './listings.service.js';
+import { withCardRatings } from '../reviews/review-view.js';
 
 /** Arama kartının okuduğu alanlar (Benzer ilanlar da aynı kartı kullanır) */
 export const SEARCH_ITEM_SELECT = {
@@ -78,7 +79,8 @@ export class SearchService {
       first ? this.brandFacets(query, now) : [],
       first ? this.facets(query, now) : null,
     ]);
-    return { items: rows.map((r) => toSearchItem(r, viewer)), total, page: query.page, pageSize: SEARCH_PAGE_SIZE, brands, facets };
+    const items = await withCardRatings(this.prisma, rows.map((r) => toSearchItem(r, viewer)));
+    return { items, total, page: query.page, pageSize: SEARCH_PAGE_SIZE, brands, facets };
   }
 
   /**
@@ -240,7 +242,8 @@ export class SearchService {
               orderBy: ORDER.newest,
               take: HOME_SHELF_SIZE,
             });
-            return { categoryId: main.id, total: counts[main.id], items: rows.map((r) => toSearchItem(r, viewer)) };
+            const items = await withCardRatings(this.prisma, rows.map((r) => toSearchItem(r, viewer)));
+            return { categoryId: main.id, total: counts[main.id], items };
           }),
       ),
       this.categoryCovers(),
@@ -305,5 +308,7 @@ export function toSearchItem(row: Row, viewer: AuthUser | undefined): SearchList
     // LISTED_WHERE yayın tarihi olmayanı zaten dışarıda bırakır
     publishedAt: (row.publishedAt as Date).toISOString(),
     isOwn: row.ownerId === viewer?.id,
+    // Puan ayrıca, toplu doldurulur (`withCardRatings`)
+    rating: null,
   };
 }

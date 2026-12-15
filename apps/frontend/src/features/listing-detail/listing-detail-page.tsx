@@ -22,6 +22,7 @@ import {
 } from './detail-sections'
 import { sellerHref } from '@/features/seller/queries'
 import { QuestionSection } from '@/features/questions/question-section'
+import { ReviewSection } from '@/features/reviews/review-section'
 import {
   ListingActions,
   ListingBreadcrumb,
@@ -62,15 +63,18 @@ export function ListingDetailPage() {
 }
 
 /**
- * Bölüm çubuğundaki sıra (karar #81; Soru ve cevap #82). Değerlendirmeler sonra eklenir. Soru sayısı herkese açık
- * (cevaplanmış) sorulardır.
+ * Bölüm çubuğundaki sıra (karar #81; Soru ve cevap #82; Değerlendirmeler #87). Soru sayısı herkese açık (cevaplanmış) sorulardır.
  */
-const sectionsFor = (questionCount: number): DetailSection[] => [
+const sectionsFor = (l: ListingDetail): DetailSection[] => [
   { id: 'aciklama', label: 'Açıklama' },
   { id: 'ozellikler', label: 'Özellikler' },
+  // Karar #87: sıfır üründe ürünün değerlendirmeleri Özellikler'in ardından; ikinci elde satıcınınkiler Satıcı bölümünde
+  ...(l.condition === 'NEW'
+    ? [{ id: 'degerlendirmeler', label: l.rating ? `Değerlendirmeler (${l.rating.count})` : 'Değerlendirmeler' }]
+    : []),
   { id: 'taksit-ve-kargo', label: 'Taksit ve kargo' },
-  { id: 'soru-ve-cevap', label: `Soru ve cevap (${questionCount})` },
-  { id: 'satici', label: 'Satıcı' },
+  { id: 'soru-ve-cevap', label: `Soru ve cevap (${l.questionCount})` },
+  { id: 'satici', label: l.condition !== 'NEW' && l.seller.rating ? `Satıcı (${l.seller.rating.count})` : 'Satıcı' },
 ]
 
 const GRID = 'grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_23rem] lg:gap-x-10 xl:grid-cols-[minmax(0,1fr)_26rem] xl:gap-x-14'
@@ -78,7 +82,7 @@ const GRID = 'grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_23rem] lg:gap-x
 function DetailView({ listing: l }: { listing: ListingDetail }) {
   useDocumentTitle(l.title)
   const soonId = useId()
-  const sections = useMemo(() => sectionsFor(l.questionCount), [l.questionCount])
+  const sections = useMemo(() => sectionsFor(l), [l])
   useJumpToHash(l.number)
   return (
     <div className="detail-page space-y-4 lg:space-y-5">
@@ -117,6 +121,11 @@ function DetailView({ listing: l }: { listing: ListingDetail }) {
             <DetailSectionBlock id="ozellikler" title="Ürün özellikleri">
               <ListingSpecs listing={l} />
             </DetailSectionBlock>
+            {l.condition === 'NEW' && (
+              <DetailSectionBlock id="degerlendirmeler" title="Değerlendirmeler">
+                <ReviewSection key={l.number} scope={{ kind: 'listing', number: l.number }} headingId="degerlendirmeler-baslik" />
+              </DetailSectionBlock>
+            )}
             <DetailSectionBlock id="taksit-ve-kargo" title="Taksit ve kargo">
               <PaymentShipping listing={l} />
             </DetailSectionBlock>

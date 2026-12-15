@@ -107,11 +107,12 @@ export function Progress({ status }: { status: PackageStatus }) {
   )
 }
 
-export function ItemList({ items }: { items: PackageItemView[] }) {
+/** `extra`: ürünün altına (ör. alıcının değerlendirmesi, karar #87) */
+export function ItemList({ items, extra }: { items: PackageItemView[]; extra?: (item: PackageItemView) => ReactNode }) {
   return (
     <ul className="mt-4 grid gap-3">
       {items.map((i) => (
-        <li key={i.listingNo} className="grid grid-cols-[4rem_minmax(0,1fr)_auto] items-center gap-3.5">
+        <li key={i.id} className="grid grid-cols-[4rem_minmax(0,1fr)_auto] items-center gap-3.5">
           <span className="grid size-16 place-items-center overflow-hidden rounded-md bg-muted">
             {i.coverThumbUrl ? (
               <img src={i.coverThumbUrl} alt="" className="size-full object-cover" />
@@ -129,6 +130,7 @@ export function ItemList({ items }: { items: PackageItemView[] }) {
             <p className="mt-0.5 text-[0.8125rem] text-muted-foreground">
               {i.quantity} adet{i.condition && <> · {ITEM_CONDITION_LABELS[i.condition]}</>}
             </p>
+            {extra?.(i)}
           </div>
           <span className="text-[0.906rem] font-semibold whitespace-nowrap tabular-nums">{tl(i.unitPrice * i.quantity)}</span>
         </li>

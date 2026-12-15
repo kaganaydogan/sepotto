@@ -15,6 +15,8 @@ import { cn } from '@/lib/utils'
 import { useMyOrders } from './queries'
 import { PackageDialog, type DialogTarget, type PackageDialogKind } from './package-dialog'
 import { ItemList, Progress, ReturnReason, StateHeading } from './package-parts'
+import { ItemReview } from '@/features/reviews/review-dialog'
+import { PendingReviewsStrip } from '@/features/reviews/pending-reviews'
 import { buyerState, canRequestReturn } from './package-state'
 import { Crumb, EmptyState, ListSearch, LoadError, PageHead, Pager, TabList } from '@/components/list-page'
 import { BTN_CTA, BTN_LINE, BTN_RED, FIELD } from '@/components/list-page-styles'
@@ -113,6 +115,8 @@ export function MyOrdersPage() {
             onChange={(t) => set('sekme', t === 'tumu' ? null : t)}
           />
           <section aria-label="Siparişler" aria-busy={list.isFetching || undefined} className="grid min-w-0 content-start gap-4">
+            {/* Karar #87: aramada ve sonraki sayfalarda gösterilmez (listeyi iter) */}
+            {!q && data!.page === 1 && <PendingReviewsStrip />}
             {data!.items.length === 0 ? (
               <p className="py-6 text-muted-foreground">
                 {q
@@ -195,7 +199,11 @@ export function BuyerPackage({
         </StateHeading>
         <ReturnReason p={p} />
         <Progress status={p.status} />
-        <ItemList items={p.items} />
+        <ItemList
+          items={p.items}
+          // Karar #87: teslim alınan ürün değerlendirilir (sonradan iade istense ya da edilse de)
+          extra={p.deliveredAt ? (i) => <ItemReview item={i} sellerName={p.seller.displayName} /> : undefined}
+        />
         {children}
       </div>
       <div className="flex flex-col items-stretch gap-2.25 max-md:flex-row max-md:flex-wrap max-md:items-center [&>*]:max-md:flex-[1_1_9rem]">

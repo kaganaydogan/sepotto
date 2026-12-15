@@ -298,7 +298,7 @@ export class OrdersService {
       packages: o.packages.map((p) => {
         const shipBy = dbDay(p.shipBy);
         return {
-          ...packageCoreView(p, shares.get(p.id) ?? p.itemsTotal.toNumber() + p.shippingFee.toNumber()),
+          ...packageCoreView(p, shares.get(p.id) ?? p.itemsTotal.toNumber() + p.shippingFee.toNumber(), true),
           seller: { handle: p.seller.sellerHandle, displayName: sellerDisplayName(p.seller) },
           deliveryFrom: isoDay(addBusinessDays(shipBy, DELIVERY_BUSINESS_DAYS.min)),
           deliveryTo: isoDay(addBusinessDays(shipBy, DELIVERY_BUSINESS_DAYS.max)),

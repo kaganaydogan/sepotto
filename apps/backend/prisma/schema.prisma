@@ -70,6 +70,9 @@ model User {
   orders           Order[]                  @relation("OrderBuyer")
   soldPackages     OrderPackage[]           @relation("PackageSeller")
   questionsRemoved ListingQuestion[]        @relation("QuestionRemover")
+  reviewsWritten   Review[]                 @relation("ReviewAuthor")
+  reviewsReceived  Review[]                 @relation("ReviewSeller")
+  reviewsRemoved   Review[]                 @relation("ReviewRemover")
 
   @@index([status])
 }
@@ -266,6 +269,7 @@ model Listing {
   questions     ListingQuestion[]
   cartItems     CartItem[]
   orderItems    OrderItem[]
+  reviews       Review[]
 
   @@unique([ownerId, createKey])
   @@index([status, publishedAt(sort: Desc)])
@@ -516,9 +520,69 @@ model OrderItem {
 
   package OrderPackage @relation(fields: [packageId], references: [id], onDelete: Cascade)
   listing Listing      @relation(fields: [listingId], references: [id])
+  review  Review?
 
   @@index([packageId])
   @@index([listingId])
+}
+
+// ───────────────────────── Değerlendirme (karar #87) ─────────────────────────
+
+enum ReviewStatus {
+  PUBLISHED
+  REMOVED // moderatör / yönetici gerekçeyle kaldırdı (işlem geçmişinde): ortalamaya girmez, yazarı düzenleyemez ve silemez
+}
+
+/// Teslim alınmış sipariş satırına alıcının değerlendirmesi: satır başına bir tane (`orderItemId` tekil; aynı anda gelen iki istek
+/// ikinci satırı açamaz). İlan, satıcı, ürün adı ve durumu satırdan kopyalanır (satıcı sayfası ürün adını gösterir; ilan sonradan
+/// kapansa da değerlendirme satıcının puanında kalır). Herkese açık: PUBLISHED ve yazarı aktif (`review-visibility.ts`).
+/// Kısıtlar migration'da: puan 1–5, yorum ve yanıt uzunlukları, yanıtla tarihi birlikte, kaldırılanda tarih (`Review_*`).
+model Review {
+  id            String         @id @default(uuid(7)) @db.Uuid
+  orderItemId   String         @unique @db.Uuid
+  listingId     String         @db.Uuid
+  sellerId      String         @db.Uuid
+  authorId      String         @db.Uuid
+  itemTitle     String
+  itemCondition ItemCondition?
+  rating        Int
+  comment       String?
+  status        ReviewStatus   @default(PUBLISHED)
+  reply         String? // satıcının yanıtı: bir kez yazılır
+  repliedAt     DateTime?
+  removedById   String?        @db.Uuid
+  removedAt     DateTime?
+  removeReason  String?
+  editedAt      DateTime? // yazarın son düzenlemesi
+  createdAt     DateTime       @default(now())
+
+  orderItem OrderItem     @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  listing   Listing       @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  seller    User          @relation("ReviewSeller", fields: [sellerId], references: [id], onDelete: Cascade)
+  author    User          @relation("ReviewAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  removedBy User?         @relation("ReviewRemover", fields: [removedById], references: [id], onDelete: SetNull)
+  photos    ReviewPhoto[]
+
+  @@index([listingId, status, createdAt(sort: Desc)]) // ilan sayfası
+  @@index([sellerId, status, createdAt(sort: Desc)]) // satıcı sayfası ve satıcı puanı
+  @@index([authorId])
+  @@index([removedById])
+}
+
+/// Değerlendirme fotoğrafı (en çok REVIEW_MAX_PHOTOS). Dosyalar `storage/reviews/<değerlendirme>/<fotoğraf>-lg|sm.webp`.
+model ReviewPhoto {
+  id         String   @id @db.Uuid
+  reviewId   String   @db.Uuid
+  storageKey String
+  thumbKey   String
+  width      Int
+  height     Int
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+
+  review Review @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+
+  @@index([reviewId, sortOrder])
 }
 
 // ───────────────────────── Soru ve cevap (karar #82) ─────────────────────────

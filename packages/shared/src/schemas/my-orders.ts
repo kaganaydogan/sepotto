@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { Paginated } from '../api.js';
 import type { PackageActor, PackageStatus } from '../package-status.js';
 import type { ItemCondition } from './listings.js';
+import type { MyReview, SellerReviewSummary } from './reviews.js';
 
 /*
  * Siparişlerim ve Satışlarım (karar #86).
@@ -183,12 +184,16 @@ export type MySalesQuery = z.infer<typeof mySalesQuerySchema>;
 // ───────────────────────── Yanıtlar ─────────────────────────
 
 export interface PackageItemView {
+  /** Sipariş satırının kimliği (değerlendirme bu satıra yazılır, karar #87) */
+  id: string;
   listingNo: number;
   title: string;
   condition: ItemCondition | null;
   unitPrice: number;
   quantity: number;
   coverThumbUrl: string | null;
+  /** Alıcının bu ürüne verdiği değerlendirme (karar #87); satıcı ekranlarında hep `null` */
+  review: MyReview | null;
 }
 
 /** Paketin geçmişindeki bir adım (kim, ne zaman, hangi duruma). Gerekçe kodu `reasonLabel` ile yazılır. */
@@ -268,4 +273,6 @@ export interface MySalesPage extends Paginated<SaleListItem> {
   /** İşlem bekleyenlerden bugün kargoya verilmesi gereken ve süresi geçen sayısı */
   dueToday: number;
   overdue: number;
+  /** Karar #87: satıcının puanı ve yanıt bekleyen değerlendirmeler */
+  reviews: SellerReviewSummary;
 }

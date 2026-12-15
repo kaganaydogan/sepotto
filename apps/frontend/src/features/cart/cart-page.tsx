@@ -706,6 +706,7 @@ function favoriteTile(f: AvailableFavorite): SearchListingItem {
     photoCount: f.coverThumbUrl ? 1 : 0,
     publishedAt: f.addedAt,
     isOwn: false,
+    rating: null,
   }
 }
 

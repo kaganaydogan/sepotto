@@ -329,7 +329,7 @@ describe('İlan Ara (e2e)', () => {
     const l = await listing(`${w} kendi ilanım`, 'PUBLISHED', 'uye');
     const [mine] = (await search({ q: w }, 'uye')).items;
     expect(Object.keys(mine).sort()).toEqual(
-      ['categoryPath', 'city', 'condition', 'coverThumbUrl', 'currency', 'id', 'isOwn', 'number', 'photoCount', 'price', 'publishedAt', 'secondThumbUrl', 'title'].sort(),
+      ['categoryPath', 'city', 'condition', 'coverThumbUrl', 'currency', 'id', 'isOwn', 'number', 'photoCount', 'price', 'publishedAt', 'rating', 'secondThumbUrl', 'title'].sort(),
     );
     expect(mine).toMatchObject({ id: l.id, isOwn: true, photoCount: 1, price: 4500, condition: 'USED', city: 'İstanbul' });
     expect((await search({ q: w }, 'baska')).items[0].isOwn).toBe(false);

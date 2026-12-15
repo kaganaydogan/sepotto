@@ -26,3 +26,4 @@ export * from './schemas/addresses.js';
 export * from './schemas/orders.js';
 export * from './package-status.js';
 export * from './schemas/my-orders.js';
+export * from './schemas/reviews.js';

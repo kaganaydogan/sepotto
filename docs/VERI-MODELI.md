@@ -32,6 +32,8 @@ erDiagram
     OrderPackage ||--|{ OrderPackageEvent : "durum geçmişi (#86)"
     Listing ||--o{ OrderItem : "satılır"
     User ||--o{ ListingQuestion : "soru sorar"
+    OrderItem ||--o| Review : "değerlendirilir (#87)"
+    Review ||--o{ ReviewPhoto : "fotoğraflar (en çok 3)"
     Conversation ||--o{ Message : "mesajlar"
     User ||--o{ Conversation : "alıcı / satıcı"
     User ||--o{ Block : "engeller"
@@ -173,6 +175,19 @@ erDiagram
         string removeReason "yalnız moderatör kaldırınca"
         datetime createdAt
     }
+    Review {
+        uuid orderItemId "tekil: satır başına bir değerlendirme"
+        uuid listingId "kopya: ilan sayfası"
+        uuid sellerId "kopya: satıcı puanı"
+        uuid authorId "alıcı; adı Elif K. olarak görünür"
+        string itemTitle "sipariş anındaki ürün adı"
+        int rating "1-5"
+        string comment "isteğe bağlı, 10-1000"
+        enum status "PUBLISHED | REMOVED"
+        string reply "satıcı, bir kez, 2-500"
+        uuid removedById "moderatör / yönetici"
+        datetime editedAt
+    }
     StagedListingPhoto {
         uuid listingId
         string storageKey "kaydedilince aynı kimlikle ListingPhoto olur"
@@ -211,6 +226,7 @@ ilişkileri yoktur; kim ve hangi kayıt bilgisi kimlik olarak saklanır.
 | Sipariş tutarları tutarlı; sipariş sonradan değişmez (#84) | `Order_totals`, `Order_installments`, `Order_card_last4`, `OrderPackage_totals`, `OrderItem_quantity`, `OrderItem_amounts` CHECK; ad, fiyat ve adres siparişe kopyalanır |
 | Aynı sipariş isteği iki kez işlenmez (#84) | `Order (buyerId, idempotencyKey)` tekil |
 | Paketin durumu yalnız izinli geçişle değişir; aynı pakete aynı anda gelen iki işlemden yalnız biri olur; stok bir kez döner (#86) | Paket satırı kilitlenir (`FOR UPDATE`), yazım beklenen durum koşullu (`updateMany where status`); `OrderPackage_shipped`, `_delivered`, `_cancelled`, `_return`, `_text_lengths` CHECK (her durum kendi bilgisini taşır; migration `siparis_takibi`) |
+| Bir sipariş satırına tek değerlendirme; aynı anda gelen iki istekte de (#87) | `Review.orderItemId` tekil (ikinci istek 409); puan, uzunluklar, yanıt ve kaldırma tutarlılığı, yazarın satıcı olmaması `Review_rating`, `_text_lengths`, `_reply`, `_removed`, `_not_own` CHECK (migration `degerlendirme`); satıcı yanıtı koşullu yazım (`reply IS NULL`) |
 | Satıcı sayfasının adresi tahmin edilemez ve hiç değişmez (#81) | `User.sellerHandle` benzersiz; veritabanı üretir (`gen_random_uuid`), uygulama yazmaz |
 | Yayındaki ilanın kaydedilmemiş düzenlemesi ilana sızmaz (#49) | Yeni fotoğraflar ayrı tabloda (`StagedListingPhoto`); ilanı gösteren sorgular yalnız `ListingPhoto`'yu okur |
 | Eski taslak formu başka sekmede kaydedilen içeriği ezmez (#73) | `Listing.contentVersion` taslak kaydının koşulu (`updateMany where contentVersion`); fotoğraf ve stok işlemleri artırmaz |
