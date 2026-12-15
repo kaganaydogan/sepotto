@@ -19,6 +19,10 @@ export function useMe() {
     // Sekmeye her dönüşte oturum yeniden sorulur: başka sekmede çıkış yapıldıysa veya hesap
     // askıya alındıysa kullanıcı hemen giriş ekranına döner.
     refetchOnWindowFocus: 'always',
+    // Son deneme başarısızsa yeni bir bileşenin ekrana gelmesi yeniden istek göndermez (`retryOnMount`). TanStack Query 5'te verisi
+    // olmayan sorgu yeniden denenirken "yükleniyor"a döner; yükleme bitince ekrana gelen ve oturumu soran parçalar (üst menü) her gelişte yeni istek
+    // açıp sorguyu yine "yükleniyor"a çeviriyordu: istek döngüsü, ekranda sonsuz yükleme. Yeniden deneme: "Tekrar dene", sekmeye dönüş.
+    retryOnMount: false,
     // Sunucuya ulaşılamıyorsa (pnpm dev yeni açıldı, backend yeniden derleniyor) ~15 sn sabırla tekrar dene.
     // Bu sürede "Yükleniyor" görünür; kullanıcı yanlışlıkla giriş ekranına atılmaz.
     retry: (count, e) => (isServerUnavailable(e) ? count < 10 : count < 2 && !(e instanceof ApiRequestError && e.status < 500)),

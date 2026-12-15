@@ -297,12 +297,12 @@ test('5. ürün bilgisi: durum, marka, şehir ve stok görünür, aramaya bağla
   await expect(fact(page, 'Stok')).toHaveText('Tükendi')
   await expect(page.getByText('Tükendi', { exact: true }).first()).toBeVisible()
 
-  // Sahibi kendi ilanında: stok bitti notu ve stok ekleme yolu (yeniden onay gerekmez)
+  // Sahibi kendi ilanında: stok bitti notu ve stok ekleme yolu
   const ownerContext = await browser.newContext({ storageState: sessionFile('owner') })
   const mine = await ownerContext.newPage()
   await mine.goto(`/ilan/${listing.number}`)
   await expect(summary(mine)).toContainText('Stoğunuz bitti')
-  await expect(summary(mine)).toContainText('yeniden onay gerekmez')
+  await expect(summary(mine)).toContainText('stok ekleyince geri gelir')
   await expect(summary(mine).getByRole('link', { name: 'Stok ekle' })).toHaveAttribute('href', '/ilanlarim?durum=yayinda')
   await ownerContext.close()
 })

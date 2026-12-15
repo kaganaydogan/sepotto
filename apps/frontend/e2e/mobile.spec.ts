@@ -316,7 +316,9 @@ test.describe('üye, telefonda', () => {
     const row = page.getByRole('banner').getByRole('region', { name: 'İlanlar' }).getByRole('link', { name: new RegExp(tag) })
     await expect(row).toContainText('12.500 TL')
     await expectNoHorizontalOverflow(page, 'Telefon › açık arama')
-    await page.touchscreen.tap(180, 620)
+    // Dışarıya dokunma: bağlantı olmayan bir yere (sayfa başlığı); sabit bir nokta listedeki bir ilana denk gelebilir
+    const heading = await page.getByRole('heading', { level: 1 }).boundingBox()
+    await page.touchscreen.tap(heading!.x + 10, heading!.y + heading!.height / 2)
     await expect(row).toBeHidden()
     await box.tap()
     await box.fill(tag)
@@ -427,7 +429,9 @@ test.describe('üye, telefonda', () => {
   test('İlanlarım kartındaki işlem telefonda da çalışır', async ({ page, createListing, myListing }) => {
     const l = await createListing({ title: `Telefonda pasife alınan ${uniq()}` })
     await page.goto('/ilanlarim?durum=yayinda')
-    await page.getByRole('article').filter({ hasText: l.title }).getByRole('button', { name: 'Pasife al', exact: true }).tap()
+    // Telefonda ikincil işlemler "⋯" menüsünde (karar #86)
+    await page.getByRole('article').filter({ hasText: l.title }).getByRole('button', { name: /^Diğer işlemler/ }).tap()
+    await page.getByRole('menuitem', { name: 'Pasife al', exact: true }).tap()
     await page.getByRole('dialog', { name: 'İlan pasife alınsın mı?' }).getByRole('button', { name: 'Pasife al', exact: true }).tap()
     await expect(page.getByText('İlan pasife alındı. Artık listelerde görünmüyor.')).toBeVisible()
     expect((await myListing(l.id)).status).toBe('INACTIVE')

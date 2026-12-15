@@ -14,7 +14,7 @@ const tab = (page: Page, label: string) =>
   page.getByRole('navigation', { name: 'İlan durumu' }).getByRole('link', { name: new RegExp(`^${label}(\\s|$)`) })
 
 /** İlanlarım'ın kendi arama kutusu, başlığın sağında (üst menüde de arama var); yazdıkça ya da Enter'la arar (karar #86) */
-const listSearch = (page: Page) => page.getByRole('main').getByRole('textbox', { name: /İlanlarımda ara/ })
+const listSearch = (page: Page) => page.getByRole('main').getByRole('searchbox', { name: /İlanlarımda ara/ })
 
 const card = (page: Page, title: string) =>
   page.getByRole('article').filter({ has: page.getByRole('heading', { name: title, exact: true }) })

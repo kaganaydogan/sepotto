@@ -169,7 +169,8 @@ describe('Karar #83 · Sepet (e2e)', () => {
       [paid.number, 3, 99.99, 49.9],
     ]);
     // 2 × 1250,50 + 3 × 99,99 = 2800,97; kargo 49,90 bir kez (adet 3 olsa da)
-    expect(c.summary).toEqual({ itemCount: 5, itemsTotal: 2800.97, shippingTotal: 49.9, total: 2850.87, sellerCount: 2 });
+    // Özette taksit seçenekleri de var (ayrı birim testi: cart-installments.spec.ts)
+    expect(c.summary).toMatchObject({ itemCount: 5, itemsTotal: 2800.97, shippingTotal: 49.9, total: 2850.87, sellerCount: 2 });
     expect(await count('a2')).toBe(5);
     expect(c.lines[0].seller).toMatchObject({ displayName: 'Test S.' });
     expect(JSON.stringify(c)).not.toContain(userId.satici); // satıcının kimliği ve e-postası yok
@@ -281,7 +282,7 @@ describe('Karar #83 · Sepet (e2e)', () => {
     // Adet stoğa iner (5 → 2); kargo ilan başına bir kez
     expect(body.lines).toHaveLength(1);
     expect(body.lines[0]).toMatchObject({ number: a.number, quantity: 2, savedQuantity: 5, price: 250, priceAtAdd: null });
-    expect(body.summary).toEqual({ itemCount: 2, itemsTotal: 500, shippingTotal: 30, total: 530, sellerCount: 1 });
+    expect(body.summary).toMatchObject({ itemCount: 2, itemsTotal: 500, shippingTotal: 30, total: 530, sellerCount: 1 });
     // Tükenen herkese açık ilan: kendi başlığı; taslak ve olmayan numara: tek tip, ilandan hiçbir şey yok
     const un = Object.fromEntries(body.unavailable.map((u) => [u.number, u]));
     expect(un[sold.number]).toMatchObject({ reason: 'SOLD_OUT', title: `${runId} sepet ilanı ${seq - 1}` });

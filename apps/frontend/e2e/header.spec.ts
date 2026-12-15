@@ -52,7 +52,7 @@ test.describe('üye', () => {
       const items = page.getByRole('menuitem')
       await expect(items.filter({ hasText: 'İlanlarım' })).toHaveCount(1)
       const inMenu = await items.evaluateAll((links) => links.map((a) => a.getAttribute('href')).filter(Boolean))
-      expect(inMenu).toEqual(['/profilim', '/ilanlarim'])
+      expect(inMenu).toEqual(['/profilim', '/ilanlarim', '/siparislerim', '/satislarim'])
       await page.keyboard.press('Escape')
       await expect(page.getByRole('menu')).toBeHidden()
 
@@ -123,9 +123,11 @@ test.describe('üye', () => {
     await expect(account(page)).toBeFocused()
   })
 
-  test('hesap: kullanıcı yazı yazarken fare üstünden geçerse odak çalınmaz', async ({ page }) => {
+  test('hesap: kullanıcı yazı yazarken fare üstünden geçerse odak çalınmaz', async ({ page, createListing }) => {
+    // İlanlarım'ın arama kutusu hiç ilanı olmayanda gizli (boş ekran): bu test tek başına çalışsa da bir ilan olsun
+    await createListing({ title: `Odak denemesi ${uniq()}` })
     await page.goto('/ilanlarim')
-    const box = page.getByRole('main').getByRole('textbox', { name: /İlanlarımda ara/ })
+    const box = page.getByRole('main').getByRole('searchbox', { name: /İlanlarımda ara/ })
     await box.fill('bis')
     await account(page).hover()
     await page.waitForTimeout(400)
@@ -159,6 +161,8 @@ test.describe('üye', () => {
   test('panel yumuşak açılır ("animasyonları azalt" ayarında da); yandaki kategoriye geçince yeniden açılmaz', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.goto('/ilanlarim')
+    // Açılışta üst menünün geçişleri sayfa sakinleşene kadar kapalı (karar #85, `html[data-booting]`)
+    await expect(page.locator('html')).not.toHaveAttribute('data-booting')
     await category(page).hover()
     await expect(panel(page)).toHaveAttribute('data-state', 'open')
     const durations = await panel(page).evaluate((el) => getComputedStyle(el).transitionDuration)
@@ -360,7 +364,7 @@ test.describe('üye', () => {
     expect(await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }))).not.toContain(tag)
   })
 
-  test('arama: "/" kısayolu, sonuç yok, Enter ve bağlantı hatası', async ({ page }) => {
+  test('arama: "/" kısayolu, sonuç yok, Enter ve bağlantı hatası', async ({ page, createListing }) => {
     await page.goto('/ilanlarim')
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     await expect(searchBox(page)).toBeVisible()
@@ -374,9 +378,10 @@ test.describe('üye', () => {
     await expect(page).toHaveURL(`/ilanlar?q=${nothing}`)
     await expect(searchBox(page)).toHaveValue(nothing)
 
-    // Yazı alanındayken "/" yazı olarak kalır
+    // Yazı alanındayken "/" yazı olarak kalır (İlanlarım'ın arama kutusu hiç ilanı olmayanda gizli: bir ilan olsun)
+    await createListing({ title: `Kısayol denemesi ${uniq()}` })
     await page.goto('/ilanlarim')
-    const box = page.getByRole('main').getByRole('textbox', { name: /İlanlarımda ara/ })
+    const box = page.getByRole('main').getByRole('searchbox', { name: /İlanlarımda ara/ })
     await box.pressSequentially('a/b')
     await expect(box).toHaveValue('a/b')
 

@@ -16,7 +16,7 @@ test.describe('misafir', () => {
     await page.goto('/')
     for (const [name, links] of [
       ['Alışveriş', ['Tüm ilanlar', 'Sıfır ürünler', 'İkinci el']],
-      ['Satış', ['İlan Ver', 'İlanlarım']],
+      ['Satış', ['İlan Ver', 'İlanlarım', 'Satışlarım']],
       ['Hesap', ['Giriş Yap', 'Kayıt Ol']],
       ['Yasal', ['Kullanım Koşulları', 'Aydınlatma Metni', 'Çerez Politikası', 'Satış ve İade Koşulları', 'Ön Bilgilendirme Formu', 'Mesafeli Satış Sözleşmesi']],
     ] as const) {
@@ -53,9 +53,9 @@ test.describe('misafir', () => {
 test.describe('üye', () => {
   test.use({ storageState: sessionFile('owner') })
 
-  test('Hesap sütununda Profilim (giriş ve kayıt yok)', async ({ page }) => {
+  test('Hesap sütununda Profilim ve Siparişlerim (giriş ve kayıt yok)', async ({ page }) => {
     await page.goto('/ilanlarim')
-    await expect(column(page, 'Hesap').getByRole('link')).toHaveText(['Profilim'])
+    await expect(column(page, 'Hesap').getByRole('link')).toHaveText(['Profilim', 'Siparişlerim'])
     await column(page, 'Hesap').getByRole('link', { name: 'Profilim' }).click()
     await expect(page).toHaveURL('/profilim')
   })

@@ -172,9 +172,15 @@ test('boş sepette favoriden eklenince panel açılmaz, sayfa dolu sepete döner
   // Tek bölüm "Keşfet": önce favoriler (en son eklenen favori ilk kart), sonra en yeni ilanlar
   const discover = page.getByRole('region', { name: 'Keşfet' })
   await expect(discover.getByRole('listitem').first()).toContainText(l.title)
+  // Aşağı inilip eklenince dolu sepet en üstten açılır (alt bilgide kalınmaz; kullanıcı fark etti, 2026-12-15)
+  await discover.getByRole('button', { name: `Sepete ekle: ${l.title}` }).scrollIntoViewIfNeeded()
+  await page.mouse.wheel(0, 2000)
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(200)
   await discover.getByRole('button', { name: `Sepete ekle: ${l.title}` }).click()
   await expect(page.getByRole('article', { name: l.title })).toBeVisible()
   await expect(panel(page)).toHaveCount(0)
+  expect(await page.evaluate(() => scrollY)).toBe(0)
+  await expect(page.getByRole('heading', { name: 'Sepetim', level: 1 })).toBeInViewport()
 
   // Son ürün kalkınca: doğrudan boş sepet, üstünde "Geri al" izi yok (ürün kararı #85); odak boşa düşmez, "Göz at"ta
   await page.getByRole('article', { name: l.title }).getByRole('button', { name: 'Kaldır' }).click()

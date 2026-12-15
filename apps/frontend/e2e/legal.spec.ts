@@ -68,12 +68,13 @@ test('Kullanım Koşulları: ilan kuralları (fotoğraf ürünün kendisi, ileti
   await expect(page.getByRole('region', { name: /rolü/ })).toContainText('aracı hizmet sağlayıcı')
 })
 
-test("Satış ve İade: cayma 14 gün, geri gönderme bildirimden itibaren 14 gün, olağan deneme hakkı düşürmez; Aydınlatma: KVKK md. 11'in dokuz hakkı", async ({
+test("Satış ve İade: sıfırda cayma 14 gün, ikinci elde 3 gün iade (karar #86), geri gönderme bildirimden itibaren 14 gün, olağan deneme hakkı düşürmez; Aydınlatma: KVKK md. 11'in dokuz hakkı", async ({
   page,
 }) => {
   await page.goto('/satis-ve-iade')
   const withdrawal = page.getByRole('region', { name: /^Cayma hakkı$/ })
-  await expect(withdrawal).toContainText('ticari amaçla satış yapan satıcıdan alınan her üründe (ikinci el dahil)')
+  await expect(withdrawal).toContainText('Sıfır ürünlerde, ürünü teslim aldığınız günden itibaren 14 gün içinde')
+  await expect(page.getByRole('region', { name: /^İkinci el ürünlerde iade$/ })).toContainText('teslimden itibaren 3 gün içinde')
   await expect(withdrawal).toContainText('cayma bildiriminizi gönderdiğiniz tarihten itibaren 14 gün içinde satıcıya geri gönderirsiniz')
   await expect(withdrawal).toContainText('cayma hakkınızı ortadan kaldırmaz')
   await expect(page.locator('article')).not.toContainText('10 gün')
@@ -137,7 +138,7 @@ test('sonda önceki / sonraki belgeye geçilir; metindeki bağlantılar öteki b
   await expect(page).toHaveURL('/cerez-politikasi')
   await expect(page.getByRole('heading', { level: 1 })).toBeInViewport() // yeni belge baştan açılır
   await page.goto('/satis-ve-iade')
-  await expect(page.getByRole('navigation', { name: 'Diğer belgeler' }).getByRole('link')).toHaveText([/Önceki\s*Çerez Politikası/])
+  await expect(page.getByRole('navigation', { name: 'Diğer belgeler' }).getByRole('link')).toHaveText([/Önceki\s*Çerez Politikası/, /Sonraki\s*Ön Bilgilendirme Formu/])
 
   await page.goto('/kullanim-kosullari')
   await page.locator('article').getByRole('link', { name: 'Satış ve İade Koşulları' }).first().click()

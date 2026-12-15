@@ -15,6 +15,12 @@ export async function expectNoHorizontalOverflow(page: Page, where: string) {
     const hero = document.querySelector('.home-hero-photos')
     const moving = () => hero && (!hero.querySelector('[data-state="on"]') || hero.getAnimations({ subtree: true }).length > 0)
     for (let i = 0; i < 300 && moving(); i++) await new Promise(requestAnimationFrame)
+    // Logonun açılış hareketi (karar #85): parçalar köşelerden gelirken bir an ekranın birkaç piksel dışındadır. Hareket sürerken
+    // (ya da sayfa sakinleşmesini beklerken) logonun parçaları sayılmaz; yerine oturmuş logo her zamanki gibi ölçülür.
+    const logoMoving = (l: Element) =>
+      l.hasAttribute('data-hold') ||
+      // Sürekli süzülme (boş sepet çizimi) hareket sayılmaz: yalnız biten açılış hareketi
+      l.getAnimations({ subtree: true }).some((a) => a.playState === 'running' && a.effect?.getComputedTiming().endTime !== Infinity)
     const vw = document.documentElement.clientWidth
     const offenders: string[] = []
     const scrollsSideways = (el: Element) => {
@@ -28,6 +34,8 @@ export async function expectNoHorizontalOverflow(page: Page, where: string) {
       const style = getComputedStyle(el)
       if (style.visibility === 'hidden' || style.display === 'contents') continue
       if (el.closest('[aria-hidden="true"]')) continue
+      const logo = el.closest('.brand-logo')
+      if (logo && logoMoving(logo)) continue
       let parent = el.parentElement
       let insideScroller = false
       while (parent && parent !== document.body) {

@@ -147,7 +147,22 @@ function MemberCart() {
 
 type Actions = ReturnType<typeof useCartActions>
 
+/**
+ * Boş sepetten dolu sepete geçiş anı. Boş sepetin altındaki Keşfet'ten ürün eklenince sayfa dolu sepete döner; kaydırma yeri
+ * aşağıda kalırsa kısa sayfanın dibinde, alt bilgide kalınıyordu (kullanıcı fark etti). Boş ekran kalkarken anı yazar, hemen ardından
+ * açılan dolu sepet en üste alır. Başka yoldan açılan dolu sepette (geri tuşu dahil) kaydırma yerine dokunulmaz.
+ */
+let emptyLeftAt = -Infinity
+
+function useTopWhenFilled() {
+  useLayoutEffect(() => {
+    if (performance.now() - emptyLeftAt < 500) window.scrollTo({ top: 0, behavior: 'instant' })
+    emptyLeftAt = -Infinity
+  }, [])
+}
+
 function FullCart({ cart, actions }: { cart: CartResponse; actions: Actions }) {
+  useTopWhenFilled()
   const [noteOpen, setNoteOpen] = useState(true)
   const { data: me } = useMe()
   const consent = useConsent(!!me)
@@ -630,6 +645,13 @@ function EmptyCart({ actions }: { actions: Actions }) {
     const lost = !document.activeElement || document.activeElement === document.body
     if (lost) document.querySelector<HTMLElement>('[data-empty-cta]')?.focus()
   }, [])
+  // Boş ekran kalkınca (ürün eklendi) dolu sepet en üstten açılır: `useTopWhenFilled`
+  useLayoutEffect(
+    () => () => {
+      emptyLeftAt = performance.now()
+    },
+    [],
+  )
   // Boş sepette "Geri al" izi gösterilmez (ürün kararı: boş sayfanın üstünde hata gibi duruyordu). İz, ekran açıldıktan sonra
   // da eklenebilir (sunucu onayı sepetin boşaldığını gösteren okumadan sonra gelir): her yeni izde silinir; sonra bir ürün
   // eklenince dolu sepette eski iz belirmesin.

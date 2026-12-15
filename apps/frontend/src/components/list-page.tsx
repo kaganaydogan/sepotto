@@ -12,7 +12,8 @@ import { FIELD } from './list-page-styles'
 
 export function PageHead({ crumbs, title, sub, tools }: { crumbs: ReactNode; title: string; sub?: ReactNode; tools?: ReactNode }) {
   return (
-    <header className="flex flex-wrap items-end justify-between gap-x-7 gap-y-4 pt-2 pb-4.5 sm:pt-1">
+    // <header> değil: sayfanın içindeki başlık alanı, site üst menüsüyle (banner) karışmasın
+    <div className="flex flex-wrap items-end justify-between gap-x-7 gap-y-4 pt-2 pb-4.5 sm:pt-1">
       <div className="min-w-0">
         <nav aria-label="Konum" className="text-[0.84rem] text-muted-foreground">
           <ol className="flex flex-wrap items-center gap-1.5">
@@ -34,7 +35,7 @@ export function PageHead({ crumbs, title, sub, tools }: { crumbs: ReactNode; tit
         <p className="mt-1 min-h-[1.5em] text-[0.94rem] text-muted-foreground">{sub}</p>
       </div>
       {tools && <div className="flex w-full items-center gap-2.5 lg:w-auto">{tools}</div>}
-    </header>
+    </div>
   )
 }
 
