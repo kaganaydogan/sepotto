@@ -545,8 +545,8 @@ async function cleanupRun(m: Manifest) {
     injectedFault('after-first-photo-dir');
   }
 
-  // 2) Kayıtlar tek transaction'da. Kendiliğinden silinmeyen bağlar önce (siparişler; konuşma/şikâyet sonra dolacak; şimdiden
-  // temizlenir). Fotoğraf, bekleyen fotoğraf ve durum geçmişi ilanla; oturum, başvuru ve bildirim kullanıcıyla birlikte silinir
+  // 2) Kayıtlar tek transaction'da. Kendiliğinden silinmeyen bağlar önce (siparişler, konuşmalar, şikâyetler: şikâyet eden ya da
+  // şikâyet edilen turun hesabıysa da). Fotoğraf, bekleyen fotoğraf ve durum geçmişi ilanla; oturum, başvuru ve bildirim kullanıcıyla birlikte silinir
   // (cascade). Kategoriler yalnız doğrulanmış kimliklerle (üst kategoriye göre toplu silme yok); özel alanları cascade.
   await prisma.$transaction([
     prisma.message.deleteMany({ where: { senderId: { in: userIds } } }),
@@ -561,7 +561,7 @@ async function cleanupRun(m: Manifest) {
     }),
     prisma.report.deleteMany({
       where: {
-        OR: [{ listingId: { in: listingIds } }, { reporterId: { in: userIds } }],
+        OR: [{ listingId: { in: listingIds } }, { reporterId: { in: userIds } }, { reportedUserId: { in: userIds } }],
       },
     }),
     prisma.auditLog.deleteMany({

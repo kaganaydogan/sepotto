@@ -35,23 +35,31 @@ export class StaffInboxService {
       orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }],
       select: { updatedAt: true },
     });
+    // Şikâyet vakaları (karar #89): hedef başına bir; "yeni" = zil açıldıktan sonra şikâyet gelen ve yetkilinin kendisi hakkında olmayan
+    const reportsQuery = this.prisma.$queryRaw<{ open: number; new: number }[]>`
+      SELECT count(DISTINCT ("targetType", COALESCE("reviewId", "conversationId", "listingId")))::int AS "open",
+        count(DISTINCT ("targetType", COALESCE("reviewId", "conversationId", "listingId")))
+          FILTER (WHERE "reportedUserId" <> ${viewer.id}::uuid AND (${seenAt}::timestamp IS NULL OR "createdAt" > ${seenAt}::timestamp))::int AS "new"
+      FROM "Report" WHERE "status" = 'OPEN'`;
     const tx = { isolationLevel: 'RepeatableRead' } as const;
-    const [pending, newListings, oldest, open, newRequests] = isAdmin
+    const [pending, newListings, oldest, reports, open, newRequests] = isAdmin
       ? await this.prisma.$transaction(
           [
             ...listingQueries,
             oldestQuery,
+            reportsQuery,
             this.prisma.user.count({ where: { accountRequests: { some: { status: 'OPEN' } } } }),
             this.prisma.user.count({ where: { accountRequests: { some: { status: 'OPEN', ...(after && { createdAt: after }) } } } }),
           ],
           tx,
         )
-      : [...(await this.prisma.$transaction([...listingQueries, oldestQuery], tx)), 0, 0];
+      : [...(await this.prisma.$transaction([...listingQueries, oldestQuery, reportsQuery], tx)), 0, 0];
 
     return {
       asOf: asOf.toISOString(),
       seenAt: seenAt?.toISOString() ?? null,
       listings: { pending, new: newListings, oldestPendingAt: oldest?.updatedAt.toISOString() ?? null },
+      reports: reports[0] ?? { open: 0, new: 0 },
       requests: isAdmin ? { open, new: newRequests } : null,
     };
   }

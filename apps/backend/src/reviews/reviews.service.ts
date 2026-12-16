@@ -19,6 +19,7 @@ import type { AuthUser } from '../auth/decorators.js';
 import { PUBLIC_LISTING_WHERE } from '../listings/listing-visibility.js';
 import { photoUrl, type UploadedPhoto } from '../listings/listings.service.js';
 import { PhotoStorage, type PhotoSize, type ProcessedPhoto } from '../listings/photo-storage.js';
+import { resolveOpenReports } from '../reports/report-closing.js';
 import { SettingsService } from '../settings/settings.service.js';
 import {
   MY_REVIEW_SELECT,
@@ -267,47 +268,60 @@ export class ReviewsService {
    * yazılır. Zaten kaldırılmışsa bir şey olmaz (kayıt da yazılmaz).
    */
   async remove(staff: AuthUser, id: string, reason: string): Promise<void> {
-    await this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT 1 FROM "Review" WHERE "id" = ${id}::uuid FOR UPDATE`;
-      const r = await tx.review.findUnique({
-        where: { id },
-        select: {
-          status: true,
-          rating: true,
-          comment: true,
-          reply: true,
-          itemTitle: true,
-          listing: { select: { number: true } },
-          author: { select: { firstName: true, lastName: true } },
-          _count: { select: { photos: true } },
-        },
-      });
-      if (!r) throw notFound();
-      if (r.status === 'REMOVED') return;
-      await tx.review.update({
-        where: { id },
-        data: { status: 'REMOVED', removedById: staff.id, removedAt: new Date(), removeReason: reason },
-      });
-      await tx.auditLog.create({
-        data: {
-          actorId: staff.id,
-          action: 'review.remove',
-          targetType: AUDIT_TARGET,
-          targetId: id,
-          reason,
-          metadata: {
-            actor: { name: `${staff.firstName} ${staff.lastName}`, email: staff.email },
-            listingNumber: r.listing.number,
-            item: r.itemTitle,
-            author: shortName(r.author.firstName, r.author.lastName),
-            rating: r.rating,
-            comment: r.comment,
-            reply: r.reply,
-            photoCount: r._count.photos,
-          } satisfies Prisma.InputJsonValue,
-        },
-      });
+    await this.prisma.$transaction((tx) => this.removeTx(tx, staff, id, reason));
+  }
+
+  /**
+   * Kaldırma, çağıranın işleminde. Şikâyet kararı (karar #89) bunu `version` ile çağırır: moderatör baktıktan sonra yazarı
+   * değerlendirmeyi düzenlediyse 409 (görmediği içeriği kaldırmasın). Kaldırılan değerlendirmenin açık şikâyetleri kapanır.
+   */
+  async removeTx(tx: Tx, staff: AuthUser, id: string, reason: string, version?: string): Promise<void> {
+    await tx.$queryRaw`SELECT 1 FROM "Review" WHERE "id" = ${id}::uuid FOR UPDATE`;
+    const r = await tx.review.findUnique({
+      where: { id },
+      select: {
+        status: true,
+        createdAt: true,
+        editedAt: true,
+        rating: true,
+        comment: true,
+        reply: true,
+        itemTitle: true,
+        listing: { select: { number: true } },
+        author: { select: { firstName: true, lastName: true } },
+        _count: { select: { photos: true } },
+      },
     });
+    if (!r) throw notFound();
+    if (version !== undefined && (r.editedAt ?? r.createdAt).getTime() !== new Date(version).getTime()) {
+      throw new ApiException(409, 'REVIEW_CHANGED', 'Değerlendirme siz bakarken değişti. Sayfayı yenileyip yeniden bakın.');
+    }
+    if (r.status === 'REMOVED') return;
+    const now = new Date();
+    await tx.review.update({
+      where: { id },
+      data: { status: 'REMOVED', removedById: staff.id, removedAt: now, removeReason: reason },
+    });
+    await tx.auditLog.create({
+      data: {
+        actorId: staff.id,
+        action: 'review.remove',
+        targetType: AUDIT_TARGET,
+        targetId: id,
+        reason,
+        metadata: {
+          actor: { name: `${staff.firstName} ${staff.lastName}`, email: staff.email },
+          listingNumber: r.listing.number,
+          item: r.itemTitle,
+          author: shortName(r.author.firstName, r.author.lastName),
+          rating: r.rating,
+          comment: r.comment,
+          reply: r.reply,
+          photoCount: r._count.photos,
+        } satisfies Prisma.InputJsonValue,
+      },
+    });
+    await resolveOpenReports(tx, { targetType: 'REVIEW', reviewId: id }, 'ACTIONED', reason, staff.id, now);
   }
 
   /**

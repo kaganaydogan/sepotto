@@ -47,7 +47,7 @@ export function RatingLine({
 /** Satıcı kartındaki kısa puan: "4,8 ★ · 212 değerlendirme" */
 export function SellerRatingBadge({ rating, className }: { rating: RatingSummary; className?: string }) {
   return (
-    <span className={cn('inline-flex flex-wrap items-center gap-x-1.5 text-[0.8125rem] text-muted-foreground', className)}>
+    <span className={cn('inline-flex max-w-full flex-wrap items-center gap-x-1.5 text-[0.8125rem] text-muted-foreground', className)}>
       <b className="font-semibold text-foreground tabular-nums">{formatRating(rating.average)}</b>
       <Stars value={rating.average} size="size-3.5" />
       <span className="sr-only">{ratingLabel(rating.average)},</span>
@@ -85,7 +85,7 @@ export function SellerReviewsPreview({ handle, count, limit }: { handle: string;
       <div className="border-t px-4.5 py-3.5 sm:px-5">
         <Link
           to={`${sellerHref(handle)}#degerlendirmeler`}
-          className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
+          className="inline-flex max-w-full items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
         >
           Satıcının tüm değerlendirmeleri ({count})
           <ArrowRightIcon className="size-4" aria-hidden />

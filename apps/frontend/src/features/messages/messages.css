@@ -716,21 +716,14 @@
 }
 .msg-hint {
   display: flex;
-  justify-content: space-between;
-  gap: 0.625rem;
+  justify-content: flex-end;
   font-size: 0.71875rem;
   color: var(--muted-foreground);
   margin: 0.375rem 0.375rem 0;
-  min-height: 1em;
 }
 .msg-hint [data-over] {
   color: var(--destructive-strong);
   font-weight: 650;
-}
-@media (max-width: 47.99rem) {
-  .msg-hint .kb {
-    display: none;
-  }
 }
 .msg-warn {
   display: flex;

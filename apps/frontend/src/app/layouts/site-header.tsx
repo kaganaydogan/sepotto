@@ -118,7 +118,8 @@ export function SiteHeader({ bottomNav = true }: { bottomNav?: boolean }) {
                       {isStaff(me.role) ? (
                         <NotificationBell me={me} />
                       ) : (
-                        <SoonButton icon={BellIcon} label="Bildirimler" phone={bottomNav} />
+                        // Çok dar ekranda büyük yazıyla (18em altı) yer yok: henüz çalışmayan zil gizlenir, Mesajlar ve Sepet sığsın
+                        <SoonButton icon={BellIcon} label="Bildirimler" phone={bottomNav} className="max-[18em]:hidden" />
                       )}
                     </>
                   )}
@@ -183,7 +184,7 @@ function MessagesLink({ active }: { active: boolean }) {
       aria-label={n ? `Mesajlar, ${n} okunmamış` : 'Mesajlar'}
       aria-current={active ? 'page' : undefined}
       className={cn(
-        'group relative grid size-9 place-items-center rounded-full text-foreground/80 transition-colors outline-none hover:bg-muted hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50 max-md:size-11 lg:size-[2.125rem]',
+        'group relative grid size-9 place-items-center rounded-full text-foreground/80 transition-colors outline-none hover:bg-muted hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50 max-md:size-11 max-[18em]:size-9! lg:size-[2.125rem]',
         active && 'bg-primary/10 text-primary',
       )}
     >
@@ -218,7 +219,7 @@ function CartLink({ active, phone }: { active: boolean; phone: boolean }) {
       data-cart-icon
       className={cn(
         'group relative grid size-9 place-items-center rounded-full text-foreground/80 transition-colors outline-none hover:bg-muted hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50 lg:size-[2.125rem]',
-        phone ? 'max-md:size-11' : 'max-md:hidden',
+        phone ? 'max-md:size-11 max-[18em]:size-9!' : 'max-md:hidden',
         active && 'bg-primary/10 text-primary',
       )}
     >

@@ -17,6 +17,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import type { AuthUser } from '../auth/decorators.js';
 import { isCategoryOpen, listingTextWhere } from './listing-visibility.js';
 import { PENDING_QUESTION_WHERE } from '../questions/question-visibility.js';
+import { AUTO_RESOLUTIONS, resolveOpenReports } from '../reports/report-closing.js';
 import { listingNotFound, photoUrl, stateConflict } from './listings.service.js';
 
 const LIST_SELECT = {
@@ -122,6 +123,11 @@ export class MyListingsService {
       await tx.listingStatusHistory.create({
         data: { listingId: id, fromStatus: l.status, toStatus: to, actorId: user.id },
       });
+      // Silinen ya da satışı tamamlanan ilan bir daha yayına dönmez: açık şikâyetleri kapanır (karar #89). Pasife alınan geri dönebilir, açık kalır.
+      if (action === 'DELETE' || action === 'COMPLETE') {
+        const resolution = action === 'DELETE' ? AUTO_RESOLUTIONS.LISTING_DELETED : AUTO_RESOLUTIONS.LISTING_COMPLETED;
+        await resolveOpenReports(tx, { targetType: 'LISTING', listingId: id }, 'CLOSED', resolution, null);
+      }
     });
   }
 }

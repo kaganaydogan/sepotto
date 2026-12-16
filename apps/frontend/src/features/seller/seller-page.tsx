@@ -122,7 +122,7 @@ export function SellerPage() {
 
       {/* Karar #87: satıcının bütün değerlendirmeleri, aldıkları ürünün adıyla */}
       <section id="degerlendirmeler" aria-labelledby="degerlendirmeler-baslik" className="scroll-mt-28 space-y-5 border-t pt-8">
-        <h2 id="degerlendirmeler-baslik" className="text-xl font-semibold tracking-[-0.015em] outline-none">
+        <h2 id="degerlendirmeler-baslik" className="text-xl font-semibold tracking-[-0.015em] break-words outline-none">
           Değerlendirmeler
         </h2>
         <ReviewSection key={seller.handle} scope={{ kind: 'seller', handle: seller.handle }} headingId="degerlendirmeler-baslik" />

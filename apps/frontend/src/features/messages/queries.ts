@@ -213,3 +213,12 @@ export function useConversationAction() {
     },
   })
 }
+
+/** Şikâyetle birlikte engellenince (karar #89): konuşmanın kilidi ve listeler yenilenir */
+export function useRefreshConversation() {
+  const qc = useQueryClient()
+  return (id: string) => {
+    refreshLists(qc)
+    void qc.invalidateQueries({ queryKey: detailKey(id) })
+  }
+}

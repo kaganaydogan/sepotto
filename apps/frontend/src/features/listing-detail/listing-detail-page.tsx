@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import { ArrowRightIcon, HomeIcon, SearchIcon, SearchXIcon } from 'lucide-react'
 import { isListingNumber, type ListingDetail } from '@sepotto/shared'
@@ -81,7 +81,6 @@ const GRID = 'grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_23rem] lg:gap-x
 
 function DetailView({ listing: l }: { listing: ListingDetail }) {
   useDocumentTitle(l.title)
-  const soonId = useId()
   const sections = useMemo(() => sectionsFor(l), [l])
   useJumpToHash(l.number)
   return (
@@ -100,14 +99,14 @@ function DetailView({ listing: l }: { listing: ListingDetail }) {
             <div key={l.id} className="detail-rise space-y-5 lg:rounded-md lg:border lg:bg-card lg:p-6">
               <ListingSummary listing={l} />
               <PurchaseLines listing={l} />
-              <ListingActions listing={l} soonId={soonId} />
+              <ListingActions listing={l} />
               <TrustList sellerVerified={l.seller.emailVerified} />
             </div>
             <div className="mt-6 border-t pt-6">
               <SellerCard seller={l.seller} isOwn={l.isOwn} />
             </div>
             <div className="mt-5">
-              <ShareRow listing={l} soonId={soonId} />
+              <ShareRow listing={l} />
             </div>
           </div>
         </aside>

@@ -38,11 +38,12 @@ export function AddToCart({ listing: l, children }: { listing: ListingDetail; ch
 
   return (
     <div className="space-y-2.5">
-      <div className="flex gap-2">
+      {/* Çok büyük yazıda adet, düğme ve favori tek satıra sığmazsa alta iner */}
+      <div className="flex flex-wrap gap-2">
         {l.stock > 1 && !full && <QuantityStepper size="lg" value={qty} max={left} label={l.title} onChange={setPick} disabled={busy} />}
         <Button
           size="lg"
-          className={cn('h-12 min-w-0 flex-1 text-[0.97rem] font-semibold', justAdded && 'bg-success-strong hover:bg-success-strong')}
+          className={cn('h-12 min-w-0 flex-1 basis-[6rem] text-[0.97rem] font-semibold', justAdded && 'bg-success-strong hover:bg-success-strong')}
           disabled={full || busy}
           aria-busy={busy || undefined}
           onClick={() =>

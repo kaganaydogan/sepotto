@@ -1,0 +1,79 @@
+import { Body, Controller, Get, Header, HttpCode, Param, Post, Query } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import {
+  createReportSchema,
+  reportCasesQuerySchema,
+  reportDecisionSchema,
+  reportTargetIdSchema,
+  reportTargetSlugSchema,
+  type CreateReportBody,
+  type CreateReportResult,
+  type MyOpenReports,
+  type ReportCaseDetail,
+  type ReportCasesPage,
+  type ReportCasesQuery,
+  type ReportDecisionInput,
+  type ReportTarget,
+} from '@sepotto/shared';
+import { CurrentUser, Roles, type AuthUser } from '../auth/decorators.js';
+import { ReportsService } from './reports.service.js';
+
+/** Şikâyet gönderme: adres başına (IP) dakikada 10. Üye başına günlük sınır ayrıca serviste. */
+export const REPORT_THROTTLE = { limit: 10, ttl: 60_000 };
+
+/** Karar #89 · üyenin şikâyeti (oturum ister) */
+@Controller()
+export class ReportsController {
+  constructor(private readonly reports: ReportsService) {}
+
+  /** POST /reports { type, listingNo | reviewId | conversationId, reason, description?, block? } */
+  @Throttle({ default: REPORT_THROTTLE })
+  @Post('reports')
+  @HttpCode(200)
+  create(@CurrentUser() user: AuthUser, @Body({ schema: createReportSchema }) body: CreateReportBody): Promise<CreateReportResult> {
+    return this.reports.create(user, body);
+  }
+
+  @Header('Cache-Control', 'private, no-store')
+  @Get('my/reports/open')
+  myOpen(@CurrentUser() user: AuthUser): Promise<MyOpenReports> {
+    return this.reports.myOpen(user);
+  }
+}
+
+/** Karar #89 · Yönetim › Şikâyetler. Moderatör ve Sistem Yöneticisi; üye 403. Şikâyeti silen bir uç bilerek YOK. */
+@Roles('MODERATOR', 'ADMIN')
+@Controller('admin/reports')
+export class AdminReportsController {
+  constructor(private readonly reports: ReportsService) {}
+
+  /** GET /admin/reports?status=OPEN&type=&q=&page= */
+  @Header('Cache-Control', 'private, no-store')
+  @Get()
+  list(@Query({ schema: reportCasesQuerySchema }) query: ReportCasesQuery): Promise<ReportCasesPage> {
+    return this.reports.list(query);
+  }
+
+  /** GET /admin/reports/ilan|degerlendirme|mesaj/:id */
+  @Header('Cache-Control', 'private, no-store')
+  @Get(':type/:id')
+  detail(
+    @CurrentUser() viewer: AuthUser,
+    @Param('type', { schema: reportTargetSlugSchema }) type: ReportTarget,
+    @Param('id', { schema: reportTargetIdSchema }) id: string,
+  ): Promise<ReportCaseDetail> {
+    return this.reports.detail(viewer, type, id);
+  }
+
+  /** POST /admin/reports/:type/:id/decision { decision: CLOSE | ACTION, reason, upTo, version } */
+  @Post(':type/:id/decision')
+  @HttpCode(200)
+  decide(
+    @CurrentUser() viewer: AuthUser,
+    @Param('type', { schema: reportTargetSlugSchema }) type: ReportTarget,
+    @Param('id', { schema: reportTargetIdSchema }) id: string,
+    @Body({ schema: reportDecisionSchema }) body: ReportDecisionInput,
+  ): Promise<ReportCaseDetail> {
+    return this.reports.decide(viewer, type, id, body);
+  }
+}

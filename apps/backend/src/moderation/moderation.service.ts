@@ -31,6 +31,7 @@ import type { AuthUser } from '../auth/decorators.js';
 import { CATEGORY_WRITE_LOCK } from '../categories/categories.service.js';
 import { photoUrl } from '../listings/listings.service.js';
 import { isCategoryOpen } from '../listings/listing-visibility.js';
+import { AUTO_RESOLUTIONS, resolveOpenReports } from '../reports/report-closing.js';
 
 /** İşlem geçmişinde ilan işlemlerinin hedef türü (AuditLog.targetType). */
 const AUDIT_TARGET = 'listing';
@@ -340,96 +341,111 @@ export class ModerationService {
     action: ModerationAction,
     input: { version: string; reason?: string },
   ): Promise<AdminListingDetail> {
+    await this.prisma.$transaction((tx) => this.decideTx(tx, viewer, id, action, input));
+    return this.detail(viewer, id);
+  }
+
+  /**
+   * Kararın kendisi, çağıranın işleminde. Şikâyet kararı (karar #89) "Yayından kaldır"ı şikâyetleri kapatırken aynı işlemde bununla
+   * yapar. Yayından kaldırılan ilanın açık şikâyetleri "işlem yapıldı" olarak kapanır (hangi ekrandan kaldırılırsa kaldırılsın).
+   */
+  async decideTx(
+    tx: Prisma.TransactionClient,
+    viewer: AuthUser,
+    id: string,
+    action: ModerationAction,
+    input: { version: string; reason?: string },
+  ): Promise<void> {
     const transition = LISTING_TRANSITIONS[action];
     const reason = input.reason?.trim() || null;
     if (transition.reasonRequired && !reason) {
       throw new ApiException(400, 'VALIDATION_ERROR', 'Gerekçe zorunlu', { reason: ['Gerekçe zorunlu'] });
     }
 
-    await this.prisma.$transaction(async (tx) => {
-      // Onaylarken yönetici kategoriyi aynı anda kapatamasın (kategori yazmaları bu kilidi özel alır)
-      if (action === 'APPROVE') {
-        await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock_shared(${CATEGORY_WRITE_LOCK})`;
-      }
-      const l = await tx.listing.findFirst({
-        where: { AND: [{ id }, VISIBLE] },
-        select: {
-          status: true,
-          number: true,
-          title: true,
-          ownerId: true,
-          publishedAt: true,
-          updatedAt: true,
-          currency: true,
-          city: true,
-          owner: { select: { firstName: true, lastName: true, email: true } },
-          category: { select: { isActive: true, parent: { select: { isActive: true } } } },
-        },
-      });
-      if (!l) throw listingNotFound();
-      if (l.ownerId === viewer.id) {
-        throw new ApiException(403, 'OWN_LISTING', 'Kendi ilanınız hakkında karar veremezsiniz; başka bir moderatör incelemeli');
-      }
-      if (!canTransition(action, l.status)) throw stateConflict(l.status);
-      if (l.updatedAt.getTime() !== new Date(input.version).getTime()) throw listingChanged();
-      // Kapalı kategorideki ilan onaylansa kimse göremezdi (karar #69): moderatör reddeder, sahibi kategori değiştirir
-      const categoryActive = isCategoryOpen(l.category);
-      if (action === 'APPROVE' && !categoryActive) {
-        throw new ApiException(
-          409,
-          'CATEGORY_INACTIVE',
-          'Bu ilanın kategorisi kapatılmış; onaylanırsa kimse göremez. İlanı gerekçesiyle reddedin, sahibi yeni kategori seçip yeniden göndersin.',
-        );
-      }
-      // Satış koşulu (karar #69, #76): fiyat TL, şehir 81 il listesinden. Onaya gönderme bunu denetler; karar #69 öncesinden kuyrukta kalmış
-      // ilan onaylansa "Yayında" görünür ama hiçbir listede çıkmazdı (LISTED_WHERE TL ister)
-      if (action === 'APPROVE' && !isSellable(l)) {
-        throw new ApiException(
-          409,
-          'LISTING_INCOMPLETE',
-          'İlan satış koşullarını karşılamıyor: fiyat TL, şehir listeden olmalı. İlanı gerekçesiyle reddedin, sahibi düzeltip yeniden göndersin.',
-        );
-      }
+    // Onaylarken yönetici kategoriyi aynı anda kapatamasın (kategori yazmaları bu kilidi özel alır)
+    if (action === 'APPROVE') {
+      await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock_shared(${CATEGORY_WRITE_LOCK})`;
+    }
+    const l = await tx.listing.findFirst({
+      where: { AND: [{ id }, VISIBLE] },
+      select: {
+        status: true,
+        number: true,
+        title: true,
+        ownerId: true,
+        publishedAt: true,
+        updatedAt: true,
+        currency: true,
+        city: true,
+        owner: { select: { firstName: true, lastName: true, email: true } },
+        category: { select: { isActive: true, parent: { select: { isActive: true } } } },
+      },
+    });
+    if (!l) throw listingNotFound();
+    if (l.ownerId === viewer.id) {
+      throw new ApiException(403, 'OWN_LISTING', 'Kendi ilanınız hakkında karar veremezsiniz; başka bir moderatör incelemeli');
+    }
+    if (!canTransition(action, l.status)) throw stateConflict(l.status);
+    if (l.updatedAt.getTime() !== new Date(input.version).getTime()) throw listingChanged();
+    // Kapalı kategorideki ilan onaylansa kimse göremezdi (karar #69): moderatör reddeder, sahibi kategori değiştirir
+    const categoryActive = isCategoryOpen(l.category);
+    if (action === 'APPROVE' && !categoryActive) {
+      throw new ApiException(
+        409,
+        'CATEGORY_INACTIVE',
+        'Bu ilanın kategorisi kapatılmış; onaylanırsa kimse göremez. İlanı gerekçesiyle reddedin, sahibi yeni kategori seçip yeniden göndersin.',
+      );
+    }
+    // Satış koşulu (karar #69, #76): fiyat TL, şehir 81 il listesinden. Onaya gönderme bunu denetler; karar #69 öncesinden kuyrukta kalmış
+    // ilan onaylansa "Yayında" görünür ama hiçbir listede çıkmazdı (LISTED_WHERE TL ister)
+    if (action === 'APPROVE' && !isSellable(l)) {
+      throw new ApiException(
+        409,
+        'LISTING_INCOMPLETE',
+        'İlan satış koşullarını karşılamıyor: fiyat TL, şehir listeden olmalı. İlanı gerekçesiyle reddedin, sahibi düzeltip yeniden göndersin.',
+      );
+    }
 
-      // İyimser kilit: yalnız okunan durum VE okunan sürüm hâlâ geçerliyse değişir. Bu arada başka bir moderatör
-      // karar verdiyse veya sahibi ilanı değiştirdiyse count 0 olur → 409 (ikinci istek satır kilidini bekler).
-      const now = new Date();
-      const { count } = await tx.listing.updateMany({
-        where: { id, status: l.status, updatedAt: l.updatedAt },
-        data: {
-          status: transition.to,
-          // Onayda eski ret/kaldırma gerekçesi temizlenir
-          statusReason: action === 'APPROVE' ? null : reason,
-          // Yayın tarihi ilk onayda yazılır; düzenlenip yeniden onaylanan ilan bununla öne çıkarılamaz (karar #43)
-          ...(action === 'APPROVE' && !l.publishedAt && { publishedAt: now }),
-        },
-      });
-      if (count === 0) throw listingChanged();
+    // İyimser kilit: yalnız okunan durum VE okunan sürüm hâlâ geçerliyse değişir. Bu arada başka bir moderatör
+    // karar verdiyse veya sahibi ilanı değiştirdiyse count 0 olur → 409 (ikinci istek satır kilidini bekler).
+    const now = new Date();
+    const { count } = await tx.listing.updateMany({
+      where: { id, status: l.status, updatedAt: l.updatedAt },
+      data: {
+        status: transition.to,
+        // Onayda eski ret/kaldırma gerekçesi temizlenir
+        statusReason: action === 'APPROVE' ? null : reason,
+        // Yayın tarihi ilk onayda yazılır; düzenlenip yeniden onaylanan ilan bununla öne çıkarılamaz (karar #43)
+        ...(action === 'APPROVE' && !l.publishedAt && { publishedAt: now }),
+      },
+    });
+    if (count === 0) throw listingChanged();
 
-      await tx.listingStatusHistory.create({
-        data: { listingId: id, fromStatus: l.status, toStatus: transition.to, actorId: viewer.id, reason },
-      });
-
-      const metadata: ListingAuditMetadata = {
-        fromStatus: l.status,
-        toStatus: transition.to,
-        actor: { name: `${viewer.firstName} ${viewer.lastName}`, email: viewer.email },
-        listing: { number: l.number, title: l.title },
-        owner: { id: l.ownerId, name: `${l.owner.firstName} ${l.owner.lastName}`, email: l.owner.email },
-      };
-      await tx.auditLog.create({
-        data: {
-          actorId: viewer.id,
-          action: LISTING_AUDIT_ACTIONS[action],
-          targetType: AUDIT_TARGET,
-          targetId: id,
-          reason,
-          metadata: metadata as unknown as Prisma.InputJsonObject,
-        },
-      });
+    await tx.listingStatusHistory.create({
+      data: { listingId: id, fromStatus: l.status, toStatus: transition.to, actorId: viewer.id, reason },
     });
 
-    return this.detail(viewer, id);
+    const metadata: ListingAuditMetadata = {
+      fromStatus: l.status,
+      toStatus: transition.to,
+      actor: { name: `${viewer.firstName} ${viewer.lastName}`, email: viewer.email },
+      listing: { number: l.number, title: l.title },
+      owner: { id: l.ownerId, name: `${l.owner.firstName} ${l.owner.lastName}`, email: l.owner.email },
+    };
+    await tx.auditLog.create({
+      data: {
+        actorId: viewer.id,
+        action: LISTING_AUDIT_ACTIONS[action],
+        targetType: AUDIT_TARGET,
+        targetId: id,
+        reason,
+        metadata: metadata as unknown as Prisma.InputJsonObject,
+      },
+    });
+
+    if (action === 'REMOVE') {
+      await resolveOpenReports(tx, { targetType: 'LISTING', listingId: id }, 'ACTIONED', reason ?? AUTO_RESOLUTIONS.LISTING_REMOVED, viewer.id, now);
+    }
   }
 }
 

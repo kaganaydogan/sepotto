@@ -3,6 +3,7 @@ import { Link, Navigate, Outlet, useLocation, useNavigation } from 'react-router
 import {
   ArrowLeftIcon,
   ClipboardCheckIcon,
+  FlagIcon,
   FolderTreeIcon,
   HistoryIcon,
   LayoutDashboardIcon,
@@ -38,12 +39,12 @@ interface NavItem {
   /** Bulunulan sayfa bu bağlantıya mı ait? */
   isActive: (path: string) => boolean
   /** Yanında gösterilen bekleyen iş: onay bekleyen ilan, açık hesap talebi (karar #78) */
-  count?: 'pendingListings' | 'openRequests'
+  count?: 'pendingListings' | 'openReports' | 'openRequests'
 }
 
 /**
  * Yönetim yan menüsü — role göre (Sol menü), işin sıklığına göre gruplu (karar #78).
- * Yeni ekranlar buraya eklenir: Şikâyetler (17), Raporlar/Ayarlar (21).
+ * Yeni ekranlar buraya eklenir: Raporlar/Ayarlar (21).
  */
 const SECTIONS: { label?: string; items: NavItem[] }[] = [
   {
@@ -60,6 +61,15 @@ const SECTIONS: { label?: string; items: NavItem[] }[] = [
         roles: STAFF_ROLES,
         count: 'pendingListings',
         isActive: (p) => p.startsWith('/yonetim/ilanlar'),
+      },
+      {
+        // Moderatör ve yönetici (karar #89)
+        to: '/yonetim/sikayetler',
+        label: 'Şikâyetler',
+        icon: FlagIcon,
+        roles: STAFF_ROLES,
+        count: 'openReports',
+        isActive: (p) => p.startsWith('/yonetim/sikayetler'),
       },
       {
         // Yalnız Sistem Yöneticisi (karar #30)
@@ -94,7 +104,7 @@ const SECTIONS: { label?: string; items: NavItem[] }[] = [
   },
 ]
 
-const COUNT_LABELS = { pendingListings: 'onay bekleyen ilan', openRequests: 'açık hesap talebi' } as const
+const COUNT_LABELS = { pendingListings: 'onay bekleyen ilan', openReports: 'açık şikâyet', openRequests: 'açık hesap talebi' } as const
 
 /**
  * Yönetim alanının iskeleti (karar #75, #78): solda daraltılabilir yan menü, üstte konum yolu + bildirim zili.
@@ -233,7 +243,11 @@ function Sidebar({
 }) {
   const { pathname } = useLocation()
   const inbox = useStaffInbox().data
-  const counts = { pendingListings: inbox?.listings.pending ?? 0, openRequests: inbox?.requests?.open ?? 0 }
+  const counts = {
+    pendingListings: inbox?.listings.pending ?? 0,
+    openReports: inbox?.reports.open ?? 0,
+    openRequests: inbox?.requests?.open ?? 0,
+  }
 
   const sections = SECTIONS.map((s) => ({ ...s, items: s.items.filter((i) => i.roles.includes(me.role)) })).filter(
     (s) => s.items.length > 0,

@@ -93,14 +93,14 @@ export function ReviewSection({ scope, headingId }: { scope: ReviewScope; headin
           )}
           <label
             htmlFor={sortId}
-            className="ml-auto flex items-center gap-2 text-sm text-muted-foreground max-[30rem]:ml-0 max-[30rem]:w-full"
+            className="ml-auto flex min-w-0 max-w-full items-center gap-2 text-sm text-muted-foreground max-[30rem]:ml-0 max-[30rem]:w-full"
           >
             Sırala
             <select
               id={sortId}
               value={filters.sort}
               onChange={(e) => set({ sort: e.target.value as ReviewSort })}
-              className="h-10 rounded-md border bg-card px-3 text-sm font-semibold text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none max-[30rem]:flex-1"
+              className="h-10 min-w-0 rounded-md border bg-card px-3 text-sm font-semibold text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none max-[30rem]:flex-1"
             >
               {REVIEW_SORTS.map((s) => (
                 <option key={s} value={s}>
@@ -244,9 +244,10 @@ function Chip({ pressed, onClick, children, label }: { pressed: boolean; onClick
 
 function NoReviews() {
   return (
-    <div className="flex items-center gap-3.5 rounded-md border border-dashed px-5 py-5">
+    // Dar ekranda büyük yazıyla yıldızlar ve yazı alt alta iner (sayfa yana taşmaz)
+    <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2 rounded-md border border-dashed px-5 py-5">
       <Stars value={0} size="size-5" />
-      <p className="font-semibold text-foreground/80">Henüz değerlendirme yok</p>
+      <p className="min-w-0 font-semibold text-foreground/80">Henüz değerlendirme yok</p>
     </div>
   )
 }

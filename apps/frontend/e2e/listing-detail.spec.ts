@@ -73,9 +73,10 @@ test('1. aramadan kart açılır: başlık, fiyat ve özellikler aynı ilana ait
   await expect(seller).toContainText('Üyelik tarihi:')
   await expect(page.getByText(runData().accounts.owner.email)).toHaveCount(0)
 
-  // Başkasının ilanı: "Sepete ekle" çalışır (ayrıntısı cart.spec.ts), şikâyet henüz pasif; "sizin ilanınız" yok
+  // Başkasının ilanı: "Sepete ekle" çalışır (ayrıntısı cart.spec.ts), "Şikâyet et" açık (karar #89, ayrıntısı reports.spec.ts);
+  // "sizin ilanınız" yok
   await expect(addToCart(page)).toBeEnabled()
-  await expect(summary(page).getByRole('button', { name: 'Şikâyet et' })).toBeDisabled()
+  await expect(summary(page).getByRole('button', { name: 'Şikâyet et' })).toBeEnabled()
   await expect(summary(page).getByText('Bu sizin ilanınız')).toHaveCount(0)
 
   // Benzer ilanlar: aynı alt kategoriden diğer ilan, bu ilan değil

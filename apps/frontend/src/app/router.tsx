@@ -230,6 +230,15 @@ export const router = createBrowserRouter([
             lazy: () =>
               import('@/features/admin-listings/listing-review-page').then((m) => ({ Component: m.AdminListingReviewPage })),
           },
+          // Karar #89 · Şikâyetler: moderatör ve yönetici
+          {
+            path: 'sikayetler',
+            lazy: () => import('@/features/admin-reports/reports-page').then((m) => ({ Component: m.AdminReportsPage })),
+          },
+          {
+            path: 'sikayetler/:type/:id',
+            lazy: () => import('@/features/admin-reports/case-page').then((m) => ({ Component: m.AdminReportCasePage })),
+          },
           {
             // Kullanıcı yönetimi yalnız Sistem Yöneticisine açık (karar #19)
             element: <RequireAuth roles={['ADMIN']} />,

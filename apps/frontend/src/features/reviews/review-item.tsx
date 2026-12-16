@@ -13,6 +13,7 @@ import { ApiRequestError } from '@/lib/api'
 import { applyApiErrors } from '@/lib/form-errors'
 import { cn } from '@/lib/utils'
 import { formatDate } from '@/features/admin-users/format'
+import { ReportLink } from '@/features/reports/report-dialog'
 import { useReplyReview } from './queries'
 import { Stars } from './stars'
 import { ratingLabel } from './rating-format'
@@ -23,7 +24,7 @@ const LONG_COMMENT = 360
 
 /**
  * Tek değerlendirme (karar #87): yıldız, yazar, tarih, (satıcı sayfasında) alınan ürün, yorum, fotoğraflar, satıcının yanıtı.
- * Satıcıya "Yanıtla" (bir kez), yetkiliye "Kaldır" çıkar; ikisinin yetkisi sunucuda da denetlenir.
+ * Satıcıya "Yanıtla" (bir kez), yetkiliye "Kaldır", öteki üyelere "Şikâyet et" (karar #89) çıkar; yetkiler sunucuda da denetlenir.
  */
 export function ReviewItem({
   review: r,
@@ -60,6 +61,18 @@ export function ReviewItem({
           <time dateTime={r.createdAt}>{formatDate(r.createdAt)}</time>
           {r.editedAt && <span> · düzenlendi</span>}
         </span>
+        {/* Karar #89: kendi değerlendirmesinde yok; yetkili "Kaldır"ı kullanır */}
+        {!r.isMine && !onRemove && (
+          <ReportLink
+            className="ml-auto text-[0.8125rem]"
+            subject={{
+              type: 'REVIEW',
+              reviewId: r.id,
+              title: `${r.author} · ${ratingLabel(r.rating)}`,
+              caption: r.comment ?? r.item?.title ?? undefined,
+            }}
+          />
+        )}
       </header>
 
       {r.item && (

@@ -118,14 +118,14 @@ export function Composer({
           <ArrowUpIcon className="size-4.5" strokeWidth={2.4} aria-hidden />
         </button>
       </div>
-      <div className="msg-hint">
-        <span className="kb">Enter gönderir · Shift + Enter yeni satır</span>
-        {len > MESSAGE_MAX - 200 && (
+      {/* Sayaç yalnız sınıra yaklaşınca; kısayol yazısı yok (sitede öğretici metin olmaz) */}
+      {len > MESSAGE_MAX - 200 && (
+        <div className="msg-hint">
           <span className="tabular-nums" data-over={len >= MESSAGE_MAX || undefined}>
             {len}/{MESSAGE_MAX}
           </span>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   )
 }

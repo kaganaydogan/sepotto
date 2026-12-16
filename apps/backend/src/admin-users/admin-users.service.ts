@@ -21,6 +21,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { ApiException } from '../common/api-exception.js';
 import { escapeLike, searchTerms } from '../common/like.js';
 import type { AuthUser } from '../auth/decorators.js';
+import { AUTO_RESOLUTIONS, resolveOpenReports } from '../reports/report-closing.js';
 
 /** İşlem geçmişinde kullanıcı işlemlerinin hedef türü (AuditLog.targetType). */
 const AUDIT_TARGET = 'user';
@@ -184,61 +185,75 @@ export class AdminUsersService {
    * silinir ve işlem geçmişine yazılır. Biri başarısız olursa hiçbiri kalıcı olmaz.
    */
   async decide(actor: AuthUser, id: string, action: UserAction, reason?: string): Promise<AdminUserDetail> {
+    await this.prisma.$transaction((tx) => this.decideTx(tx, actor, id, action, reason));
+    return this.detail(id);
+  }
+
+  /**
+   * Kararın kendisi, çağıranın işleminde. Şikâyet kararı (karar #89) "Hesabı askıya al"ı bununla yapar. Askıya alınan hesap hakkındaki
+   * açık mesaj şikâyetleri "işlem yapıldı" olarak kapanır (hangi ekrandan askıya alınırsa alınsın).
+   */
+  async decideTx(tx: Prisma.TransactionClient, actor: AuthUser, id: string, action: UserAction, reason?: string): Promise<void> {
     const transition = USER_TRANSITIONS[action];
+    const target = await tx.user.findUnique({
+      where: { id },
+      select: { id: true, email: true, firstName: true, lastName: true, role: true, status: true },
+    });
+    if (!target) throw userNotFound();
 
-    await this.prisma.$transaction(async (tx) => {
-      const target = await tx.user.findUnique({
-        where: { id },
-        select: { id: true, email: true, firstName: true, lastName: true, role: true, status: true },
-      });
-      if (!target) throw userNotFound();
+    const block = checkUserAction(action, target, actor.id);
+    if (block === 'SELF') {
+      throw new ApiException(403, 'SELF_ACTION', 'Kendi hesabınızda bu işlemi yapamazsınız');
+    }
+    if (block === 'INVALID_STATE') throw stateConflict(target.status);
+    if (block === 'PROTECTED') {
+      throw new ApiException(
+        403,
+        'PROTECTED_ACCOUNT',
+        'Sistem yöneticisi hesabı askıya alınamaz. Önce rolünün değiştirilmesi gerekir.',
+      );
+    }
 
-      const block = checkUserAction(action, target, actor.id);
-      if (block === 'SELF') {
-        throw new ApiException(403, 'SELF_ACTION', 'Kendi hesabınızda bu işlemi yapamazsınız');
-      }
-      if (block === 'INVALID_STATE') throw stateConflict(target.status);
-      if (block === 'PROTECTED') {
-        throw new ApiException(
-          403,
-          'PROTECTED_ACCOUNT',
-          'Sistem yöneticisi hesabı askıya alınamaz. Önce rolünün değiştirilmesi gerekir.',
-        );
-      }
+    // Durum yalnız beklenen durumdaysa değişir (iyimser kilit). Bu arada başka bir yönetici
+    // işlem yaptıysa count 0 olur → 409. Askıda rolün o arada ADMIN'e çevrilmesi de yakalanır.
+    const { count } = await tx.user.updateMany({
+      where: { id, status: transition.from, ...(action === 'SUSPEND' ? { role: { not: 'ADMIN' } } : {}) },
+      data: { status: transition.to, statusReason: transition.to === 'ACTIVE' ? null : (reason ?? null) },
+    });
+    if (count === 0) throw stateConflict();
 
-      // Durum yalnız beklenen durumdaysa değişir (iyimser kilit). Bu arada başka bir yönetici
-      // işlem yaptıysa count 0 olur → 409. Askıda rolün o arada ADMIN'e çevrilmesi de yakalanır.
-      const { count } = await tx.user.updateMany({
-        where: { id, status: transition.from, ...(action === 'SUSPEND' ? { role: { not: 'ADMIN' } } : {}) },
-        data: { status: transition.to, statusReason: transition.to === 'ACTIVE' ? null : (reason ?? null) },
-      });
-      if (count === 0) throw stateConflict();
+    // Askı: bütün açık oturumlar silinir → kullanıcı bir sonraki isteğinde 401 alır (karar #23).
+    // (SessionGuard ayrıca her istekte hesabın ACTIVE olduğunu kontrol eder; iki kat koruma.)
+    const sessionsClosed =
+      action === 'SUSPEND' ? (await tx.session.deleteMany({ where: { userId: id } })).count : undefined;
 
-      // Askı: bütün açık oturumlar silinir → kullanıcı bir sonraki isteğinde 401 alır (karar #23).
-      // (SessionGuard ayrıca her istekte hesabın ACTIVE olduğunu kontrol eder; iki kat koruma.)
-      const sessionsClosed =
-        action === 'SUSPEND' ? (await tx.session.deleteMany({ where: { userId: id } })).count : undefined;
-
-      const metadata: UserAuditMetadata = {
-        fromStatus: transition.from,
-        toStatus: transition.to,
-        actor: { name: `${actor.firstName} ${actor.lastName}`, email: actor.email },
-        target: { name: `${target.firstName} ${target.lastName}`, email: target.email },
-        ...(sessionsClosed !== undefined && { sessionsClosed }),
-      };
-      await tx.auditLog.create({
-        data: {
-          actorId: actor.id,
-          action: USER_AUDIT_ACTIONS[action],
-          targetType: AUDIT_TARGET,
-          targetId: id,
-          reason: reason ?? null,
-          metadata: metadata as unknown as Prisma.InputJsonObject,
-        },
-      });
+    const metadata: UserAuditMetadata = {
+      fromStatus: transition.from,
+      toStatus: transition.to,
+      actor: { name: `${actor.firstName} ${actor.lastName}`, email: actor.email },
+      target: { name: `${target.firstName} ${target.lastName}`, email: target.email },
+      ...(sessionsClosed !== undefined && { sessionsClosed }),
+    };
+    await tx.auditLog.create({
+      data: {
+        actorId: actor.id,
+        action: USER_AUDIT_ACTIONS[action],
+        targetType: AUDIT_TARGET,
+        targetId: id,
+        reason: reason ?? null,
+        metadata: metadata as unknown as Prisma.InputJsonObject,
+      },
     });
 
-    return this.detail(id);
+    if (action === 'SUSPEND') {
+      await resolveOpenReports(
+        tx,
+        { targetType: 'CONVERSATION', reportedUserId: id },
+        'ACTIONED',
+        reason ?? AUTO_RESOLUTIONS.USER_SUSPENDED,
+        actor.id,
+      );
+    }
   }
 }
 

@@ -30,7 +30,9 @@ import { formatRating } from '@/features/reviews/rating-format'
 import { Composer, LockedComposer } from './composer'
 import { clock, dayKey, dayLabel, tl } from './format'
 import { ListingThumb, PersonAvatar } from './parts'
-import { useConversationAction, useMarkRead, useMessages, useSendMessage } from './queries'
+import { ReportDialog } from '@/features/reports/report-dialog'
+import { useReported } from '@/features/reports/queries'
+import { useConversationAction, useMarkRead, useMessages, useRefreshConversation, useSendMessage } from './queries'
 
 /** Yazışmanın gösterdiği konuşma: açılmış konuşma (`id`) ya da ilandan yeni başlayan taslak (`id: null`) */
 export interface ThreadModel {
@@ -87,6 +89,9 @@ export function Thread({
   const action = useConversationAction()
   const [outgoing, setOutgoing] = useState<Outgoing[]>([])
   const [confirm, setConfirm] = useState<'block' | 'clear' | null>(null)
+  const [reporting, setReporting] = useState(false)
+  const reportedAlready = useReported({ type: 'CONVERSATION', conversationId: id ?? '' })
+  const refreshConversation = useRefreshConversation()
 
   const server = useMemo(() => (history.data ? [...history.data.pages].reverse().flatMap((p) => p.items) : []), [history.data])
   const known = useMemo(() => new Set(server.filter((m) => m.clientMessageId).map((m) => m.clientMessageId)), [server])
@@ -281,6 +286,21 @@ export function Thread({
               <DropdownMenuItem className="px-3 py-2.5" onSelect={() => setConfirm('clear')}>
                 Konuşmayı sil
               </DropdownMenuItem>
+              {/* Karar #89: karşı taraf yazmışsa şikâyet edilebilir (sunucu da denetler) */}
+              {server.some((m) => !m.mine) && (
+                <>
+                  <DropdownMenuSeparator />
+                  {reportedAlready ? (
+                    <DropdownMenuItem disabled className="px-3 py-2.5">
+                      Şikâyet ettin
+                    </DropdownMenuItem>
+                  ) : (
+                    <DropdownMenuItem variant="destructive" className="px-3 py-2.5" onSelect={() => setReporting(true)}>
+                      Şikâyet et
+                    </DropdownMenuItem>
+                  )}
+                </>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         )}
@@ -335,6 +355,15 @@ export function Thread({
           placeholder={id ? 'Mesaj yaz…' : `${other.name} adlı satıcıya yaz…`}
           autoFocus={!window.matchMedia('(pointer: coarse)').matches}
           onSend={submit}
+        />
+      )}
+
+      {id && (
+        <ReportDialog
+          open={reporting}
+          onOpenChange={setReporting}
+          subject={{ type: 'CONVERSATION', conversationId: id, title: other.name, caption: listing.title, thumbUrl: listing.thumbUrl }}
+          onDone={({ blocked }) => blocked && refreshConversation(id)}
         />
       )}
 

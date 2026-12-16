@@ -157,6 +157,8 @@ export interface PublicReview {
   item: { title: string; listingNo: number | null } | null;
   /** Görüntüleyen bu değerlendirmenin satıcısı ve henüz yanıtlamamış */
   canReply: boolean;
+  /** Görüntüleyen bu değerlendirmenin yazarı ("Şikâyet et" çıkmaz, karar #89) */
+  isMine: boolean;
 }
 
 /**

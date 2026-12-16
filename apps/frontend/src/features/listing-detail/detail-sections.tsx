@@ -150,7 +150,7 @@ export function SectionBar({ sections }: { sections: DetailSection[] }) {
 export function DetailSectionBlock({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
   return (
     <section id={id} aria-labelledby={`${id}-baslik`} className="border-t pt-8 first-of-type:border-t-0">
-      <h2 id={`${id}-baslik`} className="mb-4 text-xl font-semibold tracking-[-0.015em] outline-none">
+      <h2 id={`${id}-baslik`} className="mb-4 text-xl font-semibold tracking-[-0.015em] break-words outline-none">
         {title}
       </h2>
       {children}

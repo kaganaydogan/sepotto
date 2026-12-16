@@ -57,7 +57,9 @@ model User {
   accountRequests  AccountRequest[]
   listings         Listing[]
   favorites        Favorite[]
-  reports          Report[]
+  reports          Report[]                 @relation("ReportReporter")
+  reportsAgainst   Report[]                 @relation("ReportReported")
+  reportsResolved  Report[]                 @relation("ReportResolver")
   notifications    Notification[]
   sentMessages     Message[]
   buyerChats       Conversation[]           @relation("Buyer")
@@ -562,6 +564,7 @@ model Review {
   author    User          @relation("ReviewAuthor", fields: [authorId], references: [id], onDelete: Cascade)
   removedBy User?         @relation("ReviewRemover", fields: [removedById], references: [id], onDelete: SetNull)
   photos    ReviewPhoto[]
+  reports   Report[]
 
   @@index([listingId, status, createdAt(sort: Desc)]) // ilan sayfası
   @@index([sellerId, status, createdAt(sort: Desc)]) // satıcı sayfası ve satıcı puanı
@@ -638,6 +641,7 @@ model Conversation {
   buyer    User      @relation("Buyer", fields: [buyerId], references: [id])
   seller   User      @relation("Seller", fields: [sellerId], references: [id])
   messages Message[]
+  reports  Report[]
 
   @@unique([listingId, buyerId]) // aynı ilan + aynı iki kişi = tek konuşma
   @@index([buyerId, lastMessageAt(sort: Desc)])
@@ -673,38 +677,67 @@ model Block {
 
 // ───────────────────────── Şikâyet ─────────────────────────
 
+enum ReportTarget {
+  LISTING
+  REVIEW
+  CONVERSATION
+}
+
 enum ReportReason {
   PROHIBITED_ITEM
   MISLEADING
   INAPPROPRIATE
   DUPLICATE
   OTHER
+  FRAUD
+  COUNTERFEIT
+  OFF_PLATFORM
+  HARASSMENT
+  SPAM
 }
 
 enum ReportStatus {
   OPEN
-  CLOSED // gerekçeyle kapatıldı, işlem yapılmadı
-  ACTIONED // ilan yayından kaldırıldı
+  CLOSED // gerekçeyle kapatıldı ya da içerik sahibince kaldırıldı (silindi, satış tamamlandı): işlem yapılmadı
+  ACTIONED // içerik kaldırıldı ya da hesap askıya alındı
 }
 
+/// Karar #89 · şikâyet. Hedef ilan, değerlendirme ya da konuşmadır; `listingId` üçünde de doludur (değerlendirmenin / konuşmanın
+/// ilanı), `reportedUserId` şikâyet edilen kişidir (ilan sahibi, değerlendirme yazarı, konuşmadaki karşı taraf).
+/// Migration'daki kısıtlar: hedef türüyle kimlikler uyumlu (Report_target), açık şikâyette karar yok / kapalıda karar zamanı var
+/// (Report_resolution), açıklama en çok 500 (Report_description), kişi kendini şikâyet edemez (Report_not_self); aynı kişinin aynı
+/// hedefe tek açık şikâyeti kısmi benzersiz indekslerle (Report_open_*_idx, WHERE status = 'OPEN').
+/// Değerlendirme yazarınca silinirse şikâyetleri de silinir (karar işlem geçmişinde kalır).
 model Report {
-  id           String       @id @default(uuid(7)) @db.Uuid
-  listingId    String       @db.Uuid
-  reporterId   String       @db.Uuid
-  reason       ReportReason
-  description  String?
-  status       ReportStatus @default(OPEN)
-  resolution   String? // karar gerekçesi
-  resolvedById String?      @db.Uuid
-  resolvedAt   DateTime?
-  createdAt    DateTime     @default(now())
+  id             String       @id @default(uuid(7)) @db.Uuid
+  targetType     ReportTarget
+  listingId      String       @db.Uuid
+  reviewId       String?      @db.Uuid
+  conversationId String?      @db.Uuid
+  reporterId     String       @db.Uuid
+  reportedUserId String       @db.Uuid
+  reason         ReportReason
+  description    String?
+  status         ReportStatus @default(OPEN)
+  resolution     String? // karar gerekçesi (şikâyet edene gösterilmez, karar #11)
+  resolvedById   String?      @db.Uuid // kendiliğinden kapandıysa boş
+  resolvedAt     DateTime?
+  createdAt      DateTime     @default(now())
 
-  listing  Listing @relation(fields: [listingId], references: [id])
-  reporter User    @relation(fields: [reporterId], references: [id])
+  listing      Listing       @relation(fields: [listingId], references: [id])
+  review       Review?       @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  conversation Conversation? @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  reporter     User          @relation("ReportReporter", fields: [reporterId], references: [id])
+  reportedUser User          @relation("ReportReported", fields: [reportedUserId], references: [id])
+  resolvedBy   User?         @relation("ReportResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
 
-  // "Aynı kişinin aynı ilana tek açık şikâyeti" kuralı migration içinde
-  // kısmi benzersiz indeksle sağlanır (WHERE status = 'OPEN').
   @@index([status, createdAt])
+  @@index([listingId, status])
+  @@index([reviewId])
+  @@index([conversationId])
+  @@index([reporterId, createdAt])
+  @@index([reportedUserId])
+  @@index([resolvedById])
 }
 
 // ───────────────────────── Bildirim ─────────────────────────

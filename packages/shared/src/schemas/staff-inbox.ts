@@ -12,6 +12,8 @@ export interface StaffInbox {
   /** Zilin en son açıldığı an; hiç açılmadıysa null (bekleyenlerin hepsi yeni sayılır). */
   seenAt: string | null;
   listings: { pending: number; new: number; oldestPendingAt: string | null };
+  /** Açık şikâyet vakaları (hedef hedef, karar #89): `new` zil açıldıktan sonra şikâyet gelen, kendisi hakkında olmayan vakalar */
+  reports: { open: number; new: number };
   /** Yalnız Sistem Yöneticisi: açık dondurma / silme talebi olan hesaplar. Moderatörde yok. */
   requests: { open: number; new: number } | null;
 }

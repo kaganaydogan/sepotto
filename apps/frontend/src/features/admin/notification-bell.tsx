@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { BellIcon, CheckCircle2Icon, ClipboardCheckIcon, InboxIcon, type LucideIcon } from 'lucide-react'
+import { BellIcon, CheckCircle2Icon, ClipboardCheckIcon, FlagIcon, InboxIcon, type LucideIcon } from 'lucide-react'
 import { isStaff, type SessionUser, type StaffInbox } from '@sepotto/shared'
 import { waitInfo } from '@/features/admin-listings/wait'
 import { Button } from '@/components/ui/button'
@@ -26,7 +26,10 @@ interface Task {
   to: string
 }
 
-function tasksOf(inbox: StaffInbox, fresh: { listings: number; requests: number }): Task[] {
+type Fresh = { listings: number; reports: number; requests: number }
+const freshOf = (i: StaffInbox): Fresh => ({ listings: i.listings.new, reports: i.reports.new, requests: i.requests?.new ?? 0 })
+
+function tasksOf(inbox: StaffInbox, fresh: Fresh): Task[] {
   const tasks: Task[] = []
   if (inbox.listings.pending > 0) {
     tasks.push({
@@ -37,6 +40,16 @@ function tasksOf(inbox: StaffInbox, fresh: { listings: number; requests: number 
       detail: inbox.listings.oldestPendingAt ? `En eskisi ${waitInfo(inbox.listings.oldestPendingAt).label} bekliyor` : undefined,
       fresh: fresh.listings,
       to: '/yonetim/ilanlar',
+    })
+  }
+  if (inbox.reports.open > 0) {
+    tasks.push({
+      key: 'reports',
+      icon: FlagIcon,
+      tone: 'bg-destructive/10 text-destructive-strong',
+      title: `${inbox.reports.open} şikâyet karar bekliyor`,
+      fresh: fresh.reports,
+      to: '/yonetim/sikayetler',
     })
   }
   if (inbox.requests && inbox.requests.open > 0) {
@@ -56,7 +69,7 @@ function tasksOf(inbox: StaffInbox, fresh: { listings: number; requests: number 
  * Bildirim zili (karar #78): yetkilinin bekleyen işleri. Rozet zil en son açıldıktan SONRA gelen işleri sayar ve zil açılınca
  * söner (iş bitmese de); işin kendisi yan menüde ve Genel bakışta bekleyen olarak durur, iş bitince azalır.
  * Moderatör ve yönetici: onay bekleyen ilanlar. Yalnız yönetici: açık hesap talepleri. E-postasını doğrulamamış kayıt
- * yöneticinin işi değildir (karar #62). Şikâyetler · kişisel bildirimler bu zile eklenecek.
+ * yöneticinin işi değildir (karar #62). Moderatör ve yönetici: açık şikâyetler (karar #89). Kişisel bildirimler bu zile eklenecek.
  */
 export function NotificationBell({ me }: { me: SessionUser }) {
   // Zil yalnız yetkililerde. Üyede istek hiç atılmaz (yönetim uçları zaten 403 döner); kişisel bildirimler sonra eklenecek.
@@ -64,7 +77,7 @@ export function NotificationBell({ me }: { me: SessionUser }) {
   const inbox = useStaffInbox(staff)
   const markSeen = useMarkInboxSeen()
   // Açılış anında hangi işlerin yeni olduğu: rozet hemen söner ama açık menüde "yeni" işareti kalır
-  const [freshAtOpen, setFreshAtOpen] = useState({ listings: 0, requests: 0 })
+  const [freshAtOpen, setFreshAtOpen] = useState<Fresh>({ listings: 0, reports: 0, requests: 0 })
   // Zil veri gelmeden açıldıysa: menü hâlâ açıkken GELEN İLK yanıt görülmüş sayılır (bir kez). Kapanınca beklemez;
   // sonraki yoklamalar kendiliğinden görülmüş sayılmaz.
   const waitingForData = useRef(false)
@@ -74,14 +87,14 @@ export function NotificationBell({ me }: { me: SessionUser }) {
   const { mutate: markAsSeen } = markSeen
 
   const seeNow = (shown: StaffInbox) => {
-    setFreshAtOpen({ listings: shown.listings.new, requests: shown.requests?.new ?? 0 })
+    setFreshAtOpen(freshOf(shown))
     if (newCount(shown) > 0) markAsSeen(shown.asOf)
   }
 
   useEffect(() => {
     if (!waitingForData.current || !data) return
     waitingForData.current = false
-    setFreshAtOpen({ listings: data.listings.new, requests: data.requests?.new ?? 0 })
+    setFreshAtOpen(freshOf(data))
     if (newCount(data) > 0) markAsSeen(data.asOf)
   }, [data, markAsSeen])
 
@@ -105,7 +118,7 @@ export function NotificationBell({ me }: { me: SessionUser }) {
         <Button
           variant="ghost"
           size="icon-lg"
-          className="relative rounded-full text-muted-foreground hover:text-foreground data-[state=open]:bg-muted"
+          className="relative rounded-full text-muted-foreground hover:text-foreground data-[state=open]:bg-muted max-[18em]:size-9!"
           // Veri gelmeden "yeni iş yok" denmez
           aria-label={!data ? 'Bildirimler' : fresh > 0 ? `Bildirimler: ${fresh} yeni iş` : 'Bildirimler: yeni iş yok'}
         >

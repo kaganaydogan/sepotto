@@ -9,5 +9,6 @@ import { ReviewsService } from './reviews.service.js';
   imports: [SettingsModule],
   controllers: [ReviewsController],
   providers: [ReviewsService, PhotoStorage],
+  exports: [ReviewsService],
 })
 export class ReviewsModule {}

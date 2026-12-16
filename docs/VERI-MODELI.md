@@ -9,7 +9,7 @@ erDiagram
     User ||--o{ EmailVerificationToken : "e-posta doğrulama bağlantıları"
     User ||--o{ Listing : "ilan verir"
     User ||--o{ Favorite : "favoriler"
-    User ||--o{ Report : "şikâyet eder"
+    User ||--o{ Report : "şikâyet eder / edilir"
     User ||--o{ Notification : "bildirim alır"
     User ||--o{ AccountRequest : "hesap talebi"
     Category ||--o{ Category : "alt kategori"
@@ -35,6 +35,8 @@ erDiagram
     OrderItem ||--o| Review : "değerlendirilir (#87)"
     Review ||--o{ ReviewPhoto : "fotoğraflar (en çok 3)"
     Conversation ||--o{ Message : "mesajlar"
+    Review ||--o{ Report : "şikâyet edilir"
+    Conversation ||--o{ Report : "şikâyet edilir"
     User ||--o{ Conversation : "alıcı / satıcı"
     User ||--o{ Block : "engeller"
 
@@ -213,7 +215,9 @@ ilişkileri yoktur; kim ve hangi kayıt bilgisi kimlik olarak saklanır.
 | Konuşmayı silen yalnız kendi ekranından siler; yeni mesajla geri gelir (#88) | `Conversation.buyerClearedAt` / `sellerClearedAt`: o andan önceki mesajlar ona gösterilmez |
 | Okunmamış sayısı hızlı (#88) | Kısmi indeks `Message_unread_idx (conversationId, senderId) WHERE readAt IS NULL` |
 | Gönderim kilit kurallarını atlatamaz; günlük yeni konuşma sınırı aşılamaz (#88) | Gönderim konuşma satırını, yeni konuşma kullanıcı satırını kilitler (`FOR UPDATE`); engel, askı ve ilanın durumu kilitten sonra okunur |
-| Aynı kişinin aynı ilana tek açık şikâyeti | Kısmi benzersiz indeks `WHERE status = 'OPEN'` |
+| Aynı kişinin aynı hedefe (ilan, değerlendirme, konuşma) tek açık şikâyeti (#89) | Kısmi benzersiz indeksler `Report_open_listing_idx`, `Report_open_review_idx`, `Report_open_conversation_idx` (`WHERE status = 'OPEN'`) |
+| Şikâyetin hedefi türüyle uyumlu; açık şikâyette karar yok, kapalıda karar zamanı var; açıklama en çok 500; kişi kendini şikâyet edemez (#89) | `Report_target`, `Report_resolution`, `Report_description`, `Report_not_self` CHECK (migration `sikayetler`) |
+| İçerik kalkınca şikâyetleri kapanır (#89) | Kaldıran işlemin transaction'ında `resolveOpenReports` (kaldırılan / askı: `ACTIONED`; sahibi sildi, satış tamamlandı: `CLOSED`) |
 | Pasif kategori silinmez, eski ilanlar korunur | `Category.isActive` |
 | Silinen ilan fiziksel olarak silinmez | `Listing.status = DELETED` |
 | Türkçe arama hızlı | `Listing.searchText` (başlık + marka + açıklama, `foldForSearch` ile katlanmış, #69) üzerinde `pg_trgm` GIN indeksi |

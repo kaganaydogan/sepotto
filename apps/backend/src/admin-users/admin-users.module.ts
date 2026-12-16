@@ -6,5 +6,6 @@ import { AdminUsersService } from './admin-users.service.js';
 @Module({
   controllers: [AdminUsersController],
   providers: [AdminUsersService],
+  exports: [AdminUsersService],
 })
 export class AdminUsersModule {}

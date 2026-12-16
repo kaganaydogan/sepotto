@@ -4,7 +4,6 @@ import {
   CheckIcon,
   ChevronRightIcon,
   ClockIcon,
-  FlagIcon,
   LinkIcon,
   MapPinIcon,
   MessageCircleIcon,
@@ -33,6 +32,7 @@ import { copyText } from './copy-link'
 import { sellerHref } from '@/features/seller/queries'
 import { cityHref, conditionHref, jumpToSection, searchWith, stockStatus } from './detail-format'
 import { RatingLine, SellerRatingBadge } from '@/features/reviews/rating-parts'
+import { ReportLink } from '@/features/reports/report-dialog'
 
 const monthYear = new Intl.DateTimeFormat('tr-TR', { month: 'long', year: 'numeric', timeZone: 'Europe/Istanbul' })
 
@@ -193,12 +193,11 @@ function StockLine({ stock }: { stock: number }) {
 
 /**
  * Eylemler. Başkasının ilanında ana eylem "Sepete ekle" (karar #83: stok 2+ ise adet; `features/cart/add-to-cart.tsx`), yanında favori
- * düğmesi, altında "Satıcıya yaz" (karar #88; tükenen ilanda da). Şikâyet sonra açılır, tek satırda
- * söylenir (pasif düğme yığını sayfayı yarım gösterir). Tükenen ilanda ana eylem "Benzer ilanları gör": alıcı sayfadan boş dönmez; favori yine eklenebilir
- * (satıcı stok eklerse ilan geri gelir).
+ * düğmesi, altında "Satıcıya yaz" (karar #88; tükenen ilanda da). Şikâyet paylaş satırındadır (karar #89).
+ * Tükenen ilanda ana eylem "Benzer ilanları gör": alıcı sayfadan boş dönmez; favori yine eklenebilir (satıcı stok eklerse ilan geri gelir).
  * Kendi ilanında: Düzenle ve stok (İlanlarım'da değişir, yeniden onaya düşmez, karar #69); favori düğmesi yok.
  */
-export function ListingActions({ listing: l, soonId }: { listing: ListingDetail; soonId: string }) {
+export function ListingActions({ listing: l }: { listing: ListingDetail }) {
   const out = l.stock <= 0
   if (l.isOwn) {
     return (
@@ -238,9 +237,6 @@ export function ListingActions({ listing: l, soonId }: { listing: ListingDetail;
           <FavoriteButton number={l.number} title={l.title} variant="labeled" className={l.stock > 1 ? 'w-12 px-0 [&>span]:sr-only' : undefined} />
         </AddToCart>
         <MessageSellerButton number={l.number} />
-        <p id={soonId} className="text-[0.8125rem] text-muted-foreground">
-          Şikâyet çok yakında açılıyor.
-        </p>
       </div>
     )
   }
@@ -266,9 +262,6 @@ export function ListingActions({ listing: l, soonId }: { listing: ListingDetail;
         <FavoriteButton number={l.number} title={l.title} variant="labeled" />
       </div>
       <MessageSellerButton number={l.number} />
-      <p id={soonId} className="text-[0.8125rem] text-muted-foreground">
-        Şikâyet çok yakında açılıyor.
-      </p>
     </div>
   )
 }
@@ -364,21 +357,22 @@ function CopyLinkButton({ number }: { number: number }) {
   )
 }
 
-/** Paylaş ve şikâyet satırı (şikâyet sonra açılır; kendi ilanında yok) */
-export function ShareRow({ listing: l, soonId }: { listing: ListingDetail; soonId: string }) {
+/** Paylaş ve şikâyet satırı (karar #89: kendi ilanında şikâyet yok; misafir girişe gider) */
+export function ShareRow({ listing: l }: { listing: ListingDetail }) {
+  const cover = l.photos[0]
   return (
     <div className="flex flex-wrap items-start justify-between gap-3">
       <CopyLinkButton number={l.number} />
       {!l.isOwn && (
-        <button
-          type="button"
-          disabled
-          aria-describedby={soonId}
-          className="flex items-center gap-1.5 text-sm text-muted-foreground disabled:cursor-not-allowed"
-        >
-          <FlagIcon className="size-4" aria-hidden />
-          Şikâyet et
-        </button>
+        <ReportLink
+          subject={{
+            type: 'LISTING',
+            listingNo: l.number,
+            title: l.title,
+            caption: `İlan no ${l.number}`,
+            thumbUrl: cover ? cover.thumbUrl : null,
+          }}
+        />
       )}
     </div>
   )
@@ -397,11 +391,12 @@ export function SellerCard({ seller, isOwn }: { seller: ListingSeller; isOwn: bo
         {/* Sayfanın "Satıcı" bölümüyle karışmasın (karar #81) */}
         {isOwn ? 'Satıcı özetiniz' : 'Satıcı özeti'}
       </h2>
-      <div className="flex items-center gap-3.5">
+      {/* Çok büyük yazıda ad ve puan avatarın yanına sığmazsa altına iner (sayfa yana taşmaz) */}
+      <div className="flex flex-wrap items-center gap-3.5">
         <span aria-hidden className="grid size-12 shrink-0 place-items-center rounded-md bg-muted text-base font-bold text-primary">
           {seller.initials}
         </span>
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1 basis-[11rem]">
           <p className="font-semibold [overflow-wrap:anywhere]">
             <Link to={sellerHref(seller.handle)} className="hover:text-primary hover:underline">
               {seller.displayName}

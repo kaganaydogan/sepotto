@@ -48,6 +48,7 @@ export const PUBLIC_REVIEW_SELECT = {
   reply: true,
   repliedAt: true,
   sellerId: true,
+  authorId: true,
   itemTitle: true,
   author: { select: { firstName: true, lastName: true } },
   photos: { orderBy: REVIEW_PHOTO_ORDER, select: { id: true } },
@@ -68,6 +69,8 @@ export function toPublicReview(r: PublicReviewRow, viewerId: string | undefined,
     // İlan bugün kapalıysa numarası verilmez (bağlantı 404'e gitmesin, kapalı ilanın numarası da sızmasın)
     item: withItem ? { title: r.itemTitle, listingNo: isPubliclyVisible(r.listing) ? r.listing.number : null } : null,
     canReply: viewerId !== undefined && viewerId === r.sellerId && r.reply === null,
+    // Kendi değerlendirmesinde "Şikâyet et" çıkmaz (karar #89)
+    isMine: viewerId !== undefined && viewerId === r.authorId,
   };
 }
 
