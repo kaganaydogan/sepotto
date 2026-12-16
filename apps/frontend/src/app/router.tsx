@@ -171,6 +171,11 @@ export const router = createBrowserRouter([
                 lazy: () => import('@/features/messages/messages-page').then((m) => ({ Component: m.MessagesPage })),
               },
               {
+                // Bildirimler (karar #90): ?sayfa=2
+                path: '/bildirimler',
+                lazy: () => import('@/features/notifications/notifications-page').then((m) => ({ Component: m.NotificationsPage })),
+              },
+              {
                 // Siparişlerim (karar #86): ?sekme=devam&donem=6ay&q=&sayfa=2
                 path: '/siparislerim',
                 lazy: () => import('@/features/orders/my-orders-page').then((m) => ({ Component: m.MyOrdersPage })),

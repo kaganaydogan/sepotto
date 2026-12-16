@@ -29,3 +29,4 @@ export * from './schemas/my-orders.js';
 export * from './schemas/reviews.js';
 export * from './schemas/messages.js';
 export * from './schemas/reports.js';
+export * from './schemas/notifications.js';

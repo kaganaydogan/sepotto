@@ -20,6 +20,7 @@ import {
   type ListingHistoryEntry,
   type ListingStatus,
   type ModerationAction,
+  type NotificationType,
   type ModerationStatus,
   type OwnerPast,
 } from '@sepotto/shared';
@@ -32,6 +33,14 @@ import { CATEGORY_WRITE_LOCK } from '../categories/categories.service.js';
 import { photoUrl } from '../listings/listings.service.js';
 import { isCategoryOpen } from '../listings/listing-visibility.js';
 import { AUTO_RESOLUTIONS, resolveOpenReports } from '../reports/report-closing.js';
+import { notify, notifyMany } from '../notifications/notify.js';
+
+/** Moderatör kararında ilan sahibine giden bildirim */
+const OWNER_NOTIFICATION = {
+  APPROVE: 'LISTING_APPROVED',
+  REJECT: 'LISTING_REJECTED',
+  REMOVE: 'LISTING_REMOVED',
+} as const satisfies Record<ModerationAction, NotificationType>;
 
 /** İşlem geçmişinde ilan işlemlerinin hedef türü (AuditLog.targetType). */
 const AUDIT_TARGET = 'listing';
@@ -374,6 +383,8 @@ export class ModerationService {
         title: true,
         ownerId: true,
         publishedAt: true,
+        price: true,
+        publishedPrice: true,
         updatedAt: true,
         currency: true,
         city: true,
@@ -417,6 +428,8 @@ export class ModerationService {
         statusReason: action === 'APPROVE' ? null : reason,
         // Yayın tarihi ilk onayda yazılır; düzenlenip yeniden onaylanan ilan bununla öne çıkarılamaz (karar #43)
         ...(action === 'APPROVE' && !l.publishedAt && { publishedAt: now }),
+        // Son onaylanan fiyat (karar #90): bir sonraki onayda düşüş bununla kıyaslanır
+        ...(action === 'APPROVE' && { publishedPrice: l.price }),
       },
     });
     if (count === 0) throw listingChanged();
@@ -445,6 +458,17 @@ export class ModerationService {
 
     if (action === 'REMOVE') {
       await resolveOpenReports(tx, { targetType: 'LISTING', listingId: id }, 'ACTIONED', reason ?? AUTO_RESOLUTIONS.LISTING_REMOVED, viewer.id, now);
+    }
+
+    // Karar #90: sahibine bildirim (gerekçe bildirimde yok, İlanlarım'da); yeniden onayda fiyat düştüyse favoriye ekleyenlere
+    await notify(tx, { userId: l.ownerId, type: OWNER_NOTIFICATION[action], subject: l.title, targetId: id, at: now }, viewer.id);
+    if (action === 'APPROVE' && l.price && l.publishedPrice && l.price.lessThan(l.publishedPrice)) {
+      const fans = await tx.favorite.findMany({ where: { listingId: id, userId: { not: l.ownerId } }, select: { userId: true } });
+      await notifyMany(
+        tx,
+        fans.map((f) => ({ userId: f.userId, type: 'PRICE_DROPPED' as const, subject: l.title, targetId: id, at: now })),
+        viewer.id,
+      );
     }
   }
 }

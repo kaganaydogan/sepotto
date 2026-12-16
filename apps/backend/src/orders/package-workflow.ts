@@ -9,10 +9,12 @@ import {
   returnPolicyOf,
   type PackageAction,
   type PackageActor,
+  type NotificationType,
   type PackageStatus,
 } from '@sepotto/shared';
 import type { Prisma } from '../generated/prisma/client.js';
 import { ApiException } from '../common/api-exception.js';
+import { notify } from '../notifications/notify.js';
 
 /**
  * Karar #86 · paket durum geçişlerinin TEK yolu. Alıcı ve satıcı işlemleri ile kendiliğinden geçişler (sistem) hep
@@ -34,7 +36,7 @@ export const LOCKED_PACKAGE_SELECT = {
   returnRequestedAt: true,
   returnRejectedAt: true,
   order: { select: { buyerId: true } },
-  items: { select: { listingId: true, quantity: true, condition: true } },
+  items: { select: { listingId: true, quantity: true, condition: true, title: true }, orderBy: { id: 'asc' } },
 } satisfies Prisma.OrderPackageSelect;
 
 export type LockedPackage = Prisma.OrderPackageGetPayload<{ select: typeof LOCKED_PACKAGE_SELECT }>;
@@ -101,7 +103,42 @@ export async function transition(tx: Prisma.TransactionClient, p: LockedPackage,
       await tx.$executeRaw`UPDATE "Listing" SET "stock" = LEAST("stock" + ${i.quantity}, 999) WHERE "id" = ${i.listingId}::uuid`;
     }
   }
+
+  // Karar #90: karşı tarafa bildirim (kargodayken takip no düzeltmesi yeni olay değildir)
+  const notice = packageNotice(input.action, input.actor, from);
+  if (notice) {
+    await notify(
+      tx,
+      { userId: notice.to === 'SELLER' ? p.sellerId : p.order.buyerId, type: notice.type, subject: packageSubject(p.items), targetId: p.id, at },
+      input.actorId,
+    );
+  }
   return to;
+}
+
+/** Hangi geçişte kime hangi bildirim gider (yoksa null) */
+function packageNotice(action: PackageAction, actor: PackageActor, from: PackageStatus): { to: 'BUYER' | 'SELLER'; type: NotificationType } | null {
+  switch (action) {
+    case 'SHIP':
+      return from === 'SHIPPED' ? null : { to: 'BUYER', type: 'ORDER_SHIPPED' };
+    case 'CANCEL':
+      if (actor === 'BUYER') return { to: 'SELLER', type: 'ORDER_CANCELLED_BY_BUYER' };
+      return actor === 'SELLER' ? { to: 'BUYER', type: 'ORDER_CANCELLED_BY_SELLER' } : null;
+    case 'REQUEST_RETURN':
+      return { to: 'SELLER', type: 'RETURN_REQUESTED' };
+    case 'APPROVE_RETURN':
+      return { to: 'BUYER', type: 'RETURN_APPROVED' };
+    case 'REJECT_RETURN':
+      return { to: 'BUYER', type: 'RETURN_REJECTED' };
+    default:
+      return null;
+  }
+}
+
+/** Paketin konusu: tek ürünse adı, çoksa "ad ve N ürün daha" */
+export function packageSubject(items: readonly { title: string }[]): string {
+  const first = items[0]?.title ?? 'Sipariş';
+  return items.length > 1 ? `${first} ve ${items.length - 1} ürün daha` : first;
 }
 
 /**

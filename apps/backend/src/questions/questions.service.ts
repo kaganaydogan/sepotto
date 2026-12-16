@@ -17,6 +17,7 @@ import { ApiException } from '../common/api-exception.js';
 import type { AuthUser } from '../auth/decorators.js';
 import { PUBLIC_LISTING_WHERE, PUBLIC_VISIBILITY_SELECT, isPubliclyVisible } from '../listings/listing-visibility.js';
 import { PENDING_QUESTION_WHERE, PUBLIC_QUESTION_WHERE } from './question-visibility.js';
+import { notify } from '../notifications/notify.js';
 
 const AUDIT_TARGET = 'ListingQuestion';
 const STAFF_ROLES = new Set(['MODERATOR', 'ADMIN']);
@@ -31,8 +32,9 @@ const SELLER_QUESTION_SELECT = {
   text: true,
   status: true,
   createdAt: true,
+  askerId: true,
   asker: { select: { status: true } },
-  listing: { select: { ownerId: true, ...PUBLIC_VISIBILITY_SELECT } },
+  listing: { select: { ownerId: true, title: true, ...PUBLIC_VISIBILITY_SELECT } },
 } satisfies Prisma.ListingQuestionSelect;
 
 /**
@@ -109,7 +111,7 @@ export class QuestionsService {
 
       const listing = await tx.listing.findFirst({
         where: { AND: [{ number }, PUBLIC_LISTING_WHERE] },
-        select: { id: true, ownerId: true, stock: true },
+        select: { id: true, ownerId: true, stock: true, title: true },
       });
       if (!listing) throw new ApiException(404, 'LISTING_NOT_FOUND', 'İlan bulunamadı');
       if (listing.ownerId === user.id) throw new ApiException(403, 'OWN_LISTING', 'Kendi ilanınıza soru soramazsınız.');
@@ -141,6 +143,11 @@ export class QuestionsService {
         data: { listingId: listing.id, askerId: user.id, text: input.text },
         select: { id: true, text: true, createdAt: true },
       });
+      await notify(
+        tx,
+        { userId: listing.ownerId, type: 'QUESTION_RECEIVED', subject: listing.title, targetId: created.id, at: created.createdAt },
+        user.id,
+      );
       return toOwn(created);
     });
   }
@@ -149,10 +156,16 @@ export class QuestionsService {
   async answer(user: AuthUser, id: string, input: AnswerQuestionInput): Promise<PublicQuestion> {
     const q = await this.sellerQuestion(user, id);
     const answeredAt = new Date();
-    const { count } = await this.prisma.listingQuestion.updateMany({
-      // Okuma ile yazma arasında ilan kapanmış ya da soran askıya alınmış olabilir: koşul yazımın kendisinde de aranır
-      where: { id, status: 'PENDING', asker: { status: 'ACTIVE' }, listing: { ownerId: user.id, ...PUBLIC_LISTING_WHERE } },
-      data: { status: 'ANSWERED', answer: input.text, answeredAt },
+    const count = await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.listingQuestion.updateMany({
+        // Okuma ile yazma arasında ilan kapanmış ya da soran askıya alınmış olabilir: koşul yazımın kendisinde de aranır
+        where: { id, status: 'PENDING', asker: { status: 'ACTIVE' }, listing: { ownerId: user.id, ...PUBLIC_LISTING_WHERE } },
+        data: { status: 'ANSWERED', answer: input.text, answeredAt },
+      });
+      if (count === 1) {
+        await notify(tx, { userId: q.askerId, type: 'QUESTION_ANSWERED', subject: q.listing.title, targetId: id, at: answeredAt }, user.id);
+      }
+      return count;
     });
     if (count === 0) throw await this.conflict(id);
     return { id, text: q.text, answer: input.text, askedAt: q.createdAt.toISOString(), answeredAt: answeredAt.toISOString(), mine: false };

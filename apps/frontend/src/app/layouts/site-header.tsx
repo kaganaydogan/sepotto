@@ -1,14 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { toast } from 'sonner'
 import { Link, useLocation } from 'react-router'
-import { BellIcon, HeartIcon, MenuIcon, MessageCircleIcon, PlusIcon, ShoppingCartIcon, type LucideIcon } from 'lucide-react'
-import { isStaff } from '@sepotto/shared'
+import { HeartIcon, MenuIcon, MessageCircleIcon, PlusIcon, ShoppingCartIcon } from 'lucide-react'
 import { useMe } from '@/features/auth/use-me'
 import { useUnreadMessages } from '@/features/messages/queries'
 import { useCartCount } from '@/features/cart/queries'
 import { useFavoriteNumbers } from '@/features/favorites/queries'
-import { NotificationBell } from '@/features/admin/notification-bell'
+import { NotificationBell } from '@/features/notifications/notification-bell'
 import { BrandLogo } from '@/components/brand-logo'
 import { Button } from '@/components/ui/button'
 import { BRAND } from '@/lib/brand'
@@ -33,8 +31,8 @@ const SEARCH_SLOT = 'hidden h-10 flex-1 md:block lg:mx-auto lg:h-8 lg:w-[22rem] 
  * Telefonda (768 px altı, karar #68) hesap menüsü, İlan Ver ve kategoriler alt çubuktadır (`site-bottom-nav.tsx`); üstte logo,
  * arama, bildirim ve sepet kalır. `bottomNav` false ise (İlan Ver formu, yasal sayfalar) çubuk kurulmaz; o sayfalarda
  * telefonda üst menü eski düzenindedir (hamburger, hesap, İlan Ver): çıkış yolu kalsın, satıra sığsın.
- * Mesajlar okunmamış sayısıyla; bildirim simgesi (üyede) yerinde durur ama henüz çalışmaz (`SoonButton`).
- * Favorilerim, Sepetim (adet rozetiyle) ve yetkilinin zili çalışır.
+ * Mesajlar okunmamış sayısıyla; bildirim zili herkeste, okunmamış sayısıyla (karar #90).
+ * Favorilerim ve Sepetim (adet rozetiyle) çalışır.
  * Misafir de kategorileri ve aramayı kullanır (karar #63); bildirim ve mesaj simgesi yoktur, profil simgesinde Giriş Yap ve Kayıt Ol
  * açılır (karar #67); İlan Ver girişe yönlendirir.
  */
@@ -115,12 +113,7 @@ export function SiteHeader({ bottomNav = true }: { bottomNav?: boolean }) {
                   {me && (
                     <>
                       <MessagesLink active={pathname.startsWith('/mesajlar')} />
-                      {isStaff(me.role) ? (
-                        <NotificationBell me={me} />
-                      ) : (
-                        // Çok dar ekranda büyük yazıyla (18em altı) yer yok: henüz çalışmayan zil gizlenir, Mesajlar ve Sepet sığsın
-                        <SoonButton icon={BellIcon} label="Bildirimler" phone={bottomNav} className="max-[18em]:hidden" />
-                      )}
+                      <NotificationBell me={me} />
                     </>
                   )}
                   <CartLink active={pathname === '/sepetim'} phone={bottomNav} />
@@ -279,48 +272,6 @@ function FavoritesLink({ active, className }: { active: boolean; className?: str
         Favorilerim
       </span>
     </Link>
-  )
-}
-
-/**
- * Yeri hazır, sayfası henüz yapılmamış simge: tıklayınca bir yere gitmez. Telefonda yalnız `phone` verilenler (bildirim)
- * görünür, dokunma alanı orada 44 px; favori telefonda alt çubukta, mesaj yer darlığından görünmez.
- * `disabled` değil `aria-disabled`: klavyeyle gelen ve ekran okuyucu kullanan da "yakında" olduğunu öğrenir. Dokunmatik
- * ekranda ipucu çıkmadığı için tıklayınca kısa bir bildirim nedenini söyler (alt çubuktaki Favoriler gibi).
- */
-function SoonButton({
-  icon: Icon,
-  label,
-  phone = false,
-  className,
-}: {
-  icon: LucideIcon
-  label: string
-  phone?: boolean
-  className?: string
-}) {
-  return (
-    <button
-      type="button"
-      aria-disabled
-      aria-label={`${label} (yakında)`}
-      // Sabit kimlik: art arda tıklamada bildirimler üst üste yığılmaz
-      onClick={() => toast.info(`${label} çok yakında açılacak.`, { id: `soon-${label}` })}
-      className={cn(
-        'group relative size-9 place-items-center rounded-full lg:size-[2.125rem] text-foreground/80 transition-colors outline-none hover:bg-muted hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50',
-        phone ? 'grid max-md:size-11' : 'hidden md:grid',
-        className,
-      )}
-    >
-      <Icon className="size-5" aria-hidden />
-      <span
-        aria-hidden
-        // Telefonda ipucu yok (dokunmada görünmez; sağ kenardaki simgede sayfayı yana taşırdı)
-        className="pointer-events-none absolute top-full left-1/2 mt-1.5 -translate-x-1/2 rounded-md max-md:hidden bg-brand-deep px-2 py-1 text-xs whitespace-nowrap text-white opacity-0 transition-opacity group-hover:opacity-100 group-hover:delay-200 group-focus-visible:opacity-100"
-      >
-        {label} · yakında
-      </span>
-    </button>
   )
 }
 

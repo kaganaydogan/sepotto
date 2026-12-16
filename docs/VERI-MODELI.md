@@ -218,6 +218,11 @@ ilişkileri yoktur; kim ve hangi kayıt bilgisi kimlik olarak saklanır.
 | Aynı kişinin aynı hedefe (ilan, değerlendirme, konuşma) tek açık şikâyeti (#89) | Kısmi benzersiz indeksler `Report_open_listing_idx`, `Report_open_review_idx`, `Report_open_conversation_idx` (`WHERE status = 'OPEN'`) |
 | Şikâyetin hedefi türüyle uyumlu; açık şikâyette karar yok, kapalıda karar zamanı var; açıklama en çok 500; kişi kendini şikâyet edemez (#89) | `Report_target`, `Report_resolution`, `Report_description`, `Report_not_self` CHECK (migration `sikayetler`) |
 | İçerik kalkınca şikâyetleri kapanır (#89) | Kaldıran işlemin transaction'ında `resolveOpenReports` (kaldırılan / askı: `ACTIONED`; sahibi sildi, satış tamamlandı: `CLOSED`) |
+| Bildirim olayla birlikte yazılır, kendine gitmez; özel içerik yok (#90) | `notify` olayın transaction'ında; `Notification.subject` yalnız ilan / ürün adı (1–200, `Notification_subject` CHECK) |
+| Aynı konuşmanın / ilanın okunmamış bildirimi tek satır (#90) | Kısmi benzersiz indeks `Notification_open_group_idx (userId, type, targetId) WHERE readAt IS NULL AND type IN (NEW_MESSAGE, PRICE_DROPPED)`; `count` artar |
+| Bildirimin hedefi silinse de bildirim durur (#90) | `targetId` yabancı anahtar değil; açılınca hedef yeniden denetlenir. Şikâyet sonucunun hedefi yok (`Notification_target` CHECK) |
+| Okunmamış sayısı hızlı; eski bildirim birikmez (#90) | Kısmi indeks `Notification_unread_idx (userId) WHERE readAt IS NULL`; okunmuş bildirim 90 gün sonra silinir |
+| Fiyat düşüşü son onaylanan fiyata göre (#90) | `Listing.publishedPrice` onayda yazılır |
 | Pasif kategori silinmez, eski ilanlar korunur | `Category.isActive` |
 | Silinen ilan fiziksel olarak silinmez | `Listing.status = DELETED` |
 | Türkçe arama hızlı | `Listing.searchText` (başlık + marka + açıklama, `foldForSearch` ile katlanmış, #69) üzerinde `pg_trgm` GIN indeksi |

@@ -20,6 +20,7 @@ import { PUBLIC_LISTING_WHERE } from '../listings/listing-visibility.js';
 import { photoUrl, type UploadedPhoto } from '../listings/listings.service.js';
 import { PhotoStorage, type PhotoSize, type ProcessedPhoto } from '../listings/photo-storage.js';
 import { resolveOpenReports } from '../reports/report-closing.js';
+import { notify } from '../notifications/notify.js';
 import { SettingsService } from '../settings/settings.service.js';
 import {
   MY_REVIEW_SELECT,
@@ -181,6 +182,11 @@ export class ReviewsService {
           },
           select: MY_REVIEW_SELECT,
         });
+        await notify(
+          tx,
+          { userId: item.package.sellerId, type: 'REVIEW_RECEIVED', subject: item.title, targetId: reviewId },
+          user.id,
+        );
         return toMyReview(created);
       });
     } catch (e) {
@@ -246,9 +252,16 @@ export class ReviewsService {
   /** Satıcının yanıtı: yalnız değerlendirmenin satıcısı, yalnız yayındaki değerlendirmeye, bir kez. Herkese açık. */
   async reply(user: AuthUser, id: string, input: ReplyReviewInput): Promise<{ text: string; at: string }> {
     const at = new Date();
-    const { count } = await this.prisma.review.updateMany({
-      where: { id, sellerId: user.id, reply: null, ...PUBLIC_REVIEW_WHERE },
-      data: { reply: input.text, repliedAt: at },
+    const count = await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.review.updateMany({
+        where: { id, sellerId: user.id, reply: null, ...PUBLIC_REVIEW_WHERE },
+        data: { reply: input.text, repliedAt: at },
+      });
+      if (count === 1) {
+        const r = await tx.review.findUniqueOrThrow({ where: { id }, select: { authorId: true, itemTitle: true } });
+        await notify(tx, { userId: r.authorId, type: 'REVIEW_REPLIED', subject: r.itemTitle, targetId: id, at }, user.id);
+      }
+      return count;
     });
     if (count === 0) {
       const now = await this.prisma.review.findUnique({
@@ -287,6 +300,7 @@ export class ReviewsService {
         comment: true,
         reply: true,
         itemTitle: true,
+        authorId: true,
         listing: { select: { number: true } },
         author: { select: { firstName: true, lastName: true } },
         _count: { select: { photos: true } },
@@ -322,6 +336,8 @@ export class ReviewsService {
       },
     });
     await resolveOpenReports(tx, { targetType: 'REVIEW', reviewId: id }, 'ACTIONED', reason, staff.id, now);
+    // Karar #90: yazarına bildirim (gerekçe bildirimde yok)
+    await notify(tx, { userId: r.authorId, type: 'REVIEW_REMOVED', subject: r.itemTitle, targetId: id, at: now }, staff.id);
   }
 
   /**

@@ -14,6 +14,7 @@ import {
 } from '@sepotto/shared'
 import { api, ApiRequestError, INVALID_RESPONSE } from '@/lib/api'
 import { useMe } from '@/features/auth/use-me'
+import { NOTIFICATIONS_KEY } from '@/features/notifications/queries'
 
 /*
  * Karar #88 · Mesajlar. Açık konuşma, liste ve üst menü rozeti `MESSAGE_POLL_SECONDS` aralıkla yenilenir (sekme arkadayken
@@ -160,6 +161,8 @@ function putMessage(qc: QueryClient, id: string, m: MessageView) {
 const refreshLists = (qc: QueryClient) => {
   void qc.invalidateQueries({ queryKey: [MESSAGES_KEY, 'list'] })
   void qc.invalidateQueries({ queryKey: unreadKey })
+  // Konuşma okununca o konuşmanın bildirimi de okunur (karar #90)
+  void qc.invalidateQueries({ queryKey: [NOTIFICATIONS_KEY] })
 }
 
 export function useSendMessage(id: string) {

@@ -22,6 +22,7 @@ import { ApiException } from '../common/api-exception.js';
 import type { AuthUser } from '../auth/decorators.js';
 import { isPubliclyVisible } from '../listings/listing-visibility.js';
 import { ratingSummary } from '../reviews/review-view.js';
+import { notify, readConversationNotifications } from '../notifications/notify.js';
 import {
   CONVERSATION_LISTING_SELECT,
   CONVERSATION_SELECT,
@@ -281,6 +282,7 @@ export class MessagesService {
       select: MESSAGE_SELECT,
     });
     await tx.conversation.update({ where: { id: conversation.id }, data: { lastMessageAt: created.createdAt } });
+    await notify(tx, { userId: seller.id, type: 'NEW_MESSAGE', subject: listing.title, targetId: conversation.id, at: created.createdAt }, user.id);
     return { conversationId: conversation.id, message: toMessage(created, user.id) };
   }
 
@@ -317,16 +319,26 @@ export class MessagesService {
       where: { conversationId: c.id, senderId: { not: user.id }, readAt: null },
       data: { readAt: created.createdAt },
     });
+    await readConversationNotifications(tx, user.id, c.id, created.createdAt);
+    const other = c.buyerId === user.id ? c.sellerId : c.buyerId;
+    await notify(tx, { userId: other, type: 'NEW_MESSAGE', subject: c.listing.title, targetId: c.id, at: created.createdAt }, user.id);
     return toMessage(created, user.id);
   }
 
   /** Bana gelen okunmamış mesajlar okundu olur */
   async markRead(user: AuthUser, id: string): Promise<void> {
     const c = await this.own(this.prisma, user.id, id);
-    await this.prisma.message.updateMany({
-      where: { conversationId: c.id, senderId: { not: user.id }, readAt: null },
-      data: { readAt: new Date() },
-    });
+    const now = new Date();
+    await this.prisma.$transaction([
+      this.prisma.message.updateMany({
+        where: { conversationId: c.id, senderId: { not: user.id }, readAt: null },
+        data: { readAt: now },
+      }),
+      this.prisma.notification.updateMany({
+        where: { userId: user.id, type: 'NEW_MESSAGE', targetId: c.id, readAt: null },
+        data: { readAt: now },
+      }),
+    ]);
   }
 
   /** "Konuşmayı sil": yalnız benim ekranımdan; o ana kadar gelenler okunmuş sayılır */
@@ -340,6 +352,10 @@ export class MessagesService {
       }),
       this.prisma.message.updateMany({
         where: { conversationId: c.id, senderId: { not: user.id }, readAt: null },
+        data: { readAt: now },
+      }),
+      this.prisma.notification.updateMany({
+        where: { userId: user.id, type: 'NEW_MESSAGE', targetId: c.id, readAt: null },
         data: { readAt: now },
       }),
     ]);

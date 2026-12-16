@@ -16,7 +16,7 @@ import {
 import { STAFF_ROLES, homePathFor, isStaff, type Role, type SessionUser } from '@sepotto/shared'
 import { useMe } from '@/features/auth/use-me'
 import type { LoginRedirectState } from '@/features/auth/redirect'
-import { NotificationBell } from '@/features/admin/notification-bell'
+import { NotificationBell } from '@/features/notifications/notification-bell'
 import { useStaffInbox } from '@/features/admin/inbox'
 import { CrumbSlotContext } from '@/features/admin/chrome'
 import { usePanelMenu, usePanelTheme } from '@/features/admin/panel-prefs'

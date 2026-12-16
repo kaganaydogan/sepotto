@@ -26,6 +26,8 @@ import { BackgroundJobs } from '../common/background-jobs.js';
 import { PACKAGE_CORE_SELECT, dbDay, isoDay, packageCoreView, paidShares, sellerDisplayName } from './package-view.js';
 import { OrderSweeper } from './order-sweeper.service.js';
 import { cartContentKey } from '../cart/cart-key.js';
+import { notify } from '../notifications/notify.js';
+import { packageSubject } from './package-workflow.js';
 
 /** Sipariş anında okunan ilan alanları (kilitlendikten SONRA okunur: stok ve fiyat güncel) */
 const LINE_SELECT = {
@@ -103,7 +105,7 @@ export class OrdersService {
         },
         select: { number: true },
       });
-      if (done) return { number: done.number, mail: null };
+      if (done) return { number: done.number, mail: null, sellerMails: [] };
 
       const shipping = await this.ownAddress(tx, user.id, input.addressId);
       const billing = input.billingAddressId ? await this.ownAddress(tx, user.id, input.billingAddressId) : shipping;
@@ -223,8 +225,24 @@ export class OrdersService {
             })),
           },
         },
-        select: { number: true },
+        select: {
+          number: true,
+          packages: {
+            select: {
+              id: true,
+              sellerId: true,
+              seller: { select: { email: true, firstName: true } },
+              items: { select: { title: true, quantity: true }, orderBy: { id: 'asc' } },
+            },
+          },
+        },
       });
+
+      // Karar #90: her satıcıya yeni sipariş bildirimi (aynı işlemde) ve e-postası (işlem bittikten sonra)
+      for (const pkg of order.packages) {
+        await notify(tx, { userId: pkg.sellerId, type: 'ORDER_RECEIVED', subject: packageSubject(pkg.items), targetId: pkg.id, at: now }, user.id);
+      }
+      const sellerMails = order.packages.map((pkg) => sellerOrderMail(pkg.seller, order.number, pkg.items));
 
       // Satın alınan satırlar sepetten çıkar; satın alınamayanlar (tükenen, kapanan) yerinde kalır
       await tx.cartItem.deleteMany({
@@ -241,13 +259,16 @@ export class OrdersService {
         address: shipping,
         legalVersion: input.legalVersion,
       });
-      return { number: order.number, mail };
+      return { number: order.number, mail, sellerMails };
     });
     // Sipariş onayı ve sözleşmelerin siparişe özel özeti e-postayla (yasal metinlerdeki söz; yalnız YENİ siparişte). Gönderim
     // siparişi bekletmez ve başarısızlığı siparişi geri almaz: arka planda, hata yalnız log'a.
     if (placed.mail) {
       const mail = placed.mail;
       this.jobs.run(() => this.mailer.send(mail), 'Sipariş e-postası gönderilemedi');
+    }
+    for (const mail of placed.sellerMails) {
+      this.jobs.run(() => this.mailer.send(mail), 'Satıcıya sipariş e-postası gönderilemedi');
     }
     return { number: placed.number };
   }
@@ -347,6 +368,25 @@ async function uniqueNumber(tx: Prisma.TransactionClient): Promise<string> {
 }
 
 /** Sipariş onayı e-postası: düz metin; Ön Bilgilendirme Formu ve Mesafeli Satış Sözleşmesi'nin siparişe özel bilgileri ve sürümü */
+/** Satıcıya yeni sipariş e-postası (karar #90): alıcının adresi ve ödeme bilgisi yazılmaz, ayrıntı Satışlarım'da */
+function sellerOrderMail(seller: { email: string; firstName: string }, number: string, items: readonly { title: string; quantity: number }[]) {
+  const web = (process.env.WEB_URL ?? 'http://localhost:5173').replace(/\/+$/, '');
+  return {
+    to: seller.email,
+    subject: `Yeni sipariş: ${number}`,
+    text: [
+      `Merhaba ${seller.firstName},`,
+      '',
+      `${number} numaralı yeni bir sipariş aldınız. Siparişi 3 iş günü içinde kargoya verin.`,
+      '',
+      ...items.map((i) => `- ${i.title} × ${i.quantity}`),
+      '',
+      `Satışlarım: ${web}/satislarim?sekme=tumu&q=${number}`,
+      'Bu bir tanıtım sitesidir; gerçek ödeme alınmaz.',
+    ].join('\n'),
+  };
+}
+
 function orderMail(
   user: AuthUser,
   number: string,

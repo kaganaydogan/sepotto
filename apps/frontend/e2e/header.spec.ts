@@ -76,18 +76,12 @@ test.describe('üye', () => {
     })
   }
 
-  test('bildirim simgesi "yakında" der, bir yere gitmez; Mesajlar ve Sepetim çalışır', async ({ page }) => {
-    for (const name of ['Bildirimler']) {
-      // Her simge temiz sayfada: önceki bildirim sağ üstte simgelerin üstünde durmasın
-      await page.goto('/ilanlar')
-      const button = banner(page).getByRole('button', { name: `${name} (yakında)` })
-      await expect(button).toBeVisible()
-      await expect(button).toBeDisabled()
-      await button.click({ force: true })
-      await expect(page).toHaveURL('/ilanlar')
-      // Dokunmatik ekranda ipucu çıkmaz: tıklayınca kısa bildirim nedenini söyler
-      await expect(page.getByText(`${name} çok yakında açılacak.`)).toBeVisible()
-    }
+  test('bildirim zili Bildirimler sayfasına götürür; Mesajlar ve Sepetim çalışır', async ({ page }) => {
+    await page.goto('/ilanlar')
+    await banner(page).getByRole('button', { name: /^Bildirimler/ }).click()
+    await page.getByRole('menuitem', { name: 'Tüm bildirimler' }).click()
+    await expect(page).toHaveURL('/bildirimler')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Bildirimler')
     await banner(page).getByRole('link', { name: /^Mesajlar/ }).click()
     await expect(page).toHaveURL('/mesajlar')
     await expect(banner(page).getByRole('link', { name: /^Mesajlar/ })).toHaveAttribute('aria-current', 'page')
