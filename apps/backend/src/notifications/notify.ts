@@ -46,6 +46,21 @@ export async function notifyMany(tx: Tx, inputs: NotifyInput[], actorId: string 
   for (const input of inputs) await notify(tx, input, actorId);
 }
 
+/**
+ * Fiyat düşüşü: ilanı favoriye ekleyen herkese (sahibi ve karar veren hariç) tek sorguda yazılır; okunmamış satırı olanda sayı artar.
+ * Binlerce favorili ilanda da onay işlemi kısa kalır (satır satır yazmak işlemi zaman aşımına düşürebilirdi).
+ */
+export async function notifyPriceDrop(tx: Tx, listing: { id: string; ownerId: string; title: string }, actorId: string | null, at = new Date()) {
+  await tx.$executeRaw`
+    INSERT INTO "Notification" ("id", "userId", "type", "subject", "targetId", "count", "createdAt")
+    SELECT uuidv7(), f."userId", 'PRICE_DROPPED'::"NotificationType", ${subjectOf(listing.title)}, ${listing.id}::uuid, 1, ${at}
+    FROM "Favorite" f
+    WHERE f."listingId" = ${listing.id}::uuid AND f."userId" <> ${listing.ownerId}::uuid
+      AND (${actorId}::uuid IS NULL OR f."userId" <> ${actorId}::uuid)
+    ON CONFLICT ("userId", "type", "targetId") WHERE "readAt" IS NULL AND "type" IN ('NEW_MESSAGE', 'PRICE_DROPPED')
+    DO UPDATE SET "count" = "Notification"."count" + 1, "subject" = EXCLUDED."subject", "createdAt" = EXCLUDED."createdAt"`;
+}
+
 /** Konuşma okununca (açıldı, yanıt yazıldı, silindi) o konuşmanın mesaj bildirimi de okunur */
 export async function readConversationNotifications(db: Pick<Tx, 'notification'>, userId: string, conversationId: string, at = new Date()) {
   await db.notification.updateMany({

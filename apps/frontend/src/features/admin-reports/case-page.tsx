@@ -41,6 +41,8 @@ const TYPE_BY_SLUG = Object.fromEntries(Object.entries(REPORT_TARGET_SLUGS).map(
 export function AdminReportCasePage() {
   const { type: slug = '', id = '' } = useParams()
   const type = TYPE_BY_SLUG[slug]
+  // Konuşma vakası kişi kişidir: adresteki ?kisi= (karar #89)
+  const person = new URLSearchParams(useLocation().search).get('kisi') ?? undefined
   const listSearch = (useLocation().state as CaseListState | null)?.listSearch
   const safeSearch = typeof listSearch === 'string' && listSearch.startsWith('?') ? listSearch : ''
   const listHref = `/yonetim/sikayetler${safeSearch}`
@@ -54,13 +56,13 @@ export function AdminReportCasePage() {
           { label: type ? `${REPORT_TARGET_LABELS[type]} şikâyeti` : 'Şikâyet' },
         ]}
       />
-      {type ? <CaseLoader type={type} id={id} listHref={listHref} /> : <Missing listHref={listHref} />}
+      {type ? <CaseLoader type={type} id={id} person={person} listHref={listHref} /> : <Missing listHref={listHref} />}
     </div>
   )
 }
 
-function CaseLoader({ type, id, listHref }: { type: ReportTarget; id: string; listHref: string }) {
-  const c = useReportCase(type, id)
+function CaseLoader({ type, id, person, listHref }: { type: ReportTarget; id: string; person?: string; listHref: string }) {
+  const c = useReportCase(type, id, person)
   if (c.isPending) return <DetailSkeleton />
   if (c.isError) {
     return c.error instanceof ApiRequestError && (c.error.status === 404 || c.error.status === 400) ? (
@@ -187,7 +189,7 @@ function Case({ c }: { c: ReportCaseDetail }) {
             <Card title="Karar">
               <p className="flex gap-2 p-4 text-sm text-muted-foreground">
                 <ShieldCheckIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
-                Bu şikâyet sizin hakkınızda; başka bir yetkili karar verir.
+                Bu vakayla ilginiz var; başka bir yetkili karar verir.
               </p>
             </Card>
           ) : null}

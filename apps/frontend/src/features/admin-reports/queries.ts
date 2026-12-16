@@ -33,12 +33,17 @@ export function useReportCases(params: CaseListParams) {
   })
 }
 
-export const caseHref = (type: ReportTarget, id: string) => `/yonetim/sikayetler/${REPORT_TARGET_SLUGS[type]}/${id}`
+/** Konuşma vakası kişi kişidir: adreste `?kisi=` (ilan ve değerlendirmede kişi zaten tek) */
+const personQuery = (type: ReportTarget, person?: string) => (type === 'CONVERSATION' && person ? `?kisi=${encodeURIComponent(person)}` : '')
+const detailKey = (type: ReportTarget, id: string, person?: string) => [...KEY, 'detail', type, id, type === 'CONVERSATION' ? (person ?? '') : '']
 
-export function useReportCase(type: ReportTarget, id: string) {
+export const caseHref = (type: ReportTarget, id: string, person?: string) =>
+  `/yonetim/sikayetler/${REPORT_TARGET_SLUGS[type]}/${id}${personQuery(type, person)}`
+
+export function useReportCase(type: ReportTarget, id: string, person?: string) {
   return useQuery({
-    queryKey: [...KEY, 'detail', type, id],
-    queryFn: () => api<ReportCaseDetail>(`/admin/reports/${REPORT_TARGET_SLUGS[type]}/${encodeURIComponent(id)}`),
+    queryKey: detailKey(type, id, person),
+    queryFn: () => api<ReportCaseDetail>(`/admin/reports/${REPORT_TARGET_SLUGS[type]}/${encodeURIComponent(id)}${personQuery(type, person)}`),
   })
 }
 
@@ -46,12 +51,12 @@ export function useReportDecision(c: ReportCaseDetail) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: ({ decision, reason }: { decision: ReportDecision; reason: string }) =>
-      api<ReportCaseDetail>(`/admin/reports/${REPORT_TARGET_SLUGS[c.type]}/${c.targetId}/decision`, {
+      api<ReportCaseDetail>(`/admin/reports/${REPORT_TARGET_SLUGS[c.type]}/${c.targetId}/decision${personQuery(c.type, c.person.id)}`, {
         method: 'POST',
         body: { decision, reason, upTo: c.upTo, version: c.version },
       }),
     onSuccess: (detail, { decision }) => {
-      qc.setQueryData([...KEY, 'detail', c.type, c.targetId], detail)
+      qc.setQueryData(detailKey(c.type, c.targetId, c.person.id), detail)
       void qc.invalidateQueries({ queryKey: [...KEY, 'list'] })
       void qc.invalidateQueries({ queryKey: INBOX_KEY })
       // İlan kalktıysa İlanlar ekranı ve herkese açık listeler de tazelenir
@@ -65,7 +70,7 @@ export function useReportDecision(c: ReportCaseDetail) {
 }
 
 /** Karar 409 / 403 döndüyse güncel hâl okunur */
-export function useRefreshReportCase(type: ReportTarget, id: string) {
+export function useRefreshReportCase(type: ReportTarget, id: string, person?: string) {
   const qc = useQueryClient()
-  return () => qc.invalidateQueries({ queryKey: [...KEY, 'detail', type, id] })
+  return () => qc.invalidateQueries({ queryKey: detailKey(type, id, person) })
 }

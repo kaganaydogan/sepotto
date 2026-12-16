@@ -184,6 +184,12 @@ export const reportTargetSlugSchema = z
   .enum(['ilan', 'degerlendirme', 'mesaj'], { error: 'Geçersiz şikâyet türü' })
   .transform((s) => (Object.keys(REPORT_TARGET_SLUGS) as ReportTarget[]).find((t) => REPORT_TARGET_SLUGS[t] === s)!);
 export const reportTargetIdSchema = z.uuid({ error: 'Geçersiz kayıt' });
+/**
+ * Konuşma vakası kişi kişidir: iki taraf birbirini şikâyet ederse iki ayrı vaka olur, karar ve askı yalnız o kişi
+ * hakkındaki şikâyetlere uygulanır. Adreste `?kisi=<kullanıcı kimliği>` (yalnız konuşmada, zorunlu).
+ */
+export const reportCaseQuerySchema = z.strictObject({ kisi: z.uuid({ error: 'Geçersiz kişi' }).optional() });
+export type ReportCaseQuery = z.infer<typeof reportCaseQuerySchema>;
 
 export const REPORT_DECISIONS = ['CLOSE', 'ACTION'] as const;
 export type ReportDecision = (typeof REPORT_DECISIONS)[number];
@@ -266,7 +272,7 @@ export interface ReportCaseDetail {
   version: string;
   /** İşlem yapılamıyorsa nedeni: OWN kendisi hakkında, ROLE askı yalnız yönetici, STATE içerik zaten kalkmış / işlem yapılamaz */
   actionBlock: 'OWN' | 'ROLE' | 'STATE' | null;
-  /** Kendisi hakkındaki şikâyete hiç karar veremez */
+  /** Kendisi hakkındaki, kendi şikâyet ettiği ya da tarafı olduğu konuşmadaki vakaya karar veremez */
   canDecide: boolean;
   person: ReportPerson & {
     status: UserStatus;

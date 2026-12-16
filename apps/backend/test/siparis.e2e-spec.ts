@@ -357,10 +357,16 @@ describe('Karar #84 · Adres ve sipariş (e2e)', () => {
     });
     expect(saved.legalVersion).toBe(LEGAL_VERSION);
     await orders.whenIdle();
+    // Aynı anahtar ikinci e-posta göndermez: alıcıya bir, satıcıya bir (karar #90)
     const mails = mailer.sent.slice(before);
-    expect(mails).toHaveLength(1);
-    expect(mails[0]).toMatchObject({ to: testEmail('a6'), subject: `Siparişiniz alındı: ${first.number}` });
-    expect(mails[0].text).not.toContain('4242424242424242');
+    const buyerMails = mails.filter((m) => m.to === testEmail('a6'));
+    expect(buyerMails).toHaveLength(1);
+    expect(buyerMails[0]).toMatchObject({ subject: `Siparişiniz alındı: ${first.number}` });
+    expect(buyerMails[0].text).not.toContain('4242424242424242');
+    const sellerMails = mails.filter((m) => m.to !== testEmail('a6'));
+    expect(sellerMails).toHaveLength(1);
+    expect(sellerMails[0]).toMatchObject({ subject: `Yeni sipariş: ${first.number}` });
+    expect(sellerMails[0].text).not.toContain('4242');
   });
 
   it('7. son ürüne aynı anda iki sipariş: yalnız biri alır, stok eksiye düşmez', async () => {

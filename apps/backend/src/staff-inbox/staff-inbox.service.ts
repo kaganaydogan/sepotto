@@ -37,8 +37,8 @@ export class StaffInboxService {
     });
     // Şikâyet vakaları (karar #89): hedef başına bir; "yeni" = zil açıldıktan sonra şikâyet gelen ve yetkilinin kendisi hakkında olmayan
     const reportsQuery = this.prisma.$queryRaw<{ open: number; new: number }[]>`
-      SELECT count(DISTINCT ("targetType", COALESCE("reviewId", "conversationId", "listingId")))::int AS "open",
-        count(DISTINCT ("targetType", COALESCE("reviewId", "conversationId", "listingId")))
+      SELECT count(DISTINCT ("targetType", COALESCE("reviewId", "conversationId", "listingId"), "reportedUserId"))::int AS "open",
+        count(DISTINCT ("targetType", COALESCE("reviewId", "conversationId", "listingId"), "reportedUserId"))
           FILTER (WHERE "reportedUserId" <> ${viewer.id}::uuid AND (${seenAt}::timestamp IS NULL OR "createdAt" > ${seenAt}::timestamp))::int AS "new"
       FROM "Report" WHERE "status" = 'OPEN'`;
     const tx = { isolationLevel: 'RepeatableRead' } as const;

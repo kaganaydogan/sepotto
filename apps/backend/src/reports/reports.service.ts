@@ -52,10 +52,15 @@ const personView = (u: { id: string; firstName: string; lastName: string; email:
 });
 
 /** Hedefin şikâyetleri: ilan şikâyeti ilanın kimliğiyle, ötekiler kendi kimlikleriyle */
-function targetWhere(type: ReportTarget, targetId: string): Prisma.ReportWhereInput {
+/**
+ * Vakanın şikâyetleri. Konuşma vakası kişi kişidir: iki taraf birbirini şikâyet ederse iki ayrı vaka olur (karar ve askı yalnız o kişi
+ * hakkındakilere uygulanır); kişi verilmezse 400. İlan ve değerlendirmede şikâyet edilen zaten tektir (sahibi / yazarı).
+ */
+function targetWhere(type: ReportTarget, targetId: string, personId?: string): Prisma.ReportWhereInput {
   if (type === 'LISTING') return { targetType: 'LISTING', listingId: targetId };
   if (type === 'REVIEW') return { targetType: 'REVIEW', reviewId: targetId };
-  return { targetType: 'CONVERSATION', conversationId: targetId };
+  if (!personId) throw new ApiException(400, 'VALIDATION_ERROR', 'Kişi eksik', { kisi: ['Kişi eksik'] });
+  return { targetType: 'CONVERSATION', conversationId: targetId, reportedUserId: personId };
 }
 
 /** Nedenleri sayıya göre (eşitlikte ilk görülen önce) */
@@ -130,7 +135,7 @@ export class ReportsService {
     }
 
     const existing = await tx.report.findFirst({
-      where: { ...targetWhere(target.type, target.targetId), reporterId: me, status: 'OPEN' },
+      where: { ...targetWhere(target.type, target.targetId, target.reportedUserId), reporterId: me, status: 'OPEN' },
       select: { id: true },
     });
     if (existing) return { id: existing.id, created: false };
@@ -246,17 +251,17 @@ export class ReportsService {
           count(*)::int AS "reports", count(DISTINCT r."reporterId")::int AS "reporters",
           min(r."createdAt") AS "firstAt", max(r."createdAt") AS "lastAt",
           (array_agg(r."resolvedById"))[1] AS "resolvedById", (array_agg(r."resolution"))[1] AS "resolution",
-          (array_agg(r."reportedUserId" ORDER BY r."createdAt" DESC))[1] AS "personId",
+          r."reportedUserId" AS "personId",
           (array_agg(r."listingId"))[1] AS "listingId",
           array_agg(r."reason"::text ORDER BY r."createdAt") AS "reasons"
         ${from}
         WHERE r."status" = ${q.status}::"ReportStatus" ${filter}
-        GROUP BY 1, 2, 3
+        GROUP BY 1, 2, 3, r."reportedUserId"
         ORDER BY ${order}
         LIMIT ${REPORT_CASES_PAGE_SIZE} OFFSET ${(q.page - 1) * REPORT_CASES_PAGE_SIZE}`,
       this.prisma.$queryRaw<{ status: ReportStatus; cases: number }[]>`
         SELECT r."status", count(DISTINCT (r."targetType", COALESCE(r."reviewId", r."conversationId", r."listingId"),
-          COALESCE(r."resolvedAt", 'epoch'::timestamp)))::int AS "cases"
+          COALESCE(r."resolvedAt", 'epoch'::timestamp), r."reportedUserId"))::int AS "cases"
         ${from}
         WHERE true ${filter}
         GROUP BY 1`,
@@ -312,9 +317,9 @@ export class ReportsService {
     return { items, total: counts[q.status], page: q.page, pageSize: REPORT_CASES_PAGE_SIZE, counts };
   }
 
-  async detail(viewer: AuthUser, type: ReportTarget, targetId: string): Promise<ReportCaseDetail> {
+  async detail(viewer: AuthUser, type: ReportTarget, targetId: string, personParam?: string): Promise<ReportCaseDetail> {
     const reports = await this.prisma.report.findMany({
-      where: targetWhere(type, targetId),
+      where: targetWhere(type, targetId, personParam),
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       select: {
         id: true,
@@ -326,6 +331,7 @@ export class ReportsService {
         createdAt: true,
         listingId: true,
         reportedUserId: true,
+        reporterId: true,
         reporter: { select: PERSON_SELECT },
         resolvedBy: { select: { firstName: true, lastName: true } },
       },
@@ -405,7 +411,11 @@ export class ReportsService {
       b.reports.push(entry(r));
     }
 
-    const own = personId === viewer.id;
+    // Kendisi hakkında, kendi açık şikâyeti olan ya da tarafı olduğu konuşmadaki vakaya karar veremez (çıkar çatışması)
+    const own =
+      personId === viewer.id ||
+      open.some((r) => r.reporterId === viewer.id) ||
+      (conversation !== null && (conversation.buyer.id === viewer.id || conversation.seller.id === viewer.id));
     const version =
       type === 'LISTING' ? listing.updatedAt : type === 'REVIEW' ? (review!.editedAt ?? review!.createdAt) : last.createdAt;
     let actionBlock: ReportCaseDetail['actionBlock'] = null;
@@ -490,25 +500,39 @@ export class ReportsService {
    * ilgili servisin kendi kuralıyla kaldırılır / hesap askıya alınır (aynı işlemde; o servis hedefin bütün açık şikâyetlerini
    * "işlem yapıldı" olarak kapatır: içerik kalktıktan sonra açık kalan şikâyetin anlamı yok).
    */
-  async decide(viewer: AuthUser, type: ReportTarget, targetId: string, input: ReportDecisionInput): Promise<ReportCaseDetail> {
+  async decide(
+    viewer: AuthUser,
+    type: ReportTarget,
+    targetId: string,
+    input: ReportDecisionInput,
+    personParam?: string,
+  ): Promise<ReportCaseDetail> {
     await this.prisma.$transaction(async (tx) => {
-      const where = targetWhere(type, targetId);
+      const where = targetWhere(type, targetId, personParam);
       const lockCol =
         type === 'LISTING' ? Prisma.sql`"listingId"` : type === 'REVIEW' ? Prisma.sql`"reviewId"` : Prisma.sql`"conversationId"`;
       await tx.$queryRaw`SELECT 1 FROM "Report" WHERE ${lockCol} = ${targetId}::uuid AND "targetType" = ${type}::"ReportTarget"
-        AND "status" = 'OPEN' FOR UPDATE`;
+        AND "status" = 'OPEN' ${type === 'CONVERSATION' ? Prisma.sql`AND "reportedUserId" = ${personParam}::uuid` : Prisma.empty} FOR UPDATE`;
       const open = await tx.report.findMany({
         where: { ...where, status: 'OPEN' },
-        select: { id: true, createdAt: true, listingId: true, reportedUserId: true },
+        select: { id: true, createdAt: true, listingId: true, reportedUserId: true, reporterId: true },
       });
       if (!open.length) {
         const any = await tx.report.count({ where, take: 1 });
         if (!any) throw caseNotFound();
         throw new ApiException(409, 'REPORT_RESOLVED', 'Bu şikâyetler az önce karara bağlandı. Sayfayı yenileyin.');
       }
+      // Vakanın kişisi tektir (konuşmada adresteki kişi, ötekilerde sahibi / yazarı); çıkar çatışmasında karar yok
       const personId = open[0]!.reportedUserId;
       if (personId === viewer.id) {
         throw new ApiException(403, 'OWN_REPORT', 'Kendi hakkınızdaki şikâyete karar veremezsiniz; başka bir yetkili incelemeli');
+      }
+      if (open.some((r) => r.reporterId === viewer.id)) {
+        throw new ApiException(403, 'OWN_REPORT', 'Kendi şikâyet ettiğiniz vakaya karar veremezsiniz; başka bir yetkili incelemeli');
+      }
+      if (type === 'CONVERSATION') {
+        const party = await tx.conversation.count({ where: { id: targetId, OR: [{ buyerId: viewer.id }, { sellerId: viewer.id }] } });
+        if (party) throw new ApiException(403, 'OWN_REPORT', 'Tarafı olduğunuz konuşmaya karar veremezsiniz; başka bir yetkili incelemeli');
       }
       const upTo = new Date(input.upTo);
       const seen = open.filter((r) => r.createdAt.getTime() <= upTo.getTime());
@@ -558,6 +582,6 @@ export class ReportsService {
         },
       });
     });
-    return this.detail(viewer, type, targetId);
+    return this.detail(viewer, type, targetId, personParam);
   }
 }

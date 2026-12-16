@@ -236,11 +236,16 @@ export class ReviewsService {
     }
   }
 
-  /** Yazarı kendi değerlendirmesini siler (ürünü yeniden değerlendirebilir). Kaldırılmış değerlendirme silinemez (409). */
+  /** Yazarı kendi değerlendirmesini siler (ürünü yeniden değerlendirebilir). Kaldırılmış ya da açık şikâyeti olan değerlendirme silinemez (409). */
   async delete(user: AuthUser, id: string): Promise<void> {
     const photos = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT 1 FROM "Review" WHERE "id" = ${id}::uuid FOR UPDATE`;
       const r = await this.ownReview(tx, user, id);
+      // Açık şikâyeti olan değerlendirme silinemez: silme şikâyet kayıtlarını da götürürdü (yabancı anahtar), yetkili göremezdi
+      //. Karar verilince (kapatma) silinebilir; kaldırılan zaten silinemez.
+      if (await tx.report.count({ where: { reviewId: id, status: 'OPEN' } })) {
+        throw new ApiException(409, 'REVIEW_UNDER_REVIEW', 'Bu değerlendirme şu an inceleniyor; inceleme bitince silebilirsiniz.');
+      }
       await tx.review.delete({ where: { id } });
       return r.photos;
     });
@@ -301,12 +306,17 @@ export class ReviewsService {
         reply: true,
         itemTitle: true,
         authorId: true,
+        sellerId: true,
         listing: { select: { number: true } },
         author: { select: { firstName: true, lastName: true } },
         _count: { select: { photos: true } },
       },
     });
     if (!r) throw notFound();
+    // Kendi sattığı ürünün değerlendirmesini kaldıramaz (ilan kararındaki OWN_LISTING kuralı gibi)
+    if (r.sellerId === staff.id) {
+      throw new ApiException(403, 'OWN_LISTING', 'Kendi ürününüzün değerlendirmesini kaldıramazsınız; başka bir yetkili incelemeli');
+    }
     if (version !== undefined && (r.editedAt ?? r.createdAt).getTime() !== new Date(version).getTime()) {
       throw new ApiException(409, 'REVIEW_CHANGED', 'Değerlendirme siz bakarken değişti. Sayfayı yenileyip yeniden bakın.');
     }

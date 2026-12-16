@@ -3,6 +3,7 @@ import { Throttle } from '@nestjs/throttler';
 import {
   createReportSchema,
   reportCasesQuerySchema,
+  reportCaseQuerySchema,
   reportDecisionSchema,
   reportTargetIdSchema,
   reportTargetSlugSchema,
@@ -10,6 +11,7 @@ import {
   type CreateReportResult,
   type MyOpenReports,
   type ReportCaseDetail,
+  type ReportCaseQuery,
   type ReportCasesPage,
   type ReportCasesQuery,
   type ReportDecisionInput,
@@ -54,15 +56,16 @@ export class AdminReportsController {
     return this.reports.list(query);
   }
 
-  /** GET /admin/reports/ilan|degerlendirme|mesaj/:id */
+  /** GET /admin/reports/ilan|degerlendirme|mesaj/:id (konuşmada ?kisi=<şikâyet edilen>) */
   @Header('Cache-Control', 'private, no-store')
   @Get(':type/:id')
   detail(
     @CurrentUser() viewer: AuthUser,
     @Param('type', { schema: reportTargetSlugSchema }) type: ReportTarget,
     @Param('id', { schema: reportTargetIdSchema }) id: string,
+    @Query({ schema: reportCaseQuerySchema }) query: ReportCaseQuery,
   ): Promise<ReportCaseDetail> {
-    return this.reports.detail(viewer, type, id);
+    return this.reports.detail(viewer, type, id, query.kisi);
   }
 
   /** POST /admin/reports/:type/:id/decision { decision: CLOSE | ACTION, reason, upTo, version } */
@@ -72,8 +75,9 @@ export class AdminReportsController {
     @CurrentUser() viewer: AuthUser,
     @Param('type', { schema: reportTargetSlugSchema }) type: ReportTarget,
     @Param('id', { schema: reportTargetIdSchema }) id: string,
+    @Query({ schema: reportCaseQuerySchema }) query: ReportCaseQuery,
     @Body({ schema: reportDecisionSchema }) body: ReportDecisionInput,
   ): Promise<ReportCaseDetail> {
-    return this.reports.decide(viewer, type, id, body);
+    return this.reports.decide(viewer, type, id, body, query.kisi);
   }
 }

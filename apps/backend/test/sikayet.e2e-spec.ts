@@ -171,10 +171,14 @@ describe('Karar #89 · Şikâyetler (e2e)', () => {
   const reportListing = (who: string, listingNo: number, reason = 'FRAUD', description?: string) =>
     report(who, { type: 'LISTING', listingNo, reason, ...(description && { description }) });
   const cases = async (who: string, query = '') => (await as(who).get(`/api/v1/admin/reports${query}`).expect(200)).body as ReportCasesPage;
-  const detail = async (who: string, slug: string, id: string) =>
-    (await as(who).get(`/api/v1/admin/reports/${slug}/${id}`).expect(200)).body as ReportCaseDetail;
+  /** Konuşma vakası kişi kişidir: `?kisi=` (karar #89) */
+  const kisi = (person?: string) => (person ? `?kisi=${person}` : '');
+  const detail = async (who: string, slug: string, id: string, person?: string) =>
+    (await as(who).get(`/api/v1/admin/reports/${slug}/${id}${kisi(person)}`).expect(200)).body as ReportCaseDetail;
   const decide = (who: string, slug: string, id: string, c: ReportCaseDetail, decision: 'CLOSE' | 'ACTION', reason = 'İncelendi, karar verildi.') =>
-    as(who).post(`/api/v1/admin/reports/${slug}/${id}/decision`).send({ decision, reason, upTo: c.upTo, version: c.version });
+    as(who)
+      .post(`/api/v1/admin/reports/${slug}/${id}/decision${kisi(c.type === 'CONVERSATION' ? c.person.id : undefined)}`)
+      .send({ decision, reason, upTo: c.upTo, version: c.version });
   const openReports = async (who: string) => (await as(who).get('/api/v1/my/reports/open').expect(200)).body as MyOpenReports;
 
   it('1. şikâyet tek kayıt açar; tekrarı (aynı anda da) yeni kayıt açmaz; kendi ilanı 400, yayında olmayan 404, misafir 401', async () => {
@@ -371,6 +375,20 @@ describe('Karar #89 · Şikâyetler (e2e)', () => {
     await report('baska', { type: 'REVIEW', reviewId, reason: 'SPAM' }).expect(404);
   });
 
+  it('5b. açık şikâyeti olan değerlendirme yazarınca silinemez (şikâyet kaybolmaz); kapatılınca silinir', async () => {
+    const l = await listing();
+    const reviewId = await deliveredReview('alici2', l.number);
+    await report('baska', { type: 'REVIEW', reviewId, reason: 'SPAM' }).expect(200);
+    await as('alici2')
+      .delete(`/api/v1/my/reviews/${reviewId}`)
+      .expect(409)
+      .expect((r) => expect(r.body.code).toBe('REVIEW_UNDER_REVIEW'));
+    expect(await prisma.report.count({ where: { reviewId, status: 'OPEN' } })).toBe(1);
+    const c = await detail('moderator', 'degerlendirme', reviewId);
+    await decide('moderator', 'degerlendirme', reviewId, c, 'CLOSE').expect(200);
+    await as('alici2').delete(`/api/v1/my/reviews/${reviewId}`).expect(204);
+  });
+
   it('6. konuşma: yalnız taraflar; karşı taraf yazmadıysa 409; engelle birlikte; askı yalnız yönetici; yazışma şikâyet anına kadar', async () => {
     const l = await listing();
     const conv = ((await as('alici').post('/api/v1/my/conversations').send({ listingNo: l.number, body: 'Merhaba, satışta mı?', clientMessageId: randomUUID() }).expect(200))
@@ -390,7 +408,7 @@ describe('Karar #89 · Şikâyetler (e2e)', () => {
     await new Promise((r) => setTimeout(r, 5));
     await prisma.message.create({ data: { conversationId: conv, senderId: userId.alici, body: 'Şikâyetten sonra yazıldı', clientMessageId: randomUUID() } });
 
-    const c = await detail('moderator', 'mesaj', conv);
+    const c = await detail('moderator', 'mesaj', conv, userId.satici);
     expect(c.actionBlock).toBe('ROLE');
     expect(c.person.id).toBe(userId.satici);
     expect(c.conversation?.messages.map((m) => m.body)).toEqual(['Merhaba, satışta mı?', 'Kapora olarak IBAN’a 500 TL atın.']);
@@ -398,7 +416,7 @@ describe('Karar #89 · Şikâyetler (e2e)', () => {
       .expect(403)
       .expect((r) => expect(r.body.code).toBe('FORBIDDEN_ACTION'));
 
-    const a = await detail('yonetici', 'mesaj', conv);
+    const a = await detail('yonetici', 'mesaj', conv, userId.satici);
     expect(a.actionBlock).toBeNull();
     await decide('yonetici', 'mesaj', conv, a, 'ACTION', 'Site dışında ödeme istedi.').expect(200);
     expect((await prisma.user.findUniqueOrThrow({ where: { id: userId.satici } })).status).toBe('SUSPENDED');
@@ -409,6 +427,41 @@ describe('Karar #89 · Şikâyetler (e2e)', () => {
       await request(app.getHttpServer()).post('/api/v1/auth/login').set('X-Forwarded-For', `10.89.2.${++ipSeq % 250}`).send({ email: testEmail('satici'), password: PASSWORD }),
     );
     await prisma.block.deleteMany({ where: { blockerId: userId.alici } });
+  });
+
+  it('6b. konuşmada iki taraf birbirini şikâyet ederse iki ayrı vaka; tarafı olan yetkili karar veremez; kişisiz adres 400', async () => {
+    // Moderatör satıcı, alıcı ona yazar; iki taraf birbirini şikâyet eder
+    const l = await listing('moderator');
+    const conv = ((await as('alici2').post('/api/v1/my/conversations').send({ listingNo: l.number, body: 'Merhaba, son fiyat?', clientMessageId: randomUUID() }).expect(200))
+      .body as StartConversationResult).conversationId;
+    await as('moderator').post(`/api/v1/my/conversations/${conv}/messages`).send({ body: 'Ödemeyi elden yapalım.', clientMessageId: randomUUID() }).expect(200);
+    await report('moderator', { type: 'CONVERSATION', conversationId: conv, reason: 'HARASSMENT' }).expect(200);
+    await report('alici2', { type: 'CONVERSATION', conversationId: conv, reason: 'OFF_PLATFORM' }).expect(200);
+
+    const page = await cases('yonetici', '?type=CONVERSATION');
+    const mine = page.items.filter((c) => c.targetId === conv);
+    expect(mine.map((c) => c.subject.person.id).sort()).toEqual([userId.alici2, userId.moderator].sort());
+    for (const c of mine) expect(c.reports).toBe(1);
+
+    // Moderatör ne kendi hakkındakine ne de kendi şikâyet ettiğine karar verebilir (tarafı olduğu konuşma)
+    for (const person of [userId.moderator, userId.alici2]) {
+      const c = await detail('moderator', 'mesaj', conv, person);
+      expect(c.person.id).toBe(person);
+      expect(c.canDecide).toBe(false);
+      expect(c.actionBlock).toBe('OWN');
+      await decide('moderator', 'mesaj', conv, c, 'CLOSE')
+        .expect(403)
+        .expect((r) => expect(r.body.code).toBe('OWN_REPORT'));
+    }
+    // Yönetici yalnız alıcı hakkındaki vakayı kapatır; moderatör hakkındaki açık kalır
+    const aboutBuyer = await detail('yonetici', 'mesaj', conv, userId.alici2);
+    await decide('yonetici', 'mesaj', conv, aboutBuyer, 'CLOSE').expect(200);
+    expect(await prisma.report.findFirstOrThrow({ where: { conversationId: conv, reportedUserId: userId.moderator } })).toMatchObject({ status: 'OPEN' });
+    expect(await prisma.report.findFirstOrThrow({ where: { conversationId: conv, reportedUserId: userId.alici2 } })).toMatchObject({ status: 'CLOSED' });
+
+    await as('yonetici').get(`/api/v1/admin/reports/mesaj/${conv}`).expect(400);
+    await as('yonetici').get(`/api/v1/admin/reports/mesaj/${conv}?kisi=abc`).expect(400);
+    await as('yonetici').get(`/api/v1/admin/reports/mesaj/${conv}?kisi=${randomUUID()}`).expect(404);
   });
 
   it('7. içerik başka yoldan kalkınca şikâyetler kendiliğinden kapanır', async () => {

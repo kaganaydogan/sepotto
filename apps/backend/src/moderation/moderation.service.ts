@@ -33,7 +33,7 @@ import { CATEGORY_WRITE_LOCK } from '../categories/categories.service.js';
 import { photoUrl } from '../listings/listings.service.js';
 import { isCategoryOpen } from '../listings/listing-visibility.js';
 import { AUTO_RESOLUTIONS, resolveOpenReports } from '../reports/report-closing.js';
-import { notify, notifyMany } from '../notifications/notify.js';
+import { notify, notifyPriceDrop } from '../notifications/notify.js';
 
 /** Moderatör kararında ilan sahibine giden bildirim */
 const OWNER_NOTIFICATION = {
@@ -463,12 +463,7 @@ export class ModerationService {
     // Karar #90: sahibine bildirim (gerekçe bildirimde yok, İlanlarım'da); yeniden onayda fiyat düştüyse favoriye ekleyenlere
     await notify(tx, { userId: l.ownerId, type: OWNER_NOTIFICATION[action], subject: l.title, targetId: id, at: now }, viewer.id);
     if (action === 'APPROVE' && l.price && l.publishedPrice && l.price.lessThan(l.publishedPrice)) {
-      const fans = await tx.favorite.findMany({ where: { listingId: id, userId: { not: l.ownerId } }, select: { userId: true } });
-      await notifyMany(
-        tx,
-        fans.map((f) => ({ userId: f.userId, type: 'PRICE_DROPPED' as const, subject: l.title, targetId: id, at: now })),
-        viewer.id,
-      );
+      await notifyPriceDrop(tx, { id, ownerId: l.ownerId, title: l.title }, viewer.id, now);
     }
   }
 }

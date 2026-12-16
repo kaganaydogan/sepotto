@@ -27,7 +27,7 @@ const ACTION_DONE: Record<ReportTarget, string> = {
   CONVERSATION: 'Hesap askıya alındı.',
 }
 const BLOCK_TEXT: Record<NonNullable<ReportCaseDetail['actionBlock']>, string> = {
-  OWN: 'Kendi hakkınızdaki şikâyet.',
+  OWN: 'Bu vakayla ilginiz var.',
   ROLE: 'Hesabı yalnız Sistem Yöneticisi askıya alabilir.',
   STATE: 'İçerik zaten yayında değil ya da hesap askıda.',
 }
@@ -59,7 +59,7 @@ export function CaseDecision({ c, onDecided }: { c: ReportCaseDetail; onDecided?
   const [shown, setShown] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const mutation = useReportDecision(c)
-  const refresh = useRefreshReportCase(c.type, c.targetId)
+  const refresh = useRefreshReportCase(c.type, c.targetId, c.person.id)
   const uid = useId()
   const busy = mutation.isPending
   const trimmed = reason.trim()

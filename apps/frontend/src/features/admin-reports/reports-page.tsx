@@ -211,7 +211,7 @@ function CaseList({ items, listSearch }: { items: ReportCaseItem[]; listSearch: 
             return (
               <li key={`${c.type}:${c.targetId}:${c.resolvedAt ?? ''}`}>
                 <Link
-                  to={caseHref(c.type, c.targetId)}
+                  to={caseHref(c.type, c.targetId, c.subject.person.id)}
                   state={state}
                   data-row
                   className={cn(
