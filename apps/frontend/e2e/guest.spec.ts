@@ -20,7 +20,8 @@ test('misafir üst menüsü: bildirim ve mesaj yok; profil simgesinde Giriş Yap
   await page.goto('/ilanlar?min=100')
   await expect(guestMenu(page)).toBeVisible()
   const banner = page.getByRole('banner')
-  for (const name of ['Bildirimler', 'Mesajlarım']) await expect(banner.getByRole('button', { name: new RegExp(`^${name}`) })).toHaveCount(0)
+  await expect(banner.getByRole('button', { name: /^Bildirimler/ })).toHaveCount(0)
+  await expect(banner.getByRole('link', { name: /^Mesajlar/ })).toHaveCount(0)
   // Sepetim gerçek bağlantı: misafire sayfanın içinde giriş formu gösterir
   await expect(banner.getByRole('link', { name: 'Sepetim' })).toHaveAttribute('href', '/sepetim')
   // Favorilerim gerçek bağlantı; misafiri girişe götürür, girişten sonra listeye döner

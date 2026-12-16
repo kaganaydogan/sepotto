@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router'
 import {
   CARRIERS,
   MY_ORDER_TABS,
+  ORDER_MESSAGE_DAYS,
   ORDER_PERIODS,
   isShipLate,
   type BuyerPackageView,
@@ -10,6 +11,7 @@ import {
   type MyOrderListItem,
   type MyOrderTab,
   type OrderPeriod,
+  type PackageStatus,
 } from '@sepotto/shared'
 import { cn } from '@/lib/utils'
 import { useMyOrders } from './queries'
@@ -227,9 +229,27 @@ export function BuyerPackage({
             İade iste
           </button>
         )}
+        {canMessageSeller(p, now) && (
+          <Link to={`/mesajlar/ilan/${p.items[0].listingNo}`} className={BTN_LINE}>
+            Satıcıya yaz
+          </Link>
+        )}
       </div>
     </div>
   )
+}
+
+const OPEN_PACKAGE: PackageStatus[] = ['PLACED', 'PREPARING', 'SHIPPED', 'RETURN_REQUESTED']
+
+/**
+ * Siparişten "Satıcıya yaz" (karar #88): paket sürüyorsa ya da sipariş son `ORDER_MESSAGE_DAYS` günde verildiyse (ilan satıştan
+ * kalkmış olsa da yazılabilir; kuralı sunucu da uygular). Konuşma paketteki ilk ürünün ilanına bağlanır.
+ */
+function canMessageSeller(p: BuyerPackageView, now: Date): boolean {
+  if (p.items.length === 0) return false
+  if (OPEN_PACKAGE.includes(p.status)) return true
+  const placed = p.events[0]?.at
+  return !!placed && now.getTime() - Date.parse(placed) < ORDER_MESSAGE_DAYS * 86_400_000
 }
 
 function ListSkeleton() {

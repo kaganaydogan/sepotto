@@ -628,6 +628,12 @@ model Conversation {
   lastMessageAt DateTime @default(now())
   createdAt     DateTime @default(now())
 
+  // Karar #88: "Konuşmayı sil" yalnız silenin ekranından kaldırır; bu andan önceki mesajlar ona gösterilmez, yeni mesajla konuşma geri gelir.
+  // Migration'daki CHECK'ler: alıcı ile satıcı aynı kişi olamaz (Conversation_parties); mesaj 1–1000 karakter (Message_body);
+  // kişi kendini engelleyemez (Block_not_self). Okunmamış mesajlar için kısmi indeks (Message_unread_idx).
+  buyerClearedAt  DateTime?
+  sellerClearedAt DateTime?
+
   listing  Listing   @relation(fields: [listingId], references: [id])
   buyer    User      @relation("Buyer", fields: [buyerId], references: [id])
   seller   User      @relation("Seller", fields: [sellerId], references: [id])

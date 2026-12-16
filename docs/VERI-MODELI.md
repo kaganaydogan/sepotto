@@ -209,6 +209,10 @@ ilişkileri yoktur; kim ve hangi kayıt bilgisi kimlik olarak saklanır.
 | İlan silinince favorileri hızlı bulunur | `Favorite (listingId)` indeksi (migration `favori_ekleme_ani`) |
 | Aynı ilan + aynı iki kişi = tek konuşma | `Conversation (listingId, buyerId)` benzersiz |
 | Mesaj çift gönderilmez | `Message (conversationId, senderId, clientMessageId)` benzersiz |
+| Kendi ilanına konuşma açılmaz, kişi kendini engelleyemez, mesaj 1–1000 karakter (#88) | `Conversation_parties`, `Block_not_self`, `Message_body` CHECK (migration `mesajlar`) |
+| Konuşmayı silen yalnız kendi ekranından siler; yeni mesajla geri gelir (#88) | `Conversation.buyerClearedAt` / `sellerClearedAt`: o andan önceki mesajlar ona gösterilmez |
+| Okunmamış sayısı hızlı (#88) | Kısmi indeks `Message_unread_idx (conversationId, senderId) WHERE readAt IS NULL` |
+| Gönderim kilit kurallarını atlatamaz; günlük yeni konuşma sınırı aşılamaz (#88) | Gönderim konuşma satırını, yeni konuşma kullanıcı satırını kilitler (`FOR UPDATE`); engel, askı ve ilanın durumu kilitten sonra okunur |
 | Aynı kişinin aynı ilana tek açık şikâyeti | Kısmi benzersiz indeks `WHERE status = 'OPEN'` |
 | Pasif kategori silinmez, eski ilanlar korunur | `Category.isActive` |
 | Silinen ilan fiziksel olarak silinmez | `Listing.status = DELETED` |

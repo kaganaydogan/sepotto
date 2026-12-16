@@ -11,6 +11,7 @@ import { CartDrawer } from '@/features/cart/cart-drawer'
  * `plain: true`: zemin ana sayfadaki gibi beyaz (genişlik değişmez); ana sayfanın diliyle yenilenen sayfalar.
  * `focus: true`: odak ekranı (İlan Ver): üst menü, alt bilgi ve alt çubuk yok; sayfa kendi sade şeridini çizer
  *   (logo, kurallar, geri dönüş). Ödeme sayfalarındaki gibi kullanıcının dikkati yalnız işte kalır.
+ * `app: true`: ekranı dolduran uygulama sayfası (Mesajlar, karar #88): sayfa kaymaz, alt bilgi yok; içerik kendi yüksekliğini çizer.
  */
 interface RouteHandle {
   fullBleed?: boolean
@@ -18,6 +19,7 @@ interface RouteHandle {
   bottomNav?: boolean
   plain?: boolean
   focus?: boolean
+  app?: boolean
 }
 
 /** Sitenin ortak iskeleti: üst menü (kategoriler ve arama içinde) + içerik + alt bilgi.
@@ -31,6 +33,7 @@ export function AppLayout() {
       wide={handles.some((h) => h?.wide)}
       plain={handles.some((h) => h?.plain)}
       bottomNav={!handles.some((h) => h?.bottomNav === false)}
+      app={handles.some((h) => h?.app)}
     >
       <Outlet />
     </AppFrame>
@@ -44,6 +47,7 @@ export function AppFrame({
   wide = false,
   bottomNav = true,
   plain = false,
+  app = false,
 }: RouteHandle & { children: React.ReactNode }) {
   return (
     <div
@@ -67,13 +71,14 @@ export function AppFrame({
         className={cn(
           // Büyük alt bilgi açılışta ekranda görünmez (karar #76): içerik en az bir ekran boyu (min-h-svh). Yoksa liste
           // yüklenince alt bilgi aşağı itilir, sayfa zıplar (CLS).
-          'min-h-svh flex-1 outline-none',
-          !fullBleed && 'mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-10',
+          'flex-1 outline-none',
+          !app && 'min-h-svh',
+          !fullBleed && !app && 'mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-10',
         )}
       >
         {children}
       </main>
-      <SiteFooter wide={wide} />
+      {!app && <SiteFooter wide={wide} />}
       {/* Sepete eklenince açılan panel (karar #83): sitede tek yerde kurulur */}
       <CartDrawer />
     </div>

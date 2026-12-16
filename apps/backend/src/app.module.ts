@@ -16,6 +16,7 @@ import { StaffInboxModule } from './staff-inbox/staff-inbox.module.js';
 import { FavoritesModule } from './favorites/favorites.module.js';
 import { QuestionsModule } from './questions/questions.module.js';
 import { ReviewsModule } from './reviews/reviews.module.js';
+import { MessagesModule } from './messages/messages.module.js';
 import { CartModule } from './cart/cart.module.js';
 import { AddressesModule } from './addresses/addresses.module.js';
 import { OrdersModule } from './orders/orders.module.js';
@@ -41,6 +42,7 @@ export const DEFAULT_THROTTLE = { ttl: 60_000, limit: 120 };
     FavoritesModule,
     QuestionsModule,
     ReviewsModule,
+    MessagesModule,
     CartModule,
     AddressesModule,
     OrdersModule,

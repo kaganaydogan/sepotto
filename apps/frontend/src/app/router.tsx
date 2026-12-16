@@ -155,6 +155,22 @@ export const router = createBrowserRouter([
                 lazy: () => import('@/features/favorites/favorites-page').then((m) => ({ Component: m.FavoritesPage })),
               },
               {
+                // Mesajlar (karar #88): liste, konuşma, ilandan ilk mesaj. Ekranı dolduran gelen kutusu (alt bilgi yok)
+                path: '/mesajlar',
+                handle: { app: true },
+                lazy: () => import('@/features/messages/messages-page').then((m) => ({ Component: m.MessagesPage })),
+              },
+              {
+                path: '/mesajlar/:id',
+                handle: { app: true },
+                lazy: () => import('@/features/messages/messages-page').then((m) => ({ Component: m.MessagesPage })),
+              },
+              {
+                path: '/mesajlar/ilan/:no',
+                handle: { app: true },
+                lazy: () => import('@/features/messages/messages-page').then((m) => ({ Component: m.MessagesPage })),
+              },
+              {
                 // Siparişlerim (karar #86): ?sekme=devam&donem=6ay&q=&sayfa=2
                 path: '/siparislerim',
                 lazy: () => import('@/features/orders/my-orders-page').then((m) => ({ Component: m.MyOrdersPage })),

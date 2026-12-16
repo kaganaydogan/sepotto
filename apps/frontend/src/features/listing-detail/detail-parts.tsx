@@ -7,6 +7,7 @@ import {
   FlagIcon,
   LinkIcon,
   MapPinIcon,
+  MessageCircleIcon,
   PackageIcon,
   PencilIcon,
   PhoneIcon,
@@ -192,8 +193,8 @@ function StockLine({ stock }: { stock: number }) {
 
 /**
  * Eylemler. Başkasının ilanında ana eylem "Sepete ekle" (karar #83: stok 2+ ise adet; `features/cart/add-to-cart.tsx`), yanında favori
- * düğmesi. Mesaj ve şikâyet sonra açılır, tek satırda söylenir (pasif düğme yığını sayfayı
- * yarım gösterir). Tükenen ilanda ana eylem "Benzer ilanları gör": alıcı sayfadan boş dönmez; favori yine eklenebilir
+ * düğmesi, altında "Satıcıya yaz" (karar #88; tükenen ilanda da). Şikâyet sonra açılır, tek satırda
+ * söylenir (pasif düğme yığını sayfayı yarım gösterir). Tükenen ilanda ana eylem "Benzer ilanları gör": alıcı sayfadan boş dönmez; favori yine eklenebilir
  * (satıcı stok eklerse ilan geri gelir).
  * Kendi ilanında: Düzenle ve stok (İlanlarım'da değişir, yeniden onaya düşmez, karar #69); favori düğmesi yok.
  */
@@ -236,8 +237,9 @@ export function ListingActions({ listing: l, soonId }: { listing: ListingDetail;
         <AddToCart listing={l}>
           <FavoriteButton number={l.number} title={l.title} variant="labeled" className={l.stock > 1 ? 'w-12 px-0 [&>span]:sr-only' : undefined} />
         </AddToCart>
+        <MessageSellerButton number={l.number} />
         <p id={soonId} className="text-[0.8125rem] text-muted-foreground">
-          Satıcıya mesaj ve şikâyet çok yakında açılıyor.
+          Şikâyet çok yakında açılıyor.
         </p>
       </div>
     )
@@ -263,10 +265,23 @@ export function ListingActions({ listing: l, soonId }: { listing: ListingDetail;
         ) : null}
         <FavoriteButton number={l.number} title={l.title} variant="labeled" />
       </div>
+      <MessageSellerButton number={l.number} />
       <p id={soonId} className="text-[0.8125rem] text-muted-foreground">
-        Satıcıya mesaj ve şikâyet çok yakında açılıyor.
+        Şikâyet çok yakında açılıyor.
       </p>
     </div>
+  )
+}
+
+/** "Satıcıya yaz" (karar #88): bu ilan için konuşma varsa onu, yoksa ilk mesaj ekranını açar; misafir önce girişe */
+function MessageSellerButton({ number }: { number: number }) {
+  return (
+    <Button asChild variant="outline" size="lg" className="h-12 w-full bg-card text-[0.94rem]">
+      <Link to={`/mesajlar/ilan/${number}`}>
+        <MessageCircleIcon aria-hidden />
+        Satıcıya yaz
+      </Link>
+    </Button>
   )
 }
 
