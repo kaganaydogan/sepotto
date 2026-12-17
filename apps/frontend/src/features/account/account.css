@@ -1,0 +1,112 @@
+/*
+ * Karar #91 · Hesabım. Bant İlan Ara'daki vitrin bandıyla aynı (karar #71): açık nane → krem; geniş ekranda üst menü kapsülünün
+ * arkasından başlar (ana sayfa vitrini gibi). Hareketler yalnız transform / opacity; reduced-motion'a bakmaz (karar #60).
+ */
+.account-band {
+  position: relative;
+  isolation: isolate;
+  background: linear-gradient(100deg, var(--showcase-from) 0%, var(--showcase-mid) 55%, var(--showcase-to) 100%);
+  border-bottom: 1px solid color-mix(in oklch, var(--primary) 11%, transparent);
+}
+@media (min-width: 64rem) {
+  .account-band {
+    margin-top: calc(-1 * var(--header-space));
+    padding-top: var(--header-space);
+  }
+}
+
+/* Bölüm sekmeleri: seçili sekmenin beyaz kapsülü sayfa değişince eski yerinden kayar */
+.account-tabs {
+  position: relative;
+  scrollbar-width: none;
+}
+.account-tabs::-webkit-scrollbar {
+  display: none;
+}
+.account-tab-pill {
+  position: absolute;
+  top: 0;
+  height: 2.5rem;
+  border-radius: 999px;
+  background: var(--card);
+  box-shadow:
+    0 1px 2px color-mix(in oklch, var(--foreground) 10%, transparent),
+    0 0 0 1px color-mix(in oklch, var(--foreground) 6%, transparent);
+  transition:
+    transform 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    width 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+/* İçerik sırayla yükselerek gelir */
+@keyframes account-rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+}
+.account-rise > * {
+  animation: account-rise 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.account-rise > :nth-child(2) {
+  animation-delay: 50ms;
+}
+.account-rise > :nth-child(3) {
+  animation-delay: 100ms;
+}
+.account-rise > :nth-child(4) {
+  animation-delay: 150ms;
+}
+.account-rise > :nth-child(5) {
+  animation-delay: 200ms;
+}
+.account-rise > :nth-child(n + 6) {
+  animation-delay: 250ms;
+}
+
+/* Satır içinde açılan düzenleme ve kayarak çıkan satır */
+.account-open {
+  animation: account-rise 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.account-leaving {
+  opacity: 0;
+  transform: translateX(1rem);
+  transition:
+    opacity 0.25s,
+    transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Sipariş kartındaki ilerleme çizgisi dolar */
+@keyframes account-fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+.account-fill {
+  transform-origin: left;
+  animation: account-fill 1s 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Kart üzerine gelince hafifçe kalkar, ok kayar */
+.account-card {
+  transition:
+    box-shadow 0.2s,
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.2s;
+}
+.account-card:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 14px 28px -16px color-mix(in oklch, var(--foreground) 30%, transparent);
+}
+.account-card .account-chevron {
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.account-card:hover .account-chevron {
+  transform: translateX(3px);
+}
+@media (max-width: 39.99rem) {
+  .account-card:hover {
+    transform: none;
+    box-shadow: none;
+  }
+}

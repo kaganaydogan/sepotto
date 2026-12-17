@@ -1,6 +1,6 @@
-import { Injectable } from '@nestjs/common';
-import type { LoginInput, RegisterRequest, RegisterResponse, SessionUser, UserStatus } from '@sepotto/shared';
-import { LEGAL_VERSION } from '@sepotto/shared';
+import { Injectable, Logger } from '@nestjs/common';
+import type { LoginInput, RegisterRequest, RegisterResponse, ReopenAccountInput, SessionUser, UserStatus } from '@sepotto/shared';
+import { ACCOUNT_DELETION_DAYS, LEGAL_VERSION } from '@sepotto/shared';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ApiException } from '../common/api-exception.js';
@@ -8,23 +8,33 @@ import { dummyPasswordHash, hashPassword, verifyPassword } from './password.js';
 import { EmailVerificationService } from './email-verification.service.js';
 import { LoginAttempts, loginLocked } from './login-attempts.js';
 import { hashToken, newToken, sessionExpiry } from './session.js';
+import { BackgroundJobs } from '../common/background-jobs.js';
+import { Mailer } from '../mail/mailer.js';
+import { deviceLabel, recordEvent, registerDevice } from '../account/device.js';
+import { longDate, webUrl } from '../account/account-mail.js';
 
 /** Şifre doğru ama hesap aktif değil: kullanıcıya ne olduğunu söyle (bekleyen hesap uyarısı). */
 const INACTIVE_ACCOUNT: Record<Exclude<UserStatus, 'ACTIVE'>, [code: string, message: string]> = {
   PENDING: ['ACCOUNT_PENDING', 'E-posta adresiniz henüz doğrulanmadı. Size gönderdiğimiz bağlantıyı açın ya da yeni bağlantı isteyin.'],
   REJECTED: ['ACCOUNT_REJECTED', 'Kaydınız kabul edilmedi. Ayrıntı için yöneticiye başvurun.'],
   SUSPENDED: ['ACCOUNT_SUSPENDED', 'Hesabınız askıya alındı. Ayrıntı için yöneticiye başvurun.'],
+  // Karar #91: dondurulmuş hesap şifreyle açılır; mesajı `frozenError` kurar (silme talebi varsa son günü yazar)
+  FROZEN: ['ACCOUNT_FROZEN', 'Hesabınız dondurulmuş.'],
+  // Silinen hesabın e-postası değiştiği için buraya gelinmez; gelinirse de hesap yokmuş gibi
+  DELETED: ['INVALID_CREDENTIALS', 'E-posta veya şifre hatalı'],
 };
 
 @Injectable()
 export class AuthService {
   /** İsteğe bağlı kısıtlama: yalnız bu alan adlarıyla kayıt (.env → ALLOWED_EMAIL_DOMAINS). Boşsa her e-posta (karar #62). */
   private readonly allowedDomains = parseDomains(process.env.ALLOWED_EMAIL_DOMAINS);
+  private readonly jobs = new BackgroundJobs(new Logger('Auth'));
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly attempts: LoginAttempts,
     private readonly verification: EmailVerificationService,
+    private readonly mailer: Mailer,
   ) {
     // Sahte özet açılışta hazırlansın: ilk "kayıtlı olmayan e-posta" denemesi de diğerleri kadar sürsün
     void dummyPasswordHash();
@@ -104,9 +114,10 @@ export class AuthService {
     }
     this.attempts.reset(input.email);
 
+    if (user.status === 'FROZEN') throw await this.frozenError(user.id);
     if (user.status !== 'ACTIVE') {
       const [code, message] = INACTIVE_ACCOUNT[user.status];
-      throw new ApiException(403, code, message);
+      throw new ApiException(user.status === 'DELETED' ? 401 : 403, code, message);
     }
 
     const { id, email, firstName, lastName, role } = user;
@@ -146,6 +157,104 @@ export class AuthService {
       return true;
     });
     return opened ? { token, expiresAt } : null;
+  }
+
+  /**
+   * Karar #91 · Dondurulmuş hesabı aç: girişteki e-posta ve şifre yeniden gelir. Kilit ve şifre girişteki gibi denetlenir; hesap
+   * DONDURULMUŞ ve şifre aynıyken, satır kilitlenerek ETKİN yapılır, açık silme talebi "vazgeçildi" olur ve oturum açılır.
+   * Hesap zaten etkinse bu bir giriştir.
+   */
+  async reopen(
+    input: ReopenAccountInput,
+    meta: { userAgent?: string; previousToken?: string },
+  ): Promise<{ token: string; expiresAt: Date; user: SessionUser }> {
+    const lockedMs = this.attempts.lockedFor(input.email);
+    if (lockedMs > 0) throw loginLocked(lockedMs);
+    const user = await this.prisma.user.findUnique({ where: { email: input.email } });
+    const passwordOk = await verifyPassword(user?.passwordHash ?? (await dummyPasswordHash()), input.password);
+    if (!user || !passwordOk) {
+      this.attempts.recordFailure(input.email);
+      throw new ApiException(401, 'INVALID_CREDENTIALS', 'E-posta veya şifre hatalı');
+    }
+    this.attempts.reset(input.email);
+    if (user.status === 'ACTIVE') return this.login(input, meta);
+    if (user.status !== 'FROZEN') {
+      const [code, message] = INACTIVE_ACCOUNT[user.status];
+      throw new ApiException(403, code, message);
+    }
+    const device = deviceLabel(meta.userAgent);
+    const reopened = await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.user.updateMany({
+        where: { id: user.id, status: 'FROZEN', passwordHash: user.passwordHash },
+        data: { status: 'ACTIVE', frozenAt: null },
+      });
+      if (count === 0) return false;
+      await tx.accountRequest.updateMany({
+        where: { userId: user.id, type: 'DELETE', status: 'OPEN' },
+        data: { status: 'CANCELLED', resolvedAt: new Date(), note: 'Üye vazgeçti' },
+      });
+      await recordEvent(tx, user.id, 'ACCOUNT_REOPENED', device);
+      return true;
+    });
+    if (!reopened) throw new ApiException(409, 'ACCOUNT_STATE_CHANGED', 'Hesabınızın durumu değişti. Yeniden giriş yapın.');
+    const session = await this.openSession(user.id, meta, user.passwordHash);
+    if (!session) throw new ApiException(401, 'INVALID_CREDENTIALS', 'E-posta veya şifre hatalı');
+    const { id, email, firstName, lastName, role } = user;
+    return { ...session, user: { id, email, firstName, lastName, role } };
+  }
+
+  /**
+   * Karar #91 · Başarılı girişten sonra: cihaz tanınır, hareket yazılır; daha önce tanınan bir cihazı olan hesaba yeni cihazdan
+   * girilmişse e-posta gider (arka planda). Hata girişi bozmaz.
+   */
+  async recordLogin(user: { id: string; email: string; firstName: string }, deviceToken: string, userAgent: string | undefined) {
+    const device = deviceLabel(userAgent);
+    try {
+      const { isNew } = await this.prisma.$transaction(async (tx) => {
+        const r = await registerDevice(tx, user.id, deviceToken);
+        await recordEvent(tx, user.id, r.isNew ? 'NEW_DEVICE_LOGIN' : 'LOGIN', device);
+        return r;
+      });
+      if (!isNew) return;
+      const at = new Date();
+      this.jobs.run(
+        () =>
+          this.mailer.send({
+            to: user.email,
+            subject: 'Hesabınıza yeni bir cihazdan giriş yapıldı',
+            text: [
+              `Merhaba ${user.firstName},`,
+              '',
+              `${longDate(at)} tarihinde hesabınıza yeni bir cihazdan giriş yapıldı:`,
+              device,
+              '',
+              'Bu siz değilseniz o cihazdan çıkış yapın ve şifrenizi değiştirin:',
+              webUrl('/hesabim/guvenlik'),
+            ].join('\n'),
+          }),
+        'Yeni cihaz e-postası gönderilemedi',
+      );
+    } catch {
+      // Hareket kaydı girişin önüne geçmez
+    }
+  }
+
+  /** Arka plandaki e-postaların bitmesini bekler (testler için) */
+  whenIdle(): Promise<void> {
+    return this.jobs.whenIdle();
+  }
+
+  /** Dondurulmuş hesabın giriş yanıtı: silme talebi varsa son günü söyler (yalnız şifre doğruysa çağrılır) */
+  private async frozenError(userId: string): Promise<ApiException> {
+    const request = await this.prisma.accountRequest.findFirst({
+      where: { userId, type: 'DELETE', status: 'OPEN' },
+      select: { createdAt: true },
+    });
+    if (request) {
+      const due = new Date(request.createdAt.getTime() + ACCOUNT_DELETION_DAYS * 24 * 60 * 60 * 1000);
+      return new ApiException(403, 'ACCOUNT_DELETION_PENDING', `Hesabınız ${longDate(due)} tarihinde silinecek. O güne kadar vazgeçebilirsiniz.`);
+    }
+    return new ApiException(403, 'ACCOUNT_FROZEN', 'Hesabınız dondurulmuş. Açtığınızda ilanlarınız yeniden yayına girer.');
   }
 
   /** Çıkış Yap: oturum kaydı silinir; aynı token bir daha kullanılamaz. Oturum yoksa sessizce geçer. */

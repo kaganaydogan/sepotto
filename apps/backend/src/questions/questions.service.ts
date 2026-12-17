@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
+  type MyQuestionsPage,
+  type MyQuestionsQuery,
   OWN_QUESTIONS_LIMIT,
   QUESTION_HOURLY_LIMIT,
   QUESTION_INBOX_LIMIT,
@@ -18,6 +20,7 @@ import type { AuthUser } from '../auth/decorators.js';
 import { PUBLIC_LISTING_WHERE, PUBLIC_VISIBILITY_SELECT, isPubliclyVisible } from '../listings/listing-visibility.js';
 import { PENDING_QUESTION_WHERE, PUBLIC_QUESTION_WHERE } from './question-visibility.js';
 import { notify } from '../notifications/notify.js';
+import { PHOTO_ORDER, photoUrl } from '../listings/listings.service.js';
 
 const AUDIT_TARGET = 'ListingQuestion';
 const STAFF_ROLES = new Set(['MODERATOR', 'ADMIN']);
@@ -45,6 +48,55 @@ const SELLER_QUESTION_SELECT = {
 @Injectable()
 export class QuestionsService {
   constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * Karar #91 · Sorularım: kişinin sorduğu sorular (en yeni önce). Bekleyen ve yayımlanmayan da görünür (yalnız sorana); ilan bugün
+   * herkese açıksa bağlantı verilir. "Cevap bekleyen" sekmesi PENDING olanlar.
+   */
+  async mine(user: AuthUser, query: MyQuestionsQuery): Promise<MyQuestionsPage> {
+    const pageSize = 20;
+    const base = { askerId: user.id } satisfies Prisma.ListingQuestionWhereInput;
+    const where = query.tab === 'waiting' ? { ...base, status: 'PENDING' as const } : base;
+    const [rows, all, waiting] = await Promise.all([
+      this.prisma.listingQuestion.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip: (query.page - 1) * pageSize,
+        take: pageSize,
+        select: {
+          id: true,
+          text: true,
+          status: true,
+          answer: true,
+          answeredAt: true,
+          createdAt: true,
+          listing: { select: { number: true, title: true, ...PUBLIC_VISIBILITY_SELECT, photos: { orderBy: PHOTO_ORDER, take: 1, select: { id: true } } } },
+        },
+      }),
+      this.prisma.listingQuestion.count({ where: base }),
+      this.prisma.listingQuestion.count({ where: { ...base, status: 'PENDING' } }),
+    ]);
+    return {
+      items: rows.map((q) => ({
+        id: q.id,
+        text: q.text,
+        status: q.status,
+        answer: q.status === 'ANSWERED' ? q.answer : null,
+        answeredAt: q.status === 'ANSWERED' ? (q.answeredAt?.toISOString() ?? null) : null,
+        createdAt: q.createdAt.toISOString(),
+        listing: {
+          number: q.listing.number,
+          title: q.listing.title,
+          thumbUrl: q.listing.photos[0] ? photoUrl(q.listing.photos[0].id, 'sm') : null,
+          open: isPubliclyVisible(q.listing),
+        },
+      })),
+      total: query.tab === 'waiting' ? waiting : all,
+      page: query.page,
+      pageSize,
+      counts: { all, waiting },
+    };
+  }
 
   async list(viewer: AuthUser | undefined, number: number, page: number): Promise<ListingQuestions> {
     const listing = await this.prisma.listing.findFirst({

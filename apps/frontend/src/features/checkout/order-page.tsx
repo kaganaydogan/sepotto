@@ -26,7 +26,7 @@ const day = (iso: string): CalendarDay => {
  *  ve sipariş fişi. Sipariş yalnız alıcısına açılır (başkasına "bulunamadı").
  */
 export function OrderPage() {
-  useDocumentTitle('Siparişin alındı')
+  useDocumentTitle('Siparişiniz alındı')
   const { no } = useParams()
   const { data: o, isPending, isError, error, refetch } = useOrder(no)
   useRefreshAfterOrder()
@@ -93,7 +93,7 @@ function Order({ o }: { o: OrderDetail }) {
             </svg>
           </span>
           <h1 tabIndex={-1} className="mt-4 text-[2rem] leading-none font-bold tracking-[-0.045em] outline-none sm:text-[2.6rem]">
-            Siparişin alındı
+            Siparişiniz alındı
           </h1>
           <p className="mt-2.5 text-[1rem] text-foreground/75">
             Teşekkürler{me?.firstName ? ` ${me.firstName}` : ''}. Satıcılar siparişini 3 iş günü içinde kargoya verir.

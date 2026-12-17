@@ -66,7 +66,7 @@ export function AddToCart({ listing: l, children }: { listing: ListingDetail; ch
             </>
           ) : full ? (
             l.stock > 1 ? (
-              'Stoktaki tümü sepetinde'
+              'Stoktaki tümü sepetinizde'
             ) : (
               <>
                 <CheckIcon aria-hidden />
@@ -85,7 +85,7 @@ export function AddToCart({ listing: l, children }: { listing: ListingDetail; ch
       {have > 0 && (
         <p className="flex items-center gap-2 text-sm font-semibold text-success-strong">
           <CheckIcon className="size-4" aria-hidden />
-          Sepetinde {have} adet
+          Sepetinizde {have} adet
           <Link to="/sepetim" className="ml-auto text-primary underline decoration-primary/30 underline-offset-3 hover:decoration-current">
             Sepete git
           </Link>

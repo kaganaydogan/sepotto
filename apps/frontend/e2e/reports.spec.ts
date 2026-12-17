@@ -25,7 +25,7 @@ test.describe('üye şikâyet eder', () => {
 
     // Neden seçmeden gönderilmez; "Diğer"de açıklama zorunlu
     await dialog.getByRole('button', { name: 'Gönder' }).click()
-    await expect(dialog.getByText('Bir neden seç.')).toBeVisible()
+    await expect(dialog.getByText('Bir neden seçin.')).toBeVisible()
     await dialog.getByText('Diğer', { exact: true }).click()
     await dialog.getByRole('button', { name: 'Gönder' }).click()
     await expect(dialog.getByText(/Kısaca anlat/)).toBeVisible()

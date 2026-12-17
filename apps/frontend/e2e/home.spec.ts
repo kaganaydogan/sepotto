@@ -545,10 +545,10 @@ test.describe('aynı sekmede kullanıcı değişince', () => {
     })
   }
 
-  test('Profilim: yanıt anında gelse de öncekinin yazdığı telefon kalmaz', async ({ page, context }) => {
-    await page.goto('/profilim')
-    await page.getByRole('region', { name: 'İletişim bilgileri' }).getByRole('button', { name: 'Düzenle' }).click()
-    const phone = page.getByLabel('Telefon', { exact: true })
+  test('Kişisel bilgiler: yanıt anında gelse de öncekinin yazdığı telefon kalmaz', async ({ page, context }) => {
+    await page.goto('/hesabim/bilgiler')
+    await page.getByRole('button', { name: /: Telefon$/ }).click()
+    const phone = page.getByLabel('Cep telefonu')
     await phone.fill('0500 000 88 77')
     await page.waitForLoadState('networkidle')
     await answerInstantly(page)

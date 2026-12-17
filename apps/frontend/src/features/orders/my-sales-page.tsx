@@ -75,7 +75,7 @@ export function MySalesPage() {
         )}
       </>
     ) : (
-      'Bekleyen işin yok.'
+      'Bekleyen işiniz yok.'
     ))
   // Karar #87: satıcının puanı ve yanıt bekleyen değerlendirmeler (satıcı sayfasının bölümüne götürür)
   const rv = data?.reviews
@@ -102,8 +102,9 @@ export function MySalesPage() {
   const dot = data && (data.overdue > 0 ? 'err' : data.dueToday > 0 ? 'warn' : undefined)
 
   return (
-    <div className="pb-16">
+    <>
       <PageHead
+        band
         crumbs={<Crumb>Satışlarım</Crumb>}
         title="Satışlarım"
         sub={
@@ -126,39 +127,41 @@ export function MySalesPage() {
           )
         }
       />
-      {list.isPending ? (
-        // İskelet gerçek düzenle aynı ızgarada: veri gelince sayfa kaymaz
-        <div aria-hidden className="grid grid-cols-1 gap-x-11 lg:grid-cols-[15rem_minmax(0,1fr)]">
-          <div className="hidden lg:block" />
-          <div className="grid gap-4">
-            {[0, 1].map((i) => (
-              <div key={i} className="h-72 animate-pulse rounded-[0.625rem] border bg-card" />
-            ))}
+      <div className="mx-auto w-full max-w-7xl px-4 pt-6 pb-16 sm:px-6 sm:pt-8">
+        {list.isPending ? (
+          // İskelet gerçek düzenle aynı ızgarada: veri gelince sayfa kaymaz
+          <div aria-hidden className="grid grid-cols-1 gap-x-11 lg:grid-cols-[15rem_minmax(0,1fr)]">
+            <div className="hidden lg:block" />
+            <div className="grid gap-4">
+              {[0, 1].map((i) => (
+                <div key={i} className="h-72 animate-pulse rounded-[0.625rem] border bg-card" />
+              ))}
+            </div>
           </div>
-        </div>
-      ) : list.isError ? (
-        <LoadError what="Satışların" onRetry={() => void list.refetch()} busy={list.isFetching} />
-      ) : c!.tumu === 0 ? (
-        <EmptyState title="Henüz satışın yok" action="İlan ver" to="/ilan-ver" />
-      ) : (
-        <div className="grid grid-cols-1 gap-x-11 lg:grid-cols-[15rem_minmax(0,1fr)]">
-          <TabList
-            tabs={MY_SALE_TABS.map((t) => ({ slug: t, label: TAB_LABELS[t], count: c![t], dot: t === 'bekleyen' ? dot : undefined }))}
-            value={tab}
-            onChange={(t) => set('sekme', t === 'bekleyen' ? null : t)}
-          />
-          <section aria-label="Satışlar" aria-busy={list.isFetching || undefined} className="grid min-w-0 content-start gap-4">
-            {data!.items.length === 0 ? (
-              <p className="py-6 text-muted-foreground">{q ? `“${q}” ile eşleşen satış yok.` : 'Bu süzgeçte satış yok.'}</p>
-            ) : (
-              data!.items.map((s) => <SaleBox key={s.id} s={s} busy={action.isPending} onPrepare={prepare} onAction={open} />)
-            )}
-            <Pager page={data!.page} total={data!.total} pageSize={data!.pageSize} onPage={(p) => set('sayfa', String(p))} />
-          </section>
-        </div>
-      )}
-      <PackageDialog target={dialog.target} open={dialog.open} onClose={() => setDialog((d) => ({ ...d, open: false }))} />
-    </div>
+        ) : list.isError ? (
+          <LoadError what="Satışlarınız" onRetry={() => void list.refetch()} busy={list.isFetching} />
+        ) : c!.tumu === 0 ? (
+          <EmptyState title="Henüz satışınız yok" action="İlan ver" to="/ilan-ver" />
+        ) : (
+          <div className="grid grid-cols-1 gap-x-11 lg:grid-cols-[15rem_minmax(0,1fr)]">
+            <TabList
+              tabs={MY_SALE_TABS.map((t) => ({ slug: t, label: TAB_LABELS[t], count: c![t], dot: t === 'bekleyen' ? dot : undefined }))}
+              value={tab}
+              onChange={(t) => set('sekme', t === 'bekleyen' ? null : t)}
+            />
+            <section aria-label="Satışlar" aria-busy={list.isFetching || undefined} className="grid min-w-0 content-start gap-4">
+              {data!.items.length === 0 ? (
+                <p className="py-6 text-muted-foreground">{q ? `“${q}” ile eşleşen satış yok.` : 'Bu süzgeçte satış yok.'}</p>
+              ) : (
+                data!.items.map((s) => <SaleBox key={s.id} s={s} busy={action.isPending} onPrepare={prepare} onAction={open} />)
+              )}
+              <Pager page={data!.page} total={data!.total} pageSize={data!.pageSize} onPage={(p) => set('sayfa', String(p))} />
+            </section>
+          </div>
+        )}
+        <PackageDialog target={dialog.target} open={dialog.open} onClose={() => setDialog((d) => ({ ...d, open: false }))} />
+      </div>
+    </>
   )
 }
 
@@ -174,7 +177,7 @@ function Deadline({ s }: { s: SaleListItem }) {
   if (k === 0)
     return (
       <span className="ml-auto font-medium text-warning-strong max-sm:ml-0 max-sm:w-full">
-        <b className="font-semibold">Bugün kargoya ver</b> · son gün {calDay(s.shipBy)}
+        <b className="font-semibold">Bugün kargoya verin</b> · son gün {calDay(s.shipBy)}
       </span>
     )
   return (
@@ -218,7 +221,7 @@ function SaleBox({
                 </>
               ) : (
                 <>
-                  ücretsiz <span className="text-muted-foreground">(sen ödüyorsun)</span>
+                  ücretsiz <span className="text-muted-foreground">(siz ödüyorsunuz)</span>
                 </>
               )}
             </span>

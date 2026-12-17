@@ -194,7 +194,7 @@ describe('Karar #90 · Bildirimler (e2e)', () => {
     expect(grouped).toHaveLength(1);
     expect(grouped[0]!.count).toBe(2);
     const item = (await list('satici')).items.find((n) => n.id === grouped[0]!.id)!;
-    expect(item).toMatchObject({ type: 'NEW_MESSAGE', title: '2 yeni mesajın var', count: 2, read: false });
+    expect(item).toMatchObject({ type: 'NEW_MESSAGE', title: '2 yeni mesajınız var', count: 2, read: false });
 
     // Konuşmayı açan satıcının bildirimi okunur; yanıtı alıcıya tek bildirim olarak gider
     await as('satici').post(`/api/v1/my/conversations/${start.conversationId}/read`).expect(204);

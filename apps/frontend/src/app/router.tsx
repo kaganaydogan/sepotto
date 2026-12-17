@@ -1,4 +1,4 @@
-import { Outlet, ScrollRestoration, createBrowserRouter } from 'react-router'
+import { Navigate, Outlet, ScrollRestoration, createBrowserRouter } from 'react-router'
 import { AppLayout } from './layouts/app-layout'
 import { AuthLayout } from './layouts/auth-layout'
 import { AdminLayout } from './layouts/admin-layout'
@@ -77,6 +77,11 @@ export const router = createBrowserRouter([
             path: '/eposta-dogrula',
             lazy: () => import('@/features/auth/verify-email-page').then((m) => ({ Component: m.VerifyEmailPage })),
           },
+          {
+            // Karar #91 · E-posta değişikliği bağlantısı (/eposta-degistir#token): oturumsuz da açılır
+            path: '/eposta-degistir',
+            lazy: () => import('@/features/account/email-change-page').then((m) => ({ Component: m.EmailChangePage })),
+          },
         ],
       },
       {
@@ -109,8 +114,7 @@ export const router = createBrowserRouter([
             path: '/ilan/:no',
             // Beyaz zemin (vitrin dili, karar #71, #74); genişlik sitenin ana kapsayıcısı
             handle: { plain: true },
-            lazy: () =>
-              import('@/features/listing-detail/listing-detail-page').then((m) => ({ Component: m.ListingDetailPage })),
+            lazy: () => import('@/features/listing-detail/listing-detail-page').then((m) => ({ Component: m.ListingDetailPage })),
           },
           {
             // Sepetim (karar #83): misafire sayfanın içinde giriş formu, bu yüzden RequireAuth dışında. Beyaz zemin.
@@ -132,19 +136,18 @@ export const router = createBrowserRouter([
                 path: '/ilan-ver/:id?',
                 // Odak ekranı: site menüsü ve alt çubuğu yok; form kendi şeridini ve alt çubuğunu çizer
                 handle: { focus: true },
-                lazy: () =>
-                  import('@/features/listing-form/create-listing-page').then((m) => ({ Component: m.CreateListingPage })),
+                lazy: () => import('@/features/listing-form/create-listing-page').then((m) => ({ Component: m.CreateListingPage })),
               },
               {
                 // İlan Düzenle: reddedilen, pasif, yayındaki (ve taslak) ilan. Başarıda İlanlarım'a dönülür.
                 path: '/ilanlarim/:id/duzenle',
                 handle: { focus: true },
-                lazy: () =>
-                  import('@/features/listing-form/create-listing-page').then((m) => ({ Component: m.EditListingPage })),
+                lazy: () => import('@/features/listing-form/create-listing-page').then((m) => ({ Component: m.EditListingPage })),
               },
               {
                 // İlanlarım (?durum=yayinda&sayfa=2)
                 path: '/ilanlarim',
+                handle: { fullBleed: true },
                 lazy: () => import('@/features/my-listings/my-listings-page').then((m) => ({ Component: m.MyListingsPage })),
               },
               {
@@ -178,6 +181,7 @@ export const router = createBrowserRouter([
               {
                 // Siparişlerim (karar #86): ?sekme=devam&donem=6ay&q=&sayfa=2
                 path: '/siparislerim',
+                handle: { fullBleed: true },
                 lazy: () => import('@/features/orders/my-orders-page').then((m) => ({ Component: m.MyOrdersPage })),
               },
               {
@@ -188,6 +192,7 @@ export const router = createBrowserRouter([
               {
                 // Satışlarım (karar #86): satıcının paketleri; ?sekme=kargo&q=&sayfa=2
                 path: '/satislarim',
+                handle: { fullBleed: true },
                 lazy: () => import('@/features/orders/my-sales-page').then((m) => ({ Component: m.MySalesPage })),
               },
               {
@@ -202,10 +207,62 @@ export const router = createBrowserRouter([
                 handle: { focus: true },
                 lazy: () => import('@/features/checkout/order-page').then((m) => ({ Component: m.OrderPage })),
               },
+              // Karar #91 · Hesabım: vitrin bandı kenardan kenara (fullBleed), gövde sayfanın kendi kapsayıcısında. Eski Profilim adresi buraya gelir.
+              { path: '/profilim', element: <Navigate to="/hesabim" replace /> },
               {
-                // Profilim (karar #56): oturumdaki kullanıcının kendi profili; adreste kimlik yok
-                path: '/profilim',
-                lazy: () => import('@/features/profile/profile-page').then((m) => ({ Component: m.ProfilePage })),
+                // Hesabım: ad, süren işler, bölümler
+                path: '/hesabim',
+                handle: { fullBleed: true },
+                lazy: () => import('@/features/account/account-home-page').then((m) => ({ Component: m.AccountHomePage })),
+              },
+              {
+                // Kişisel bilgiler
+                path: '/hesabim/bilgiler',
+                handle: { fullBleed: true },
+                lazy: () => import('@/features/account/personal-page').then((m) => ({ Component: m.PersonalPage })),
+              },
+              {
+                // Giriş ve güvenlik
+                path: '/hesabim/guvenlik',
+                handle: { fullBleed: true },
+                lazy: () => import('@/features/account/security-page').then((m) => ({ Component: m.SecurityPage })),
+              },
+              {
+                // Adreslerim
+                path: '/hesabim/adresler',
+                handle: { fullBleed: true },
+                lazy: () => import('@/features/account/addresses-page').then((m) => ({ Component: m.AddressesPage })),
+              },
+              {
+                // Bildirim tercihleri
+                path: '/hesabim/bildirimler',
+                handle: { fullBleed: true },
+                lazy: () =>
+                  import('@/features/account/notification-settings-page').then((m) => ({ Component: m.NotificationSettingsPage })),
+              },
+              {
+                // Verilerim ve hesabım (indir, dondur, sil)
+                path: '/hesabim/verilerim',
+                handle: { fullBleed: true },
+                lazy: () => import('@/features/account/data-page').then((m) => ({ Component: m.DataPage })),
+              },
+              {
+                // Değerlendirmelerim (?sekme=yazdiklarim&sayfa=)
+                path: '/hesabim/degerlendirmeler',
+                handle: { fullBleed: true },
+                lazy: () => import('@/features/account/list-pages').then((m) => ({ Component: m.MyReviewsPage })),
+              },
+              {
+                // Sorularım (?sekme=bekleyen&sayfa=)
+                path: '/hesabim/sorular',
+                handle: { fullBleed: true },
+                lazy: () => import('@/features/account/list-pages').then((m) => ({ Component: m.MyQuestionsPage })),
+              },
+              {
+                // Engellediklerim
+                path: '/hesabim/engellenenler',
+                handle: { fullBleed: true },
+                lazy: () => import('@/features/account/list-pages').then((m) => ({ Component: m.BlockedPage })),
               },
             ],
           },
@@ -232,8 +289,7 @@ export const router = createBrowserRouter([
           },
           {
             path: 'ilanlar/:id',
-            lazy: () =>
-              import('@/features/admin-listings/listing-review-page').then((m) => ({ Component: m.AdminListingReviewPage })),
+            lazy: () => import('@/features/admin-listings/listing-review-page').then((m) => ({ Component: m.AdminListingReviewPage })),
           },
           // Karar #89 · Şikâyetler: moderatör ve yönetici
           {
@@ -254,19 +310,16 @@ export const router = createBrowserRouter([
               },
               {
                 path: 'kullanicilar/islem-gecmisi',
-                lazy: () =>
-                  import('@/features/admin-users/history-page').then((m) => ({ Component: m.AdminUserHistoryPage })),
+                lazy: () => import('@/features/admin-users/history-page').then((m) => ({ Component: m.AdminUserHistoryPage })),
               },
               {
                 path: 'kullanicilar/:id',
-                lazy: () =>
-                  import('@/features/admin-users/user-detail-page').then((m) => ({ Component: m.AdminUserDetailPage })),
+                lazy: () => import('@/features/admin-users/user-detail-page').then((m) => ({ Component: m.AdminUserDetailPage })),
               },
               // Kategori yönetimi de yalnız Sistem Yöneticisine açık (karar #30)
               {
                 path: 'kategoriler',
-                lazy: () =>
-                  import('@/features/admin-categories/categories-page').then((m) => ({ Component: m.AdminCategoriesPage })),
+                lazy: () => import('@/features/admin-categories/categories-page').then((m) => ({ Component: m.AdminCategoriesPage })),
               },
               {
                 path: 'kategoriler/:id',

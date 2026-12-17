@@ -10,12 +10,16 @@ const STATUS_DOT: Record<UserStatus, string> = {
   ACTIVE: 'bg-success',
   SUSPENDED: 'bg-destructive',
   REJECTED: 'bg-muted-foreground/60',
+  FROZEN: 'bg-info',
+  DELETED: 'bg-muted-foreground/40',
 }
 const STATUS_TEXT: Record<UserStatus, string> = {
   PENDING: 'text-warning-strong',
   ACTIVE: 'text-success-strong',
   SUSPENDED: 'text-destructive-strong',
   REJECTED: 'text-muted-foreground',
+  FROZEN: 'text-info-strong',
+  DELETED: 'text-muted-foreground',
 }
 
 export function UserStatusText({ status, className }: { status: UserStatus; className?: string }) {

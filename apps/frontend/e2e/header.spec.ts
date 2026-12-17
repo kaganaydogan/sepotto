@@ -32,7 +32,7 @@ test.describe('üye', () => {
   test.use({ storageState: sessionFile('owner'), viewport: { width: 1800, height: 900 } })
 
   for (const width of [1366, 820, 360]) {
-    test(`${width} px: aynı bağlantı iki yerde yok; İlanlarım ve Profilim yalnız hesap menüsünde`, async ({ page }) => {
+    test(`${width} px: aynı bağlantı iki yerde yok; İlanlarım ve Hesabım yalnız hesap menüsünde`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 })
       await page.goto('/ilanlar')
       const phone = width < 768
@@ -52,7 +52,15 @@ test.describe('üye', () => {
       const items = page.getByRole('menuitem')
       await expect(items.filter({ hasText: 'İlanlarım' })).toHaveCount(1)
       const inMenu = await items.evaluateAll((links) => links.map((a) => a.getAttribute('href')).filter(Boolean))
-      expect(inMenu).toEqual(['/profilim', '/ilanlarim', '/siparislerim', '/satislarim'])
+      expect(inMenu).toEqual([
+        '/hesabim',
+        '/siparislerim',
+        '/hesabim/degerlendirmeler',
+        '/hesabim/sorular',
+        '/ilanlarim',
+        '/satislarim',
+        '/hesabim/bilgiler',
+      ])
       await page.keyboard.press('Escape')
       await expect(page.getByRole('menu')).toBeHidden()
 
@@ -105,7 +113,7 @@ test.describe('üye', () => {
     await expect(menu).toContainText(`${firstName} ${lastName}`)
     await account(page).click()
     await expect(menu).toBeVisible()
-    await menu.getByRole('menuitem', { name: 'Profilim' }).hover()
+    await menu.getByRole('menuitem', { name: 'Hesap ayarları' }).hover()
     await page.waitForTimeout(500) // kapanma beklemesinden uzun
     await expect(menu).toBeVisible()
     await moveAway(page)
@@ -455,7 +463,7 @@ test.describe('yönetici', () => {
 
   test('zil çalışır; 320 px ve %150 yazıda zil, hesap ve İlan Ver ekrana sığar (telefonda hesap ve İlan Ver alt çubukta)', async ({ page }) => {
     // Fotoğrafsız sayfa: üst menü her sayfada aynı; 8 kez yenilenen ilan listesi fotoğraf istek sınırının (#51) payını tüketirdi
-    await page.goto('/profilim')
+    await page.goto('/hesabim/bilgiler')
     await banner(page).getByRole('button', { name: /^Bildirimler/ }).click()
     await expect(page.getByRole('menuitem', { name: 'Yönetim paneline git' })).toBeVisible()
     await page.keyboard.press('Escape')

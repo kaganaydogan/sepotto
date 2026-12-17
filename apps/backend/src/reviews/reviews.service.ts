@@ -6,6 +6,8 @@ import {
   REVIEWS_PAGE_SIZE,
   type CreateReviewInput,
   type MyReview,
+  type WrittenReviewsPage,
+  WRITTEN_REVIEWS_PAGE_SIZE,
   type PendingReviews,
   type ReplyReviewInput,
   type ReviewsPage,
@@ -155,6 +157,60 @@ export class ReviewsService {
         deliveredAt: (r.package.deliveredAt as Date).toISOString(),
       })),
       total,
+    };
+  }
+
+  /**
+   * Karar #91 · GET /my/reviews — kişinin yazdığı değerlendirmeler (en yeni önce). Ürün Siparişlerim'deki biçimde (aynı pencere açılır);
+   * kaldırılanın içeriği yazarına da gösterilmez (`toMyReview`).
+   */
+  async written(user: AuthUser, page: number): Promise<WrittenReviewsPage> {
+    const pageSize = WRITTEN_REVIEWS_PAGE_SIZE;
+    const where = { authorId: user.id } satisfies Prisma.ReviewWhereInput;
+    const [rows, total] = await Promise.all([
+      this.prisma.review.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        select: {
+          ...MY_REVIEW_SELECT,
+          createdAt: true,
+          orderItem: {
+            select: {
+              id: true,
+              listingNo: true,
+              title: true,
+              condition: true,
+              unitPrice: true,
+              quantity: true,
+              coverPhotoId: true,
+              package: { select: { seller: { select: { firstName: true, lastName: true } }, order: { select: { number: true } } } },
+            },
+          },
+        },
+      }),
+      this.prisma.review.count({ where }),
+    ]);
+    return {
+      items: rows.map((r) => ({
+        item: {
+          id: r.orderItem.id,
+          listingNo: r.orderItem.listingNo,
+          title: r.orderItem.title,
+          condition: r.orderItem.condition,
+          unitPrice: r.orderItem.unitPrice.toNumber(),
+          quantity: r.orderItem.quantity,
+          coverThumbUrl: r.orderItem.coverPhotoId ? photoUrl(r.orderItem.coverPhotoId, 'sm') : null,
+          review: toMyReview(r),
+        },
+        sellerName: shortName(r.orderItem.package.seller.firstName, r.orderItem.package.seller.lastName),
+        orderNumber: r.orderItem.package.order.number,
+        createdAt: r.createdAt.toISOString(),
+      })),
+      total,
+      page,
+      pageSize,
     };
   }
 

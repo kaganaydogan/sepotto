@@ -97,7 +97,7 @@ function DrawerBody({ number }: { number: number }) {
           <CheckIcon className="size-3.5" strokeWidth={3} aria-hidden />
         </span>
         <SheetTitle className="text-[1.0625rem] text-success-strong">Sepete eklendi</SheetTitle>
-        <SheetDescription className="sr-only">Eklenen ürün, sepetindeki diğer ürünler ve toplam.</SheetDescription>
+        <SheetDescription className="sr-only">Eklenen ürün, sepetinizdeki diğer ürünler ve toplam.</SheetDescription>
       </div>
 
       {isPending ? (
@@ -122,7 +122,7 @@ function DrawerBody({ number }: { number: number }) {
             ) : null}
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pt-4 pb-2 max-md:px-[1.125rem]">
-            {others.length > 0 && <h3 className="mb-1 text-[0.8125rem] font-semibold text-muted-foreground">Sepetindeki diğer ürünler</h3>}
+            {others.length > 0 && <h3 className="mb-1 text-[0.8125rem] font-semibold text-muted-foreground">Sepetinizdeki diğer ürünler</h3>}
             {others.length === 0 && just && (
               <SellerShelf handle={just.seller.handle} name={just.seller.displayName} cart={cart.lines.map((l) => l.number)} />
             )}

@@ -96,6 +96,8 @@ export function useRefreshReviews() {
     void qc.invalidateQueries({ queryKey: ['seller-page'] })
     void qc.invalidateQueries({ queryKey: ['my-orders'] })
     void qc.invalidateQueries({ queryKey: ['order'] })
+    // Hesabım: özet, Değerlendirmelerim (karar #91)
+    void qc.invalidateQueries({ queryKey: ['account'] })
   }
 }
 

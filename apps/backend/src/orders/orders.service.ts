@@ -26,7 +26,7 @@ import { BackgroundJobs } from '../common/background-jobs.js';
 import { PACKAGE_CORE_SELECT, dbDay, isoDay, packageCoreView, paidShares, sellerDisplayName } from './package-view.js';
 import { OrderSweeper } from './order-sweeper.service.js';
 import { cartContentKey } from '../cart/cart-key.js';
-import { notify } from '../notifications/notify.js';
+import { notify, preferenceOf } from '../notifications/notify.js';
 import { packageSubject } from './package-workflow.js';
 
 /** Sipariş anında okunan ilan alanları (kilitlendikten SONRA okunur: stok ve fiyat güncel) */
@@ -242,7 +242,11 @@ export class OrdersService {
       for (const pkg of order.packages) {
         await notify(tx, { userId: pkg.sellerId, type: 'ORDER_RECEIVED', subject: packageSubject(pkg.items), targetId: pkg.id, at: now }, user.id);
       }
-      const sellerMails = order.packages.map((pkg) => sellerOrderMail(pkg.seller, order.number, pkg.items));
+      // Karar #91: satıcı "Satışlarım" e-postalarını kapattıysa ayrıntılı sipariş e-postası da gitmez (bildirim yine düşer)
+      const sellerMails = [];
+      for (const pkg of order.packages) {
+        if ((await preferenceOf(tx, pkg.sellerId, 'ORDER_RECEIVED')).email) sellerMails.push(sellerOrderMail(pkg.seller, order.number, pkg.items));
+      }
 
       // Satın alınan satırlar sepetten çıkar; satın alınamayanlar (tükenen, kapanan) yerinde kalır
       await tx.cartItem.deleteMany({

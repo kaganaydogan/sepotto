@@ -4,13 +4,55 @@ import { SearchIcon, TriangleAlertIcon, XIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { FIELD } from './list-page-styles'
+import { AccountBand } from '@/features/account/account-shell'
 
 /*
  * Hesap listelerinin sayfa iskeleti (Siparişlerim, Satışlarım, İlanlarım; Favorilerim'in başlık ve süzgeç düzeni, karar #79 → #86):
  * konum yolu, başlık + tek satır özet, sağda arama; geniş ekranda sol sütunda sekmeler, dar ekranda yana kayan sekme çizgisi.
  */
 
-export function PageHead({ crumbs, title, sub, tools }: { crumbs: ReactNode; title: string; sub?: ReactNode; tools?: ReactNode }) {
+export function PageHead({
+  crumbs,
+  title,
+  sub,
+  tools,
+  band,
+}: {
+  crumbs: ReactNode
+  title: string
+  sub?: ReactNode
+  tools?: ReactNode
+  /** Karar #91 · hesap sayfaları (Siparişlerim, Satışlarım, İlanlarım): Hesabım'daki vitrin bandı; rota `fullBleed`, gövde kendi kapsayıcısında */
+  band?: boolean
+}) {
+  if (band) {
+    return (
+      <AccountBand label={`${title} başlığı`}>
+        <div className="flex flex-wrap items-end justify-between gap-x-7 gap-y-4 pt-6 pb-7 sm:pt-8 sm:pb-8">
+          <div className="min-w-0">
+            <nav aria-label="Konum" className="text-[0.875rem] text-foreground/75">
+              <ol className="flex flex-wrap items-center gap-2">
+                <li>
+                  <Link to="/hesabim" className="font-medium text-foreground hover:underline">
+                    Hesabım
+                  </Link>
+                </li>
+                {crumbs}
+              </ol>
+            </nav>
+            <h1
+              tabIndex={-1}
+              className="mt-2 text-[1.85rem] leading-[1.1] font-bold tracking-[-0.04em] break-words outline-none sm:text-[2.4rem]"
+            >
+              {title}
+            </h1>
+            <p className="mt-1.5 min-h-[1.5em] text-[0.95rem] text-foreground/80">{sub}</p>
+          </div>
+          {tools && <div className="flex w-full items-center gap-2.5 lg:w-auto">{tools}</div>}
+        </div>
+      </AccountBand>
+    )
+  }
   return (
     // <header> değil: sayfanın içindeki başlık alanı, site üst menüsüyle (banner) karışmasın
     <div className="flex flex-wrap items-end justify-between gap-x-7 gap-y-4 pt-2 pb-4.5 sm:pt-1">

@@ -1,4 +1,4 @@
-import type { NotificationType } from '@sepotto/shared';
+import { IN_APP_LOCKED, NOTIFICATION_DEFAULTS, TOPIC_OF, type NotificationType, type TopicSetting } from '@sepotto/shared';
 import { Prisma } from '../generated/prisma/client.js';
 
 type Tx = Prisma.TransactionClient;
@@ -19,24 +19,41 @@ export interface NotifyInput {
   at?: Date;
 }
 
+/** Satıcıya yeni sipariş e-postasını sipariş işlemi kendisi (ayrıntılı) gönderir; bildirim e-postası ayrıca gitmez */
+const OWN_MAIL = new Set<NotificationType>(['ORDER_RECEIVED']);
+
+/** Kişinin bu türdeki tercihi (karar #91): satırı yoksa varsayılan; sipariş ve satış sitede kapatılamaz */
+export async function preferenceOf(tx: Pick<Tx, 'notificationSetting'>, userId: string, type: NotificationType): Promise<TopicSetting> {
+  const topic = TOPIC_OF[type];
+  const row = await tx.notificationSetting.findUnique({ where: { userId_topic: { userId, topic } }, select: { inApp: true, email: true } });
+  const pref = row ?? NOTIFICATION_DEFAULTS[topic];
+  return { inApp: IN_APP_LOCKED.includes(topic) || pref.inApp, email: pref.email };
+}
+
 /**
  * Karar #90 · Bildirim yazar, çağıranın işleminde (işlem geri alınırsa bildirim de olmaz). Kendine bildirim gönderilmez: `actorId`
  * alıcıyla aynıysa bir şey yazılmaz. Biriken türde okunmamış satır varsa sayısı artar ve en üste çıkar.
+ * Karar #91 · Tercih: konu sitede kapalıysa satır "sessiz" yazılır (listede yok, yalnız e-posta için); ikisi de kapalıysa hiç yazılmaz.
+ * E-posta işlem bittikten sonra `NotificationMailer` ile gider; biriken satır ikinci kez e-posta göndermez.
  */
 export async function notify(tx: Tx, input: NotifyInput, actorId: string | null): Promise<void> {
   if (actorId !== null && actorId === input.userId) return;
+  const pref = await preferenceOf(tx, input.userId, input.type);
+  if (!pref.inApp && !pref.email) return;
+  const silent = !pref.inApp;
+  const emailPending = pref.email && !OWN_MAIL.has(input.type);
   const subject = subjectOf(input.subject);
   const at = input.at ?? new Date();
   if (GROUPED.has(input.type)) {
     await tx.$executeRaw`
-      INSERT INTO "Notification" ("id", "userId", "type", "subject", "targetId", "count", "createdAt")
-      VALUES (uuidv7(), ${input.userId}::uuid, ${input.type}::"NotificationType", ${subject}, ${input.targetId}::uuid, 1, ${at})
+      INSERT INTO "Notification" ("id", "userId", "type", "subject", "targetId", "count", "createdAt", "silent", "emailPending")
+      VALUES (uuidv7(), ${input.userId}::uuid, ${input.type}::"NotificationType", ${subject}, ${input.targetId}::uuid, 1, ${at}, ${silent}, ${emailPending})
       ON CONFLICT ("userId", "type", "targetId") WHERE "readAt" IS NULL AND "type" IN ('NEW_MESSAGE', 'PRICE_DROPPED')
       DO UPDATE SET "count" = "Notification"."count" + 1, "subject" = EXCLUDED."subject", "createdAt" = EXCLUDED."createdAt"`;
     return;
   }
   await tx.notification.create({
-    data: { userId: input.userId, type: input.type, subject, targetId: input.targetId, createdAt: at },
+    data: { userId: input.userId, type: input.type, subject, targetId: input.targetId, createdAt: at, silent, emailPending },
     select: { id: true },
   });
 }
@@ -52,11 +69,14 @@ export async function notifyMany(tx: Tx, inputs: NotifyInput[], actorId: string 
  */
 export async function notifyPriceDrop(tx: Tx, listing: { id: string; ownerId: string; title: string }, actorId: string | null, at = new Date()) {
   await tx.$executeRaw`
-    INSERT INTO "Notification" ("id", "userId", "type", "subject", "targetId", "count", "createdAt")
-    SELECT uuidv7(), f."userId", 'PRICE_DROPPED'::"NotificationType", ${subjectOf(listing.title)}, ${listing.id}::uuid, 1, ${at}
+    INSERT INTO "Notification" ("id", "userId", "type", "subject", "targetId", "count", "createdAt", "silent", "emailPending")
+    SELECT uuidv7(), f."userId", 'PRICE_DROPPED'::"NotificationType", ${subjectOf(listing.title)}, ${listing.id}::uuid, 1, ${at},
+      NOT COALESCE(s."inApp", ${NOTIFICATION_DEFAULTS.PRICE_DROPS.inApp}), COALESCE(s."email", ${NOTIFICATION_DEFAULTS.PRICE_DROPS.email})
     FROM "Favorite" f
+    LEFT JOIN "NotificationSetting" s ON s."userId" = f."userId" AND s."topic" = 'PRICE_DROPS'
     WHERE f."listingId" = ${listing.id}::uuid AND f."userId" <> ${listing.ownerId}::uuid
       AND (${actorId}::uuid IS NULL OR f."userId" <> ${actorId}::uuid)
+      AND (COALESCE(s."inApp", ${NOTIFICATION_DEFAULTS.PRICE_DROPS.inApp}) OR COALESCE(s."email", ${NOTIFICATION_DEFAULTS.PRICE_DROPS.email}))
     ON CONFLICT ("userId", "type", "targetId") WHERE "readAt" IS NULL AND "type" IN ('NEW_MESSAGE', 'PRICE_DROPPED')
     DO UPDATE SET "count" = "Notification"."count" + 1, "subject" = EXCLUDED."subject", "createdAt" = EXCLUDED."createdAt"`;
 }

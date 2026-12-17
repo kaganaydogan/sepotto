@@ -224,14 +224,14 @@ function Checkout({ cart, refetchCart, addresses }: { cart: CartResponse; refetc
         const from = s.total
         const fresh = (await refetchCart()) as { data?: CartResponse }
         if (fresh.data && !fresh.data.lines.length) {
-          toast.error('Sepetindeki ürünler artık satın alınamıyor.')
+          toast.error('Sepetinizdeki ürünler artık satın alınamıyor.')
           void navigate('/sepetim', { replace: true })
           return
         }
         setPriceNote({ from, to: fresh.data?.summary.total ?? from })
         document.getElementById('pay-items-h')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
       } else if (code === 'CART_EMPTY') {
-        toast.error(e instanceof Error ? e.message : 'Sepetin boş.')
+        toast.error(e instanceof Error ? e.message : 'Sepetiniz boş.')
         void navigate('/sepetim', { replace: true })
       } else if (code === 'LEGAL_OUTDATED') {
         clearCheckoutConsent()
@@ -388,10 +388,10 @@ function Checkout({ cart, refetchCart, addresses }: { cart: CartResponse; refetc
                   role="alert"
                   className="mx-5 mt-4 rounded-r-md border-l-3 border-warning bg-warning-soft px-3.5 py-3 text-[0.875rem] leading-relaxed text-warning-strong max-sm:mx-4"
                 >
-                  <b className="block font-semibold">Sepetin değişti</b>
+                  <b className="block font-semibold">Sepetiniz değişti</b>
                   {priceNote.from === priceNote.to
                     ? 'Toplam aynı ama ürünler değişti. Aşağıdaki güncel ürünleri kontrol edip öde.'
-                    : `Toplam ${tl(priceNote.from)} yerine ${tl(priceNote.to)}. Kontrol edip yeni tutarla ödeyebilirsin.`}
+                    : `Toplam ${tl(priceNote.from)} yerine ${tl(priceNote.to)}. Kontrol edip yeni tutarla ödeyebilirsiniz.`}
                 </div>
               )}
               {groups.map((g) => (

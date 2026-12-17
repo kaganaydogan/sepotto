@@ -7,6 +7,7 @@ import { IS_PUBLIC, type AuthUser } from './decorators.js';
 import { hashToken, SESSION_COOKIE } from './session.js';
 
 const STATE_CHANGING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+const LAST_SEEN_STEP_MS = 5 * 60_000;
 
 /**
  * Her istekte çalışır (global guard).
@@ -50,6 +51,13 @@ export class SessionGuard implements CanActivate {
           lastName: u.lastName,
           role: u.role,
         };
+        // Karar #91 · "Açık oturumlar"daki son etkinlik: en çok beş dakikada bir yazılır (her istekte yazmak gereksiz yük)
+        const now = Date.now();
+        if (now - session.lastSeenAt.getTime() > LAST_SEEN_STEP_MS) {
+          this.prisma.session
+            .updateMany({ where: { id: session.id, lastSeenAt: session.lastSeenAt }, data: { lastSeenAt: new Date(now) } })
+            .catch(() => undefined);
+        }
       }
     }
 

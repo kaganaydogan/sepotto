@@ -19,7 +19,7 @@ export function SiteBottomNav({ onOpenCategories }: { onOpenCategories: () => vo
   const { pathname, search } = useLocation()
   const typing = useTyping(pathname + search)
   const onSearch = pathname === '/ilanlar'
-  const onAccount = ['/profilim', '/ilanlarim', '/siparislerim', '/satislarim'].some((p) => pathname === p || pathname.startsWith(`${p}/`))
+  const onAccount = ['/hesabim', '/ilanlarim', '/siparislerim', '/satislarim'].some((p) => pathname === p || pathname.startsWith(`${p}/`))
 
   return (
     <nav

@@ -24,59 +24,152 @@ enum UserStatus {
   ACTIVE
   REJECTED
   SUSPENDED
+  FROZEN // üye kendisi dondurdu ya da silme talebi verdi (karar #91); giriş yapıp yeniden açabilir
+  DELETED // silme talebi yönetimce uygulandı: kişisel veriler silindi, satır sipariş kayıtları için durur
 }
 
 model User {
-  id               String     @id @default(uuid(7)) @db.Uuid
-  email            String     @unique // her zaman küçük harfle saklanır
-  passwordHash     String
-  firstName        String
-  lastName         String
-  phone            String?
-  showPhone        Boolean    @default(false) // satıcı özetinde telefon görünsün mü
-  role             Role       @default(MEMBER)
-  status           UserStatus @default(PENDING)
-  statusReason     String? // ret / askı gerekçesi
-  emailVerifiedAt  DateTime? // e-postanın bu kişiye ait olduğu kanıtlandı (doğrulama bağlantısı ya da şifre yenileme)
-  termsVersion     String? // kayıtta kabul edilen yasal metin sürümü (LEGAL_VERSION, karar #77); eski hesaplarda boş
-  termsAcceptedAt  DateTime? // o sürümün kabul edildiği an
+  id                String     @id @default(uuid(7)) @db.Uuid
+  email             String     @unique // her zaman küçük harfle saklanır
+  passwordHash      String
+  firstName         String
+  lastName          String
+  phone             String?
+  showPhone         Boolean    @default(false) // satıcı özetinde telefon görünsün mü
+  role              Role       @default(MEMBER)
+  status            UserStatus @default(PENDING)
+  statusReason      String? // ret / askı gerekçesi
+  emailVerifiedAt   DateTime? // e-postanın bu kişiye ait olduğu kanıtlandı (doğrulama bağlantısı ya da şifre yenileme)
+  termsVersion      String? // kayıtta kabul edilen yasal metin sürümü (LEGAL_VERSION, karar #77); eski hesaplarda boş
+  termsAcceptedAt   DateTime? // o sürümün kabul edildiği an
   // Yetkilinin bildirim zilini en son açtığı an (karar #78): zildeki sayı bundan SONRA gelen işleri sayar. Yalnız ileri gider.
-  staffInboxSeenAt DateTime?
-  notifyMessages   Boolean    @default(true)
-  notifyListing    Boolean    @default(true)
+  staffInboxSeenAt  DateTime?
+  passwordChangedAt DateTime? // Giriş ve güvenlik'te "şu tarihte değişti" (karar #91); eski hesaplarda boş
+  frozenAt          DateTime? // dondurulduğu an (FROZEN iken dolu)
+  deletedAt         DateTime? // kişisel verilerin silindiği an (DELETED)
   // Karar #81 · herkese açık satıcı sayfasının adresi (/satici/<sellerHandle>). Rastgele 12 onaltılık hane (48 bit; UUID v4'ün
   // rastgele ilk 12 hanesi): kullanıcı kimliği (sıralı UUID v7) ve e-posta dışarı çıkmaz, adresler sırayla taranamaz.
   // Veritabanı üretir: kayıt, yönetici ve test hangi yoldan hesap açarsa açsın dolu olur. Hiç değişmez (paylaşılan bağlantı ölmez).
-  sellerHandle     String     @unique @default(dbgenerated("substr(replace((gen_random_uuid())::text, '-'::text, ''::text), 1, 12)"))
-  createdAt        DateTime   @default(now())
-  updatedAt        DateTime   @updatedAt
+  sellerHandle      String     @unique @default(dbgenerated("substr(replace((gen_random_uuid())::text, '-'::text, ''::text), 1, 12)"))
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
 
-  sessions         Session[]
-  resetTokens      PasswordResetToken[]
-  verifyTokens     EmailVerificationToken[]
-  accountRequests  AccountRequest[]
-  listings         Listing[]
-  favorites        Favorite[]
-  reports          Report[]                 @relation("ReportReporter")
-  reportsAgainst   Report[]                 @relation("ReportReported")
-  reportsResolved  Report[]                 @relation("ReportResolver")
-  notifications    Notification[]
-  sentMessages     Message[]
-  buyerChats       Conversation[]           @relation("Buyer")
-  sellerChats      Conversation[]           @relation("Seller")
-  blocking         Block[]                  @relation("Blocker")
-  blockedBy        Block[]                  @relation("Blocked")
-  questionsAsked   ListingQuestion[]        @relation("QuestionAsker")
-  cartItems        CartItem[]
-  addresses        Address[]
-  orders           Order[]                  @relation("OrderBuyer")
-  soldPackages     OrderPackage[]           @relation("PackageSeller")
-  questionsRemoved ListingQuestion[]        @relation("QuestionRemover")
-  reviewsWritten   Review[]                 @relation("ReviewAuthor")
-  reviewsReceived  Review[]                 @relation("ReviewSeller")
-  reviewsRemoved   Review[]                 @relation("ReviewRemover")
+  sessions             Session[]
+  resetTokens          PasswordResetToken[]
+  verifyTokens         EmailVerificationToken[]
+  accountRequests      AccountRequest[]
+  listings             Listing[]
+  favorites            Favorite[]
+  reports              Report[]                 @relation("ReportReporter")
+  reportsAgainst       Report[]                 @relation("ReportReported")
+  reportsResolved      Report[]                 @relation("ReportResolver")
+  notifications        Notification[]
+  sentMessages         Message[]
+  buyerChats           Conversation[]           @relation("Buyer")
+  sellerChats          Conversation[]           @relation("Seller")
+  blocking             Block[]                  @relation("Blocker")
+  blockedBy            Block[]                  @relation("Blocked")
+  questionsAsked       ListingQuestion[]        @relation("QuestionAsker")
+  cartItems            CartItem[]
+  addresses            Address[]
+  orders               Order[]                  @relation("OrderBuyer")
+  soldPackages         OrderPackage[]           @relation("PackageSeller")
+  questionsRemoved     ListingQuestion[]        @relation("QuestionRemover")
+  reviewsWritten       Review[]                 @relation("ReviewAuthor")
+  reviewsReceived      Review[]                 @relation("ReviewSeller")
+  reviewsRemoved       Review[]                 @relation("ReviewRemover")
+  accountEvents        AccountEvent[]
+  knownDevices         KnownDevice[]
+  emailChanges         EmailChangeToken[]
+  notificationSettings NotificationSetting[]
 
   @@index([status])
+}
+
+/// Karar #91 · Hesap hareketleri (Giriş ve güvenlik). 90 gün sonra silinir. Cihaz yalnız okunur kısa adıyla ("Chrome · Windows")
+/// yazılır; IP ve konum tutulmaz.
+enum AccountEventType {
+  LOGIN
+  NEW_DEVICE_LOGIN
+  PASSWORD_CHANGED
+  PASSWORD_RESET
+  EMAIL_CHANGED
+  NAME_CHANGED
+  SESSION_CLOSED
+  OTHER_SESSIONS_CLOSED
+  ACCOUNT_FROZEN
+  ACCOUNT_REOPENED
+  DELETION_REQUESTED
+  DATA_EXPORTED
+}
+
+model AccountEvent {
+  id        String           @id @default(uuid(7)) @db.Uuid
+  userId    String           @db.Uuid
+  type      AccountEventType
+  device    String? // "Chrome · Windows"
+  count     Int? // kapatılan oturum sayısı gibi
+  createdAt DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([createdAt])
+}
+
+/// Karar #91 · Daha önce giriş yapılmış cihazlar ("yeni cihazdan giriş" e-postası için). Cihaz, tarayıcıdaki uzun ömürlü rastgele
+/// `did` çerezinin SHA-256 özetiyle tanınır; çerezin kendisi saklanmaz.
+model KnownDevice {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  userId     String   @db.Uuid
+  deviceHash String
+  lastSeenAt DateTime @default(now())
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, deviceHash])
+}
+
+/// Karar #91 · E-posta değişikliği. Bağlantı yeni adrese gider (24 saat, tek kullanımlık, yalnız özeti saklanır); açılınca e-posta değişir.
+/// Yeni adres başka hesapta kayıtlıysa kayıt yine açılır ama bağlantı gönderilmez (ekran hesabın varlığını ele vermez).
+model EmailChangeToken {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  userId    String    @db.Uuid
+  newEmail  String
+  tokenHash String    @unique
+  sessionId String?   @db.Uuid // isteği yapan oturum: değişince yalnız o açık kalır
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// Karar #91 · Bildirim tercihleri. Satır yalnız varsayılandan farklı seçilmiş konu için vardır (varsayılanlar shared'da).
+enum NotificationTopic {
+  ORDERS
+  SALES
+  MESSAGES
+  QUESTIONS
+  LISTINGS
+  REVIEWS
+  PRICE_DROPS
+  REPORTS
+}
+
+model NotificationSetting {
+  userId    String            @db.Uuid
+  topic     NotificationTopic
+  inApp     Boolean
+  email     Boolean
+  updatedAt DateTime          @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, topic])
 }
 
 model Session {
@@ -480,8 +573,8 @@ model OrderPackage {
   returnRejectReason String?
   returnedAt         DateTime?
 
-  order  Order                @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  seller User                 @relation("PackageSeller", fields: [sellerId], references: [id])
+  order  Order               @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  seller User                @relation("PackageSeller", fields: [sellerId], references: [id])
   items  OrderItem[]
   events OrderPackageEvent[]
 
@@ -770,19 +863,25 @@ enum NotificationType {
 /// bildirim durur, açılınca "artık yok" denir). Şikâyet sonucunda hedef yok. Özel içerik (mesaj metni, gerekçe) yazılmaz.
 /// Aynı konuşmanın okunmamış mesajı ve aynı ilanın okunmamış fiyat düşüşü tek satırda birikir (migration'daki kısmi tekil indeks).
 model Notification {
-  id        String           @id @default(uuid(7)) @db.Uuid
-  userId    String           @db.Uuid
-  type      NotificationType
-  subject   String // ilan ya da ürün adı (o anki hâli)
-  targetId  String?          @db.Uuid
-  count     Int              @default(1)
-  readAt    DateTime?
-  createdAt DateTime         @default(now()) // son olayın anı: birikince ileri alınır
+  id           String           @id @default(uuid(7)) @db.Uuid
+  userId       String           @db.Uuid
+  type         NotificationType
+  subject      String // ilan ya da ürün adı (o anki hâli)
+  targetId     String?          @db.Uuid
+  count        Int              @default(1)
+  readAt       DateTime?
+  createdAt    DateTime         @default(now()) // son olayın anı: birikince ileri alınır
+  // Karar #91 · Sitede gösterilmeyen (üye o konuyu sitede kapattı, yalnız e-posta istiyor) satır: listede ve sayılarda yok
+  silent       Boolean          @default(false)
+  // E-postası gidecek mi (yazıldığı andaki tercih) ve gittiği an. Biriken satır yeniden e-posta göndermez.
+  emailPending Boolean          @default(false)
+  emailedAt    DateTime?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt(sort: Desc)])
   @@index([readAt])
+  @@index([emailPending, emailedAt])
 }
 
 // ───────────────────────── Yönetim ─────────────────────────

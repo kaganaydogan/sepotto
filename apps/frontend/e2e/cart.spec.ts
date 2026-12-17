@@ -47,8 +47,8 @@ test('İlan Detay: adetle eklenir, yan panel açılır, rozet artar; panelde ade
   await page.keyboard.press('Escape')
   await expect(panel(page)).toBeHidden()
   // Stoğun tamamı sepette: düğme bunu söyler, altında "Sepete git"
-  await expect(page.getByRole('button', { name: 'Stoktaki tümü sepetinde' })).toBeDisabled()
-  await expect(page.getByText('Sepetinde 3 adet')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Stoktaki tümü sepetinizde' })).toBeDisabled()
+  await expect(page.getByText('Sepetinizde 3 adet')).toBeVisible()
   await page.getByRole('link', { name: 'Sepete git' }).click()
   await expect(page).toHaveURL(/\/sepetim$/)
 })
@@ -131,7 +131,7 @@ test('Favorilerim: "Sepete ekle" → yan panel; satır "Sepette (1)" olur', asyn
 
 test('boş sepet; telefonda altta toplam çubuğu, sitenin alt çubuğu gizli; 320 px taşmaz', async ({ page, api, createListing }) => {
   await page.goto('/sepetim')
-  await expect(page.getByText('Sepetin şimdilik boş.')).toBeVisible()
+  await expect(page.getByText('Sepetiniz şimdilik boş.')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Göz at' })).toHaveAttribute('href', '/ilanlar')
 
   const l = await createListing({ title: `Sepet telefon ${uniq()}`, price: 1250 })
@@ -168,7 +168,7 @@ test('boş sepette favoriden eklenince panel açılmaz, sayfa dolu sepete döner
   const l = await createListing({ title: `Sepet boştan ${uniq()}`, price: 75, stock: 2 })
   expect((await (await api('other')).put(`/api/v1/my/favorites/${l.number}`)).ok()).toBe(true)
   await page.goto('/sepetim')
-  await expect(page.getByText('Sepetin şimdilik boş.')).toBeVisible()
+  await expect(page.getByText('Sepetiniz şimdilik boş.')).toBeVisible()
   // Tek bölüm "Keşfet": önce favoriler (en son eklenen favori ilk kart), sonra en yeni ilanlar
   const discover = page.getByRole('region', { name: 'Keşfet' })
   await expect(discover.getByRole('listitem').first()).toContainText(l.title)
@@ -184,7 +184,7 @@ test('boş sepette favoriden eklenince panel açılmaz, sayfa dolu sepete döner
 
   // Son ürün kalkınca: doğrudan boş sepet, üstünde "Geri al" izi yok (ürün kararı #85); odak boşa düşmez, "Göz at"ta
   await page.getByRole('article', { name: l.title }).getByRole('button', { name: 'Kaldır' }).click()
-  await expect(page.getByText('Sepetin şimdilik boş.')).toBeVisible()
+  await expect(page.getByText('Sepetiniz şimdilik boş.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Geri al' })).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Göz at' })).toBeFocused()
 })

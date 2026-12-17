@@ -18,6 +18,8 @@ import {
   updateReviewSchema,
   type CreateReviewInput,
   type MyReview,
+  type WrittenReviewsPage,
+  writtenReviewsQuerySchema,
   type PendingReviews,
   type ReplyReviewInput,
   type ReviewsPage,
@@ -77,6 +79,13 @@ export class ReviewsController {
   @Get('my/reviews/pending')
   pending(@CurrentUser() user: AuthUser): Promise<PendingReviews> {
     return this.reviews.pending(user);
+  }
+
+  /** GET /my/reviews?page= — Değerlendirmelerim › Yazdıklarım (karar #91) */
+  @Header('Cache-Control', 'private, no-store')
+  @Get('my/reviews')
+  written(@CurrentUser() user: AuthUser, @Query({ schema: writtenReviewsQuerySchema }) query: { page: number }): Promise<WrittenReviewsPage> {
+    return this.reviews.written(user, query.page);
   }
 
   /** POST /my/reviews (multipart: orderItemId, rating, comment, photos[]) */

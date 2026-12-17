@@ -35,7 +35,7 @@ test.describe('üye bildirimleri', () => {
     const bell = page.getByRole('banner').getByRole('button', { name: /^Bildirimler/ })
     await expect(bell).toHaveAccessibleName('Bildirimler: 1 okunmamış bildirim')
     await bell.click()
-    const item = page.getByRole('menuitem', { name: new RegExp(`Yeni mesajın var.*${l.title}`) })
+    const item = page.getByRole('menuitem', { name: new RegExp(`Yeni mesajınız var.*${l.title}`) })
     await expect(item).toBeVisible()
     // Mesajın kendisi bildirimde yok
     await expect(page.getByRole('menu')).not.toContainText('pazarlık')
@@ -54,7 +54,7 @@ test.describe('üye bildirimleri', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Bildirimler')
     await expect(page.getByText('2 okunmamış')).toBeVisible()
     const row = (title: string) => page.getByRole('button', { name: new RegExp(`^(?!Sil: ).*${title}`) })
-    await expect(row(rejected.title)).toContainText('İlanın için düzeltme istendi')
+    await expect(row(rejected.title)).toContainText('İlanınız için düzeltme istendi')
     // Gerekçe bildirimde yok
     await expect(page.locator('main')).not.toContainText('kendisini göstermiyor')
     await row(rejected.title).click()
@@ -92,7 +92,7 @@ test.describe('üye bildirimleri', () => {
     await expect(page.getByText(a.title)).toHaveCount(0)
 
     // b okunur (tıklanır, geri dönülür); "Okunmuşları sil" yalnız onu siler
-    await page.getByRole('button', { name: new RegExp(`İlanın için düzeltme istendi ${b.title}`) }).click()
+    await page.getByRole('button', { name: new RegExp(`İlanınız için düzeltme istendi ${b.title}`) }).click()
     await expect(page).toHaveURL('/ilanlarim?durum=reddedilen')
     await page.goBack()
     await page.getByRole('button', { name: 'Okunmuşları sil' }).click()
@@ -121,7 +121,7 @@ test.describe('üye bildirimleri', () => {
     await expect(bell).toBeInViewport({ ratio: 1 })
     await bell.click()
     const menu = page.getByRole('menu')
-    await expect(menu.getByRole('menuitem', { name: new RegExp(`İlanın için düzeltme istendi.*${long.title}`) })).toBeVisible()
+    await expect(menu.getByRole('menuitem', { name: new RegExp(`İlanınız için düzeltme istendi.*${long.title}`) })).toBeVisible()
     const box = (await menu.boundingBox())!
     expect(box.x).toBeGreaterThanOrEqual(0)
     expect(box.x + box.width).toBeLessThanOrEqual(320)

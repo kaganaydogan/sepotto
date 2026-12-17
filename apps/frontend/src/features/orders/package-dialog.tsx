@@ -47,7 +47,7 @@ export interface DialogTarget {
 const TOASTS: Record<PackageDialogKind, string> = {
   deliver: 'Teslim alındı olarak işaretlendi',
   'buyer-cancel': 'Sipariş iptal edildi',
-  return: 'İade isteğin satıcıya iletildi',
+  return: 'İade isteğiniz satıcıya iletildi',
   ship: 'Kargo bilgisi kaydedildi',
   'seller-cancel': 'Sipariş iptal edildi, stok geri eklendi',
   'approve-return': 'İade onaylandı, stok geri eklendi',
@@ -76,7 +76,7 @@ function Body({ target, mutation, onClose }: { target: DialogTarget; mutation: M
   switch (target.kind) {
     case 'deliver':
       return (
-        <ConfirmBody {...props} title="Ürünü teslim aldın mı?" confirm="Teslim aldım" request={{ kind: 'deliver', id: p.id }}>
+        <ConfirmBody {...props} title="Ürünü teslim aldınız mı?" confirm="Teslim aldım" request={{ kind: 'deliver', id: p.id }}>
           <p>{what}</p>
           <p>İade süresi bugünden başlar: {returnPolicyOf(p.items.map((i) => i.condition)).days} gün.</p>
         </ConfirmBody>
@@ -246,7 +246,7 @@ function BuyerCancel(props: BodyProps) {
   return (
     <Shell title="Siparişi iptal et" confirm="İptal et" destructive formId={formId} error={error} busy={busy} onClose={props.onClose}>
       <p>
-        {props.what} · <b className="font-semibold tabular-nums">{tl(props.pkg.paidTotal)}</b> kartına iade edilir.
+        {props.what} · <b className="font-semibold tabular-nums">{tl(props.pkg.paidTotal)}</b> kartınıza iade edilir.
       </p>
       <form id={formId} noValidate onSubmit={form.handleSubmit((v) => send({ kind: 'buyer-cancel', id: props.pkg.id, body: v }))}>
         <ReasonRadios name="reason" options={reasons} register={form.register} error={form.formState.errors.reason?.message} />
@@ -359,7 +359,7 @@ function SellerCancel(props: BodyProps) {
   const qty = props.pkg.items.reduce((a, i) => a + i.quantity, 0)
   return (
     <Shell title="Siparişi iptal et" confirm="İptal et" destructive formId={formId} error={error} busy={busy} onClose={props.onClose}>
-      <p>Tutar alıcıya iade edilir, {qty} adet stok ilanına geri eklenir.</p>
+      <p>Tutar alıcıya iade edilir, {qty} adet stok ilanınıza geri eklenir.</p>
       <form
         id={formId}
         noValidate

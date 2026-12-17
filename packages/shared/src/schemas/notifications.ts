@@ -39,41 +39,41 @@ export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 export function notificationTitle(type: NotificationType, count = 1): string {
   switch (type) {
     case 'NEW_MESSAGE':
-      return count > 1 ? `${count} yeni mesajın var` : 'Yeni mesajın var';
+      return count > 1 ? `${count} yeni mesajınız var` : 'Yeni mesajınız var';
     case 'LISTING_APPROVED':
-      return 'İlanın yayında';
+      return 'İlanınız yayında';
     case 'LISTING_REJECTED':
-      return 'İlanın için düzeltme istendi';
+      return 'İlanınız için düzeltme istendi';
     case 'LISTING_REMOVED':
-      return 'İlanın yayından kaldırıldı';
+      return 'İlanınız yayından kaldırıldı';
     case 'PRICE_DROPPED':
-      return 'Favorindeki ürünün fiyatı düştü';
+      return 'Favorinizdeki ürünün fiyatı düştü';
     case 'QUESTION_RECEIVED':
-      return 'İlanına soru geldi';
+      return 'İlanınıza soru geldi';
     case 'QUESTION_ANSWERED':
-      return 'Sorun cevaplandı';
+      return 'Sorunuz cevaplandı';
     case 'ORDER_RECEIVED':
-      return 'Yeni sipariş aldın';
+      return 'Yeni sipariş aldınız';
     case 'ORDER_CANCELLED_BY_BUYER':
       return 'Alıcı siparişi iptal etti';
     case 'RETURN_REQUESTED':
       return 'İade talebi geldi';
     case 'ORDER_SHIPPED':
-      return 'Siparişin kargoya verildi';
+      return 'Siparişiniz kargoya verildi';
     case 'ORDER_CANCELLED_BY_SELLER':
-      return 'Satıcı siparişini iptal etti';
+      return 'Satıcı siparişinizi iptal etti';
     case 'RETURN_APPROVED':
-      return 'İaden onaylandı';
+      return 'İadeniz onaylandı';
     case 'RETURN_REJECTED':
-      return 'İade talebin reddedildi';
+      return 'İade talebiniz reddedildi';
     case 'REVIEW_RECEIVED':
-      return 'Yeni değerlendirme aldın';
+      return 'Yeni değerlendirme aldınız';
     case 'REVIEW_REPLIED':
-      return 'Değerlendirmene yanıt geldi';
+      return 'Değerlendirmenize yanıt geldi';
     case 'REVIEW_REMOVED':
-      return 'Değerlendirmen kaldırıldı';
+      return 'Değerlendirmeniz kaldırıldı';
     case 'REPORT_RESOLVED':
-      return 'Şikâyetin incelendi';
+      return 'Şikâyetiniz incelendi';
   }
 }
 

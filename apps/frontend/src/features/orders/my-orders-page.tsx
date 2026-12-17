@@ -70,8 +70,9 @@ export function MyOrdersPage() {
     ) : undefined
 
   return (
-    <div className="pb-16">
+    <>
       <PageHead
+        band
         crumbs={<Crumb>Siparişlerim</Crumb>}
         title="Siparişlerim"
         sub={sub}
@@ -102,41 +103,42 @@ export function MyOrdersPage() {
           )
         }
       />
+      <div className="mx-auto w-full max-w-7xl px-4 pt-6 pb-16 sm:px-6 sm:pt-8">
+        {list.isPending ? (
+          <ListSkeleton />
+        ) : list.isError ? (
+          <LoadError what="Siparişleriniz" onRetry={() => void list.refetch()} busy={list.isFetching} />
+        ) : nothingAtAll ? (
+          <EmptyState title="Henüz siparişiniz yok" action="Alışverişe başla" to="/ilanlar" />
+        ) : (
+          <div className="grid grid-cols-1 gap-x-11 lg:grid-cols-[15rem_minmax(0,1fr)]">
+            <TabList
+              tabs={MY_ORDER_TABS.map((t) => ({ slug: t, label: TAB_LABELS[t], count: data!.counts[t] }))}
+              value={tab}
+              onChange={(t) => set('sekme', t === 'tumu' ? null : t)}
+            />
+            <section aria-label="Siparişler" aria-busy={list.isFetching || undefined} className="grid min-w-0 content-start gap-4">
+              {/* Karar #87: aramada ve sonraki sayfalarda gösterilmez (listeyi iter) */}
+              {!q && data!.page === 1 && <PendingReviewsStrip />}
+              {data!.items.length === 0 ? (
+                <p className="py-6 text-muted-foreground">
+                  {q
+                    ? `“${q}” ile eşleşen sipariş yok.`
+                    : period !== 'tumu'
+                      ? `${PERIOD_LABELS[period]} içinde bu süzgeçte sipariş yok.`
+                      : 'Bu süzgeçte sipariş yok.'}
+                </p>
+              ) : (
+                data!.items.map((o) => <OrderBox key={o.number} order={o} onAction={open} />)
+              )}
+              <Pager page={data!.page} total={data!.total} pageSize={data!.pageSize} onPage={(p) => set('sayfa', String(p))} />
+            </section>
+          </div>
+        )}
 
-      {list.isPending ? (
-        <ListSkeleton />
-      ) : list.isError ? (
-        <LoadError what="Siparişlerin" onRetry={() => void list.refetch()} busy={list.isFetching} />
-      ) : nothingAtAll ? (
-        <EmptyState title="Henüz siparişin yok" action="Alışverişe başla" to="/ilanlar" />
-      ) : (
-        <div className="grid grid-cols-1 gap-x-11 lg:grid-cols-[15rem_minmax(0,1fr)]">
-          <TabList
-            tabs={MY_ORDER_TABS.map((t) => ({ slug: t, label: TAB_LABELS[t], count: data!.counts[t] }))}
-            value={tab}
-            onChange={(t) => set('sekme', t === 'tumu' ? null : t)}
-          />
-          <section aria-label="Siparişler" aria-busy={list.isFetching || undefined} className="grid min-w-0 content-start gap-4">
-            {/* Karar #87: aramada ve sonraki sayfalarda gösterilmez (listeyi iter) */}
-            {!q && data!.page === 1 && <PendingReviewsStrip />}
-            {data!.items.length === 0 ? (
-              <p className="py-6 text-muted-foreground">
-                {q
-                  ? `“${q}” ile eşleşen sipariş yok.`
-                  : period !== 'tumu'
-                    ? `${PERIOD_LABELS[period]} içinde bu süzgeçte sipariş yok.`
-                    : 'Bu süzgeçte sipariş yok.'}
-              </p>
-            ) : (
-              data!.items.map((o) => <OrderBox key={o.number} order={o} onAction={open} />)
-            )}
-            <Pager page={data!.page} total={data!.total} pageSize={data!.pageSize} onPage={(p) => set('sayfa', String(p))} />
-          </section>
-        </div>
-      )}
-
-      <PackageDialog target={dialog.target} open={dialog.open} onClose={() => setDialog((d) => ({ ...d, open: false }))} />
-    </div>
+        <PackageDialog target={dialog.target} open={dialog.open} onClose={() => setDialog((d) => ({ ...d, open: false }))} />
+      </div>
+    </>
   )
 }
 

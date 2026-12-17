@@ -62,7 +62,7 @@ test.describe('yarım kalmış metin yok', () => {
   test.describe('üye', () => {
     test.use({ storageState: sessionFile('owner') })
     test('üye ekranları', async ({ page }) => {
-      for (const path of ['/ilanlarim', '/ilan-ver', '/profilim']) await clean(page, path)
+      for (const path of ['/ilanlarim', '/ilan-ver', '/hesabim']) await clean(page, path)
     })
   })
 

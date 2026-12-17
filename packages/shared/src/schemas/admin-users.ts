@@ -132,5 +132,7 @@ export interface AdminUserDetail extends Omit<AdminUserListItem, 'openRequest'> 
   emailVerifiedAt: string | null;
   updatedAt: string;
   openRequests: { id: string; type: AccountRequestKind; note: string | null; createdAt: string }[];
+  /** Karar #91 · Açık silme talebi: son gün ve uygulamayı engelleyen süren sipariş / iade sayısı */
+  deletion: { requestedAt: string; dueAt: string; openOrders: number } | null;
   history: UserAuditEntry[];
 }

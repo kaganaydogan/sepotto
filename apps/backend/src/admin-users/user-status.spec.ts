@@ -11,6 +11,8 @@ describe('checkUserAction', () => {
       ACTIVE: ['SUSPEND'],
       SUSPENDED: ['ACTIVATE'],
       REJECTED: [], // ret kesindir (karar #9)
+      FROZEN: [], // üye kendisi açar; silme talebi ayrı uçla (karar #91)
+      DELETED: [],
     };
     for (const status of USER_STATUSES) {
       expect(availableUserActions(target(status), ADMIN_ID)).toEqual(expected[status]);

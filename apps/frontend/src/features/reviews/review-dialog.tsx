@@ -35,7 +35,7 @@ export function ItemReview({ item, sellerName }: { item: PackageItemView; seller
   const [open, setOpen] = useState(false)
   const r = item.review
   if (r?.removed) {
-    return <p className="mt-1.5 text-[0.8125rem] text-muted-foreground">Değerlendirmen yayından kaldırıldı.</p>
+    return <p className="mt-1.5 text-[0.8125rem] text-muted-foreground">Değerlendirmeniz yayından kaldırıldı.</p>
   }
   return (
     <>
@@ -43,7 +43,7 @@ export function ItemReview({ item, sellerName }: { item: PackageItemView; seller
         <p className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[0.8125rem] text-muted-foreground">
           <Stars value={r.rating} size="size-3.5" />
           <span className="sr-only">{ratingLabel(r.rating)}.</span>
-          <span>Değerlendirdin</span>
+          <span>Değerlendirdiniz</span>
           <button
             type="button"
             onClick={() => setOpen(true)}
@@ -145,7 +145,7 @@ function ReviewForm({
     const room = REVIEW_MAX_PHOTOS - count
     const picked = [...list].filter((f) => ACCEPT.split(',').includes(f.type))
     if (picked.length < list.length) setErrors((e) => ({ ...e, photos: 'Yalnız JPEG, PNG veya WEBP fotoğraf eklenebilir.' }))
-    else if (picked.length > room) setErrors((e) => ({ ...e, photos: `En çok ${REVIEW_MAX_PHOTOS} fotoğraf ekleyebilirsin.` }))
+    else if (picked.length > room) setErrors((e) => ({ ...e, photos: `En çok ${REVIEW_MAX_PHOTOS} fotoğraf ekleyebilirsiniz.` }))
     else setErrors((e) => ({ ...e, photos: undefined }))
     const added = picked.slice(0, Math.max(0, room)).map((file) => {
       const url = URL.createObjectURL(file)
@@ -157,7 +157,7 @@ function ReviewForm({
 
   const validate = () => {
     const next: typeof errors = {}
-    if (!rating) next.rating = 'Bir puan seç'
+    if (!rating) next.rating = 'Bir puan seçin'
     const c = commentSchema.safeParse(comment)
     if (!c.success) next.comment = c.error.issues[0]?.message
     setErrors(next)
@@ -182,7 +182,7 @@ function ReviewForm({
         reviewId: review?.id ?? null,
         draft: { rating, comment, keepPhotoIds: kept.map((p) => p.id), files: files.map((f) => f.file) },
       })
-      toast.success(review ? 'Değerlendirmen güncellendi.' : 'Teşekkürler, değerlendirmen yayında.')
+      toast.success(review ? 'Değerlendirmeniz güncellendi.' : 'Teşekkürler, değerlendirmeniz yayında.')
       onDone()
     } catch (err) {
       if (err instanceof ApiRequestError) {
@@ -206,7 +206,7 @@ function ReviewForm({
     setNotice(null)
     try {
       await del.mutateAsync(review.id)
-      toast.success('Değerlendirmen silindi.')
+      toast.success('Değerlendirmeniz silindi.')
       onDone()
     } catch (err) {
       setNotice(err instanceof Error ? err.message : 'Silinemedi, yeniden dene.')
@@ -216,7 +216,7 @@ function ReviewForm({
   return (
     <form onSubmit={(e) => void submit(e)} noValidate className="flex min-h-0 flex-col">
       <DialogHeader className="px-6 pt-6 pb-1 text-left">
-        <DialogTitle className="text-[1.2rem] tracking-[-0.02em]">{review ? 'Değerlendirmeni düzenle' : 'Ürünü değerlendir'}</DialogTitle>
+        <DialogTitle className="text-[1.2rem] tracking-[-0.02em]">{review ? 'Değerlendirmenizi düzenle' : 'Ürünü değerlendir'}</DialogTitle>
         <DialogDescription className="sr-only">Puan zorunlu; yorum ve fotoğraf isteğe bağlı.</DialogDescription>
       </DialogHeader>
 
@@ -239,7 +239,7 @@ function ReviewForm({
 
         <div>
           <p id={ids.rating} className="mb-1 text-sm font-semibold">
-            Puanın{' '}
+            Puanınız{' '}
             <span className="text-destructive-strong" aria-hidden>
               *
             </span>
@@ -265,7 +265,7 @@ function ReviewForm({
         <div>
           <div className="mb-1.5 flex items-baseline justify-between gap-3">
             <label htmlFor={ids.comment} className="text-sm font-semibold">
-              Yorumun <span className="font-normal text-muted-foreground">(isteğe bağlı)</span>
+              Yorumunuz <span className="font-normal text-muted-foreground">(isteğe bağlı)</span>
             </label>
             <span className="text-xs text-muted-foreground tabular-nums" aria-hidden>
               {comment.length}/{REVIEW_COMMENT_MAX}
@@ -279,7 +279,7 @@ function ReviewForm({
             rows={4}
             maxLength={REVIEW_COMMENT_MAX}
             readOnly={busy}
-            placeholder="Ürünü nasıl buldun? Kullanacaklara ne söylemek istersin?"
+            placeholder="Ürünü nasıl buldunuz? Kullanacaklara ne söylemek istersiniz?"
             aria-invalid={!!errors.comment}
             aria-describedby={errors.comment ? ids.commentErr : ids.commentHint}
             className="min-h-28 bg-card text-[0.95rem] md:text-[0.95rem]"
@@ -290,7 +290,7 @@ function ReviewForm({
             </p>
           ) : (
             <p id={ids.commentHint} className="mt-1 text-xs text-muted-foreground">
-              Yazarsan en az {REVIEW_COMMENT_MIN} karakter. Telefon ve e-posta yazılamaz.
+              Yazarsanız en az {REVIEW_COMMENT_MIN} karakter. Telefon ve e-posta yazılamaz.
             </p>
           )}
         </div>
@@ -345,7 +345,7 @@ function ReviewForm({
 
         {name && (
           <p className="text-[0.8125rem] text-muted-foreground">
-            Değerlendirmen herkese açık olarak <b className="font-semibold text-foreground">{name}</b> adıyla görünür.
+            Değerlendirmeniz herkese açık olarak <b className="font-semibold text-foreground">{name}</b> adıyla görünür.
           </p>
         )}
       </div>

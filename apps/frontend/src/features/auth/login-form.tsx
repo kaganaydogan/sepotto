@@ -14,6 +14,7 @@ import { FieldGroup } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { ResendVerification } from './resend-verification'
 import { DevAccounts } from './dev-accounts'
+import { FrozenAccount, type FrozenState } from './frozen-account'
 import { ME_QUERY_KEY } from './use-me'
 import type { ForgotPasswordState } from './forgot-password-page'
 
@@ -37,6 +38,8 @@ export function LoginForm({
   const [notice, setNotice] = useState<Notice | null>(null)
   // Şifre doğru ama e-posta doğrulanmamış: bu adrese yeni bağlantı gönderilebilir (karar #62)
   const [unverified, setUnverified] = useState<string | null>(null)
+  // Karar #91 · şifre doğru ama hesap dondurulmuş: "Hesabımı aç" ekranı. Bilgiler yalnız bu bileşenin belleğinde durur.
+  const [frozen, setFrozen] = useState<FrozenState | null>(null)
 
   const form = useForm({
     resolver: zodResolver(loginSchema),
@@ -58,6 +61,15 @@ export function LoginForm({
       const user = await api<SessionUser>('/auth/login', { method: 'POST', body: values })
       queryClient.setQueryData(ME_QUERY_KEY, user)
     } catch (error) {
+      if (error instanceof ApiRequestError && (error.code === 'ACCOUNT_FROZEN' || error.code === 'ACCOUNT_DELETION_PENDING')) {
+        setFrozen({
+          email: values.email,
+          password: values.password,
+          deletion: error.code === 'ACCOUNT_DELETION_PENDING',
+          message: error.message,
+        })
+        return
+      }
       // Yanlış bilgi, çok fazla deneme: kırmızı uyarı. Doğrulanmamış hesap bir hata değil: sarı bilgi.
       const message = applyApiErrors(error, form.setError, FIELDS)
       if (message) {
@@ -71,6 +83,17 @@ export function LoginForm({
   })
 
   const shownNotice = notice ?? initialNotice
+  if (frozen) {
+    return (
+      <FrozenAccount
+        state={frozen}
+        onBack={() => {
+          setFrozen(null)
+          form.resetField('password')
+        }}
+      />
+    )
+  }
   return (
     <form onSubmit={onSubmit} noValidate>
       <FieldGroup className="gap-5">

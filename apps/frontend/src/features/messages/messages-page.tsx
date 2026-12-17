@@ -161,7 +161,7 @@ function DraftThread({ no, side, onToggleSide }: { no: number; side: boolean; on
   if (q.isError) {
     const e = q.error
     if (e instanceof ApiRequestError && e.code === 'OWN_LISTING') {
-      return <Blank title="Bu senin ilanın" action={{ to: '/ilanlarim', label: 'İlanlarım' }} />
+      return <Blank title="Bu sizin ilanınız" action={{ to: '/ilanlarim', label: 'İlanlarım' }} />
     }
     if (e instanceof ApiRequestError && e.status === 404) {
       return <Blank title="İlan bulunamadı" action={{ to: '/mesajlar', label: 'Konuşmalara dön' }} />

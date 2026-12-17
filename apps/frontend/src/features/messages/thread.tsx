@@ -373,8 +373,8 @@ export function Thread({
             <DialogTitle>{confirm === 'block' ? `${other.name} engellensin mi?` : 'Konuşma silinsin mi?'}</DialogTitle>
             <DialogDescription>
               {confirm === 'block'
-                ? 'Birbirinize mesaj gönderemezsiniz. Eski mesajlar kalır; engeli istediğin zaman kaldırabilirsin.'
-                : 'Konuşma yalnız senin listenden kalkar. Yeni mesaj gelirse yeniden görünür.'}
+                ? 'Birbirinize mesaj gönderemezsiniz. Eski mesajlar kalır; engeli istediğiniz zaman kaldırabilirsiniz.'
+                : 'Konuşma yalnız sizin listenizden kalkar. Yeni mesaj gelirse yeniden görünür.'}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="gap-2">

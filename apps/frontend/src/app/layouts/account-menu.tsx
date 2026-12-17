@@ -1,15 +1,31 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
-import { LayoutDashboardIcon, ListIcon, LogInIcon, LogOutIcon, PackageIcon, StoreIcon, UserIcon, UserPlusIcon } from 'lucide-react'
+import {
+  ChevronRightIcon,
+  LayoutDashboardIcon,
+  ListIcon,
+  LogInIcon,
+  LogOutIcon,
+  MessageCircleQuestionIcon,
+  PackageIcon,
+  SettingsIcon,
+  StarIcon,
+  StoreIcon,
+  UserIcon,
+  UserPlusIcon,
+  type LucideIcon,
+} from 'lucide-react'
 import { ROLE_LABELS, isStaff, type SessionUser } from '@sepotto/shared'
 import type { LoginRedirectState } from '@/features/auth/redirect'
 import { useLogout } from '@/features/auth/use-logout'
 import { UserAvatar } from '@/components/user-avatar'
+import { useAccountOverview } from '@/features/account/queries'
+import { cn } from '@/lib/utils'
+import './account-menu.css'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
@@ -34,6 +50,9 @@ export function AccountMenu({ me, placement = 'header', active = false }: { me: 
   const { open, onOpenChange, byHover, hoverProps } = useHoverMenu(!inBar)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const fullName = `${me.firstName} ${me.lastName}`
+  // Satırlardaki sayılar (yoldaki sipariş, bekleyen satış…): menü ilk açılınca sorulur, sonra önbellekten
+  const overview = useAccountOverview(open)
+  const counts = overview.data?.counts
 
   return (
     // Sitede modal değil: fare menüden çıkınca kapanabilsin, sayfa kilitlenmesin
@@ -66,81 +85,114 @@ export function AccountMenu({ me, placement = 'header', active = false }: { me: 
         align="end"
         sideOffset={inBar ? 8 : 12}
         collisionPadding={8}
-        className="w-72 rounded-2xl p-1.5 shadow-xl duration-200"
+        className={cn(
+          'account-menu overflow-hidden rounded-[1.1rem] p-0 shadow-[0_28px_56px_-20px_rgb(16_32_31/0.4),0_8px_18px_-10px_rgb(16_32_31/0.18)]',
+          inBar ? 'w-[calc(100vw-1rem)] max-w-sm' : 'w-[20.5rem]',
+        )}
         {...hoverProps}
         onInteractOutside={(e) => {
           if (byHover.current && triggerRef.current?.contains(e.target as Node)) e.preventDefault()
         }}
         onCloseAutoFocus={(e) => byHover.current && e.preventDefault()}
       >
-        <DropdownMenuLabel className="flex items-center gap-3 px-2 py-2 font-normal">
-          <UserAvatar firstName={me.firstName} lastName={me.lastName} />
-          <span className="min-w-0 leading-tight">
-            <span className="block truncate text-sm font-semibold text-foreground">{fullName}</span>
-            <span className="block truncate text-xs text-muted-foreground">{me.email}</span>
-            {isStaff(me.role) && (
-              <span className="mt-1.5 inline-flex rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
-                {ROLE_LABELS[me.role]}
-              </span>
-            )}
-          </span>
-        </DropdownMenuLabel>
-
-        <DropdownMenuSeparator />
-        <DropdownMenuItem asChild className="px-2 py-2">
-          <Link to="/profilim">
-            <UserIcon className="text-muted-foreground" aria-hidden />
-            Profilim
+        <DropdownMenuItem asChild className="account-menu-head rounded-none px-4.5 py-4 focus:bg-transparent">
+          <Link to="/hesabim">
+            <span
+              aria-hidden
+              className="grid size-12 shrink-0 place-items-center rounded-full bg-brand-deep text-[0.95rem] font-semibold text-white"
+            >
+              {`${me.firstName[0] ?? ''}${me.lastName[0] ?? ''}`.toLocaleUpperCase('tr')}
+            </span>
+            <span className="min-w-0 flex-1 leading-tight">
+              <span className="block truncate text-[0.98rem] font-bold tracking-[-0.01em] text-foreground">{fullName}</span>
+              <span className="mt-0.5 block truncate text-[0.8rem] text-foreground/75">{me.email}</span>
+              {isStaff(me.role) && <span className="mt-1 block text-[0.78rem] font-semibold text-primary">{ROLE_LABELS[me.role]}</span>}
+            </span>
+            <span className="account-menu-go flex shrink-0 items-center gap-0.5 text-[0.84rem] font-semibold text-foreground">
+              Hesabım
+              <ChevronRightIcon className="size-4" aria-hidden />
+            </span>
           </Link>
         </DropdownMenuItem>
-        <DropdownMenuItem asChild className="px-2 py-2">
-          <Link to="/ilanlarim">
-            <ListIcon className="text-muted-foreground" aria-hidden />
-            İlanlarım
-          </Link>
-        </DropdownMenuItem>
-        <DropdownMenuItem asChild className="px-2 py-2">
-          <Link to="/siparislerim">
-            <PackageIcon className="text-muted-foreground" aria-hidden />
-            Siparişlerim
-          </Link>
-        </DropdownMenuItem>
-        <DropdownMenuItem asChild className="px-2 py-2">
-          <Link to="/satislarim">
-            <StoreIcon className="text-muted-foreground" aria-hidden />
-            Satışlarım
-          </Link>
-        </DropdownMenuItem>
-
-        {/* Yetkili: sitedeyken yönetime kısayol */}
-        {isStaff(me.role) && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem asChild className="px-2 py-2">
-              <Link to="/yonetim">
-                <LayoutDashboardIcon className="text-muted-foreground" aria-hidden />
-                Yönetim paneli
-              </Link>
-            </DropdownMenuItem>
-          </>
-        )}
-
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          variant="destructive"
-          className="px-2 py-2"
-          disabled={logout.isPending}
-          // Menü kapanmasın: çıkış sürerken "Çıkış yapılıyor…" görünsün
-          onSelect={(e) => {
-            e.preventDefault()
-            logout.mutate()
-          }}
-        >
-          <LogOutIcon aria-hidden />
-          {logout.isPending ? 'Çıkış yapılıyor…' : 'Çıkış Yap'}
-        </DropdownMenuItem>
+        <div className="p-1.5">
+          <MenuLink
+            to="/siparislerim"
+            icon={PackageIcon}
+            label="Siparişlerim"
+            meta={counts && counts.ordersInProgress > 0 ? `${counts.ordersInProgress} yolda` : null}
+          />
+          <MenuLink
+            to="/hesabim/degerlendirmeler"
+            icon={StarIcon}
+            label="Değerlendirmelerim"
+            meta={counts && counts.pendingReviews > 0 ? String(counts.pendingReviews) : null}
+          />
+          <MenuLink to="/hesabim/sorular" icon={MessageCircleQuestionIcon} label="Sorularım" />
+          <DropdownMenuSeparator className="mx-2" />
+          <MenuLink to="/ilanlarim" icon={ListIcon} label="İlanlarım" meta={counts ? String(counts.publishedListings) : null} />
+          <MenuLink
+            to="/satislarim"
+            icon={StoreIcon}
+            label="Satışlarım"
+            meta={counts && counts.salesAwaiting > 0 ? `${counts.salesAwaiting} bekliyor` : null}
+            alert
+          />
+          <DropdownMenuSeparator className="mx-2" />
+          <MenuLink to="/hesabim/bilgiler" icon={SettingsIcon} label="Hesap ayarları" />
+          {/* Yetkili: sitedeyken yönetime kısayol */}
+          {isStaff(me.role) && <MenuLink to="/yonetim" icon={LayoutDashboardIcon} label="Yönetim paneli" />}
+          <DropdownMenuSeparator className="mx-2" />
+          <DropdownMenuItem
+            variant="destructive"
+            className="account-menu-item rounded-[0.6rem] px-3 py-2.5 text-[0.95rem]"
+            disabled={logout.isPending}
+            // Menü kapanmasın: çıkış sürerken "Çıkış yapılıyor…" görünsün
+            onSelect={(e) => {
+              e.preventDefault()
+              logout.mutate()
+            }}
+          >
+            <LogOutIcon aria-hidden />
+            {logout.isPending ? 'Çıkış yapılıyor…' : 'Çıkış Yap'}
+          </DropdownMenuItem>
+        </div>
       </DropdownMenuContent>
     </DropdownMenu>
+  )
+}
+
+/** Menü satırı: simge, ad, sağda varsa kısa bilgi (sayı belirince yumuşakça gelir) */
+function MenuLink({
+  to,
+  icon: Icon,
+  label,
+  meta,
+  alert,
+}: {
+  to: string
+  icon: LucideIcon
+  label: string
+  meta?: string | null
+  alert?: boolean
+}) {
+  return (
+    <DropdownMenuItem asChild className="account-menu-item rounded-[0.6rem] px-3 py-2.5 text-[0.95rem]">
+      <Link to={to}>
+        <Icon className="text-muted-foreground" aria-hidden />
+        {label}
+        {meta && (
+          <span
+            className={cn(
+              'account-menu-meta ml-auto flex items-center gap-1.5 text-[0.8rem] tabular-nums',
+              alert ? 'font-semibold text-destructive-strong' : 'text-muted-foreground',
+            )}
+          >
+            {alert && <span aria-hidden className="size-1.5 rounded-full bg-destructive" />}
+            {meta}
+          </span>
+        )}
+      </Link>
+    </DropdownMenuItem>
   )
 }
 

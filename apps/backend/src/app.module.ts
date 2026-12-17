@@ -12,6 +12,7 @@ import { CategoriesModule } from './categories/categories.module.js';
 import { ListingsModule } from './listings/listings.module.js';
 import { ModerationModule } from './moderation/moderation.module.js';
 import { ProfileModule } from './profile/profile.module.js';
+import { AccountModule } from './account/account.module.js';
 import { StaffInboxModule } from './staff-inbox/staff-inbox.module.js';
 import { FavoritesModule } from './favorites/favorites.module.js';
 import { QuestionsModule } from './questions/questions.module.js';
@@ -40,6 +41,7 @@ export const DEFAULT_THROTTLE = { ttl: 60_000, limit: 120 };
     ListingsModule,
     ModerationModule,
     ProfileModule,
+    AccountModule,
     StaffInboxModule,
     FavoritesModule,
     QuestionsModule,

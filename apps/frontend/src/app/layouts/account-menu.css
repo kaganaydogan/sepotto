@@ -1,0 +1,81 @@
+/*
+ * Karar #91 · Hesap menüsü. Başta Hesabım'daki vitrin bandının renginde kimlik şeridi; menü avatarın köşesinden büyüyerek açılır, satırlar
+ * sırayla gelir, sayılar belirince yumuşakça görünür. Hareketler reduced-motion'a bakmaz (karar #60).
+ */
+.account-menu[data-state='open'] {
+  transform-origin: var(--radix-dropdown-menu-content-transform-origin);
+  animation: account-menu-in 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.account-menu[data-state='closed'] {
+  animation: account-menu-out 0.16s ease-in both;
+}
+@keyframes account-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-0.375rem) scale(0.96);
+  }
+}
+@keyframes account-menu-out {
+  to {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+.account-menu[data-side='top'][data-state='open'] {
+  animation-name: account-menu-up;
+}
+@keyframes account-menu-up {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem) scale(0.97);
+  }
+}
+
+.account-menu-head {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  background: linear-gradient(100deg, var(--showcase-from) 0%, var(--showcase-mid) 60%, var(--showcase-to) 100%);
+  border-bottom: 1px solid color-mix(in oklch, var(--primary) 11%, transparent);
+}
+.account-menu-head:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -4px;
+  border-radius: 1rem 1rem 0.6rem 0.6rem;
+}
+.account-menu-go svg {
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.account-menu-head:hover .account-menu-go svg,
+.account-menu-head[data-highlighted] .account-menu-go svg {
+  transform: translateX(3px);
+}
+
+.account-menu-item {
+  animation: account-menu-row 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.account-menu-item:nth-of-type(2) { animation-delay: 25ms; }
+.account-menu-item:nth-of-type(3) { animation-delay: 50ms; }
+.account-menu-item:nth-of-type(4) { animation-delay: 75ms; }
+.account-menu-item:nth-of-type(5) { animation-delay: 100ms; }
+.account-menu-item:nth-of-type(n + 6) { animation-delay: 125ms; }
+@keyframes account-menu-row {
+  from {
+    opacity: 0;
+    transform: translateY(0.25rem);
+  }
+}
+.account-menu-item svg {
+  transition: color 0.15s;
+}
+.account-menu-item[data-highlighted] svg {
+  color: var(--foreground);
+}
+.account-menu-meta {
+  animation: account-menu-fade 0.3s both;
+}
+@keyframes account-menu-fade {
+  from {
+    opacity: 0;
+  }
+}

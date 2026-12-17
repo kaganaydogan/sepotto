@@ -78,8 +78,9 @@ export function MyListingsPage() {
     ) : undefined
 
   return (
-    <div className="pb-16">
+    <>
       <PageHead
+        band
         crumbs={<Crumb>İlanlarım</Crumb>}
         title="İlanlarım"
         sub={sub}
@@ -101,63 +102,64 @@ export function MyListingsPage() {
           )
         }
       />
+      <div className="mx-auto w-full max-w-7xl px-4 pt-6 pb-16 sm:px-6 sm:pt-8">
+        {result.notice && <ResultBanner notice={result.notice} onDismiss={result.dismiss} />}
 
-      {result.notice && <ResultBanner notice={result.notice} onDismiss={result.dismiss} />}
-
-      {listings.isPending ? (
-        <ListSkeleton />
-      ) : listings.isError ? (
-        <LoadError what="İlanların" onRetry={() => void listings.refetch()} busy={listings.isFetching} />
-      ) : nothingAtAll ? (
-        <EmptyState title="Henüz ilanın yok" action="İlk ilanını ver" to="/ilan-ver" />
-      ) : (
-        <div className="grid grid-cols-1 gap-x-11 lg:grid-cols-[15rem_minmax(0,1fr)]">
-          <TabList
-            label="İlan durumu"
-            tabs={visible.map((t) => ({
-              slug: t.slug ?? '',
-              label: t.label,
-              count: t.status ? counts![t.status] : all,
-              dot: t.status === 'REJECTED' && rejected > 0 ? 'err' : undefined,
-            }))}
-            value={tab.slug ?? ''}
-            hrefFor={(slug) => hrefFor(slug || null)}
-          />
-          <section aria-label="İlan listesi" className="min-w-0">
-            {listings.data.items.length === 0 ? (
-              <Empty tab={tab} q={q} page={page} hrefFor={hrefFor} />
-            ) : (
-              <div
-                className={cn(
-                  'overflow-hidden rounded-[0.625rem] border bg-card transition-opacity',
-                  listings.isPlaceholderData && 'opacity-60',
-                )}
-              >
-                <ul className="divide-y">
-                  {listings.data.items.map((l) => (
-                    <li
-                      key={l.id}
-                      // Formdan dönüldüyse düzenlenen ilan hafifçe vurgulanır (şerit kapanınca kalkar)
-                      className={cn(result.notice?.listingId === l.id && 'bg-success-soft/60 shadow-[inset_3px_0_0] shadow-success')}
-                    >
-                      <ListingCard listing={l} onAction={(action) => openDialog(l, action)} />
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            <Pager
-              page={page}
-              total={listings.data.total}
-              pageSize={listings.data.pageSize}
-              onPage={(p) => void navigate(hrefFor(tab.slug, p))}
+        {listings.isPending ? (
+          <ListSkeleton />
+        ) : listings.isError ? (
+          <LoadError what="İlanların" onRetry={() => void listings.refetch()} busy={listings.isFetching} />
+        ) : nothingAtAll ? (
+          <EmptyState title="Henüz ilanın yok" action="İlk ilanını ver" to="/ilan-ver" />
+        ) : (
+          <div className="grid grid-cols-1 gap-x-11 lg:grid-cols-[15rem_minmax(0,1fr)]">
+            <TabList
+              label="İlan durumu"
+              tabs={visible.map((t) => ({
+                slug: t.slug ?? '',
+                label: t.label,
+                count: t.status ? counts![t.status] : all,
+                dot: t.status === 'REJECTED' && rejected > 0 ? 'err' : undefined,
+              }))}
+              value={tab.slug ?? ''}
+              hrefFor={(slug) => hrefFor(slug || null)}
             />
-          </section>
-        </div>
-      )}
+            <section aria-label="İlan listesi" className="min-w-0">
+              {listings.data.items.length === 0 ? (
+                <Empty tab={tab} q={q} page={page} hrefFor={hrefFor} />
+              ) : (
+                <div
+                  className={cn(
+                    'overflow-hidden rounded-[0.625rem] border bg-card transition-opacity',
+                    listings.isPlaceholderData && 'opacity-60',
+                  )}
+                >
+                  <ul className="divide-y">
+                    {listings.data.items.map((l) => (
+                      <li
+                        key={l.id}
+                        // Formdan dönüldüyse düzenlenen ilan hafifçe vurgulanır (şerit kapanınca kalkar)
+                        className={cn(result.notice?.listingId === l.id && 'bg-success-soft/60 shadow-[inset_3px_0_0] shadow-success')}
+                      >
+                        <ListingCard listing={l} onAction={(action) => openDialog(l, action)} />
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <Pager
+                page={page}
+                total={listings.data.total}
+                pageSize={listings.data.pageSize}
+                onPage={(p) => void navigate(hrefFor(tab.slug, p))}
+              />
+            </section>
+          </div>
+        )}
 
-      <ActionDialog open={dialogOpen} target={target} onClose={() => setDialogOpen(false)} onDone={onDone} />
-    </div>
+        <ActionDialog open={dialogOpen} target={target} onClose={() => setDialogOpen(false)} onDone={onDone} />
+      </div>
+    </>
   )
 }
 

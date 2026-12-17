@@ -18,6 +18,8 @@ import {
   type StartConversationInput,
   type StartConversationResult,
   type UnreadMessages,
+  sellerHandleSchema,
+  type BlockedPerson,
 } from '@sepotto/shared';
 import { CurrentUser, type AuthUser } from '../auth/decorators.js';
 import { MessagesService } from './messages.service.js';
@@ -102,6 +104,20 @@ export class MessagesController {
   @HttpCode(204)
   async clear(@CurrentUser() user: AuthUser, @Param('id', { schema: conversationIdSchema }) id: string): Promise<void> {
     await this.messages.clear(user, id);
+  }
+
+  /** GET /my/blocks — Engellediklerim (karar #91) */
+  @Header('Cache-Control', 'private, no-store')
+  @Get('my/blocks')
+  blocked(@CurrentUser() user: AuthUser): Promise<BlockedPerson[]> {
+    return this.messages.blocked(user);
+  }
+
+  /** DELETE /my/blocks/:handle — engeli kişiden kaldır */
+  @Delete('my/blocks/:handle')
+  @HttpCode(204)
+  async unblockPerson(@CurrentUser() user: AuthUser, @Param('handle', { schema: sellerHandleSchema }) handle: string): Promise<void> {
+    await this.messages.unblockPerson(user, handle);
   }
 
   @Post('my/conversations/:id/block')

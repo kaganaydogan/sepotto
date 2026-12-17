@@ -74,6 +74,24 @@ export class AdminUsersController {
     return this.users.decide(actor, id, 'SUSPEND', body.reason);
   }
 
+  /** Karar #91 · Üyenin silme talebini uygula (kişisel veriler silinir, geri alınamaz). */
+  @Post(':id/deletion/apply')
+  @HttpCode(200)
+  applyDeletion(@CurrentUser() actor: AuthUser, @Param('id', { schema: userIdSchema }) id: string) {
+    return this.users.applyDeletion(actor, id);
+  }
+
+  /** Silme talebini gerekçeyle reddet: hesap yeniden açılır, üyeye e-posta gider. */
+  @Post(':id/deletion/reject')
+  @HttpCode(200)
+  rejectDeletion(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', { schema: userIdSchema }) id: string,
+    @Body({ schema: reasonRequiredSchema }) body: ReasonRequiredInput,
+  ) {
+    return this.users.rejectDeletion(actor, id, body.reason);
+  }
+
   /** Askıdaki hesabı yeniden etkinleştir (gerekçe isteğe bağlı). */
   @Post(':id/activate')
   @HttpCode(200)

@@ -156,7 +156,7 @@ test('satmak ve kişisel sayfalar giriş ister; yazma istekleri sunucuda da redd
   await page.goto('/')
   await page.getByRole('main').getByRole('link', { name: 'Satış yap' }).click()
   await expect(page).toHaveURL('/giris')
-  for (const path of ['/ilanlarim', '/profilim', `/ilanlarim/${l.id}/duzenle`]) {
+  for (const path of ['/ilanlarim', '/hesabim', `/ilanlarim/${l.id}/duzenle`]) {
     await page.goto(path)
     await expect(page, path).toHaveURL('/giris')
   }

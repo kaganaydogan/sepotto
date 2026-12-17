@@ -8,8 +8,11 @@ export const ROLE_LABELS: Record<Role, string> = {
   ADMIN: 'Sistem Yöneticisi',
 };
 
-/** Hesap durumları. PENDING: e-postasını henüz doğrulamamış (karar #62). Yalnız ACTIVE hesaplar giriş yapabilir ve işlem yapabilir. */
-export const USER_STATUSES = ['PENDING', 'ACTIVE', 'REJECTED', 'SUSPENDED'] as const;
+/**
+ * Hesap durumları. PENDING: e-postasını henüz doğrulamamış (karar #62). Yalnız ACTIVE hesaplar giriş yapabilir ve işlem yapabilir.
+ * FROZEN: üye kendisi dondurdu ya da silme talebi verdi (karar #91); şifresiyle girip yeniden açar. DELETED: silme uygulandı.
+ */
+export const USER_STATUSES = ['PENDING', 'ACTIVE', 'REJECTED', 'SUSPENDED', 'FROZEN', 'DELETED'] as const;
 export type UserStatus = (typeof USER_STATUSES)[number];
 
 export const USER_STATUS_LABELS: Record<UserStatus, string> = {
@@ -17,6 +20,8 @@ export const USER_STATUS_LABELS: Record<UserStatus, string> = {
   ACTIVE: 'Aktif',
   REJECTED: 'Reddedildi',
   SUSPENDED: 'Askıya alındı',
+  FROZEN: 'Donduruldu',
+  DELETED: 'Silindi',
 };
 
 /** Yönetim alanına erişebilen roller. */

@@ -99,6 +99,26 @@ export function useUserDecision(id: string) {
   })
 }
 
+/** Karar #91 · Silme talebini uygula (kişisel veriler silinir) ya da gerekçeyle reddet (hesap açılır). */
+export function useDeletionDecision(id: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ apply, reason }: { apply: boolean; reason?: string }) =>
+      api<AdminUserDetail>(`/admin/users/${encodeURIComponent(id)}/deletion/${apply ? 'apply' : 'reject'}`, {
+        method: 'POST',
+        body: apply ? undefined : { reason },
+      }),
+    onSuccess: (detail) => {
+      queryClient.setQueryData([...KEY, 'detail', id], detail)
+      void queryClient.invalidateQueries({ queryKey: [...KEY, 'list'] })
+      void queryClient.invalidateQueries({ queryKey: [...KEY, 'history'] })
+      void queryClient.invalidateQueries({ queryKey: [...KEY, 'summary'] })
+      void queryClient.invalidateQueries({ queryKey: INBOX_KEY })
+      refreshPublicListings(queryClient)
+    },
+  })
+}
+
 /** Kayıt başka bir yöneticinin işlemiyle değiştiyse (409) güncel hâli göstermek için. */
 export function useRefreshAdminUsers() {
   const queryClient = useQueryClient()

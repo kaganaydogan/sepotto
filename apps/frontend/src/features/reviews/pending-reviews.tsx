@@ -16,7 +16,7 @@ export function PendingReviewsStrip() {
     <section aria-labelledby="pending-reviews-heading" className="rounded-[0.625rem] border bg-card px-5 pt-4 pb-4.5 max-md:px-3.5">
       <h2 id="pending-reviews-heading" className="flex items-center gap-2 text-[1.02rem] font-semibold tracking-[-0.01em]">
         <StarIcon className="size-[1.15rem] text-rating" />
-        Değerlendirmeni bekleyen ürünler
+        Değerlendirmenizi bekleyen ürünler
         <span className="font-normal text-muted-foreground tabular-nums">({data.total})</span>
       </h2>
       <ul className="-mx-1 mt-3 flex snap-x gap-3 overflow-x-auto px-1 pb-1 [scrollbar-width:thin]">

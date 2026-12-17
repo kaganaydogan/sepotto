@@ -106,11 +106,12 @@ test.describe('yatay taşma yok', () => {
       expect((await (await api('owner')).put(`/api/v1/my/favorites/${favorite.number}`)).status()).toBe(204)
       await visit(page, '/favorilerim')
 
-      // Profilim: görünüm ve düzenleme formu
-      await visit(page, '/profilim')
-      await page.getByRole('region', { name: 'İletişim bilgileri' }).getByRole('button', { name: 'Düzenle' }).tap()
-      await expect(page.getByLabel('Telefon', { exact: true })).toBeFocused()
-      await expectNoHorizontalOverflow(page, 'Profilim › düzenleme')
+      // Hesabım (karar #91): giriş sayfası ve Kişisel bilgiler'de satır içi düzenleme
+      await visit(page, '/hesabim')
+      await visit(page, '/hesabim/bilgiler')
+      await page.getByRole('button', { name: /: Telefon$/ }).tap()
+      await expect(page.getByLabel('Cep telefonu')).toBeFocused()
+      await expectNoHorizontalOverflow(page, 'Kişisel bilgiler › telefon')
 
       // Ana sayfa: uzun başlıklı gerçek kartlarla; arama yalnız üst menüde (üst üste iki arama kutusu yok)
       await visit(page, '/')
@@ -269,9 +270,9 @@ test('misafir, alt çubuk: Hesabım giriş ve kayıt sunar, İlan Ver ve Favoril
 test.describe('üye, telefonda', () => {
   test.use({ storageState: sessionFile('owner') })
 
-  for (const [name, url] of [
-    ['İlanlarım', '/ilanlarim'],
-    ['Profilim', '/profilim'],
+  for (const [name, url, heading] of [
+    ['İlanlarım', '/ilanlarim', 'İlanlarım'],
+    ['Hesap ayarları', '/hesabim/bilgiler', 'Kişisel bilgiler'],
   ] as const) {
     test(`alt çubuktaki Hesabım menüsünden ${name} açılır (karar #61, #68)`, async ({ page }) => {
       await page.goto('/')
@@ -279,7 +280,7 @@ test.describe('üye, telefonda', () => {
       await page.getByRole('menuitem', { name }).tap()
       await expect(page).toHaveURL(url)
       await expect(page.getByRole('menu')).toBeHidden()
-      await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible()
+      await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeVisible()
       // Hesaba ait sayfadayken çubukta Hesabım seçili görünür
       await expect(bottomNav(page).getByRole('button', { name: /^Hesabım/ })).toHaveAttribute('data-active')
     })

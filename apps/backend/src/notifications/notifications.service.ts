@@ -69,12 +69,12 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   async cleanUp(now = new Date()): Promise<number> {
     const before = new Date(now.getTime() - NOTIFICATION_KEEP_DAYS * DAY);
     return this.prisma.$executeRaw`DELETE FROM "Notification" WHERE "id" IN (
-      SELECT "id" FROM "Notification" WHERE "readAt" < ${before} LIMIT ${CLEAN_BATCH})`;
+      SELECT "id" FROM "Notification" WHERE "readAt" < ${before} OR ("silent" AND "createdAt" < ${before}) LIMIT ${CLEAN_BATCH})`;
   }
 
   async list(user: AuthUser, page: number): Promise<NotificationsPage> {
     const asOf = new Date();
-    const where = { userId: user.id };
+    const where = { userId: user.id, silent: false };
     const [rows, total, unread] = await Promise.all([
       this.prisma.notification.findMany({
         where,
@@ -107,32 +107,32 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   }
 
   async unread(user: AuthUser): Promise<UnreadNotifications> {
-    return { count: await this.prisma.notification.count({ where: { userId: user.id, readAt: null } }) };
+    return { count: await this.prisma.notification.count({ where: { userId: user.id, silent: false, readAt: null } }) };
   }
 
   /** "Tümünü okundu yap": yalnız listenin sayım anına kadar gelenler (arada gelen okunmamış kalır) */
   async readAll(user: AuthUser, asOf: string): Promise<void> {
     await this.prisma.notification.updateMany({
-      where: { userId: user.id, readAt: null, createdAt: { lte: new Date(asOf) } },
+      where: { userId: user.id, silent: false, readAt: null, createdAt: { lte: new Date(asOf) } },
       data: { readAt: new Date() },
     });
   }
 
   /** Tek bildirimi siler; başkasının ya da olmayan bildirim 404 */
   async remove(user: AuthUser, id: string): Promise<void> {
-    const { count } = await this.prisma.notification.deleteMany({ where: { id, userId: user.id } });
+    const { count } = await this.prisma.notification.deleteMany({ where: { id, userId: user.id, silent: false } });
     if (count === 0) throw notFound();
   }
 
   /** "Okunmuşları sil": listenin sayım anına kadar gelmiş ve okunmuş olanlar (okunmamışa ve sonra gelene dokunulmaz) */
   async removeRead(user: AuthUser, asOf: string): Promise<void> {
-    await this.prisma.notification.deleteMany({ where: { userId: user.id, readAt: { not: null }, createdAt: { lte: new Date(asOf) } } });
+    await this.prisma.notification.deleteMany({ where: { userId: user.id, silent: false, readAt: { not: null }, createdAt: { lte: new Date(asOf) } } });
   }
 
   /** Bildirim okunur; hedef bu an yeniden denetlenir */
   async open(user: AuthUser, id: string): Promise<NotificationOpenResult> {
     const n = await this.prisma.notification.findFirst({
-      where: { id, userId: user.id },
+      where: { id, userId: user.id, silent: false },
       select: { id: true, type: true, targetId: true, readAt: true },
     });
     if (!n) throw notFound();

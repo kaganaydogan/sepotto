@@ -43,6 +43,8 @@ export const USER_AUDIT_LABELS: Record<string, string> = {
   'user.reject': 'Kaydı reddetti',
   'user.suspend': 'Hesabı askıya aldı',
   'user.activate': 'Hesabı etkinleştirdi',
+  'user.delete': 'Hesabı sildi (üyenin talebiyle)',
+  'user.deletion-reject': 'Silme talebini reddetti',
 };
 
 /** İşlemin neden yapılamadığı. `null` → yapılabilir. */

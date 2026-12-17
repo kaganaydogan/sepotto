@@ -111,7 +111,7 @@ export function ReportDialog({
     setShown(true)
     setError(null)
     if (!reason) {
-      setError('Bir neden seç.')
+      setError('Bir neden seçin.')
       return
     }
     if (needsText && trimmed.length < REPORT_OTHER_MIN) return
@@ -156,7 +156,7 @@ export function ReportDialog({
                 <FlagIcon className="size-[1.1rem] text-destructive-strong" aria-hidden />
                 {TITLES[subject.type]}
               </DialogTitle>
-              <DialogDescription className="sr-only">Bir neden seç; istersen kısaca anlat.</DialogDescription>
+              <DialogDescription className="sr-only">Bir neden seçin; isterseniz kısaca anlatın.</DialogDescription>
             </DialogHeader>
 
             <div className="space-y-5 px-6 pt-3 pb-5">

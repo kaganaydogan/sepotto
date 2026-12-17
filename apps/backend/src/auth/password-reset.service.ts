@@ -12,6 +12,7 @@ import { Mailer } from '../mail/mailer.js';
 import { hashPassword } from './password.js';
 import { LoginAttempts } from './login-attempts.js';
 import { hashToken, newToken } from './session.js';
+import { recordEvent } from '../account/device.js';
 
 /** Aynı hesaba en fazla bu sıklıkta bağlantı gönderilir (karar tablosu #27): posta kutusunu doldurma girişimine karşı. */
 export const RESET_RESEND_COOLDOWN_MS = 60_000;
@@ -78,7 +79,7 @@ export class PasswordResetService {
       // Bu arada hesap askıya alındıysa şifre değişmez (ApiException transaction'ı geri alır)
       const updated = await tx.user.updateMany({
         where: { id: link.userId, status: { in: ELIGIBLE } },
-        data: { passwordHash },
+        data: { passwordHash, passwordChangedAt: new Date() },
       });
       if (updated.count === 0) throw linkInvalid();
 
@@ -91,6 +92,7 @@ export class PasswordResetService {
 
       await tx.session.deleteMany({ where: { userId: link.userId } });
       await tx.passwordResetToken.deleteMany({ where: { userId: link.userId, usedAt: null } });
+      await recordEvent(tx, link.userId, 'PASSWORD_RESET', null);
     });
 
     // Hatalı denemelerle kilitlenmiş hesap, şifre yenilenince hemen açılır (giriş kilidi mesajı bunu önerir)

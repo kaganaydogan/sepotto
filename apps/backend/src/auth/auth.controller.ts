@@ -5,6 +5,7 @@ import {
   forgotPasswordSchema,
   loginSchema,
   registerRequestSchema,
+  reopenAccountSchema,
   resendVerificationSchema,
   resetPasswordSchema,
   resetTokenSchema,
@@ -13,6 +14,7 @@ import {
   type ForgotPasswordInput,
   type LoginInput,
   type RegisterRequest,
+  type ReopenAccountInput,
   type ResendVerificationInput,
   type ResetPasswordInput,
   type ResetTokenInfo,
@@ -28,6 +30,7 @@ import { EmailVerificationService } from './email-verification.service.js';
 import { PasswordResetService } from './password-reset.service.js';
 import { CurrentUser, Public, type AuthUser } from './decorators.js';
 import { SESSION_COOKIE, sessionCookieOptions } from './session.js';
+import { DEVICE_COOKIE, deviceCookieOptions, newDeviceToken, readDeviceToken } from '../account/device.js';
 
 /**
  * Kayıt ucu sınırı: aynı IP'den 15 dakikada en fazla 10 deneme.
@@ -120,6 +123,7 @@ export class AuthController {
       );
     }
     res.cookie(SESSION_COOKIE, session.token, { ...sessionCookieOptions(), expires: session.expiresAt });
+    await this.afterSignIn(req, res, user);
     return user;
   }
 
@@ -138,7 +142,40 @@ export class AuthController {
       previousToken: req.cookies?.[SESSION_COOKIE],
     });
     res.cookie(SESSION_COOKIE, token, { ...sessionCookieOptions(), expires: expiresAt });
+    await this.afterSignIn(req, res, user);
     return user;
+  }
+
+  /**
+   * Karar #91 · Dondurulmuş hesabı aç → 200 kullanıcı + oturum. Girişteki e-posta ve şifre yeniden gelir; kilit ve istek sınırı
+   * girişle aynı.
+   */
+  @Public()
+  @Throttle({ default: LOGIN_THROTTLE })
+  @HttpCode(200)
+  @Post('reopen')
+  async reopen(
+    @Body({ schema: reopenAccountSchema }) body: ReopenAccountInput,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<SessionUser> {
+    const { token, expiresAt, user } = await this.auth.reopen(body, {
+      userAgent: req.headers['user-agent'],
+      previousToken: req.cookies?.[SESSION_COOKIE],
+    });
+    res.cookie(SESSION_COOKIE, token, { ...sessionCookieOptions(), expires: expiresAt });
+    await this.afterSignIn(req, res, user);
+    return user;
+  }
+
+  /** Cihaz çerezi (yoksa verilir) + giriş hareketi + gerekiyorsa "yeni cihaz" e-postası (karar #91) */
+  private async afterSignIn(req: Request, res: Response, user: SessionUser) {
+    let device = readDeviceToken(req.cookies?.[DEVICE_COOKIE]);
+    if (!device) {
+      device = newDeviceToken();
+      res.cookie(DEVICE_COOKIE, device, deviceCookieOptions());
+    }
+    await this.auth.recordLogin(user, device, req.headers['user-agent']);
   }
 
   /** Çıkış Yap → 204. Oturum zaten yoksa da 204 (çift tıklama hata vermez). */

@@ -151,11 +151,11 @@ function buyerEventText(e: PackageEventView, firstShip: boolean): string {
       return `${firstShip ? 'Kargoya verildi' : 'Takip numarası düzeltildi'} · ${carrierName(e.carrier)} ${e.trackingNo ?? ''}`.trim()
     case 'DELIVERED':
       if (e.actor === 'SELLER') return `Satıcı iade isteğini reddetti · ${e.reason ?? ''}`.trim()
-      return e.actor === 'SYSTEM' ? `Kargodan ${AUTO_DELIVER_DAYS} gün sonra teslim edildi sayıldı` : 'Teslim aldın'
+      return e.actor === 'SYSTEM' ? `Kargodan ${AUTO_DELIVER_DAYS} gün sonra teslim edildi sayıldı` : 'Teslim aldınız'
     case 'CANCELLED':
-      return `${e.actor === 'SELLER' ? 'Satıcı iptal etti' : 'İptal ettin'}${r ? ` · ${r}` : ''}`
+      return `${e.actor === 'SELLER' ? 'Satıcı iptal etti' : 'İptal ettiniz'}${r ? ` · ${r}` : ''}`
     case 'RETURN_REQUESTED':
-      return `İade istedin${r ? ` · ${r}` : ''}`
+      return `İade istediniz${r ? ` · ${r}` : ''}`
     case 'RETURNED':
       return e.actor === 'SYSTEM' ? 'Satıcı yanıt vermedi, iade kendiliğinden onaylandı' : 'Satıcı iadeyi onayladı'
   }

@@ -99,7 +99,7 @@ export function OrderDocLinks({ facts }: { facts: OrderDocFacts }) {
   return (
     <>
       <p className="mt-3.5 text-center text-[0.78rem] leading-relaxed text-muted-foreground">
-        Sepette onayladığın belgeler bu siparişe göre güncellendi: {link('pre', 'Ön Bilgilendirme Formu')} ·{' '}
+        Sepette onayladığınız belgeler bu siparişe göre güncellendi: {link('pre', 'Ön Bilgilendirme Formu')} ·{' '}
         {link('ds', 'Mesafeli Satış Sözleşmesi')}
       </p>
       <Dialog open={open !== null} onOpenChange={(o) => !o && setOpen(null)}>

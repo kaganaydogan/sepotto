@@ -34,8 +34,8 @@ export const canRequestReturn = (p: PackageCoreView, now: Date) =>
 
 const late = (shipBy: string) => (
   <>
-    <b className="font-semibold text-destructive-strong">Satıcı {calDay(shipBy)} gününe kadar kargoya vermedi.</b> İstersen siparişi iptal
-    edebilirsin.
+    <b className="font-semibold text-destructive-strong">Satıcı {calDay(shipBy)} gününe kadar kargoya vermedi.</b> İsterseniz siparişi iptal
+    edebilirsiniz.
   </>
 )
 
@@ -68,7 +68,7 @@ export function buyerState(p: PackageCoreView, now: Date): StateText {
           late(p.shipBy)
         ) : (
           <>
-            Satıcı paketini hazırlıyor. En geç <b className="font-semibold">{calDayWeekday(p.shipBy)}</b> kargoda.
+            Satıcı paketinizi hazırlıyor. En geç <b className="font-semibold">{calDayWeekday(p.shipBy)}</b> kargoda.
           </>
         ),
       }
@@ -86,7 +86,7 @@ export function buyerState(p: PackageCoreView, now: Date): StateText {
             {rejected && (
               <>
                 {' '}
-                <span className="text-destructive-strong">İade isteğin reddedildi: “{rejected}”</span>
+                <span className="text-destructive-strong">İade isteğiniz reddedildi: “{rejected}”</span>
               </>
             )}
             {left > 0 && (
@@ -108,15 +108,15 @@ export function buyerState(p: PackageCoreView, now: Date): StateText {
         ) : null,
       }
     case 'RETURNED':
-      return { tone: 'mute', title: 'İade edildi', note: <>{tl(p.paidTotal)} kartına iade edildi.</> }
+      return { tone: 'mute', title: 'İade edildi', note: <>{tl(p.paidTotal)} kartınıza iade edildi.</> }
     case 'CANCELLED':
       return {
         tone: 'err',
         title: 'İptal edildi',
         note: p.cancel ? (
           <>
-            {p.cancel.by === 'SELLER' ? 'Satıcı iptal etti' : 'İptal ettin'} · {dayMonth(p.cancel.at)} · {reasonLabel(p.cancel.reason)}.
-            {p.cancel.note && <> “{p.cancel.note}”</>} Tutar kartına iade edildi.
+            {p.cancel.by === 'SELLER' ? 'Satıcı iptal etti' : 'İptal ettiniz'} · {dayMonth(p.cancel.at)} · {reasonLabel(p.cancel.reason)}.
+            {p.cancel.note && <> “{p.cancel.note}”</>} Tutar kartınıza iade edildi.
           </>
         ) : null,
       }
@@ -126,9 +126,9 @@ export function buyerState(p: PackageCoreView, now: Date): StateText {
 export function sellerState(p: PackageCoreView): StateText {
   switch (p.status) {
     case 'PLACED':
-      return { tone: 'default', title: 'Yeni sipariş', note: 'Hazırlamaya başladığında alıcı bunu siparişinde görür.' }
+      return { tone: 'default', title: 'Yeni sipariş', note: 'Hazırlamaya başladığınızda alıcı bunu siparişinde görür.' }
     case 'PREPARING':
-      return { tone: 'default', title: 'Hazırlanıyor', note: 'Paketi kargoya verince takip numarasını gir.' }
+      return { tone: 'default', title: 'Hazırlanıyor', note: 'Paketi kargoya verince takip numarasını girin.' }
     case 'SHIPPED':
       return {
         tone: 'default',
@@ -142,7 +142,7 @@ export function sellerState(p: PackageCoreView): StateText {
         note: (
           <>
             {p.deliveredAt && <>{dayMonthYear(p.deliveredAt)} tarihinde teslim edildi.</>}
-            {p.returnRequest?.rejectedAt && <> İade isteğini reddettin.</>}
+            {p.returnRequest?.rejectedAt && <> İade isteğini reddettiniz.</>}
           </>
         ),
       }
@@ -151,19 +151,19 @@ export function sellerState(p: PackageCoreView): StateText {
         tone: 'warn',
         title: 'İade istendi',
         note: p.returnRequest ? (
-          <>{calDay(p.returnRequest.autoApproveDay)} gününe kadar yanıt vermezsen iade kendiliğinden onaylanır.</>
+          <>{calDay(p.returnRequest.autoApproveDay)} gününe kadar yanıt vermezseniz iade kendiliğinden onaylanır.</>
         ) : null,
       }
     case 'RETURNED':
-      return { tone: 'mute', title: 'İade edildi', note: 'Stok ilanına geri eklendi; tutar alıcıya iade edildi.' }
+      return { tone: 'mute', title: 'İade edildi', note: 'Stok ilanınıza geri eklendi; tutar alıcıya iade edildi.' }
     case 'CANCELLED':
       return {
         tone: 'err',
         title: 'İptal edildi',
         note: p.cancel ? (
           <>
-            {p.cancel.by === 'SELLER' ? 'İptal ettin' : 'Alıcı iptal etti'} · {dayMonth(p.cancel.at)} · {reasonLabel(p.cancel.reason)}. Stok
-            ilanına geri eklendi.
+            {p.cancel.by === 'SELLER' ? 'İptal ettiniz' : 'Alıcı iptal etti'} · {dayMonth(p.cancel.at)} · {reasonLabel(p.cancel.reason)}.
+            Stok ilanınıza geri eklendi.
           </>
         ) : null,
       }

@@ -426,8 +426,8 @@ export function SellerCard({ seller, isOwn }: { seller: ListingSeller; isOwn: bo
       {isOwn && (
         <p className="text-xs text-muted-foreground">
           Herkes yalnız bu bilgileri görür (telefonu yalnız giriş yapmış üyeler); e-posta adresiniz gösterilmez. Telefonunuzu{' '}
-          <Link to="/profilim" className="font-medium text-primary hover:underline">
-            Profilim
+          <Link to="/hesabim/bilgiler" className="font-medium text-primary hover:underline">
+            Kişisel bilgiler
           </Link>
           'den paylaşabilir veya gizleyebilirsiniz.
         </p>

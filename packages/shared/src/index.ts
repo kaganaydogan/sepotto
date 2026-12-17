@@ -30,3 +30,4 @@ export * from './schemas/reviews.js';
 export * from './schemas/messages.js';
 export * from './schemas/reports.js';
 export * from './schemas/notifications.js';
+export * from './schemas/account.js';

@@ -9,5 +9,6 @@ import { PasswordResetService } from './password-reset.service.js';
 @Module({
   controllers: [AuthController],
   providers: [AuthService, EmailVerificationService, LoginAttempts, PasswordResetService],
+  exports: [LoginAttempts],
 })
 export class AuthModule {}

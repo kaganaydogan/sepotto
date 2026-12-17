@@ -4,6 +4,9 @@ import {
   answerQuestionSchema,
   askQuestionSchema,
   listingNumberSchema,
+  myQuestionsQuerySchema,
+  type MyQuestionsPage,
+  type MyQuestionsQuery,
   questionIdSchema,
   questionsQuerySchema,
   reasonRequiredSchema,
@@ -30,6 +33,13 @@ export const ASK_THROTTLE = { limit: 20, ttl: 15 * 60_000 };
 @Controller()
 export class QuestionsController {
   constructor(private readonly questions: QuestionsService) {}
+
+  /** GET /my/questions?tab=all|waiting&page= — Sorularım (karar #91) */
+  @Header('Cache-Control', 'private, no-store')
+  @Get('my/questions')
+  mine(@CurrentUser() user: AuthUser, @Query({ schema: myQuestionsQuerySchema }) query: MyQuestionsQuery): Promise<MyQuestionsPage> {
+    return this.questions.mine(user, query);
+  }
 
   /** GET /listings/1234/questions?page=1 — girişsiz de açılır */
   @Public()

@@ -21,6 +21,7 @@ import { ActivityFeed } from '@/features/admin/activity-feed'
 import { UserStatusText } from './parts'
 import { UserAvatar } from '@/components/user-avatar'
 import { useAdminUser } from './queries'
+import { DeletionPanel } from './deletion-panel'
 import type { UserListState } from './users-page'
 
 /** Detayda gösterilen en fazla işlem sayısı (backend ile aynı). Fazlası "İşlem geçmişi" ekranında. */
@@ -171,25 +172,29 @@ function UserDetail({ user }: { user: AdminUserDetail }) {
       </Panel>
 
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
-        <Panel title="Hesap talepleri" count={user.openRequests.length}>
-          {user.openRequests.length === 0 ? (
-            <p className="px-4 py-4 text-sm text-muted-foreground sm:px-5">Açık dondurma veya silme talebi yok.</p>
-          ) : (
-            <ul className="space-y-3 p-4 sm:p-5">
-              {user.openRequests.map((r) => (
-                <li key={r.id} className="rounded-md border border-warning/30 bg-warning-soft px-3.5 py-2.5 text-sm">
-                  <p className="flex flex-wrap items-baseline justify-between gap-x-3">
-                    <span className="font-semibold text-warning-strong">{ACCOUNT_REQUEST_LABELS[r.type]}</span>
-                    <time dateTime={r.createdAt} className="text-xs text-muted-foreground tabular-nums">
-                      {formatDateTime(r.createdAt)}
-                    </time>
-                  </p>
-                  {r.note && <p className="mt-1 break-words whitespace-pre-line">{r.note}</p>}
-                </li>
-              ))}
-            </ul>
-          )}
-        </Panel>
+        {user.deletion ? (
+          <DeletionPanel user={user} deletion={user.deletion} />
+        ) : (
+          <Panel title="Hesap talepleri" count={user.openRequests.length}>
+            {user.openRequests.length === 0 ? (
+              <p className="px-4 py-4 text-sm text-muted-foreground sm:px-5">Açık dondurma veya silme talebi yok.</p>
+            ) : (
+              <ul className="space-y-3 p-4 sm:p-5">
+                {user.openRequests.map((r) => (
+                  <li key={r.id} className="rounded-md border border-warning/30 bg-warning-soft px-3.5 py-2.5 text-sm">
+                    <p className="flex flex-wrap items-baseline justify-between gap-x-3">
+                      <span className="font-semibold text-warning-strong">{ACCOUNT_REQUEST_LABELS[r.type]}</span>
+                      <time dateTime={r.createdAt} className="text-xs text-muted-foreground tabular-nums">
+                        {formatDateTime(r.createdAt)}
+                      </time>
+                    </p>
+                    {r.note && <p className="mt-1 break-words whitespace-pre-line">{r.note}</p>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+        )}
 
         <Panel
           title="İşlem geçmişi"
@@ -206,9 +211,7 @@ function UserDetail({ user }: { user: AdminUserDetail }) {
           }
         >
           {user.history.length === 0 ? (
-            <p className="px-4 py-4 text-sm text-muted-foreground sm:px-5">
-              Henüz işlem yok.
-            </p>
+            <p className="px-4 py-4 text-sm text-muted-foreground sm:px-5">Henüz işlem yok.</p>
           ) : (
             <ActivityFeed entries={user.history} withTarget={false} fullReason />
           )}

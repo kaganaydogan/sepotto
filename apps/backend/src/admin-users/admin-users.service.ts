@@ -1,5 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import {
+  ACCOUNT_DELETION_DAYS,
   ADMIN_USERS_PAGE_SIZE,
   USER_AUDIT_ACTIONS,
   USER_STATUS_LABELS,
@@ -22,6 +23,17 @@ import { ApiException } from '../common/api-exception.js';
 import { escapeLike, searchTerms } from '../common/like.js';
 import type { AuthUser } from '../auth/decorators.js';
 import { AUTO_RESOLUTIONS, resolveOpenReports } from '../reports/report-closing.js';
+import { BackgroundJobs } from '../common/background-jobs.js';
+import { Mailer } from '../mail/mailer.js';
+import { accountMail, maskEmail } from '../account/account-mail.js';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** Silme talebini engelleyen paket durumları (hesap tarafıyla aynı) */
+const OPEN_PACKAGE_STATUSES = ['PLACED', 'PREPARING', 'SHIPPED', 'RETURN_REQUESTED'] as const;
+const openPackagesOf = (userId: string): Prisma.OrderPackageWhereInput => ({
+  status: { in: [...OPEN_PACKAGE_STATUSES] },
+  OR: [{ sellerId: userId }, { order: { buyerId: userId } }],
+});
 
 /** İşlem geçmişinde kullanıcı işlemlerinin hedef türü (AuditLog.targetType). */
 const AUDIT_TARGET = 'user';
@@ -63,7 +75,98 @@ interface UserAuditMetadata {
 
 @Injectable()
 export class AdminUsersService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly jobs = new BackgroundJobs(new Logger('AdminUsers'));
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly mailer: Mailer,
+  ) {}
+
+  /** Arka plandaki e-postaların bitmesini bekler (testler için) */
+  whenIdle(): Promise<void> {
+    return this.jobs.whenIdle();
+  }
+
+  /**
+   * Karar #91 · Silme talebini uygula. Tek işlemde, hesap satırı kilitlenerek: hesap DONDURULMUŞ ve açık talebi var, kendi hesabı ve yetkili
+   * hesabı değil, süren sipariş / iade yok. Kişisel veriler silinir (ad, e-posta, telefon, adresler, favoriler, sepet, oturumlar, bağlantılar,
+   * tercihler, hareketler, bildirimler, engeller); satır DELETED olarak sipariş kayıtları için kalır (yasal saklama). İlanlar, değerlendirmeler ve
+   * sorular "sahibi etkin" kuralıyla zaten görünmez. İşlem geçmişine yazılır; kişinin adı geçmişe de yazılmaz.
+   */
+  async applyDeletion(actor: AuthUser, id: string): Promise<AdminUserDetail> {
+    if (id === actor.id) throw new ApiException(403, 'SELF_ACTION', 'Kendi hesabınızda bu işlemi yapamazsınız');
+    const now = new Date();
+    const notice = await this.prisma.$transaction(async (tx) => {
+      const [u] = await tx.$queryRaw<{ email: string; firstName: string; status: string; role: string }[]>`
+        SELECT email, "firstName", status::text AS status, role::text AS role FROM "User" WHERE id = ${id}::uuid FOR UPDATE`;
+      if (!u) throw userNotFound();
+      const request = await tx.accountRequest.findFirst({ where: { userId: id, type: 'DELETE', status: 'OPEN' }, select: { id: true } });
+      if (u.status !== 'FROZEN' || !request) throw stateConflict(u.status as UserStatus);
+      if (u.role !== 'MEMBER') throw new ApiException(403, 'PROTECTED_ACCOUNT', 'Yetkili hesap silinemez. Önce rolünün değiştirilmesi gerekir.');
+      if ((await tx.orderPackage.count({ where: openPackagesOf(id) })) > 0) {
+        throw new ApiException(409, 'OPEN_ORDERS', 'Hesabın süren siparişi ya da iadesi var. Tamamlanınca uygulayın.');
+      }
+      await tx.user.update({
+        where: { id },
+        data: {
+          email: `silinmis-${id}@sepotto.invalid`,
+          firstName: 'Silinmiş üye',
+          lastName: '',
+          phone: null,
+          showPhone: false,
+          passwordHash: '!',
+          emailVerifiedAt: null,
+          statusReason: null,
+          status: 'DELETED',
+          deletedAt: now,
+        },
+        select: { id: true },
+      });
+      for (const model of ['address', 'favorite', 'cartItem', 'session', 'passwordResetToken', 'emailVerificationToken', 'knownDevice', 'accountEvent', 'notification', 'notificationSetting', 'emailChangeToken'] as const) {
+        await (tx[model] as unknown as { deleteMany: (a: { where: { userId: string } }) => Promise<unknown> }).deleteMany({ where: { userId: id } });
+      }
+      await tx.block.deleteMany({ where: { OR: [{ blockerId: id }, { blockedId: id }] } });
+      await tx.accountRequest.update({ where: { id: request.id }, data: { status: 'DONE', resolvedById: actor.id, resolvedAt: now }, select: { id: true } });
+      const metadata: UserAuditMetadata = {
+        fromStatus: 'FROZEN',
+        toStatus: 'DELETED',
+        actor: { name: `${actor.firstName} ${actor.lastName}`, email: actor.email },
+        target: { name: 'Silinmiş üye', email: maskEmail(u.email) },
+      };
+      await tx.auditLog.create({
+        data: { actorId: actor.id, action: 'user.delete', targetType: AUDIT_TARGET, targetId: id, reason: null, metadata: metadata as unknown as Prisma.InputJsonObject },
+      });
+      return accountMail.deleted(u.email, u.firstName);
+    });
+    this.jobs.run(() => this.mailer.send(notice), 'Hesap silindi e-postası gönderilemedi');
+    return this.detail(id);
+  }
+
+  /** Silme talebini gerekçeyle reddet: talep kapanır, hesap yeniden açılır, üyeye gerekçe e-postayla gider */
+  async rejectDeletion(actor: AuthUser, id: string, reason: string): Promise<AdminUserDetail> {
+    const notice = await this.prisma.$transaction(async (tx) => {
+      const [u] = await tx.$queryRaw<{ email: string; firstName: string; lastName: string; status: string }[]>`
+        SELECT email, "firstName", "lastName", status::text AS status FROM "User" WHERE id = ${id}::uuid FOR UPDATE`;
+      if (!u) throw userNotFound();
+      const request = await tx.accountRequest.findFirst({ where: { userId: id, type: 'DELETE', status: 'OPEN' }, select: { id: true } });
+      if (u.status !== 'FROZEN' || !request) throw stateConflict(u.status as UserStatus);
+      const now = new Date();
+      await tx.accountRequest.update({ where: { id: request.id }, data: { status: 'CANCELLED', note: reason, resolvedById: actor.id, resolvedAt: now }, select: { id: true } });
+      await tx.user.update({ where: { id }, data: { status: 'ACTIVE', frozenAt: null }, select: { id: true } });
+      const metadata: UserAuditMetadata = {
+        fromStatus: 'FROZEN',
+        toStatus: 'ACTIVE',
+        actor: { name: `${actor.firstName} ${actor.lastName}`, email: actor.email },
+        target: { name: `${u.firstName} ${u.lastName}`, email: u.email },
+      };
+      await tx.auditLog.create({
+        data: { actorId: actor.id, action: 'user.deletion-reject', targetType: AUDIT_TARGET, targetId: id, reason, metadata: metadata as unknown as Prisma.InputJsonObject },
+      });
+      return accountMail.deletionRejected(u.email, u.firstName, reason);
+    });
+    this.jobs.run(() => this.mailer.send(notice), 'Silme talebi ret e-postası gönderilemedi');
+    return this.detail(id);
+  }
 
   /** Liste: arama + durum sekmesi + açık talep filtresi + sayfalama. Sayfa boyutu sabit. */
   async list(query: AdminUserListQuery): Promise<AdminUserListResponse> {
@@ -150,6 +253,15 @@ export class AdminUsersService {
       take: DETAIL_HISTORY_LIMIT,
     });
 
+    const deletionRequest = user.accountRequests.find((r) => r.type === 'DELETE');
+    const deletion = deletionRequest
+      ? {
+          requestedAt: deletionRequest.createdAt.toISOString(),
+          dueAt: new Date(deletionRequest.createdAt.getTime() + ACCOUNT_DELETION_DAYS * DAY_MS).toISOString(),
+          openOrders: await this.prisma.orderPackage.count({ where: openPackagesOf(id) }),
+        }
+      : null;
+
     const { accountRequests, createdAt, updatedAt, emailVerifiedAt, ...rest } = user;
     return {
       ...rest,
@@ -157,6 +269,7 @@ export class AdminUsersService {
       updatedAt: updatedAt.toISOString(),
       emailVerifiedAt: emailVerifiedAt?.toISOString() ?? null,
       openRequests: accountRequests.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() })),
+      deletion,
       history: logs.map(toAuditEntry),
     };
   }

@@ -14,7 +14,7 @@ const requiredText = (requiredMessage: string, rules: z.ZodType<string, string>,
  * E-posta: baştaki/sondaki boşluk atılır ve küçük harfe çevrilir.
  * Veritabanında e-postalar hep bu biçimde durur; "Ayse@..." ile "ayse@..." aynı hesaptır.
  */
-const email = requiredText(
+export const emailSchema = requiredText(
   'E-posta zorunlu',
   z.string().toLowerCase().max(254, 'E-posta en fazla 254 karakter olabilir').pipe(z.email('Geçerli bir e-posta girin')),
 );
@@ -22,7 +22,7 @@ const email = requiredText(
 /** Harfle başlar; harf, boşluk, kesme işareti ve tire içerebilir (ör. "Ayşe Nur", "O'Brien", "Jean-Luc"). */
 const NAME_PATTERN = /^\p{L}[\p{L}\p{M}'’ -]*$/u;
 
-const personName = (label: string) =>
+export const personName = (label: string) =>
   requiredText(
     `${label} zorunlu`,
     z
@@ -49,7 +49,7 @@ export const newPasswordSchema = requiredText(
 const registerFields = z.object({
   firstName: personName('Ad'),
   lastName: personName('Soyad'),
-  email,
+  email: emailSchema,
   password: newPasswordSchema,
   passwordConfirm: z.string({ error: 'Şifre tekrarı zorunlu' }).min(1, 'Şifre tekrarı zorunlu'),
   acceptTerms: z
@@ -100,7 +100,7 @@ export interface RegisterResponse {
  * eski kurala göre konmuş şifreyle de giriş yapılabilmeli. Üst sınır yalnız aşırı uzun girdiyi keser.
  */
 export const loginSchema = z.object({
-  email,
+  email: emailSchema,
   password: z
     .string({ error: 'Şifre zorunlu' })
     .min(1, 'Şifre zorunlu')
@@ -112,7 +112,7 @@ export type LoginInput = z.infer<typeof loginSchema>;
 export const RESET_LINK_TTL_MINUTES = 30;
 
 /** Şifremi Unuttum formu: yalnız e-posta. */
-export const forgotPasswordSchema = z.object({ email });
+export const forgotPasswordSchema = z.object({ email: emailSchema });
 export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
 
 /**
@@ -158,7 +158,7 @@ export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
 export const VERIFY_LINK_TTL_HOURS = 24;
 
 /** POST /auth/verification/resend: doğrulama bağlantısını yeniden gönder. */
-export const resendVerificationSchema = z.object({ email });
+export const resendVerificationSchema = z.object({ email: emailSchema });
 export type ResendVerificationInput = z.infer<typeof resendVerificationSchema>;
 
 /** Doğrulama ekranı açılınca bağlantının kontrolü. */

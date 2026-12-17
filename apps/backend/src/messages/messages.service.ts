@@ -5,6 +5,7 @@ import {
   MESSAGES_PAGE_SIZE,
   NEW_ACCOUNT_DAILY_CONVERSATIONS,
   NEW_ACCOUNT_DAYS,
+  type BlockedPerson,
   type ConversationDetail,
   type ConversationsPage,
   type ConversationsQuery,
@@ -21,7 +22,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { ApiException } from '../common/api-exception.js';
 import type { AuthUser } from '../auth/decorators.js';
 import { isPubliclyVisible } from '../listings/listing-visibility.js';
-import { ratingSummary } from '../reviews/review-view.js';
+import { ratingSummary, shortName } from '../reviews/review-view.js';
 import { notify, readConversationNotifications } from '../notifications/notify.js';
 import {
   CONVERSATION_LISTING_SELECT,
@@ -29,6 +30,7 @@ import {
   LOCK_MESSAGES,
   MESSAGE_SELECT,
   clearedAtOf,
+  initials,
   lockOf,
   orderLinkWhere,
   preview,
@@ -372,6 +374,28 @@ export class MessagesService {
     const c = await this.own(this.prisma, user.id, id);
     const other = c.buyerId === user.id ? c.sellerId : c.buyerId;
     await this.prisma.block.deleteMany({ where: { blockerId: user.id, blockedId: other } });
+  }
+
+  /** Karar #91 · Engellediklerim: en son engellenen önce. Kişi yalnız kısa adı ve satıcı adresiyle anılır (kimliği dışarı çıkmaz). */
+  async blocked(user: AuthUser): Promise<BlockedPerson[]> {
+    const rows = await this.prisma.block.findMany({
+      where: { blockerId: user.id },
+      orderBy: { createdAt: 'desc' },
+      take: 500,
+      select: { createdAt: true, blocked: { select: { firstName: true, lastName: true, sellerHandle: true } } },
+    });
+    return rows.map((r) => ({
+      handle: r.blocked.sellerHandle,
+      name: shortName(r.blocked.firstName, r.blocked.lastName),
+      initials: initials(r.blocked.firstName, r.blocked.lastName),
+      since: r.createdAt.toISOString(),
+    }));
+  }
+
+  /** Engeli kişiden kaldır (konuşmayı bulmadan). Engellenmemiş ya da olmayan adres: sessizce geçer (204) */
+  async unblockPerson(user: AuthUser, handle: string): Promise<void> {
+    const other = await this.prisma.user.findUnique({ where: { sellerHandle: handle }, select: { id: true } });
+    if (other) await this.prisma.block.deleteMany({ where: { blockerId: user.id, blockedId: other.id } });
   }
 
   // ───────────────────────── Yardımcılar ─────────────────────────

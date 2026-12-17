@@ -76,9 +76,9 @@ export function AdminAccountMenu({
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild className="px-2 py-2">
-          <Link to="/profilim">
+          <Link to="/hesabim">
             <UserIcon className="text-muted-foreground" aria-hidden />
-            Profilim
+            Hesabım
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild className="px-2 py-2">

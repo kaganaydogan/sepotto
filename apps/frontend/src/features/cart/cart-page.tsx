@@ -99,7 +99,7 @@ function GuestCart() {
       <div className="grid items-stretch gap-9 pb-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,25rem)] lg:gap-x-12">
         <div className="flex flex-col items-center justify-center rounded-2xl bg-muted/45 px-6 py-14 text-center max-lg:hidden">
           <BagArt />
-          <p className="mt-7 text-[1.375rem] font-semibold tracking-[-0.025em]">Sepetin seni bekliyor</p>
+          <p className="mt-7 text-[1.375rem] font-semibold tracking-[-0.025em]">Sepetiniz sizi bekliyor</p>
         </div>
         <section aria-labelledby="cart-login-h" className="rounded-xl border p-7 max-sm:p-5">
           <h2 id="cart-login-h" className="mb-5 text-xl font-semibold tracking-[-0.02em]">
@@ -110,7 +110,7 @@ function GuestCart() {
             submitClassName="h-12 w-full rounded-full bg-foreground text-[0.97rem] font-semibold text-background hover:bg-primary"
           />
           <p className="mt-5 flex items-center gap-3 text-[0.8125rem] text-muted-foreground/80 before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
-            Hesabın yok mu?
+            Hesabınız yok mu?
           </p>
           <Button asChild variant="outline" className="mt-4 h-12 w-full rounded-full text-[0.97rem] font-semibold">
             <Link to="/kayit">Kayıt ol</Link>
@@ -671,7 +671,7 @@ function EmptyCart({ actions }: { actions: Actions }) {
       <div className="pb-16">
         <div className="flex flex-col items-center rounded-2xl bg-muted/45 px-6 py-12 text-center sm:py-14">
           <BagArt />
-          <p className="mt-6 text-[1.375rem] font-semibold tracking-[-0.025em]">Sepetin şimdilik boş.</p>
+          <p className="mt-6 text-[1.375rem] font-semibold tracking-[-0.025em]">Sepetiniz şimdilik boş.</p>
           <Button
             asChild
             className="mt-6 h-12 rounded-full bg-foreground px-9 text-[0.97rem] font-semibold text-background hover:bg-primary"

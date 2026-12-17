@@ -58,7 +58,7 @@ export function SiteFooter({ wide = false }: { wide?: boolean }) {
         <FooterColumn title="Hesap">
           {me ? (
             <>
-              <FooterLink to="/profilim">Profilim</FooterLink>
+              <FooterLink to="/hesabim">Hesabım</FooterLink>
               <FooterLink to="/siparislerim">Siparişlerim</FooterLink>
             </>
           ) : (

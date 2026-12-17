@@ -39,12 +39,16 @@ erDiagram
     Conversation ||--o{ Report : "şikâyet edilir"
     User ||--o{ Conversation : "alıcı / satıcı"
     User ||--o{ Block : "engeller"
+    User ||--o{ AccountEvent : "hesap hareketleri (#91)"
+    User ||--o{ KnownDevice : "tanınan cihazlar (#91)"
+    User ||--o{ EmailChangeToken : "e-posta değişikliği bağlantısı (#91)"
+    User ||--o{ NotificationSetting : "bildirim tercihleri (#91)"
 
     User {
         uuid id
         string email "benzersiz"
         enum role "MEMBER | MODERATOR | ADMIN"
-        enum status "PENDING | ACTIVE | REJECTED | SUSPENDED"
+        enum status "PENDING | ACTIVE | REJECTED | SUSPENDED | FROZEN | DELETED (#91)"
         string phone "isteğe bağlı"
         bool showPhone "satıcı özetinde göster (yalnız giriş yapmış üyelere, #63)"
         datetime emailVerifiedAt "e-postasını doğruladığı an (#62)"
@@ -52,6 +56,9 @@ erDiagram
         datetime termsAcceptedAt "o sürümün kabul edildiği an"
         datetime staffInboxSeenAt "yetkilinin bildirim zilini son açtığı an (#78)"
         string sellerHandle "satıcı sayfasının adresi: rastgele 12 onaltılık hane, benzersiz (#81)"
+        datetime passwordChangedAt "şifrenin son değiştiği an (#91)"
+        datetime frozenAt "dondurulduğu an (FROZEN iken dolu)"
+        datetime deletedAt "kişisel verilerin silindiği an (DELETED)"
     }
     Category {
         uuid parentId "boşsa ana kategori"
@@ -223,6 +230,12 @@ ilişkileri yoktur; kim ve hangi kayıt bilgisi kimlik olarak saklanır.
 | Bildirimin hedefi silinse de bildirim durur (#90) | `targetId` yabancı anahtar değil; açılınca hedef yeniden denetlenir. Şikâyet sonucunun hedefi yok (`Notification_target` CHECK) |
 | Okunmamış sayısı hızlı; eski bildirim birikmez (#90) | Kısmi indeks `Notification_unread_idx (userId) WHERE readAt IS NULL`; okunmuş bildirim 90 gün sonra silinir |
 | Fiyat düşüşü son onaylanan fiyata göre (#90) | `Listing.publishedPrice` onayda yazılır |
+| Donduruldu / silindi durumu zamanıyla birlikte; hesap başına en çok bir açık silme talebi (#91) | `User_frozen_at`, `User_deleted_at` CHECK; kısmi tekil indeks `AccountRequest_one_open_delete (userId) WHERE status = OPEN AND type = DELETE` (migration `hesap_ayarlari`) |
+| Dondurulan / silinen hesabın ilanı, satıcı sayfası, değerlendirmesi, sorusu, mesajlaşması kendiliğinden kapanır (#91) | Hepsi "sahibi `ACTIVE`" kuralına bakar (`PUBLIC_LISTING_WHERE`, `lockOf`, `PUBLIC_REVIEW_WHERE`); oturum da yalnız `ACTIVE` hesapta geçerli |
+| Silinen hesapta kişisel veri kalmaz, sipariş kayıtları yasal süre durur (#91) | `applyDeletion` tek işlemde: ad / e-posta / telefon / şifre özeti anonimleşir, adres, favori, sepet, oturum, bağlantı, cihaz, hareket, bildirim, tercih ve engeller silinir; `Order` ve `OrderPackage` kalır |
+| E-posta değişikliği bağlantısı tek kullanımlık, yalnız özeti saklanır; yeni adres hâlâ boşta olmalı (#91) | `EmailChangeToken.tokenHash` tekil, koşullu tüketim (`usedAt IS NULL`); `User.email` benzersizliği yarışı yakalar |
+| Bildirim tercihi yalnız farklı seçilen konu için satır; sitede kapalı konu sessiz satır, e-posta bir kez (#91) | `NotificationSetting (userId, topic)` birincil anahtar; `Notification.silent` listede yok; `emailPending` + `emailedAt` (`Notification_emailed_pending` CHECK), biriken satır ikinci e-posta göndermez |
+| Hareketler 90 gün; cihaz yalnız kısa adıyla, IP yok (#91) | `AccountEvent` (`AccountEvent_device_len` CHECK) altı saatte bir temizlenir; `KnownDevice (userId, deviceHash)` tekil, çerezin yalnız özeti |
 | Pasif kategori silinmez, eski ilanlar korunur | `Category.isActive` |
 | Silinen ilan fiziksel olarak silinmez | `Listing.status = DELETED` |
 | Türkçe arama hızlı | `Listing.searchText` (başlık + marka + açıklama, `foldForSearch` ile katlanmış, #69) üzerinde `pg_trgm` GIN indeksi |

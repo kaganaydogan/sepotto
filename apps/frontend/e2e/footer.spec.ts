@@ -53,10 +53,10 @@ test.describe('misafir', () => {
 test.describe('üye', () => {
   test.use({ storageState: sessionFile('owner') })
 
-  test('Hesap sütununda Profilim ve Siparişlerim (giriş ve kayıt yok)', async ({ page }) => {
+  test('Hesap sütununda Hesabım ve Siparişlerim (giriş ve kayıt yok)', async ({ page }) => {
     await page.goto('/ilanlarim')
-    await expect(column(page, 'Hesap').getByRole('link')).toHaveText(['Profilim', 'Siparişlerim'])
-    await column(page, 'Hesap').getByRole('link', { name: 'Profilim' }).click()
-    await expect(page).toHaveURL('/profilim')
+    await expect(column(page, 'Hesap').getByRole('link')).toHaveText(['Hesabım', 'Siparişlerim'])
+    await column(page, 'Hesap').getByRole('link', { name: 'Hesabım' }).click()
+    await expect(page).toHaveURL('/hesabim')
   })
 })
