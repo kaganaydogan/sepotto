@@ -67,6 +67,8 @@ let lastPill: { x: number; w: number } | null = null
 function SectionTabs({ counts }: { counts?: Partial<Record<string, number>> }) {
   const nav = useRef<HTMLDivElement>(null)
   const pill = useRef<HTMLSpanElement>(null)
+  // Kaymanın başlangıcı ilk çizimde alınır: etki iki kez çalışırsa (geliştirmede StrictMode) ikinci tur yeni yeri başlangıç sanmasın
+  const from = useRef(lastPill)
 
   useLayoutEffect(() => {
     const box = nav.current
@@ -85,17 +87,18 @@ function SectionTabs({ counts }: { counts?: Partial<Record<string, number>> }) {
       }
       lastPill = { x, w }
     }
-    if (lastPill) {
+    const start = from.current
+    if (start) {
       p.style.transition = 'none'
-      p.style.transform = `translateX(${lastPill.x}px)`
-      p.style.width = `${lastPill.w}px`
+      p.style.transform = `translateX(${start.x}px)`
+      p.style.width = `${start.w}px`
       void p.offsetWidth
       p.style.transition = ''
     }
-    place(Boolean(lastPill))
+    place(Boolean(start))
     current.scrollIntoView({ block: 'nearest', inline: 'center' })
-    // Yazı tipi geç yüklenirse genişlik değişir: yeniden ölç
-    void document.fonts?.ready.then(() => place(false))
+    // Yazı tipi geç yüklenirse genişlik değişir: yeniden ölç. Yüklüyse ölçme: hemen çözülen söz kaymayı keserdi.
+    if (document.fonts && document.fonts.status !== 'loaded') void document.fonts.ready.then(() => place(false))
     const onResize = () => place(false)
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)

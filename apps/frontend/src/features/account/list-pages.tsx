@@ -149,7 +149,8 @@ export function MyReviewsPage() {
             <Empty icon={StarIcon} title="Henüz değerlendirme yazmadınız" />
           ) : (
             <>
-              <ul className="account-rise">
+              {/* key: sayfa değişince satırlar yeniden yükselerek gelir */}
+              <ul key={written.data.page} className="account-rise">
                 {written.data.items.map(({ item, sellerName, createdAt }) => (
                   <ReviewRow key={item.id} item={item} sellerName={sellerName} meta={dateShort(createdAt)} written />
                 ))}
@@ -237,7 +238,7 @@ export function MyQuestionsPage() {
             <Empty icon={MessageCircleQuestionIcon} title={tab === 'waiting' ? 'Cevap bekleyen sorunuz yok' : 'Henüz soru sormadınız'} />
           ) : (
             <>
-              <ul className="account-rise">
+              <ul key={d!.page} className="account-rise">
                 {d!.items.map((x) => (
                   <li key={x.id} className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 border-b py-5 last:border-b-0">
                     <Thumb url={x.listing.thumbUrl} />

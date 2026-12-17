@@ -202,10 +202,11 @@ function Sessions() {
         <p className="py-5 text-sm text-destructive-strong">Oturumlar yüklenemedi.</p>
       ) : (
         <ul>
-          {shown.map((s) => (
+          {shown.map((s, i) => (
             <Row
               key={s.id}
-              className={cn(leaving === s.id && 'account-leaving')}
+              // "Diğer N cihazı göster" ile açılanlar yükselerek gelir
+              className={cn(i >= SESSIONS_SHOWN && 'account-open', leaving === s.id && 'account-leaving')}
               label={
                 <>
                   {s.device}
@@ -265,7 +266,8 @@ function Sessions() {
 
 function Events() {
   const events = useAccountEvents()
-  const items = events.data?.pages.flatMap((p) => p.items) ?? []
+  // İlk sayfadan sonra yüklenenler yükselerek gelir
+  const items = events.data?.pages.flatMap((p, n) => p.items.map((e) => ({ ...e, later: n > 0 }))) ?? []
   return (
     <Panel title="Hesap hareketleri" tools={<span className="text-[0.9rem] text-muted-foreground">Son 90 gün</span>}>
       {events.isPending ? (
@@ -279,6 +281,7 @@ function Events() {
           {items.map((e) => (
             <Row
               key={e.id}
+              className={cn(e.later && 'account-open')}
               label={ACCOUNT_EVENT_LABELS[e.type]}
               value={
                 [

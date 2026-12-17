@@ -22,6 +22,9 @@ export function AddressesPage() {
   const [editing, setEditing] = useState<Address | 'new' | null>(null)
   const [deleting, setDeleting] = useState<Address | null>(null)
   const list = [...(addresses.data ?? [])].sort((a, b) => Number(b.isDefault) - Number(a.isDefault))
+  // İlk açılışta olan adresler listeyle birlikte gelir; sonradan eklenen kart kendisi yükselerek gelir
+  const [initial, setInitial] = useState<Set<string> | null>(null)
+  if (addresses.data && initial === null) setInitial(new Set(addresses.data.map((a) => a.id)))
 
   return (
     <AccountPage title="Adreslerim" sub={addresses.data && list.length > 0 ? `${list.length} adres, en çok ${ADDRESS_LIMIT}` : undefined}>
@@ -45,7 +48,13 @@ export function AddressesPage() {
       ) : (
         <ul className="account-rise grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
           {list.map((a) => (
-            <AddressCard key={a.id} a={a} onEdit={() => setEditing(a)} onDelete={() => setDeleting(a)} />
+            <AddressCard
+              key={a.id}
+              a={a}
+              isNew={initial !== null && !initial.has(a.id)}
+              onEdit={() => setEditing(a)}
+              onDelete={() => setDeleting(a)}
+            />
           ))}
           {list.length < ADDRESS_LIMIT && (
             <li>
@@ -88,11 +97,15 @@ export function AddressesPage() {
   )
 }
 
-function AddressCard({ a, onEdit, onDelete }: { a: Address; onEdit: () => void; onDelete: () => void }) {
+function AddressCard({ a, isNew, onEdit, onDelete }: { a: Address; isNew: boolean; onEdit: () => void; onDelete: () => void }) {
   const setDefault = useSetDefaultAddress()
   return (
     <li
-      className={cn('flex h-full flex-col rounded-2xl bg-card p-5.5', a.isDefault ? 'border-2 border-foreground p-[1.3125rem]' : 'border')}
+      className={cn(
+        'flex h-full flex-col rounded-2xl bg-card p-5.5',
+        isNew && 'account-open',
+        a.isDefault ? 'border-2 border-foreground p-[1.3125rem]' : 'border',
+      )}
     >
       <p className="flex items-baseline gap-2.5 text-[1.05rem] font-semibold">
         <span className="break-words">{a.title}</span>
