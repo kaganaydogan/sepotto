@@ -28,9 +28,11 @@ import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
 import { Breadcrumb, EmptyState, LoadError } from '@/features/admin/page-parts'
-import { formatDate, formatDateTime, formatRelative, formatTime } from '@/features/admin-users/format'
+import { formatDate, formatDateTime, formatTime } from '@/features/admin-users/format'
 import { Stars } from '@/features/reviews/stars'
 import { CaseDecision } from './case-decision'
+import { Ago, SiteLink } from '@/features/admin/ui'
+import { listingHref } from '@/features/search/search-params'
 import { CaseThumb, PriorityMark, ReasonChip } from './parts'
 import { useReportCase } from './queries'
 import type { CaseListState } from './reports-page'
@@ -123,12 +125,14 @@ function Case({ c }: { c: ReportCaseDetail }) {
                 )}
                 {reporters >= 3 && <PriorityMark />}
               </p>
-              <h1 className="text-[1.6rem] leading-tight font-[650] tracking-[-0.025em] break-words">{caseTitle(c)}</h1>
+              <h1 className="text-[1.75rem] leading-[1.1] font-bold tracking-[-0.04em] text-brand-deep dark:text-foreground break-words">
+                {caseTitle(c)}
+              </h1>
               {first && (
                 <p className="text-sm text-muted-foreground">
                   İlk şikâyet{' '}
                   <time dateTime={first.createdAt} title={formatDateTime(first.createdAt)}>
-                    {formatRelative(first.createdAt)}
+                    <Ago iso={first.createdAt} />
                   </time>
                 </p>
               )}
@@ -231,7 +235,7 @@ function ReportList({ entries }: { entries: ReportEntry[] }) {
             <span className="truncate text-xs text-muted-foreground">{r.reporter.email}</span>
           </div>
           <time dateTime={r.createdAt} title={formatDateTime(r.createdAt)} className="text-xs text-muted-foreground tabular-nums">
-            {formatRelative(r.createdAt)}
+            <Ago iso={r.createdAt} />
           </time>
           {r.description && (
             <p className="col-span-2 rounded-md bg-muted/50 px-3 py-2 text-sm whitespace-pre-line text-foreground/90 [overflow-wrap:anywhere]">
@@ -269,7 +273,15 @@ function ListingCard({ c, compact }: { c: ReportCaseDetail; compact: boolean }) 
           </ul>
         )}
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <p className="min-w-0 font-semibold break-words">{l.title}</p>
+          <p className="min-w-0 font-semibold break-words">
+            {l.status === 'PUBLISHED' ? (
+              <SiteLink to={listingHref(l.number)} title="İlanı sitede aç">
+                {l.title}
+              </SiteLink>
+            ) : (
+              l.title
+            )}
+          </p>
           <p className="font-semibold tabular-nums">{formatPrice(l.price, 'TRY')}</p>
         </div>
         <p className="text-xs text-muted-foreground">{[l.categoryPath, l.city, `Satıcı: ${l.seller.name}`].filter(Boolean).join(' · ')}</p>

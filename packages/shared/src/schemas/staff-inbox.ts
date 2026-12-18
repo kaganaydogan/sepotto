@@ -16,6 +16,12 @@ export interface StaffInbox {
   reports: { open: number; new: number };
   /** Yalnız Sistem Yöneticisi: açık dondurma / silme talebi olan hesaplar. Moderatörde yok. */
   requests: { open: number; new: number } | null;
+  /**
+   * Karar #92 · yalnız Sistem Yöneticisi: dikkat isteyen paketler (kargolama günü geçen, açık itirazlı, satıcısı askıda / donmuş ve
+   * kargoya verilmemiş; bir paket bir kez sayılır). `new`: zil açıldıktan sonra gecikmeye düşen ya da itiraz edilen, yöneticinin taraf
+   * olmadığı paketler. Moderatörde yok.
+   */
+  orders: { attention: number; new: number } | null;
 }
 
 /** POST /admin/inbox/seen — zil açıldı. `asOf`: gösterilen sayımın anı (StaffInbox.asOf). */
@@ -27,3 +33,78 @@ export const staffInboxSeenSchema = z.strictObject({
     .refine((v) => Date.parse(v) >= EARLIEST_SEEN, { error: 'Geçersiz zaman' }),
 });
 export type StaffInboxSeenInput = z.infer<typeof staffInboxSeenSchema>;
+
+// ───────────────────────── Karar #93 · yönetimin genel işlem akışı ─────────────────────────
+
+/**
+ * GET /admin/activity?limit= → ActivityItem[]: en yeni yönetim işlemleri (hesap, ilan, şikâyet, sipariş, kategori, değerlendirme, soru).
+ * Moderatör yalnız içerik işlemlerini görür (ilan, şikâyet, değerlendirme, soru). Gerekçe bu akışta yok (detayında durur).
+ */
+export interface ActivityItem {
+  id: string;
+  at: string;
+  actor: string;
+  action: string;
+  /** İşlemin konusu: ilan başlığı, kişi adı, sipariş no, kategori adı */
+  subject: string | null;
+  /** Yönetimde açılacağı yer (yoksa null) */
+  href: string | null;
+}
+
+export const activityQuerySchema = z.object({
+  limit: z.coerce.number({ error: 'Geçersiz sayı' }).int().min(1).max(20).default(6),
+});
+export type ActivityQuery = z.infer<typeof activityQuerySchema>;
+
+/** İşlemin cümledeki fiili: "Ali Yönetici <konu> <fiil>" */
+export const ACTIVITY_VERBS: Record<string, string> = {
+  'user.approve': 'kaydını onayladı',
+  'user.reject': 'kaydını reddetti',
+  'user.suspend': 'hesabını askıya aldı',
+  'user.activate': 'hesabını etkinleştirdi',
+  'user.delete': 'hesabını sildi',
+  'user.deletion-reject': 'silme talebini reddetti',
+  'listing.approve': 'ilanını onayladı',
+  'listing.reject': 'ilanı için düzeltme istedi',
+  'listing.remove': 'ilanını yayından kaldırdı',
+  'report.close': 'şikâyetini gerekçeyle kapattı',
+  'report.action': 'şikâyetinde işlem yaptı',
+  'order.cancel': 'paketini iptal etti',
+  'order.deliver': 'paketini teslim edildi saydı',
+  'order.dispute-buyer': 'itirazını alıcı lehine karara bağladı',
+  'order.dispute-seller': 'itirazını satıcı lehine karara bağladı',
+  'category.create': 'kategorisini ekledi',
+  'category.rename': 'kategorisini yeniden adlandırdı',
+  'category.move': 'kategorisini taşıdı',
+  'category.reorder': 'kategorisinin sırasını değiştirdi',
+  'category.activate': 'kategorisini açtı',
+  'category.deactivate': 'kategorisini pasife aldı',
+  'category.field.create': 'kategorisine özel alan ekledi',
+  'category.field.update': 'kategorisinin özel alanını düzenledi',
+  'category.field.reorder': 'kategorisinin özel alanlarını sıraladı',
+  'category.field.activate': 'kategorisinde özel alanı açtı',
+  'category.field.deactivate': 'kategorisinde özel alanı kapattı',
+  'review.remove': 'değerlendirmesini kaldırdı',
+  'question.remove': 'sorusunu kaldırdı',
+};
+
+/** Fiili bilinmeyen işlem (yeni eklenen alan işlemleri gibi) için genel yazı */
+export const activityVerb = (action: string) => ACTIVITY_VERBS[action] ?? 'üzerinde işlem yaptı';
+
+// ───────────────────────── Karar #93 · her yerden arama (Ctrl + K) ─────────────────────────
+
+/**
+ * GET /admin/search?q= → AdminSearchResult. İlan (numara ya da başlık), sipariş (numara ya da alıcı adı) ve kişi (ad ya da e-posta),
+ * her türden en çok 5. Sipariş ve kişi yalnız Sistem Yöneticisine; moderatörde boş döner.
+ */
+export const adminSearchQuerySchema = z.object({
+  q: z.string().trim().min(2, 'En az 2 harf yazın').max(100, 'Arama en fazla 100 karakter olabilir'),
+});
+export type AdminSearchQuery = z.infer<typeof adminSearchQuerySchema>;
+
+export interface AdminSearchResult {
+  listings: { id: string; number: number; title: string; status: string; thumbUrl: string | null }[];
+  orders: { number: string; title: string; buyer: string; seller: string; status: string }[];
+  users: { id: string; name: string; email: string; status: string }[];
+}
+

@@ -6,6 +6,7 @@ import {
   changeEmailSchema,
   changeNameSchema,
   changePasswordSchema,
+  confirmPasswordSchema,
   deleteAccountSchema,
   emailChangeTokenSchema,
   freezeAccountSchema,
@@ -23,6 +24,7 @@ import {
   type FreezeAccountInput,
   type NotificationSettings,
   type UpdateNotificationSettingsInput,
+  type ConfirmPasswordInput,
 } from '@sepotto/shared';
 import { CurrentUser, Public, type AuthUser } from '../auth/decorators.js';
 import { SESSION_COOKIE, sessionCookieOptions } from '../auth/session.js';
@@ -55,6 +57,14 @@ export class AccountController {
   @Get('my/account/security')
   security(@CurrentUser() user: AuthUser): Promise<AccountSecurity> {
     return this.account.security(user);
+  }
+
+  /** Karar #93 · hassas yönetim işleminden önce şifre doğrulaması (bu oturumda 15 dakika geçerli) */
+  @Throttle({ default: ACCOUNT_SECRET_THROTTLE })
+  @HttpCode(200)
+  @Post('my/account/confirm-password')
+  confirmPassword(@CurrentUser() user: AuthUser, @Body({ schema: confirmPasswordSchema }) body: ConfirmPasswordInput): Promise<{ until: string }> {
+    return this.account.confirmPassword(user, body.password);
   }
 
   @Throttle({ default: ACCOUNT_SECRET_THROTTLE })

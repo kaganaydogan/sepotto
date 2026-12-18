@@ -41,8 +41,27 @@ export class StaffInboxService {
         count(DISTINCT ("targetType", COALESCE("reviewId", "conversationId", "listingId"), "reportedUserId"))
           FILTER (WHERE "reportedUserId" <> ${viewer.id}::uuid AND (${seenAt}::timestamp IS NULL OR "createdAt" > ${seenAt}::timestamp))::int AS "new"
       FROM "Report" WHERE "status" = 'OPEN'`;
+    // Karar #92 · dikkat isteyen paketler (yalnız yönetici). Gecikme Türkiye günüyle: son gün bitince (ertesi gün 00:00 TSİ) başlar.
+    const ordersQuery = this.prisma.$queryRaw<{ attention: number; new: number }[]>`
+      WITH t AS (
+        SELECT p."disputedAt", p."shipBy",
+          (p."status" IN ('PLACED', 'PREPARING') AND p."shipBy" < (now() AT TIME ZONE 'Europe/Istanbul')::date) AS "late",
+          (p."status" = 'DELIVERED' AND p."disputedAt" IS NOT NULL AND p."disputeResolvedAt" IS NULL) AS "disputed",
+          (p."status" IN ('PLACED', 'PREPARING') AND u."status" IN ('SUSPENDED', 'FROZEN')) AS "inactive",
+          (p."sellerId" = ${viewer.id}::uuid OR o."buyerId" = ${viewer.id}::uuid) AS "mine"
+        FROM "OrderPackage" p
+        JOIN "User" u ON u."id" = p."sellerId"
+        JOIN "Order" o ON o."id" = p."orderId"
+        WHERE p."status" IN ('PLACED', 'PREPARING', 'DELIVERED')
+      )
+      SELECT count(*) FILTER (WHERE "late" OR "disputed" OR "inactive")::int AS "attention",
+        count(*) FILTER (WHERE NOT "mine" AND (${seenAt}::timestamp IS NULL
+          OR ("disputed" AND "disputedAt" > ${seenAt}::timestamp)
+          OR ("late" AND (("shipBy" + 1)::timestamp - interval '3 hours') > ${seenAt}::timestamp))
+          AND ("late" OR "disputed"))::int AS "new"
+      FROM t`;
     const tx = { isolationLevel: 'RepeatableRead' } as const;
-    const [pending, newListings, oldest, reports, open, newRequests] = isAdmin
+    const [pending, newListings, oldest, reports, open, newRequests, orders] = isAdmin
       ? await this.prisma.$transaction(
           [
             ...listingQueries,
@@ -50,10 +69,11 @@ export class StaffInboxService {
             reportsQuery,
             this.prisma.user.count({ where: { accountRequests: { some: { status: 'OPEN' } } } }),
             this.prisma.user.count({ where: { accountRequests: { some: { status: 'OPEN', ...(after && { createdAt: after }) } } } }),
+            ordersQuery,
           ],
           tx,
         )
-      : [...(await this.prisma.$transaction([...listingQueries, oldestQuery, reportsQuery], tx)), 0, 0];
+      : [...(await this.prisma.$transaction([...listingQueries, oldestQuery, reportsQuery], tx)), 0, 0, null];
 
     return {
       asOf: asOf.toISOString(),
@@ -61,6 +81,7 @@ export class StaffInboxService {
       listings: { pending, new: newListings, oldestPendingAt: oldest?.updatedAt.toISOString() ?? null },
       reports: reports[0] ?? { open: 0, new: 0 },
       requests: isAdmin ? { open, new: newRequests } : null,
+      orders: isAdmin ? (orders?.[0] ?? { attention: 0, new: 0 }) : null,
     };
   }
 

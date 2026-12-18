@@ -26,14 +26,11 @@ import { AUTO_RESOLUTIONS, resolveOpenReports } from '../reports/report-closing.
 import { BackgroundJobs } from '../common/background-jobs.js';
 import { Mailer } from '../mail/mailer.js';
 import { accountMail, maskEmail } from '../account/account-mail.js';
+import { openPackagesOf } from '../orders/open-packages.js';
+import { lockPackage, transition } from '../orders/package-workflow.js';
+import { sellerScorecard } from '../orders/seller-card.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-/** Silme talebini engelleyen paket durumları (hesap tarafıyla aynı) */
-const OPEN_PACKAGE_STATUSES = ['PLACED', 'PREPARING', 'SHIPPED', 'RETURN_REQUESTED'] as const;
-const openPackagesOf = (userId: string): Prisma.OrderPackageWhereInput => ({
-  status: { in: [...OPEN_PACKAGE_STATUSES] },
-  OR: [{ sellerId: userId }, { order: { buyerId: userId } }],
-});
 
 /** İşlem geçmişinde kullanıcı işlemlerinin hedef türü (AuditLog.targetType). */
 const AUDIT_TARGET = 'user';
@@ -270,6 +267,15 @@ export class AdminUsersService {
       emailVerifiedAt: emailVerifiedAt?.toISOString() ?? null,
       openRequests: accountRequests.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() })),
       deletion,
+      sellerHandle: (await this.prisma.user.findUniqueOrThrow({ where: { id }, select: { sellerHandle: true } })).sellerHandle,
+      seller: await sellerScorecard(this.prisma, id),
+      lastLogin: await this.prisma.accountEvent
+        .findFirst({
+          where: { userId: id, type: { in: ['LOGIN', 'NEW_DEVICE_LOGIN'] } },
+          orderBy: { createdAt: 'desc' },
+          select: { createdAt: true, device: true },
+        })
+        .then((e) => (e ? { at: e.createdAt.toISOString(), device: e.device } : null)),
       history: logs.map(toAuditEntry),
     };
   }
@@ -297,9 +303,49 @@ export class AdminUsersService {
    * Onay / ret / askı / etkinleştirme. Hepsi tek transaction: durum değişir, (askıda) oturumlar
    * silinir ve işlem geçmişine yazılır. Biri başarısız olursa hiçbiri kalıcı olmaz.
    */
-  async decide(actor: AuthUser, id: string, action: UserAction, reason?: string): Promise<AdminUserDetail> {
-    await this.prisma.$transaction((tx) => this.decideTx(tx, actor, id, action, reason));
+  async decide(actor: AuthUser, id: string, action: UserAction, reason?: string, opts?: { cancelOpenSales?: boolean }): Promise<AdminUserDetail> {
+    await this.prisma.$transaction(async (tx) => {
+      await this.decideTx(tx, actor, id, action, reason);
+      if (action === 'SUSPEND' && opts?.cancelOpenSales) await this.cancelOpenSales(tx, actor, id);
+    });
     return this.detail(id);
+  }
+
+  /**
+   * Karar #92 · askıyla birlikte: satıcının kargoya verilmemiş paketleri Sepotto tarafından iptal edilir (stok geri gelir, iki tarafa
+   * bildirim, her paket işlem geçmişine). Askı gerekçesi alıcıya gösterilmez: pakette yalnız "Satıcı hesabı askıya alındı" yazar.
+   */
+  private async cancelOpenSales(tx: Prisma.TransactionClient, actor: AuthUser, sellerId: string): Promise<void> {
+    const open = await tx.orderPackage.findMany({
+      where: { sellerId, status: { in: ['PLACED', 'PREPARING'] } },
+      select: { id: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    for (const { id } of open) {
+      const p = await lockPackage(tx, id);
+      if (!p || (p.status !== 'PLACED' && p.status !== 'PREPARING')) continue;
+      if (p.order.buyerId === actor.id) continue; // yönetici taraf olduğu siparişe dokunmaz
+      const now = new Date();
+      await transition(tx, p, {
+        action: 'CANCEL',
+        actor: 'PLATFORM',
+        actorId: actor.id,
+        at: now,
+        data: { cancelledAt: now, cancelledBy: 'PLATFORM', cancelReason: 'SELLER_SUSPENDED', cancelNote: null },
+        event: { reason: 'SELLER_SUSPENDED' },
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId: actor.id,
+          action: 'order.cancel',
+          targetType: 'order',
+          targetId: p.order.id,
+          reason: 'Satıcı hesabı askıya alındı',
+          metadata: { number: p.order.number, packageId: p.id, reason: 'SELLER_SUSPENDED' },
+          createdAt: now,
+        },
+      });
+    }
   }
 
   /**

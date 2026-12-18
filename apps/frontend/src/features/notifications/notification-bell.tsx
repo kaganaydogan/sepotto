@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { BellIcon, BellOffIcon, ClipboardCheckIcon, FlagIcon, InboxIcon, type LucideIcon } from 'lucide-react'
+import { BellIcon, BellOffIcon, ClipboardCheckIcon, FlagIcon, InboxIcon, PackageIcon, type LucideIcon } from 'lucide-react'
 import { NOTIFICATIONS_BELL_SIZE, isStaff, type SessionUser, type StaffInbox } from '@sepotto/shared'
 import { waitInfo } from '@/features/admin-listings/wait'
 import { Button } from '@/components/ui/button'
@@ -29,8 +29,13 @@ interface Task {
   to: string
 }
 
-type Fresh = { listings: number; reports: number; requests: number }
-const freshOf = (i: StaffInbox): Fresh => ({ listings: i.listings.new, reports: i.reports.new, requests: i.requests?.new ?? 0 })
+type Fresh = { listings: number; reports: number; requests: number; orders: number }
+const freshOf = (i: StaffInbox): Fresh => ({
+  listings: i.listings.new,
+  reports: i.reports.new,
+  requests: i.requests?.new ?? 0,
+  orders: i.orders?.new ?? 0,
+})
 
 function tasksOf(inbox: StaffInbox, fresh: Fresh): Task[] {
   const tasks: Task[] = []
@@ -65,6 +70,17 @@ function tasksOf(inbox: StaffInbox, fresh: Fresh): Task[] {
       to: '/yonetim/kullanicilar?durum=tumu&talep=1',
     })
   }
+  // Karar #92 · yalnız yönetici: kargo süresi geçen, itirazdaki ve satıcısı askıdaki paketler
+  if (inbox.orders && inbox.orders.attention > 0) {
+    tasks.push({
+      key: 'orders',
+      icon: PackageIcon,
+      tone: 'bg-warning-soft text-warning-strong',
+      title: `${inbox.orders.attention} sipariş ilgi bekliyor`,
+      fresh: fresh.orders,
+      to: '/yonetim/siparisler',
+    })
+  }
   return tasks
 }
 
@@ -83,7 +99,7 @@ export function NotificationBell({ me }: { me: SessionUser }) {
   const readAll = useReadAllNotifications()
   const go = useGoToNotification()
   // Açılış anında hangi işlerin yeni olduğu: rozet hemen söner ama açık menüde "yeni" işareti kalır
-  const [freshAtOpen, setFreshAtOpen] = useState<Fresh>({ listings: 0, reports: 0, requests: 0 })
+  const [freshAtOpen, setFreshAtOpen] = useState<Fresh>({ listings: 0, reports: 0, requests: 0, orders: 0 })
   // Zil veri gelmeden açıldıysa: menü hâlâ açıkken GELEN İLK yanıt görülmüş sayılır (bir kez). Kapanınca beklemez;
   // sonraki yoklamalar kendiliğinden görülmüş sayılmaz.
   const waitingForData = useRef(false)
@@ -106,6 +122,17 @@ export function NotificationBell({ me }: { me: SessionUser }) {
 
   const total = unread + fresh
   const badge = total > 99 ? '99+' : String(total)
+  // Karar #93: sayfa açıkken yeni bildirim ya da iş gelince zil bir kez sallanır (ilk yüklemede değil)
+  const prevTotal = useRef<number | null>(null)
+  const [ring, setRing] = useState(false)
+  useEffect(() => {
+    const prev = prevTotal.current
+    prevTotal.current = total
+    if (prev === null || total <= prev) return
+    setRing(true)
+    const t = setTimeout(() => setRing(false), 650)
+    return () => clearTimeout(t)
+  }, [total])
   const tasks = staff && data ? tasksOf(data, freshAtOpen) : []
   const items = list.data?.items.slice(0, NOTIFICATIONS_BELL_SIZE) ?? []
   const pageUnread = list.data?.unread ?? 0
@@ -137,14 +164,18 @@ export function NotificationBell({ me }: { me: SessionUser }) {
         <Button
           variant="ghost"
           size="icon-lg"
-          className="relative rounded-full text-muted-foreground hover:text-foreground data-[state=open]:bg-muted max-[18em]:size-9!"
+          className={cn(
+            'relative rounded-full text-muted-foreground hover:text-foreground data-[state=open]:bg-muted max-[18em]:size-9!',
+            ring && 'admin-ring',
+          )}
           aria-label={label}
         >
           <BellIcon className="size-5" aria-hidden />
           {total > 0 && (
             <span
+              key={badge}
               aria-hidden
-              className="absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] leading-none font-semibold text-primary-foreground ring-2 ring-background tabular-nums"
+              className="admin-pop absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] leading-none font-semibold text-primary-foreground ring-2 ring-background tabular-nums"
             >
               {badge}
             </span>

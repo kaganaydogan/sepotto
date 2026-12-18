@@ -32,6 +32,14 @@ export const NOTIFICATION_TYPES = [
   'REVIEW_REPLIED',
   'REVIEW_REMOVED',
   'REPORT_RESOLVED',
+  // Karar #92 · Sepotto'nun müdahaleleri ve iade itirazı
+  'ORDER_CANCELLED_BY_SEPOTTO',
+  'SALE_CANCELLED_BY_SEPOTTO',
+  'ORDER_MARKED_DELIVERED',
+  'DISPUTE_OPENED',
+  'DISPUTE_DECIDED',
+  'SALE_DISPUTE_DECIDED',
+  'SALE_CANCEL_WARNING',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
@@ -74,6 +82,20 @@ export function notificationTitle(type: NotificationType, count = 1): string {
       return 'Değerlendirmeniz kaldırıldı';
     case 'REPORT_RESOLVED':
       return 'Şikâyetiniz incelendi';
+    case 'ORDER_CANCELLED_BY_SEPOTTO':
+      return 'Siparişiniz iptal edildi';
+    case 'SALE_CANCELLED_BY_SEPOTTO':
+      return 'Bir satışınız iptal edildi';
+    case 'ORDER_MARKED_DELIVERED':
+      return 'Siparişiniz teslim edildi sayıldı';
+    case 'DISPUTE_OPENED':
+      return 'Alıcı iade reddinize itiraz etti';
+    case 'DISPUTE_DECIDED':
+      return 'İtirazınız sonuçlandı';
+    case 'SALE_DISPUTE_DECIDED':
+      return 'İade itirazı sonuçlandı';
+    case 'SALE_CANCEL_WARNING':
+      return 'Kargoya vermezseniz siparişiniz yarın iptal edilecek';
   }
 }
 

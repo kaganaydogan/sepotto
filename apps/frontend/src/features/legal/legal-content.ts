@@ -370,7 +370,7 @@ export const SALES: LegalDoc = {
       title: 'Kargo ve teslimat',
       items: [
         'Satıcı siparişi en geç 3 iş günü içinde kargoya verir ve kargo takip bilgisini Platforma girer.',
-        'Satıcı bu süre içinde göndermezse sipariş iptal edilebilir ve ödediğiniz tutarın tamamı iade edilir.',
+        'Satıcı bu süre içinde göndermezse siparişinizi iptal edebilirsiniz. Son günden sonraki 3 iş günü içinde de kargoya verilmeyen sipariş kendiliğinden iptal edilir. İki durumda da ödediğiniz tutarın tamamı iade edilir.',
         "Teslim alırken paketi kontrol edin. Hasarlı paket için kargo görevlisine tutanak tutturun ve durumu Siparişlerim'den bildirin.",
         "Ürünü aldığınızda Siparişlerim'de \"Teslim aldım\"ı işaretlersiniz. İşaretlenmezse paket, kargoya verildiği günden 14 gün sonra teslim edilmiş sayılır.",
       ],
@@ -381,6 +381,7 @@ export const SALES: LegalDoc = {
       items: [
         "Ürün kargoya verilene kadar siparişinizi Siparişlerim'den gerekçe seçerek iptal edebilirsiniz.",
         'Satıcı da stok ya da hasar gibi bir nedenle siparişi kargoya vermeden iptal edebilir; gerekçe size gösterilir.',
+        `Satıcıya ulaşılamaması, satıcı hesabının askıya alınması ya da güvenlik incelemesi gibi durumlarda ${BRAND.name} kargoya verilmemiş siparişi iptal edebilir; gerekçe size ve satıcıya gösterilir.`,
         'İptal edilen siparişin tutarının tamamı ödeme yaptığınız karta iade edilir.',
       ],
     },
@@ -427,14 +428,15 @@ export const SALES: LegalDoc = {
         "Siparişlerim'de ilgili paketin \"İade iste\" düğmesine basın, iade nedenini seçin ve gerekiyorsa kısa bir açıklama yazın. İade paket bütünüyle istenir.",
         'Ürünü satıcıya gönderin; mümkünse orijinal ambalajını kullanın.',
         'Satıcı talebinizi 3 iş günü içinde onaylar ya da gerekçesini yazarak reddeder. Bu sürede yanıt vermezse iade kendiliğinden onaylanır.',
-        'Onaylanan iadede tutar ödeme yaptığınız karta iade edilir. Reddedilen talep için aşağıdaki Anlaşmazlıklar bölümüne başvurabilirsiniz.',
+        'Onaylanan iadede tutar ödeme yaptığınız karta iade edilir. Reddedilen talep için aşağıdaki Anlaşmazlıklar bölümünde yazılı itiraz yolunu kullanabilirsiniz.',
       ],
     },
     {
       id: 'anlasmazliklar',
       title: 'Anlaşmazlıklar',
       paragraphs: [
-        `Satıcıyla anlaşamadığınız durumlarda ${MAIL} adresinden ${BRAND.name}'ya başvurabilirsiniz; talebiniz incelenir ve iki tarafın da görüşü alınır. Tüketici sıfatıyla, yasal parasal sınırlar içinde Tüketici Hakem Heyeti'ne, sınırın üstünde Tüketici Mahkemesi'ne başvurma hakkınız saklıdır.`,
+        `Satıcı iade talebinizi reddederse, redden itibaren 7 gün içinde Siparişlerim'den bir kez ${BRAND.name}'ya itiraz edebilirsiniz. ${BRAND.name} iki tarafın beyanını inceleyerek en geç 5 iş günü içinde karar verir; bu sürede karar verilmezse itirazınız kabul edilmiş sayılır. Haklı bulunursanız iade kabul edilir ve ödediğiniz tutar kartınıza iade edilir. Karar ve gerekçesi iki tarafa da gösterilir.`,
+        `Satıcıyla anlaşamadığınız öbür durumlarda ${MAIL} adresinden ${BRAND.name}'ya başvurabilirsiniz; talebiniz incelenir ve iki tarafın da görüşü alınır. Tüketici sıfatıyla, yasal parasal sınırlar içinde Tüketici Hakem Heyeti'ne, sınırın üstünde Tüketici Mahkemesi'ne başvurma hakkınız saklıdır.`,
       ],
     },
   ],
@@ -497,7 +499,7 @@ export const DISTANCE_SALES: LegalDoc = {
   highlights: [
     `Sözleşme satıcı ile sizin aranızda kurulur; ${BRAND.name} aracı hizmet sağlayıcıdır.`,
     'Siparişi onayladığınızda sözleşme kurulur ve bir örneği e-postanıza gönderilir.',
-    'Satıcı ürünü 3 iş günü içinde kargoya verir; vermezse siparişi iptal edebilirsiniz ve tutar tamamen iade edilir.',
+    'Satıcı ürünü 3 iş günü içinde kargoya verir; vermezse siparişi iptal edebilirsiniz, 3 iş günü daha geçerse sipariş kendiliğinden iptal edilir ve tutar tamamen iade edilir.',
   ],
   sections: [
     {
@@ -530,7 +532,7 @@ export const DISTANCE_SALES: LegalDoc = {
       title: 'Teslimat',
       items: [
         'Satıcı ürünü en geç 3 iş günü içinde kargoya verir ve takip bilgisini Platforma girer.',
-        'Satıcı bu sürede göndermezse alıcı siparişi iptal edebilir; ödenen tutarın tamamı iade edilir.',
+        'Satıcı bu sürede göndermezse alıcı siparişi iptal edebilir; son günden sonraki 3 iş günü içinde de gönderilmeyen sipariş kendiliğinden iptal edilir. İki durumda da ödenen tutarın tamamı iade edilir.',
         'Ürün, teslimden önce oluşan kayıp ve hasardan satıcı sorumludur.',
       ],
     },

@@ -60,15 +60,28 @@ export function Breadcrumb({ items }: { items: { label: string; to?: string }[] 
   )
 }
 
-/** Sayfa başlığı + açıklama + sağda isteğe bağlı düğmeler. */
-export function PageHeader({ title, description, children }: { title: string; description?: string; children?: React.ReactNode }) {
+/**
+ * Sayfa başlığı (karar #93): sitenin büyük, sıkı, koyu petrol başlığı + kısa durum satırı + sağda isteğe bağlı düğmeler.
+ * `description` düz yazı ya da parçalı içerik (ör. "4 ilan bekliyor · en eskisi 17 gün").
+ */
+export function PageHeader({
+  title,
+  description,
+  children,
+}: {
+  title: React.ReactNode
+  description?: React.ReactNode
+  children?: React.ReactNode
+}) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-4">
-      <div className="space-y-1">
-        <h1 className="text-[1.65rem] leading-tight font-[650] tracking-[-0.025em]">{title}</h1>
-        {description && <p className="text-sm text-muted-foreground">{description}</p>}
+    <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+      <div className="min-w-0 space-y-1">
+        <h1 className="text-[1.75rem] leading-[1.08] font-bold tracking-[-0.04em] break-words text-brand-deep dark:text-foreground">
+          {title}
+        </h1>
+        {description && <div className="text-[0.84rem] text-foreground/75">{description}</div>}
       </div>
-      {children && <div className="flex flex-wrap gap-2">{children}</div>}
+      {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
     </div>
   )
 }
@@ -154,27 +167,22 @@ export function LoadError({ message, onRetry }: { message: string; onRetry: () =
   )
 }
 
-/** Boş liste / bulunamadı durumu: simge + başlık + açıklama + isteğe bağlı eylem. */
+/** Boş ekran (karar #93, sitenin boş ekran dili): büyük yumuşak daire içinde çizgi simge + tek başlık + varsa tek düğme. */
 export function EmptyState({
   icon: Icon,
   title,
-  description,
   children,
 }: {
-  icon: React.ComponentType<{ className?: string }>
+  icon: React.ComponentType<{ className?: string; strokeWidth?: number }>
   title: string
-  description?: string
   children?: React.ReactNode
 }) {
   return (
-    <div className="flex flex-col items-center gap-3 px-6 py-14 text-center">
-      <span className="flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
-        <Icon className="size-5" />
+    <div className="admin-rise flex flex-col items-center gap-4 px-6 py-14 text-center">
+      <span aria-hidden className="grid size-18 place-items-center rounded-full bg-accent">
+        <Icon className="size-8 text-primary" strokeWidth={1.4} />
       </span>
-      <div className="space-y-1">
-        <p className="font-medium">{title}</p>
-        {description && <p className="max-w-sm text-sm text-muted-foreground">{description}</p>}
-      </div>
+      <p className="text-[1.05rem] font-semibold tracking-[-0.01em]">{title}</p>
       {children}
     </div>
   )
@@ -205,8 +213,8 @@ export function Panel({
   children: React.ReactNode
 } & Omit<React.ComponentProps<'section'>, 'title'>) {
   return (
-    <section className={cn('min-w-0 admin-box', className)} {...rest}>
-      <header className="flex min-h-12 items-center justify-between gap-3 border-b px-4 py-3.5 sm:px-5">
+    <section className={cn('min-w-0 overflow-hidden admin-box', className)} {...rest}>
+      <header className="flex min-h-12 items-center justify-between gap-3 border-b px-4 py-2.5">
         {/* Başlığın adı yalnız başlık + sayı (ekran okuyucu "Onay bekleyen ilanlar 3" okur); açıklama başlığın dışında */}
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
           <h2 className="flex items-baseline gap-x-2 text-[0.9375rem] font-semibold">
@@ -221,7 +229,7 @@ export function Panel({
       </header>
       {children}
       {footer && (
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t px-4 py-2.5 text-sm text-muted-foreground sm:px-5">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t px-4 py-2.5 text-sm text-muted-foreground">
           {footer}
         </div>
       )}
@@ -252,7 +260,6 @@ export function Freshness({ updatedAt, refreshing, onRefresh }: { updatedAt: num
       <span className="size-1.5 rounded-full bg-success" aria-hidden />
       <span>
         {refreshing ? 'Güncelleniyor…' : updatedAt ? `Güncellendi ${formatTime(new Date(updatedAt).toISOString())}` : 'Yükleniyor…'}
-        <span className="hidden sm:inline"> · kendiliğinden yenilenir</span>
       </span>
       <Button variant="ghost" size="sm" className="h-7 gap-1.5 px-2 text-primary" onClick={onRefresh} disabled={refreshing}>
         <RefreshCwIcon className={cn('size-3.5', refreshing && 'animate-spin')} aria-hidden />

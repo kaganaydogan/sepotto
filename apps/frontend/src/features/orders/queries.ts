@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type {
+  OpenDisputeInput,
   BuyerCancelInput,
   MyOrderTab,
   MyOrdersPage,
@@ -83,6 +84,7 @@ export type PackageRequest =
   | { kind: 'seller-cancel'; id: string; body: SellerCancelInput }
   | { kind: 'approve-return'; id: string }
   | { kind: 'reject-return'; id: string; body: RejectReturnInput }
+  | { kind: 'dispute'; id: string; body: OpenDisputeInput }
 
 function requestOf(r: PackageRequest): { path: string; body?: unknown } {
   const id = encodeURIComponent(r.id)
@@ -103,6 +105,8 @@ function requestOf(r: PackageRequest): { path: string; body?: unknown } {
       return { path: `/my/sales/${id}/return/approve` }
     case 'reject-return':
       return { path: `/my/sales/${id}/return/reject`, body: r.body }
+    case 'dispute':
+      return { path: `/my/orders/packages/${id}/dispute`, body: r.body }
   }
 }
 

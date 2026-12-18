@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { Paginated } from '../api.js';
 import { USER_STATUSES, type Role, type UserStatus } from '../roles.js';
+import type { SellerScorecard } from './admin-orders.js';
 
 /**
  * Yönetim › Kullanıcılar — istek şemaları ve yanıt tipleri.
@@ -34,6 +35,12 @@ const optionalReason = z
   .transform((v) => (v ? v : undefined));
 
 export const reasonRequiredSchema = z.object({ reason: requiredReason });
+/**
+ * Karar #92 · Askı: gerekçe + isteğe bağlı "kargoya verilmemiş satışlarını iptal et" (alıcılar beklemesin; stok geri gelir, iki
+ * tarafa bildirim). Kargodaki paketler sürer (kendiliğinden teslim edilir).
+ */
+export const suspendUserSchema = z.object({ reason: requiredReason, cancelOpenSales: z.boolean().default(false) });
+export type SuspendUserInput = z.input<typeof suspendUserSchema>;
 /** Etkinleştirme penceresindeki form (gerekçe isteğe bağlı). */
 export const reasonOptionalFormSchema = z.object({ reason: optionalReason });
 /** Etkinleştirme isteği: gövde hiç gönderilmezse de geçerli, `{}` gibi doğrulanır. */
@@ -134,5 +141,11 @@ export interface AdminUserDetail extends Omit<AdminUserListItem, 'openRequest'> 
   openRequests: { id: string; type: AccountRequestKind; note: string | null; createdAt: string }[];
   /** Karar #91 · Açık silme talebi: son gün ve uygulamayı engelleyen süren sipariş / iade sayısı */
   deletion: { requestedAt: string; dueAt: string; openOrders: number } | null;
+  /** Karar #92 · satıcı karnesi (son 90 gün); hiç satışı ve açık paketi yoksa null */
+  seller: SellerScorecard | null;
+  /** Karar #93: herkese açık satıcı sayfasının adresi (yönetimden siteye ↗) */
+  sellerHandle: string;
+  /** Karar #93: son giriş (an ve cihaz) */
+  lastLogin: { at: string; device: string | null } | null;
   history: UserAuditEntry[];
 }

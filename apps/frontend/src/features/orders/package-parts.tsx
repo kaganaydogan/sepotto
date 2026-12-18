@@ -140,7 +140,7 @@ export function ItemList({ items, extra }: { items: PackageItemView[]; extra?: (
 }
 
 /** Geçmişteki adımın yazısı (alıcının gözünden) */
-function buyerEventText(e: PackageEventView, firstShip: boolean): string {
+function buyerEventText(e: PackageEventView, firstShip: boolean, prev: PackageStatus | undefined): string {
   const r = e.reason ? reasonLabel(e.reason) : null
   switch (e.status) {
     case 'PLACED':
@@ -151,12 +151,24 @@ function buyerEventText(e: PackageEventView, firstShip: boolean): string {
       return `${firstShip ? 'Kargoya verildi' : 'Takip numarası düzeltildi'} · ${carrierName(e.carrier)} ${e.trackingNo ?? ''}`.trim()
     case 'DELIVERED':
       if (e.actor === 'SELLER') return `Satıcı iade isteğini reddetti · ${e.reason ?? ''}`.trim()
+      if (e.actor === 'PLATFORM') return 'Sepotto teslim edildi saydı'
       return e.actor === 'SYSTEM' ? `Kargodan ${AUTO_DELIVER_DAYS} gün sonra teslim edildi sayıldı` : 'Teslim aldınız'
-    case 'CANCELLED':
-      return `${e.actor === 'SELLER' ? 'Satıcı iptal etti' : 'İptal ettiniz'}${r ? ` · ${r}` : ''}`
+    case 'CANCELLED': {
+      const who =
+        e.actor === 'SELLER'
+          ? 'Satıcı iptal etti'
+          : e.actor === 'PLATFORM'
+            ? 'Sepotto iptal etti'
+            : e.actor === 'SYSTEM'
+              ? 'Kendiliğinden iptal edildi'
+              : 'İptal ettiniz'
+      return `${who}${r ? ` · ${r}` : ''}`
+    }
     case 'RETURN_REQUESTED':
       return `İade istediniz${r ? ` · ${r}` : ''}`
     case 'RETURNED':
+      if (prev === 'DELIVERED')
+        return e.actor === 'PLATFORM' ? 'Sepotto itirazı kabul etti, iade edildi' : 'İtiraz süresinde sonuçlanmadı, iade edildi'
       return e.actor === 'SYSTEM' ? 'Satıcı yanıt vermedi, iade kendiliğinden onaylandı' : 'Satıcı iadeyi onayladı'
   }
 }
@@ -177,7 +189,7 @@ export function Timeline({ events }: { events: PackageEventView[] }) {
           <time dateTime={e.at} className="block text-[0.78rem] text-muted-foreground">
             {dayTime(e.at)}
           </time>
-          <span className="break-words">{buyerEventText(e, i === firstShip)}</span>
+          <span className="break-words">{buyerEventText(e, i === firstShip, events[i - 1]?.status)}</span>
         </li>
       ))}
     </ol>

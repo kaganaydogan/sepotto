@@ -19,7 +19,7 @@ import { PackageDialog, type DialogTarget, type PackageDialogKind } from './pack
 import { ItemList, Progress, ReturnReason, StateHeading } from './package-parts'
 import { ItemReview } from '@/features/reviews/review-dialog'
 import { PendingReviewsStrip } from '@/features/reviews/pending-reviews'
-import { buyerState, canRequestReturn } from './package-state'
+import { buyerState, canDispute, canRequestReturn } from './package-state'
 import { Crumb, EmptyState, ListSearch, LoadError, PageHead, Pager, TabList } from '@/components/list-page'
 import { BTN_CTA, BTN_LINE, BTN_RED, FIELD } from '@/components/list-page-styles'
 import { dayMonthYear, tl } from './format'
@@ -229,6 +229,11 @@ export function BuyerPackage({
         {canRequestReturn(p, now) && (
           <button type="button" className={BTN_LINE} onClick={() => onAction('return', p)}>
             İade iste
+          </button>
+        )}
+        {canDispute(p, now) && (
+          <button type="button" className={BTN_LINE} onClick={() => onAction('dispute', p)}>
+            Sepotto'ya itiraz et
           </button>
         )}
         {canMessageSeller(p, now) && (

@@ -8,7 +8,12 @@
  *     └──CANCEL──▶ CANCELLED ◀──CANCEL── PREPARING                     └──────────REJECT_RETURN─────────┘
  *
  * Kendiliğinden geçişler (sistem): kargoya verildikten `AUTO_DELIVER_DAYS` gün sonra Teslim edildi; iade isteğine satıcı
- * `AUTO_RETURN_APPROVE_BUSINESS_DAYS` iş günü içinde yanıt vermezse İade edildi.
+ * `AUTO_RETURN_APPROVE_BUSINESS_DAYS` iş günü içinde yanıt vermezse İade edildi; karar #92: kargolama son gününden sonra
+ * `AUTO_CANCEL_LATE_BUSINESS_DAYS` iş günü daha kargoya verilmeyen paket İptal; yönetimin `DISPUTE_DECIDE_BUSINESS_DAYS` iş günü
+ * içinde karara bağlamadığı itiraz alıcı lehine kapanır (REFUND).
+ *
+ * Karar #92 · Sepotto (PLATFORM, yalnız yönetici): kargoya verilmemiş paketi iptal eder, takılı kalan kargoyu Teslim edildi sayar,
+ * iade itirazında alıcıyı haklı bulursa reddedilmiş iadeyi İade edildi yapar (REFUND, Teslim edildi → İade edildi).
  */
 import { addBusinessDays, istanbulDay, type CalendarDay } from './installments.js';
 
@@ -33,18 +38,28 @@ export type PackageAction =
   | 'DELIVER' // alıcı: teslim aldım (ya da sistem, AUTO_DELIVER_DAYS sonra)
   | 'REQUEST_RETURN' // alıcı: iade süresi içinde, gerekçeli
   | 'APPROVE_RETURN' // satıcı (ya da sistem, AUTO_RETURN_APPROVE_BUSINESS_DAYS sonra): stok geri gelir, tutar iade edilir
-  | 'REJECT_RETURN'; // satıcı: gerekçeli; paket Teslim edildi'ye döner, aynı paket için yeniden iade istenemez
+  | 'REJECT_RETURN' // satıcı: gerekçeli; paket Teslim edildi'ye döner, aynı paket için yeniden iade istenemez
+  | 'REFUND'; // Sepotto ya da sistem: açık itirazda alıcı haklı, reddedilen iade kabul edilir (stok geri gelir, tutar iade edilir)
 
-export type PackageActor = 'BUYER' | 'SELLER' | 'SYSTEM';
+export type PackageActor = 'BUYER' | 'SELLER' | 'SYSTEM' | 'PLATFORM';
+
+/** Geçmişte ve ekranlarda işlemi yapanın adı */
+export const PACKAGE_ACTOR_LABELS: Record<PackageActor, string> = {
+  BUYER: 'Alıcı',
+  SELLER: 'Satıcı',
+  SYSTEM: 'Sistem',
+  PLATFORM: 'Sepotto',
+};
 
 const TRANSITIONS: Record<PackageAction, { from: readonly PackageStatus[]; to: PackageStatus; by: readonly PackageActor[] }> = {
   PREPARE: { from: ['PLACED'], to: 'PREPARING', by: ['SELLER'] },
   SHIP: { from: ['PLACED', 'PREPARING', 'SHIPPED'], to: 'SHIPPED', by: ['SELLER'] },
-  CANCEL: { from: ['PLACED', 'PREPARING'], to: 'CANCELLED', by: ['BUYER', 'SELLER'] },
-  DELIVER: { from: ['SHIPPED'], to: 'DELIVERED', by: ['BUYER', 'SYSTEM'] },
+  CANCEL: { from: ['PLACED', 'PREPARING'], to: 'CANCELLED', by: ['BUYER', 'SELLER', 'PLATFORM', 'SYSTEM'] },
+  DELIVER: { from: ['SHIPPED'], to: 'DELIVERED', by: ['BUYER', 'SYSTEM', 'PLATFORM'] },
   REQUEST_RETURN: { from: ['DELIVERED'], to: 'RETURN_REQUESTED', by: ['BUYER'] },
   APPROVE_RETURN: { from: ['RETURN_REQUESTED'], to: 'RETURNED', by: ['SELLER', 'SYSTEM'] },
   REJECT_RETURN: { from: ['RETURN_REQUESTED'], to: 'DELIVERED', by: ['SELLER'] },
+  REFUND: { from: ['DELIVERED'], to: 'RETURNED', by: ['PLATFORM', 'SYSTEM'] },
 };
 
 export function canPackageTransition(action: PackageAction, from: PackageStatus, actor: PackageActor): boolean {
@@ -64,6 +79,12 @@ export const STOCK_RETURNING_STATUSES: readonly PackageStatus[] = ['CANCELLED', 
 export const AUTO_DELIVER_DAYS = 14;
 /** İade isteğine satıcı bu kadar iş günü içinde yanıt vermezse iade kendiliğinden onaylanır */
 export const AUTO_RETURN_APPROVE_BUSINESS_DAYS = 3;
+/** Karar #92: kargolama son gününden sonra bu kadar iş günü daha kargoya verilmeyen paket kendiliğinden iptal edilir */
+export const AUTO_CANCEL_LATE_BUSINESS_DAYS = 3;
+/** Karar #92: iadesi reddedilen alıcı, redden sonra bu kadar gün içinde bir kez Sepotto'ya itiraz edebilir */
+export const DISPUTE_DAYS = 7;
+/** Karar #92: yönetim itirazı bu kadar iş günü içinde karara bağlamazsa itiraz alıcı lehine kapanır */
+export const DISPUTE_DECIDE_BUSINESS_DAYS = 5;
 
 /**
  * İade süresi teslimden başlar (ürün kararı 2026-12-10, Satış ve İade Koşulları):
@@ -96,6 +117,15 @@ export const autoDeliverAt = (shippedAt: Date): Date => new Date(shippedAt.getTi
 /** Kendiliğinden iade onayı günü: isteğin Türkiye'deki gününden 3 iş günü sonra; o gün bitince (ertesi gün) onaylanır */
 export const autoReturnApproveDay = (requestedAt: Date): CalendarDay =>
   addBusinessDays(istanbulDay(requestedAt), AUTO_RETURN_APPROVE_BUSINESS_DAYS);
+
+/** Kendiliğinden iptal günü: kargolama son gününden 3 iş günü sonra; o gün de geçince (ertesi gün) iptal edilir */
+export const autoCancelDay = (shipBy: CalendarDay): CalendarDay => addBusinessDays(shipBy, AUTO_CANCEL_LATE_BUSINESS_DAYS);
+
+/** İtirazın son anı: redden tam `DISPUTE_DAYS` gün sonra */
+export const disputeDeadline = (rejectedAt: Date): Date => new Date(rejectedAt.getTime() + DISPUTE_DAYS * DAY_MS);
+
+/** İtirazın kendiliğinden alıcı lehine kapanacağı gün: itirazın Türkiye'deki gününden 5 iş günü sonra; o gün bitince */
+export const autoDisputeDecideDay = (disputedAt: Date): CalendarDay => addBusinessDays(istanbulDay(disputedAt), DISPUTE_DECIDE_BUSINESS_DAYS);
 
 /** a, b'den sonraki bir takvim günü mü */
 export const dayAfter = (a: CalendarDay, b: CalendarDay): boolean =>

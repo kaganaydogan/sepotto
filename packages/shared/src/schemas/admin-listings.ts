@@ -120,7 +120,8 @@ export interface AdminListingListItem {
   coverThumbUrl: string | null;
   photoCount: number;
   /** `past`: satıcının hiç reddedilmiş ve yayından kaldırılmış ilan sayısı (tekrarlayan ihlal listede görünsün, karar #75) */
-  owner: ModerationPerson & { status: UserStatus; past: OwnerPast };
+  /** `handle`: herkese açık satıcı sayfasının adresi (karar #93: yönetimden siteye ↗) */
+  owner: ModerationPerson & { handle: string; status: UserStatus; past: OwnerPast };
   /** Son durum değişikliği / güncelleme. Onay bekleyende: gönderilme zamanı. */
   updatedAt: string;
 }
@@ -169,6 +170,7 @@ export interface AdminListingDetail {
   attributes: { key: string; label: string; value: AttributeValue }[];
   photos: ListingPhotoView[];
   owner: ModerationPerson & {
+    handle: string;
     status: UserStatus;
     memberSince: string;
     /** Sahibin yönetimde görünen ilanlarının duruma göre sayısı (bu ilan dahil): tekrar eden ihlali görmek için */

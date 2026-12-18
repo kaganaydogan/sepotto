@@ -1,24 +1,18 @@
 import { useRef } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router'
 import { ChevronRightIcon, ClipboardListIcon, FilterXIcon, ImageIcon, LayersIcon, SearchXIcon, XIcon } from 'lucide-react'
-import {
-  ITEM_CONDITION_LABELS,
-  LISTING_STATUS_LABELS,
-  formatPrice,
-  type AdminListingListItem,
-  type ListingStatus,
-  type ModerationStatus,
-} from '@sepotto/shared'
+import { LISTING_STATUS_LABELS, formatPrice, type AdminListingListItem, type ListingStatus, type ModerationStatus } from '@sepotto/shared'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useMe } from '@/features/auth/use-me'
 import { useCategoryOptions } from '@/features/catalog/queries'
 import { Breadcrumb, EmptyState, LoadError, PageHeader, Pager } from '@/features/admin/page-parts'
-import { ListSearch, RowKeysHint, StatusTabs, StatusText } from '@/features/admin/list-parts'
+import { ListSearch, StatusTabs } from '@/features/admin/list-parts'
+import { CondTag, Pill, SiteLink, type Tone } from '@/features/admin/ui'
 import { useRowKeys } from '@/features/admin/use-row-keys'
 import { formatDateTime, formatRelative } from '@/features/admin-users/format'
 import { WaitBadge } from './parts'
-import { useAdminListings, useListingSummary } from './queries'
+import { useAdminListings, useListingSummary, usePendingQueue } from './queries'
 import { waitInfo } from './wait'
 
 /** URL'deki sekme adı ↔ ilan durumu. "tumu" → taslak ve silinmiş dışındaki hepsi. */
@@ -73,28 +67,28 @@ export function AdminListingsPage() {
     <div className="space-y-6">
       <div className="space-y-3">
         <Breadcrumb items={[{ label: 'Yönetim', to: '/yonetim' }, { label: 'İlanlar' }]} />
-        <PageHeader
-          title="İlanlar"
-        >
-          <QueueSummary />
+        <PageHeader title="İlanlar" description={<QueueSummary />}>
+          <StartReview />
         </PageHeader>
       </div>
 
-      <section aria-label="İlan listesi">
-        <StatusTabs
-          label="İlan durumu"
-          tabs={TABS.map((t) => ({
-            key: t.slug,
-            label: t.label,
-            href: hrefWith({ durum: t === DEFAULT_TAB ? null : t.slug }),
-            active: t === tab,
-            count: counts ? (t.status ? counts[t.status] : Object.values(counts).reduce((a, b) => a + b, 0)) : undefined,
-            attention: t.status === 'PENDING_REVIEW',
-          }))}
-        />
+      <section aria-label="İlan listesi" className="overflow-hidden admin-box">
+        <div className="px-3 pt-3">
+          <StatusTabs
+            label="İlan durumu"
+            tabs={TABS.map((t) => ({
+              key: t.slug,
+              label: t.label,
+              href: hrefWith({ durum: t === DEFAULT_TAB ? null : t.slug }),
+              active: t === tab,
+              count: counts ? (t.status ? counts[t.status] : Object.values(counts).reduce((a, b) => a + b, 0)) : undefined,
+              attention: t.status === 'PENDING_REVIEW',
+            }))}
+          />
+        </div>
 
         {/* Arama + kategori filtresi */}
-        <div className="flex flex-col gap-2.5 py-3.5 md:flex-row">
+        <div className="flex flex-col gap-2 border-b px-3 py-3 md:flex-row">
           <ListSearch
             key={q}
             initial={q}
@@ -125,11 +119,9 @@ export function AdminListingsPage() {
         {listings.isPending ? (
           <ListSkeleton />
         ) : listings.isError ? (
-          <div className="admin-box">
-            <LoadError message={listings.error.message} onRetry={() => void listings.refetch()} />
-          </div>
+          <LoadError message={listings.error.message} onRetry={() => void listings.refetch()} />
         ) : listings.data.items.length === 0 ? (
-          <div className="admin-box">
+          <div>
             {page > 1 ? (
               <EmptyState icon={ClipboardListIcon} title="Bu sayfada kayıt yok">
                 <Button asChild variant="outline" size="sm">
@@ -137,11 +129,7 @@ export function AdminListingsPage() {
                 </Button>
               </EmptyState>
             ) : filtered ? (
-              <EmptyState
-                icon={SearchXIcon}
-                title="Sonuç bulunamadı"
-                description="Aramanıza veya kategori filtrenize uyan ilan yok."
-              >
+              <EmptyState icon={SearchXIcon} title="Sonuç bulunamadı">
                 <Button asChild variant="outline" size="sm">
                   <Link to={hrefWith({ ara: null, kategori: null, sahip: null })}>Filtreleri temizle</Link>
                 </Button>
@@ -156,7 +144,13 @@ export function AdminListingsPage() {
         ) : (
           <div className={cn('transition-opacity', listings.isPlaceholderData && 'opacity-60')}>
             <ListingList items={listings.data.items} listSearch={location.search} pendingTab={tab.status === 'PENDING_REVIEW'} />
-            <Pager page={page} pageSize={listings.data.pageSize} total={listings.data.total} hrefFor={hrefForPage} className="pt-3" />
+            <Pager
+              page={page}
+              pageSize={listings.data.pageSize}
+              total={listings.data.total}
+              hrefFor={hrefForPage}
+              className="border-t px-4 py-2.5"
+            />
           </div>
         )}
       </section>
@@ -168,11 +162,11 @@ export function AdminListingsPage() {
 function QueueSummary() {
   const summary = useListingSummary().data
   if (!summary) return null
-  if (summary.pending === 0) return <p className="text-sm text-muted-foreground">Onay bekleyen ilan yok</p>
+  if (summary.pending === 0) return <span>Onay bekleyen ilan yok</span>
   const oldest = summary.oldestPendingAt ? waitInfo(summary.oldestPendingAt) : null
   return (
-    <p className="text-sm">
-      <span className="font-semibold tabular-nums">{summary.pending}</span> ilan bekliyor
+    <span>
+      <span className="font-semibold tabular-nums">{summary.pending}</span> ilan onay bekliyor
       {oldest && (
         <span
           className={cn(
@@ -185,7 +179,22 @@ function QueueSummary() {
           · en eskisi <span className="tabular-nums">{oldest.label}</span>
         </span>
       )}
-    </p>
+    </span>
+  )
+}
+
+/** "İncelemeye başla": kuyruğun (kendi ilanı dışındaki) en eski ilanı */
+function StartReview() {
+  const queue = usePendingQueue()
+  const meId = useMe().data?.id
+  const first = queue.data?.items.find((l) => l.owner.id !== meId)
+  if (!first) return null
+  return (
+    <Button asChild size="sm" className="h-9 bg-brand-deep text-white hover:bg-primary dark:bg-primary dark:text-primary-foreground">
+      <Link to={`/yonetim/ilanlar/${first.id}`}>
+        İncelemeye başla <ChevronRightIcon aria-hidden />
+      </Link>
+    </Button>
   )
 }
 
@@ -231,15 +240,16 @@ function CategoryFilter({ value, onChange }: { value: string; onChange: (id: str
  */
 const COLUMNS = '@5xl:grid @5xl:grid-cols-[minmax(0,1fr)_minmax(8rem,12rem)_6.5rem_10.5rem_9.5rem] @5xl:items-center @5xl:gap-4'
 
-/** Durum: renkli nokta + düz yazı (rozet yok; renk yalnız anlam taşıyınca) */
-const STATUS_DOT: Partial<Record<ListingStatus, string>> = {
-  PUBLISHED: 'bg-success',
-  PENDING_REVIEW: 'bg-warning',
-  REJECTED: 'bg-destructive',
-  REMOVED: 'bg-destructive',
+/** Durum (karar #93): renkli etiket */
+const STATUS_TONE: Partial<Record<ListingStatus, Tone>> = {
+  PUBLISHED: 'success',
+  PENDING_REVIEW: 'warning',
+  REJECTED: 'danger',
+  REMOVED: 'danger',
+  COMPLETED: 'info',
 }
 function ListingStatusText({ status }: { status: ListingStatus }) {
-  return <StatusText dot={STATUS_DOT[status] ?? 'bg-muted-foreground/60'} label={LISTING_STATUS_LABELS[status]} />
+  return <Pill tone={STATUS_TONE[status] ?? 'muted'}>{LISTING_STATUS_LABELS[status]}</Pill>
 }
 
 /** Satıcının altındaki tek satır: askıdaki hesap, kaldırılmış / reddedilmiş ilan geçmişi ya da e-posta */
@@ -250,8 +260,7 @@ function OwnerNote({ owner }: { owner: AdminListingListItem['owner'] }) {
   return <span className="truncate">{owner.email}</span>
 }
 
-const productLine = (l: AdminListingListItem) =>
-  [l.condition && ITEM_CONDITION_LABELS[l.condition], l.brand, l.city].filter(Boolean).join(' · ')
+const productLine = (l: AdminListingListItem) => [l.brand, l.city].filter(Boolean).join(' · ')
 
 function ListingList({ items, listSearch, pendingTab }: { items: AdminListingListItem[]; listSearch: string; pendingTab: boolean }) {
   const state: ListingListState = { listSearch }
@@ -260,7 +269,7 @@ function ListingList({ items, listSearch, pendingTab }: { items: AdminListingLis
   useRowKeys(list)
   return (
     <div className="@container">
-      <div className="overflow-hidden admin-box">
+      <div>
         <div
           aria-hidden
           className="hidden items-center gap-3 border-b bg-muted/40 px-4 py-2 text-xs font-medium text-muted-foreground @5xl:flex"
@@ -280,12 +289,7 @@ function ListingList({ items, listSearch, pendingTab }: { items: AdminListingLis
             const product = productLine(l)
             return (
               <li key={l.id}>
-                <Link
-                  to={`/yonetim/ilanlar/${l.id}`}
-                  state={state}
-                  data-row
-                  className="group flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-muted/50 focus-visible:bg-muted/70 focus-visible:shadow-[inset_2px_0_0_var(--primary)] focus-visible:outline-none"
-                >
+                <div className="admin-row group relative flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-muted/50 has-[a[data-row]:focus-visible]:bg-muted/70">
                   <div className={cn('min-w-0 flex-1', COLUMNS)}>
                     {/* İlan: kapak + başlık + no · kategori · fotoğraf sayısı */}
                     <div className="flex min-w-0 items-center gap-3">
@@ -298,7 +302,15 @@ function ListingList({ items, listSearch, pendingTab }: { items: AdminListingLis
                       </span>
                       <div className="min-w-0">
                         <p className="flex min-w-0 flex-wrap items-center gap-x-2">
-                          <span className="line-clamp-2 min-w-0 font-medium break-words">{l.title || 'Başlıksız ilan'}</span>
+                          <Link
+                            to={`/yonetim/ilanlar/${l.id}`}
+                            state={state}
+                            data-row
+                            className="line-clamp-2 min-w-0 font-medium break-words outline-none after:absolute after:inset-0"
+                          >
+                            {l.title || 'Başlıksız ilan'}
+                          </Link>
+                          <CondTag condition={l.condition} className="shrink-0" />
                           {own && <span className="shrink-0 text-xs font-medium text-info-strong">Sizin ilanınız</span>}
                         </p>
                         <p className="truncate text-xs text-muted-foreground">
@@ -323,7 +335,11 @@ function ListingList({ items, listSearch, pendingTab }: { items: AdminListingLis
                     <p className="hidden truncate text-sm text-foreground/85 @5xl:block">{product || '—'}</p>
                     <p className="hidden text-right text-sm font-semibold tabular-nums @5xl:block">{formatPrice(l.price, l.currency)}</p>
                     <div className="hidden min-w-0 pl-7 text-sm @5xl:block">
-                      <p className="truncate">{l.owner.name}</p>
+                      <p className="truncate">
+                        <SiteLink to={`/satici/${l.owner.handle}`} title="Satıcı sayfasını sitede aç" className="relative z-[1]">
+                          {l.owner.name}
+                        </SiteLink>
+                      </p>
                       <p className="truncate text-xs text-muted-foreground">
                         <OwnerNote owner={l.owner} />
                       </p>
@@ -342,20 +358,19 @@ function ListingList({ items, listSearch, pendingTab }: { items: AdminListingLis
                     </div>
                   </div>
                   <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground/70 group-hover:text-foreground" aria-hidden />
-                </Link>
+                </div>
               </li>
             )
           })}
         </ul>
       </div>
-      <RowKeysHint opens="ilanı açar" />
     </div>
   )
 }
 
 function ListSkeleton() {
   return (
-    <ul className="admin-box divide-y" aria-busy="true" aria-label="Yükleniyor">
+    <ul className="divide-y" aria-busy="true" aria-label="Yükleniyor">
       {Array.from({ length: 6 }, (_, i) => (
         <li key={i} className="flex items-center gap-3 px-4 py-2.5">
           <span className="size-12 animate-pulse rounded-sm bg-muted" />

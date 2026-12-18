@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Textarea } from '@/components/ui/textarea'
 import { Panel } from '@/features/admin/page-parts'
 import { ApiRequestError } from '@/lib/api'
+import { ReauthCancelled } from '@/features/admin/reauth'
 import { formatDateTime } from './format'
 import { useDeletionDecision } from './queries'
 
@@ -80,7 +81,7 @@ function DecisionDialog({ user, kind, onClose }: { user: AdminUserDetail; kind: 
           toast.success(kind === 'apply' ? 'Hesap silindi' : 'Talep reddedildi, hesap açıldı')
           close()
         },
-        onError: (e) => setError(e instanceof ApiRequestError ? e.message : 'İşlem yapılamadı'),
+        onError: (e) => !(e instanceof ReauthCancelled) && setError(e instanceof ApiRequestError ? e.message : 'İşlem yapılamadı'),
       },
     )
   }

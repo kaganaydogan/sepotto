@@ -1,12 +1,16 @@
 import { useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
-import { InfoIcon, ListIcon, UserXIcon } from 'lucide-react'
+import { InfoIcon, ListIcon, PackageIcon, StoreIcon, UserXIcon } from 'lucide-react'
 import {
   ACCOUNT_REQUEST_LABELS,
   ROLE_LABELS,
   USER_ACTION_LABELS,
   availableUserActions,
   type AdminUserDetail,
+  LISTING_STATUS_LABELS,
+  formatPrice,
+  type ListingStatus,
+  type SellerScorecard,
   type UserAction,
 } from '@sepotto/shared'
 import { ApiRequestError } from '@/lib/api'
@@ -15,9 +19,11 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { ACTION_META } from './action-meta'
 import { DecisionDialog } from './decision-dialog'
-import { formatDateTime, formatRelative } from './format'
+import { formatDateTime } from './format'
 import { Breadcrumb, EmptyState, LoadError, Panel, PanelLink } from '@/features/admin/page-parts'
 import { ActivityFeed } from '@/features/admin/activity-feed'
+import { Ago, KpiStrip, Pill, type KpiItem, type Tone } from '@/features/admin/ui'
+import { useAdminListings } from '@/features/admin-listings/queries'
 import { UserStatusText } from './parts'
 import { UserAvatar } from '@/components/user-avatar'
 import { useAdminUser } from './queries'
@@ -50,7 +56,7 @@ export function AdminUserDetailPage() {
       ) : user.isError ? (
         <div className="admin-box">
           {isMissing(user.error) ? (
-            <EmptyState icon={UserXIcon} title="Kullanıcı bulunamadı" description="Bağlantı hatalı olabilir veya kayıt artık yok.">
+            <EmptyState icon={UserXIcon} title="Kullanıcı bulunamadı">
               <Button asChild variant="outline" size="sm">
                 <Link to={listHref}>Kullanıcı listesine dön</Link>
               </Button>
@@ -91,7 +97,10 @@ function UserDetail({ user }: { user: AdminUserDetail }) {
           <div className="flex min-w-0 items-center gap-4">
             <UserAvatar firstName={user.firstName} lastName={user.lastName} size="lg" />
             <div className="min-w-0">
-              <h1 id="kullanici-adi" className="text-[1.65rem] leading-tight font-[650] tracking-[-0.025em] break-words">
+              <h1
+                id="kullanici-adi"
+                className="text-[1.75rem] leading-[1.1] font-bold tracking-[-0.04em] break-words text-brand-deep dark:text-foreground"
+              >
                 {fullName}
               </h1>
               <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
@@ -104,7 +113,7 @@ function UserDetail({ user }: { user: AdminUserDetail }) {
           </div>
 
           {(hasListings || actions.length > 0) && (
-            <div className="flex w-full gap-2 sm:w-auto">
+            <div className="flex w-full flex-wrap gap-2 sm:w-auto">
               {hasListings && (
                 <Button asChild variant="outline" size="lg" className="h-9 flex-1 px-3.5 sm:flex-none">
                   <Link to={`/yonetim/ilanlar?durum=tumu&sahip=${user.id}`} aria-label={`${fullName} hesabının ilanları`}>
@@ -112,6 +121,19 @@ function UserDetail({ user }: { user: AdminUserDetail }) {
                   </Link>
                 </Button>
               )}
+              {user.status === 'ACTIVE' && (
+                <Button asChild variant="outline" size="lg" className="h-9 flex-1 px-3.5 sm:flex-none">
+                  <a href={`/satici/${user.sellerHandle}`} target="_blank" rel="noopener noreferrer" className="admin-ext">
+                    <StoreIcon aria-hidden /> Satıcı sayfası<span className="sr-only"> (sitede, yeni sekmede açılır)</span>
+                  </a>
+                </Button>
+              )}
+              {/* Karar #92 · alıcı ya da satıcı olarak siparişleri */}
+              <Button asChild variant="outline" size="lg" className="h-9 flex-1 px-3.5 sm:flex-none">
+                <Link to={`/yonetim/siparisler?kullanici=${user.id}`} aria-label={`${fullName} hesabının siparişleri`}>
+                  <PackageIcon aria-hidden /> Siparişleri
+                </Link>
+              </Button>
               {actions.map((a) => {
                 const Icon = ACTION_META[a].icon
                 const danger = a === 'REJECT' || a === 'SUSPEND'
@@ -154,6 +176,8 @@ function UserDetail({ user }: { user: AdminUserDetail }) {
         )}
       </section>
 
+      {user.seller && <SellerStrip userId={user.id} card={user.seller} />}
+      {hasListings && <ListingShelf userId={user.id} />}
       <Panel title="Hesap bilgileri">
         <dl className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3">
           <Item label="E-posta">
@@ -162,12 +186,25 @@ function UserDetail({ user }: { user: AdminUserDetail }) {
           <Item label="Telefon">{user.phone ?? <span className="text-muted-foreground">Girilmemiş</span>}</Item>
           <Item label="Rol">{ROLE_LABELS[user.role]}</Item>
           <Item label="Kayıt">
-            {formatDateTime(user.createdAt)} <span className="text-muted-foreground">· {formatRelative(user.createdAt)}</span>
+            {formatDateTime(user.createdAt)}{' '}
+            <span className="text-muted-foreground">
+              · <Ago iso={user.createdAt} />
+            </span>
           </Item>
           <Item label="E-posta doğrulama">
             {user.emailVerifiedAt ? formatDateTime(user.emailVerifiedAt) : <span className="text-muted-foreground">Doğrulanmadı</span>}
           </Item>
           <Item label="Son güncelleme">{formatDateTime(user.updatedAt)}</Item>
+          <Item label="Son giriş">
+            {user.lastLogin ? (
+              <>
+                {formatDateTime(user.lastLogin.at)}
+                {user.lastLogin.device && <span className="text-muted-foreground"> · {user.lastLogin.device}</span>}
+              </>
+            ) : (
+              <span className="text-muted-foreground">Henüz giriş yok</span>
+            )}
+          </Item>
         </dl>
       </Panel>
 
@@ -221,6 +258,98 @@ function UserDetail({ user }: { user: AdminUserDetail }) {
       <DecisionDialog user={user} action={action} onClose={() => setAction(null)} />
     </>
   )
+}
+
+const pct = (r: number | null) => (r === null ? '—' : `%${Math.round(r * 100)}`)
+
+/**
+ * Karar #92, #93 · satıcı karnesi özet şeridinde (son 90 gün). Uydurma karşılaştırma yok: zamanında kargo sitenin aynı süredeki oranıyla
+ * yan yana; zayıf değer kırmızı (zamanında kargo %90 altı, iade %20 üstü).
+ */
+function SellerStrip({ userId, card }: { userId: string; card: SellerScorecard }) {
+  const items: KpiItem[] = [
+    {
+      key: 'satis',
+      label: `Satış · ${card.days} gün`,
+      value: card.sales,
+      note: card.openToShip > 0 ? `Kargo bekleyen: ${card.openToShip}` : undefined,
+      to: `/yonetim/siparisler?kullanici=${userId}`,
+    },
+    {
+      key: 'zaman',
+      label: 'Zamanında kargo',
+      value: pct(card.onTimeRate),
+      tone: card.onTimeRate !== null && card.onTimeRate < 0.9 ? 'danger' : undefined,
+      note: card.siteOnTimeRate !== null ? `Site ortalaması ${pct(card.siteOnTimeRate)}` : undefined,
+    },
+    {
+      key: 'iptal',
+      label: 'Satıcının iptali',
+      value: card.sellerCancels,
+      note: card.lateCancels > 0 ? `Geç kaldığı için: ${card.lateCancels}` : undefined,
+    },
+    {
+      key: 'iade',
+      label: 'İade oranı',
+      value: pct(card.returnRate),
+      tone: card.returnRate !== null && card.returnRate > 0.2 ? 'danger' : undefined,
+      note: card.disputes > 0 ? `${card.disputes} itiraz · ${card.disputesLost} kez alıcı haklı` : undefined,
+    },
+    {
+      key: 'puan',
+      label: 'Satıcı puanı',
+      value: card.rating ? card.rating.average.toLocaleString('tr-TR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : '—',
+      note: card.rating ? `${card.rating.count} değerlendirme` : 'Henüz değerlendirme yok',
+    },
+  ]
+  return <KpiStrip items={items} label="Satıcı karnesi" />
+}
+
+/** Karar #93 · ilanları sitedeki gibi fotoğraflı kartlar (en yeni 6); tıklayınca yönetimdeki ilan sayfası */
+function ListingShelf({ userId }: { userId: string }) {
+  const listings = useAdminListings({ q: '', status: undefined, ownerId: userId, page: 1 })
+  const items = listings.data?.items.slice(0, 6) ?? []
+  if (listings.isSuccess && items.length === 0) return null
+  return (
+    <Panel
+      title="İlanları"
+      hint={listings.data ? `${listings.data.total} ilan` : undefined}
+      action={<PanelLink to={`/yonetim/ilanlar?durum=tumu&sahip=${userId}`}>Tümü</PanelLink>}
+    >
+      <ul className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-3 xl:grid-cols-6">
+        {listings.isPending
+          ? Array.from({ length: 6 }, (_, i) => <li key={i} className="aspect-[3/4] animate-pulse rounded-lg bg-muted" />)
+          : items.map((l) => (
+              <li key={l.id}>
+                <Link
+                  to={`/yonetim/ilanlar/${l.id}`}
+                  className="admin-lift block overflow-hidden rounded-lg bg-card ring-1 ring-border focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                >
+                  <span className="block aspect-square bg-muted">
+                    {l.coverThumbUrl && <img src={l.coverThumbUrl} alt="" loading="lazy" className="size-full object-cover" />}
+                  </span>
+                  <span className="block space-y-1 p-2.5">
+                    <span className="block truncate text-[0.8125rem] font-medium">{l.title || 'Başlıksız ilan'}</span>
+                    <span className="block text-sm font-bold tabular-nums">{formatPrice(l.price, l.currency)}</span>
+                    <ListingPill status={l.status} />
+                  </span>
+                </Link>
+              </li>
+            ))}
+      </ul>
+    </Panel>
+  )
+}
+
+const LISTING_TONE: Partial<Record<ListingStatus, Tone>> = {
+  PUBLISHED: 'success',
+  PENDING_REVIEW: 'warning',
+  REJECTED: 'danger',
+  REMOVED: 'danger',
+  COMPLETED: 'info',
+}
+function ListingPill({ status }: { status: ListingStatus }) {
+  return <Pill tone={LISTING_TONE[status] ?? 'muted'}>{LISTING_STATUS_LABELS[status]}</Pill>
 }
 
 /** Hesap bilgisi: küçük gri etiket, altında değer (ızgaranın hücreleri ince çizgiyle ayrılır). */

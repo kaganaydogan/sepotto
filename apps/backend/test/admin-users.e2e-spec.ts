@@ -70,6 +70,11 @@ describe('Yönetim › Kullanıcılar (e2e)', () => {
     for (const name of ['yonetici', 'moderator', 'uye', 'aktif']) {
       sid[name] = sidFrom(await login(name).expect(200));
     }
+    // Karar #93: askıya alma şifre doğrulaması ister; doğrulanmamış oturum 403 REAUTH_REQUIRED alır
+    const fresh = sidFrom(await login('yonetici').expect(200));
+    const blocked = await http().post(`${API}/${ids.aktif}/suspend`).set('Cookie', `sid=${fresh}`).send({ reason: 'Kurallara aykırı ilan' }).expect(403);
+    expect(blocked.body.code).toBe('REAUTH_REQUIRED');
+    await http().post('/api/v1/my/account/confirm-password').set('Cookie', `sid=${sid.yonetici}`).send({ password: PASSWORD }).expect(200);
   });
 
   afterAll(async () => {

@@ -31,6 +31,13 @@ const MAIL: Record<NotificationType, { subject: (count: number) => string; path:
   REVIEW_REPLIED: { subject: () => 'Satıcı değerlendirmenizi yanıtladı', path: '/bildirimler' },
   REVIEW_REMOVED: { subject: () => 'Değerlendirmeniz yayından kaldırıldı', path: '/bildirimler' },
   REPORT_RESOLVED: { subject: () => 'Şikâyetiniz incelendi', path: '/bildirimler' },
+  ORDER_CANCELLED_BY_SEPOTTO: { subject: () => 'Siparişiniz iptal edildi, ödemeniz iade edildi', path: '/siparislerim' },
+  SALE_CANCELLED_BY_SEPOTTO: { subject: () => 'Bir satışınız iptal edildi', path: '/satislarim' },
+  ORDER_MARKED_DELIVERED: { subject: () => 'Siparişiniz teslim edildi sayıldı', path: '/siparislerim' },
+  DISPUTE_OPENED: { subject: () => 'Alıcı iade reddinize itiraz etti', path: '/satislarim' },
+  DISPUTE_DECIDED: { subject: () => 'İtirazınız sonuçlandı', path: '/siparislerim' },
+  SALE_DISPUTE_DECIDED: { subject: () => 'İade itirazı sonuçlandı', path: '/satislarim' },
+  SALE_CANCEL_WARNING: { subject: () => 'Kargoya vermezseniz siparişiniz yarın iptal edilecek', path: '/satislarim' },
 };
 
 interface DueRow {

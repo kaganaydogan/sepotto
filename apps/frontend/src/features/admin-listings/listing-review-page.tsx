@@ -39,11 +39,13 @@ import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
 import { Breadcrumb, EmptyState, LoadError } from '@/features/admin/page-parts'
-import { formatDate, formatDateTime, formatRelative } from '@/features/admin-users/format'
+import { formatDate, formatDateTime } from '@/features/admin-users/format'
 import { DecisionPanel } from './decision-panel'
 import { DECISION_META } from './decision-meta'
 import { WaitBadge } from './parts'
-import { fetchNextPending, useAdminListing } from './queries'
+import { fetchNextPending, useAdminListing, useListingSitePreview } from './queries'
+import { Ago, Card as AdminCard, CondTag, Pill, SiteFrame, SiteLink, type Tone } from '@/features/admin/ui'
+import { ListingSitePreview } from '@/features/listing-detail/listing-detail-page'
 import type { ListingListState } from './listings-page'
 
 /** İlan İnceleme: fotoğraflar, metin, kategori, sahip, durum geçmişi ve karar. */
@@ -73,11 +75,7 @@ export function AdminListingReviewPage() {
       ) : listing.isError ? (
         <div className="admin-box">
           {isMissing(listing.error) ? (
-            <EmptyState
-              icon={FileSearchIcon}
-              title="İlan bulunamadı"
-              description="Bağlantı hatalı ya da ilan silinmiş olabilir."
-            >
+            <EmptyState icon={FileSearchIcon} title="İlan bulunamadı">
               <Button asChild variant="outline" size="sm">
                 <Link to={listHref}>İlan listesine dön</Link>
               </Button>
@@ -153,7 +151,7 @@ function Review({ listing, listHref, listSearch }: { listing: AdminListingDetail
 
   const categoryPath = listing.category ? [listing.category.parentName, listing.category.name].filter(Boolean).join(' › ') : 'Kategori yok'
   const pending = listing.status === 'PENDING_REVIEW'
-  const product = [listing.condition && ITEM_CONDITION_LABELS[listing.condition], listing.brand, listing.city].filter(Boolean)
+  const product = [listing.brand, listing.city].filter(Boolean)
   const canDecide = listing.allowedActions.length > 0
 
   const panel = (shortcuts: boolean) => (
@@ -217,27 +215,28 @@ function Review({ listing, listHref, listSearch }: { listing: AdminListingDetail
         <div className="min-w-0 space-y-5">
           {/* Başlık: durum, bekleme, ad, fiyat ve ürün bilgisi */}
           <header className="space-y-1.5">
-            <p className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <StatusText status={listing.status} />
               {pending && <WaitBadge since={listing.updatedAt} />}
             </p>
-            <h1 className="text-[1.65rem] leading-tight font-[650] tracking-[-0.025em] break-words">
+            <h1 className="text-[1.75rem] leading-[1.1] font-bold tracking-[-0.035em] break-words text-brand-deep dark:text-foreground">
               <Highlighted text={listing.title} />
             </h1>
             <p className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-muted-foreground">
               <span className="text-lg font-semibold text-foreground tabular-nums">{formatPrice(listing.price, listing.currency)}</span>
+              <CondTag condition={listing.condition} />
               {product.length > 0 && <span>{product.join(' · ')}</span>}
               <span className="tabular-nums">İlan no {listing.number}</span>
               <span>
                 {pending ? 'Gönderildi' : 'Son değişiklik'}{' '}
                 <time dateTime={listing.updatedAt} title={formatDateTime(listing.updatedAt)}>
-                  {formatRelative(listing.updatedAt)}
+                  <Ago iso={listing.updatedAt} />
                 </time>
               </span>
             </p>
           </header>
 
-          <PhotoGrid listing={listing} />
+          <ListingCard listing={listing} />
           <AutoChecks listing={listing} categoryPath={categoryPath} />
           <InfoCard listing={listing} categoryPath={categoryPath} />
           <Card title="Durum geçmişi" icon={HistoryIcon}>
@@ -317,19 +316,71 @@ function readAutoNext(): boolean {
 
 /** Durum: renkli nokta + düz yazı (renk yalnız anlam taşıyınca) */
 function StatusText({ status }: { status: AdminListingDetail['status'] }) {
-  const dot =
+  const tone: Tone =
     status === 'PUBLISHED'
-      ? 'bg-success'
+      ? 'success'
       : status === 'PENDING_REVIEW'
-        ? 'bg-warning'
+        ? 'warning'
         : status === 'REJECTED' || status === 'REMOVED'
-          ? 'bg-destructive'
-          : 'bg-muted-foreground/60'
+          ? 'danger'
+          : status === 'COMPLETED'
+            ? 'info'
+            : 'muted'
+  return <Pill tone={tone}>{LISTING_STATUS_LABELS[status]}</Pill>
+}
+
+/**
+ * Karar #93 · ilan kartı: "Bilgiler" (fotoğraflar) ya da "Sitede nasıl görünecek" (sitenin ilan sayfası parçalarıyla, onaylanırsa
+ * alıcıların göreceği hâl; basılamaz).
+ */
+function ListingCard({ listing }: { listing: AdminListingDetail }) {
+  const [site, setSite] = useState(false)
+  const preview = useListingSitePreview(listing.id, site)
+  const published = listing.status === 'PUBLISHED'
   return (
-    <span className="inline-flex items-center gap-1.5 text-sm font-medium">
-      <span aria-hidden className={cn('size-2 rounded-full', dot)} />
-      {LISTING_STATUS_LABELS[status]}
-    </span>
+    <AdminCard
+      title="İlan"
+      aside={
+        <div role="tablist" aria-label="Görünüm" className="flex rounded-full bg-muted p-0.75">
+          {[
+            { on: !site, label: 'Bilgiler', set: false },
+            { on: site, label: published ? 'Sitedeki hâli' : 'Sitede nasıl görünecek', set: true },
+          ].map((t) => (
+            <button
+              key={t.label}
+              type="button"
+              role="tab"
+              aria-selected={t.on}
+              onClick={() => setSite(t.set)}
+              className={cn(
+                'h-7 rounded-full px-2.5 text-xs font-semibold whitespace-nowrap transition-all',
+                t.on ? 'bg-card text-foreground shadow-[var(--admin-pill-shadow)]' : 'text-foreground/65 hover:text-foreground',
+              )}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+      }
+    >
+      {!site ? (
+        <div className="admin-rise p-3">
+          <PhotoGrid listing={listing} />
+        </div>
+      ) : preview.isPending ? (
+        <div className="h-96 animate-pulse bg-muted/60" aria-busy="true" aria-label="Yükleniyor" />
+      ) : preview.isError ? (
+        <LoadError message={preview.error.message} onRetry={() => void preview.refetch()} />
+      ) : (
+        <SiteFrame
+          caption={published ? 'Alıcılar ilanı sitede böyle görüyor' : 'Onaylanırsa alıcılar ilanı sitede böyle görecek'}
+          address={`${location.host}/ilan/${listing.number}`}
+          width={1180}
+        >
+          <ListingSitePreview listing={preview.data} />
+        </SiteFrame>
+      )}
+    </AdminCard>
   )
 }
 
@@ -478,7 +529,7 @@ function AutoChecks({ listing, categoryPath }: { listing: AdminListingDetail; ca
     bad: { icon: XIcon, className: 'text-destructive' },
   }
   return (
-    <Card title="Otomatik denetim" aside="Yalnız uyarır; kararı siz verirsiniz">
+    <Card title="Otomatik denetim">
       <ul className="divide-y">
         {checks.map((ch) => {
           const { icon: Icon, className } = ICON[ch.tone]
@@ -602,7 +653,11 @@ function OwnerCard({ listing, isAdmin }: { listing: AdminListingDetail; isAdmin:
             {initials}
           </span>
           <div className="min-w-0 text-sm">
-            <p className="truncate font-semibold">{owner.name}</p>
+            <p className="truncate font-semibold">
+              <SiteLink to={`/satici/${owner.handle}`} title="Satıcı sayfasını sitede aç">
+                {owner.name}
+              </SiteLink>
+            </p>
             <p className="truncate text-muted-foreground">{owner.email}</p>
           </div>
         </div>
@@ -660,10 +715,6 @@ function RulesCard({ open }: { open: boolean }) {
             </li>
           ))}
         </ul>
-        <p className="text-xs text-muted-foreground">
-          Yasaklı içerik → <strong className="font-medium text-foreground">Yayından Kaldır</strong> (kesin). Düzeltilebilir eksik →{' '}
-          <strong className="font-medium text-foreground">Reddet</strong>.
-        </p>
       </div>
     </details>
   )
@@ -689,7 +740,7 @@ function FinalState({ listing, lastDecision }: { listing: AdminListingDetail; la
         {lastDecision && (
           <span className="text-muted-foreground">
             {' '}
-            · {lastDecision.actor.name}, {formatRelative(lastDecision.createdAt)}
+            · {lastDecision.actor.name}, <Ago iso={lastDecision.createdAt} />
           </span>
         )}
       </p>
@@ -722,6 +773,12 @@ function QueueNav({ queue, state }: { queue: NonNullable<AdminListingDetail['que
     <nav aria-label="Onay kuyruğu" className="flex items-center gap-2">
       <span className="text-sm text-muted-foreground tabular-nums">
         Kuyrukta <span className="font-semibold text-foreground">{queue.position}</span> / {queue.total}
+      </span>
+      <span aria-hidden className="hidden h-1 w-24 overflow-hidden rounded-full bg-border sm:block">
+        <span
+          className="block h-full rounded-full bg-primary transition-[width] duration-500"
+          style={{ width: `${(queue.position / Math.max(1, queue.total)) * 100}%` }}
+        />
       </span>
       <QueueLink id={queue.prevId} state={state} side="prev" />
       <QueueLink id={queue.nextId} state={state} side="next" />

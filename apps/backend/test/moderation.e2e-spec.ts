@@ -457,8 +457,9 @@ describe('Yönetim › İlanlar ve İlan İnceleme (e2e)', () => {
     expect(item.owner.past).toEqual(before);
     expect(before.rejected).toBeGreaterThanOrEqual(1);
     expect(before.removed).toBeGreaterThanOrEqual(1);
-    // Satıcının e-postası yönetim listesinde zaten var; parola, telefon gibi alanlar eklenmedi
-    expect(Object.keys(item.owner).sort()).toEqual(['email', 'id', 'name', 'past', 'status']);
+    // Satıcının e-postası yönetim listesinde zaten var; parola, telefon gibi alanlar eklenmedi. `handle`: herkese açık satıcı sayfası
+    // adresi (karar #93, satıcı bağlantısı; satıcı sayfası yoksa null)
+    expect(Object.keys(item.owner).sort()).toEqual(['email', 'handle', 'id', 'name', 'past', 'status']);
     // İnceleme ekranı (Otomatik denetim) aynı sayıyı görür
     expect((await detail(fresh.id)).owner.past).toEqual(before);
 

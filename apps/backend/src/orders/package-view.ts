@@ -1,5 +1,7 @@
 import {
+  autoDisputeDecideDay,
   autoReturnApproveDay,
+  disputeDeadline,
   returnDeadline,
   returnPolicyOf,
   type CalendarDay,
@@ -32,6 +34,12 @@ export const PACKAGE_CORE_SELECT = {
   returnRejectedAt: true,
   returnRejectReason: true,
   returnedAt: true,
+  disputedAt: true,
+  disputeNote: true,
+  disputeResolvedAt: true,
+  disputeOutcome: true,
+  disputeResolvedBy: true,
+  disputeDecisionNote: true,
   items: {
     orderBy: { id: 'asc' },
     select: {
@@ -90,6 +98,27 @@ export function packageCoreView(p: PackageCoreRow, paidTotal: number, forBuyer =
           }
         : null,
     returnedAt: iso(p.returnedAt),
+    dispute: p.returnRejectedAt
+      ? {
+          until: disputeDeadline(p.returnRejectedAt).toISOString(),
+          opened: p.disputedAt
+            ? {
+                at: p.disputedAt.toISOString(),
+                note: p.disputeNote,
+                decideDay: isoDay(autoDisputeDecideDay(p.disputedAt)),
+                decision:
+                  p.disputeResolvedAt && p.disputeOutcome && p.disputeResolvedBy
+                    ? {
+                        at: p.disputeResolvedAt.toISOString(),
+                        by: p.disputeResolvedBy as PackageActor,
+                        outcome: p.disputeOutcome,
+                        note: p.disputeDecisionNote,
+                      }
+                    : null,
+              }
+            : null,
+        }
+      : null,
     returnDeadline: p.deliveredAt ? returnDeadline(p.deliveredAt, policy.days).toISOString() : null,
     allowChangeOfMind: policy.allowChangeOfMind,
     items: p.items.map((i) => ({

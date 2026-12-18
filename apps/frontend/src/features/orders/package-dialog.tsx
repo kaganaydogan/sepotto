@@ -10,6 +10,7 @@ import {
   SELLER_CANCEL_REASONS,
   buyerCancelSchema,
   isShipLate,
+  openDisputeSchema,
   rejectReturnSchema,
   returnPolicyOf,
   returnRequestSchema,
@@ -35,7 +36,8 @@ import { tl } from './format'
  * ekranlar tazelenir.
  */
 
-export type PackageDialogKind = 'deliver' | 'buyer-cancel' | 'return' | 'ship' | 'seller-cancel' | 'approve-return' | 'reject-return'
+export type PackageDialogKind =
+  'deliver' | 'buyer-cancel' | 'return' | 'ship' | 'seller-cancel' | 'approve-return' | 'reject-return' | 'dispute'
 
 export interface DialogTarget {
   kind: PackageDialogKind
@@ -52,6 +54,7 @@ const TOASTS: Record<PackageDialogKind, string> = {
   'seller-cancel': 'Sipariş iptal edildi, stok geri eklendi',
   'approve-return': 'İade onaylandı, stok geri eklendi',
   'reject-return': 'İade reddedildi, gerekçe alıcıya gösterilir',
+  dispute: "İtirazınız Sepotto'ya iletildi",
 }
 
 export function PackageDialog({ target, open, onClose }: { target: DialogTarget | null; open: boolean; onClose: () => void }) {
@@ -99,6 +102,8 @@ function Body({ target, mutation, onClose }: { target: DialogTarget; mutation: M
       return <SellerCancel {...props} />
     case 'reject-return':
       return <RejectReturn {...props} />
+    case 'dispute':
+      return <Dispute {...props} />
   }
 }
 
@@ -397,6 +402,35 @@ function RejectReturn(props: BodyProps) {
           {(f) => <Textarea {...f} maxLength={500} rows={3} {...form.register('reason')} />}
         </FormField>
       </form>
+    </Shell>
+  )
+}
+
+/** Karar #92 · reddedilen iadeye Sepotto'ya itiraz: bir kez; açıklama isteğe bağlı, satıcı da görür */
+function Dispute(props: BodyProps) {
+  const form = useForm({
+    resolver: zodResolver(openDisputeSchema) as Resolver<{ note: string | null }>,
+    defaultValues: { note: '' },
+  })
+  const { error, send, busy } = useSend(props)
+  const formId = useId()
+  const rejected = props.pkg.returnRequest?.rejectReason
+  return (
+    <Shell title="Sepotto'ya itiraz et" confirm="İtiraz et" formId={formId} error={error} busy={busy} onClose={props.onClose}>
+      <p>{props.what}</p>
+      {rejected && <p className="text-foreground/75">Satıcının gerekçesi: “{rejected}”</p>}
+      <form
+        id={formId}
+        noValidate
+        onSubmit={form.handleSubmit((v) =>
+          send({ kind: 'dispute', id: props.pkg.id, body: v }, (e) => applyApiErrors(e, form.setError, ['note'])),
+        )}
+      >
+        <FormField id={`${formId}-note`} label="Açıklamanız (isteğe bağlı, satıcı da görür)" error={form.formState.errors.note}>
+          {(f) => <Textarea {...f} maxLength={1000} rows={4} {...form.register('note')} />}
+        </FormField>
+      </form>
+      <p>Bir kez itiraz edebilirsiniz. Sepotto en geç 5 iş günü içinde karar verir; alıcı haklı bulunursa tutar kartınıza iade edilir.</p>
     </Shell>
   )
 }

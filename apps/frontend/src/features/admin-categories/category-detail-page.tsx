@@ -55,7 +55,7 @@ export function AdminCategoryDetailPage() {
         />
         <section className="admin-box">
           {notFound ? (
-            <EmptyState icon={FolderSearchIcon} title="Kategori bulunamadı" description="Bağlantı hatalı olabilir.">
+            <EmptyState icon={FolderSearchIcon} title="Kategori bulunamadı">
               <Button asChild variant="outline" size="sm">
                 <Link to="/yonetim/kategoriler">Kategorilere dön</Link>
               </Button>
@@ -123,7 +123,9 @@ function SubcategoryDetail({ category, parent }: { category: AdminCategoryDetail
               Ana kategori: <span className="font-medium">{parent.name}</span>
             </Link>
             <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1">
-              <h1 className="text-[1.65rem] leading-tight font-[650] tracking-[-0.025em] break-words">{category.name}</h1>
+              <h1 className="text-[1.75rem] leading-[1.1] font-bold tracking-[-0.04em] text-brand-deep dark:text-foreground break-words">
+                {category.name}
+              </h1>
               <CategoryStatusText isActive={category.isActive} parentActive={parent.isActive} />
             </div>
             <p className="mt-1 text-sm text-muted-foreground tabular-nums">
@@ -221,11 +223,7 @@ function FieldsPanel({
       </div>
 
       {category.fields.length === 0 ? (
-        <EmptyState
-          icon={ListChecksIcon}
-          title="Henüz özel alan yok"
-          description="Alan eklenmezse yalnız temel bilgiler sorulur."
-        >
+        <EmptyState icon={ListChecksIcon} title="Henüz özel alan yok">
           <Button size="sm" variant="outline" onClick={onAdd}>
             <PlusIcon aria-hidden /> İlk alanı ekle
           </Button>
@@ -327,9 +325,7 @@ function FormPreview({ category, parentName }: { category: AdminCategoryDetail; 
             {parentName} › {category.name}
           </div>
         </div>
-        <p className="border-t border-dashed pt-3 text-xs text-muted-foreground">
-          Bu alt kategoriye özel alanlar:
-        </p>
+        <p className="border-t border-dashed pt-3 text-xs text-muted-foreground">Bu alt kategoriye özel alanlar:</p>
         {active.length === 0 ? (
           <p className="rounded-lg border border-dashed px-3 py-6 text-center text-sm text-muted-foreground">
             Özel alan eklendiğinde burada görünür.

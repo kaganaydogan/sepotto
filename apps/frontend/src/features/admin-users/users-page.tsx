@@ -6,12 +6,13 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { cn } from '@/lib/utils'
 import { useAdminUsers } from './queries'
-import { formatDate, formatDateTime, formatRelative } from './format'
+import { formatDate, formatDateTime } from './format'
 import { Breadcrumb, EmptyState, LoadError, PageHeader, Pager } from '@/features/admin/page-parts'
-import { ListSearch, RowKeysHint, StatusTabs } from '@/features/admin/list-parts'
+import { ListSearch, StatusTabs } from '@/features/admin/list-parts'
 import { useRowKeys } from '@/features/admin/use-row-keys'
 import { UserStatusText } from './parts'
 import { UserAvatar } from '@/components/user-avatar'
+import { Ago } from '@/features/admin/ui'
 
 /** URL'deki sekme adı ↔ hesap durumu. "tumu" → filtre yok. */
 const TABS: { slug: string; status: UserStatus | undefined; label: string }[] = [
@@ -61,20 +62,22 @@ export function AdminUsersPage() {
       <Breadcrumb items={[{ label: 'Yönetim', to: '/yonetim' }, { label: 'Kullanıcılar' }]} />
       <PageHeader title="Kullanıcılar" />
 
-      <section aria-label="Kullanıcı listesi">
-        <StatusTabs
-          label="Hesap durumu"
-          tabs={TABS.map((t) => ({
-            key: t.slug,
-            label: t.label,
-            href: hrefWith({ durum: t === DEFAULT_TAB ? null : t.slug }),
-            active: t === tab,
-            count: counts ? (t.status ? counts[t.status] : Object.values(counts).reduce((a, b) => a + b, 0)) : undefined,
-          }))}
-        />
+      <section aria-label="Kullanıcı listesi" className="overflow-hidden admin-box">
+        <div className="px-3 pt-3">
+          <StatusTabs
+            label="Hesap durumu"
+            tabs={TABS.map((t) => ({
+              key: t.slug,
+              label: t.label,
+              href: hrefWith({ durum: t === DEFAULT_TAB ? null : t.slug }),
+              active: t === tab,
+              count: counts ? (t.status ? counts[t.status] : Object.values(counts).reduce((a, b) => a + b, 0)) : undefined,
+            }))}
+          />
+        </div>
 
         {/* Arama + açık talep süzgeci */}
-        <div className="flex flex-col gap-2.5 py-3.5 md:flex-row">
+        <div className="flex flex-col gap-2 border-b px-3 py-3 md:flex-row">
           <ListSearch
             key={q}
             initial={q}
@@ -98,11 +101,9 @@ export function AdminUsersPage() {
         {users.isPending ? (
           <ListSkeleton />
         ) : users.isError ? (
-          <div className="admin-box">
-            <LoadError message={users.error.message} onRetry={() => void users.refetch()} />
-          </div>
+          <LoadError message={users.error.message} onRetry={() => void users.refetch()} />
         ) : users.data.items.length === 0 ? (
-          <div className="admin-box">
+          <div>
             {page > 1 ? (
               <EmptyState icon={UsersIcon} title="Bu sayfada kayıt yok">
                 <Button asChild variant="outline" size="sm">
@@ -110,11 +111,7 @@ export function AdminUsersPage() {
                 </Button>
               </EmptyState>
             ) : filtered ? (
-              <EmptyState
-                icon={SearchXIcon}
-                title="Sonuç bulunamadı"
-                description="Aramanıza veya süzgece uyan hesap yok."
-              >
+              <EmptyState icon={SearchXIcon} title="Sonuç bulunamadı">
                 <Button asChild variant="outline" size="sm">
                   <Link to={hrefWith({ ara: null, talep: null })}>Aramayı temizle</Link>
                 </Button>
@@ -129,7 +126,13 @@ export function AdminUsersPage() {
         ) : (
           <div className={cn('transition-opacity', users.isPlaceholderData && 'opacity-60')}>
             <UserList items={users.data.items} listSearch={location.search} />
-            <Pager page={page} pageSize={users.data.pageSize} total={users.data.total} hrefFor={hrefForPage} className="pt-3" />
+            <Pager
+              page={page}
+              pageSize={users.data.pageSize}
+              total={users.data.total}
+              hrefFor={hrefForPage}
+              className="border-t px-4 py-2.5"
+            />
           </div>
         )}
       </section>
@@ -149,10 +152,10 @@ function UserList({ items, listSearch }: { items: AdminUserListItem[]; listSearc
   useRowKeys(list)
   return (
     <div className="@container">
-      <div className="overflow-hidden admin-box">
+      <div>
         <div
           aria-hidden
-          className="hidden items-center gap-3 border-b bg-surface px-4 py-2 text-xs font-medium text-muted-foreground @3xl:flex"
+          className="hidden items-center gap-3 border-b bg-muted/40 px-4 py-2 text-xs font-medium text-muted-foreground @3xl:flex"
         >
           <div className={cn('flex-1', COLUMNS)}>
             <span>Kullanıcı</span>
@@ -169,7 +172,7 @@ function UserList({ items, listSearch }: { items: AdminUserListItem[]; listSearc
                 to={`/yonetim/kullanicilar/${u.id}`}
                 state={state}
                 data-row
-                className="group flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-muted/50 focus-visible:bg-muted/70 focus-visible:shadow-[inset_2px_0_0_var(--primary)] focus-visible:outline-none"
+                className="admin-row group flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-muted/50 focus-visible:bg-muted/70 focus-visible:shadow-[inset_2px_0_0_var(--primary)] focus-visible:outline-none"
               >
                 <div className={cn('min-w-0 flex-1', COLUMNS)}>
                   <div className="flex min-w-0 items-center gap-3">
@@ -195,7 +198,9 @@ function UserList({ items, listSearch }: { items: AdminUserListItem[]; listSearc
                   </div>
                   <time dateTime={u.createdAt} title={formatDateTime(u.createdAt)} className="hidden text-sm tabular-nums @3xl:block">
                     {formatDate(u.createdAt)}
-                    <span className="block text-xs text-muted-foreground">{formatRelative(u.createdAt)}</span>
+                    <span className="block text-xs text-muted-foreground">
+                      <Ago iso={u.createdAt} />
+                    </span>
                   </time>
                 </div>
                 <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground/70 group-hover:text-foreground" aria-hidden />
@@ -204,14 +209,13 @@ function UserList({ items, listSearch }: { items: AdminUserListItem[]; listSearc
           ))}
         </ul>
       </div>
-      <RowKeysHint opens="hesabı açar" />
     </div>
   )
 }
 
 function ListSkeleton() {
   return (
-    <ul className="admin-box divide-y" aria-busy="true" aria-label="Yükleniyor">
+    <ul className="divide-y" aria-busy="true" aria-label="Yükleniyor">
       {Array.from({ length: 6 }, (_, i) => (
         <li key={i} className="flex items-center gap-3 px-4 py-3">
           <span className="size-8 animate-pulse rounded-full bg-muted" />

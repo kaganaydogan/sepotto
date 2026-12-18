@@ -154,7 +154,8 @@ function Blocked({ kind, list, onClose }: { kind: Kind; list: NonNullable<Return
               <p className="font-medium tabular-nums">{b.orderNumber}</p>
               <p className="text-[0.88rem] break-words text-muted-foreground">
                 {b.title} · {b.side === 'SELLER' ? 'sattığınız' : 'aldığınız'} ·{' '}
-                {PACKAGE_STATUS_LABELS[b.status as PackageStatus]?.toLocaleLowerCase('tr')}
+                {/* Karar #92: teslim edilmiş paket burada yalnız itirazı sürdüğü için var */}
+                {b.status === 'DELIVERED' ? 'itiraz sürüyor' : PACKAGE_STATUS_LABELS[b.status as PackageStatus]?.toLocaleLowerCase('tr')}
               </p>
             </div>
             <Link

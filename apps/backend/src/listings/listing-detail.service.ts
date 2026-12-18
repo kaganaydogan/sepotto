@@ -87,12 +87,31 @@ export class ListingDetailService {
       select: DETAIL_SELECT,
     });
     if (!row) throw new ApiException(404, 'LISTING_NOT_FOUND', 'İlan bulunamadı');
+    return this.build(row, viewer, false);
+  }
 
+  /**
+   * Karar #93 · yönetimde "Sitede nasıl görünecek": ilanın herkese açık sayfasının verisi, durumu ne olursa olsun (onay bekleyen de).
+   * Yalnız yetkiliye (denetleyicide). Benzer ilanlar ve satıcının diğer ilanları boş; görüntüleyen üye sayılır (sahibi telefonu
+   * göstermeyi seçtiyse görünür, sitede üyelerin gördüğü gibi).
+   */
+  async preview(id: string): Promise<ListingDetail> {
+    // Yönetimin görmediği taslak ve silinmiş ilan önizlenmez (yokmuş gibi 404)
+    const row = await this.prisma.listing.findFirst({ where: { id, status: { notIn: ['DRAFT', 'DELETED'] } }, select: DETAIL_SELECT });
+    if (!row) throw new ApiException(404, 'LISTING_NOT_FOUND', 'İlan bulunamadı');
+    return this.build(row, undefined, true);
+  }
+
+  private async build(
+    row: Prisma.ListingGetPayload<{ select: typeof DETAIL_SELECT }>,
+    viewer: AuthUser | undefined,
+    preview: boolean,
+  ): Promise<ListingDetail> {
     // Benzer ilanlar (aynı alt kategori), satıcının diğer ilanları ve listelenen ilan sayısı (karar #81) birlikte okunur.
     // Benzerlerde satıcının kendi ilanları da çıkabilir: iki raf ayrı soruyu yanıtlar ("buna benzer" / "bu satıcıdan").
     const newest = [{ publishedAt: 'desc' }, { id: 'desc' }] satisfies Prisma.ListingOrderByWithRelationInput[];
     const [similar, sellerListings, listingCount, questionCount, rating, sellerRating] = await Promise.all([
-      row.category
+      row.category && !preview
         ? this.prisma.listing.findMany({
             where: { AND: [LISTED_WHERE, { categoryId: row.category.id }, { id: { not: row.id } }] },
             select: SEARCH_ITEM_SELECT,
@@ -100,12 +119,14 @@ export class ListingDetailService {
             take: SIMILAR_LISTINGS_LIMIT,
           })
         : [],
-      this.prisma.listing.findMany({
-        where: { AND: [LISTED_WHERE, { ownerId: row.ownerId }, { id: { not: row.id } }] },
-        select: SEARCH_ITEM_SELECT,
-        orderBy: newest,
-        take: SELLER_SHELF_LIMIT,
-      }),
+      preview
+        ? []
+        : this.prisma.listing.findMany({
+            where: { AND: [LISTED_WHERE, { ownerId: row.ownerId }, { id: { not: row.id } }] },
+            select: SEARCH_ITEM_SELECT,
+            orderBy: newest,
+            take: SELLER_SHELF_LIMIT,
+          }),
       this.prisma.listing.count({ where: { AND: [LISTED_WHERE, { ownerId: row.ownerId }] } }),
       // Bölüm çubuğundaki "Soru ve cevap (N)": herkese açık (cevaplanmış) sorular (karar #82)
       this.prisma.listingQuestion.count({ where: { listingId: row.id, ...PUBLIC_QUESTION_WHERE } }),
@@ -137,9 +158,9 @@ export class ListingDetailService {
       },
       attributes: labelAttributes(row.attributes, row.category?.fields ?? []),
       photos: row.photos.map(toPhotoView),
-      // PUBLIC_LISTING_WHERE yayın tarihi olmayanı zaten dışarıda bırakır
-      publishedAt: (row.publishedAt as Date).toISOString(),
-      seller: toSeller(row.owner, !!viewer, listingCount, sellerRating),
+      // PUBLIC_LISTING_WHERE yayın tarihi olmayanı zaten dışarıda bırakır; önizlemede henüz yayımlanmamışsa "şimdi"
+      publishedAt: (row.publishedAt ?? new Date()).toISOString(),
+      seller: toSeller(row.owner, !!viewer || preview, listingCount, sellerRating),
       isOwn: row.ownerId === viewer?.id,
       similar: await withCardRatings(this.prisma, similar.map((s) => toSearchItem(s, viewer))),
       sellerListings: await withCardRatings(this.prisma, sellerListings.map((s) => toSearchItem(s, viewer))),

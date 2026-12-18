@@ -31,3 +31,4 @@ export * from './schemas/messages.js';
 export * from './schemas/reports.js';
 export * from './schemas/notifications.js';
 export * from './schemas/account.js';
+export * from './schemas/admin-orders.js';

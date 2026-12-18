@@ -21,13 +21,16 @@ export interface StatusTab {
 }
 
 /**
- * Durum sekmeleri (görünüm C, karar #80: hap; seçili olan beyaz, kalın yazılı ve koyu kenarlı): gerçek bağlantılar (yeni sekmede
- * açılabilir, adres paylaşılabilir). Telefonda yana kayar: sağda devamı varken kenar solar, sona gelince solma kalkar (son sekme
- * tam kontrastla okunur); tablet ve üstünde sığmayan alta iner.
+ * Durum sekmeleri (karar #93): sitedeki kapsül; gri zeminde seçili sekme beyaz hap, sekme değişince hap kayarak gider. Gerçek
+ * bağlantılar (yeni sekmede açılabilir, adres paylaşılabilir). Telefonda yana kayar: sağda devamı varken kenar solar.
  */
 export function StatusTabs({ label, tabs }: { label: string; tabs: StatusTab[] }) {
   const navRef = useRef<HTMLElement>(null)
+  const listRef = useRef<HTMLUListElement>(null)
+  const pillRef = useRef<HTMLSpanElement>(null)
   const [more, setMore] = useState(false)
+  const activeKey = tabs.find((t) => t.active)?.key
+
   // Boyamadan önce ölç: solma ilk karede doğru (sonradan belirip titremesin)
   useLayoutEffect(() => {
     const nav = navRef.current
@@ -44,34 +47,69 @@ export function StatusTabs({ label, tabs }: { label: string; tabs: StatusTab[] }
     }
   }, [])
 
+  // Seçili hap: ilk çizimde yerinde, sekme değişince kayarak; genişlik değişirse (yazı tipi, sayı) yeniden ölçülür
+  const placed = useRef(false)
+  useLayoutEffect(() => {
+    const list = listRef.current
+    const pill = pillRef.current
+    if (!list || !pill) return
+    const place = (animate: boolean) => {
+      // Bağlantının konumu li'ye göre: ölçü li'den (ul'a göre) alınır
+      const on = list.querySelector<HTMLElement>('[aria-current=page]')?.closest('li')
+      if (!on) {
+        pill.style.opacity = '0'
+        return
+      }
+      const jump = !animate || !placed.current
+      if (jump) pill.style.transition = 'none'
+      pill.style.opacity = '1'
+      pill.style.width = `${on.offsetWidth}px`
+      pill.style.transform = `translateX(${on.offsetLeft}px)`
+      if (jump) {
+        void pill.offsetWidth
+        pill.style.transition = ''
+        placed.current = true
+      }
+    }
+    place(true)
+    // Gözlem başlarken bir kez hemen çağrılır: o çağrı kaymayı kesmesin
+    let started = false
+    const ro = new ResizeObserver(() => {
+      if (started) place(false)
+      started = true
+    })
+    ro.observe(list)
+    return () => ro.disconnect()
+  }, [activeKey, tabs])
+
   return (
     <nav
       ref={navRef}
       aria-label={label}
       data-more={more || undefined}
-      className="overflow-x-auto p-1 [scrollbar-width:none] max-md:data-more:[mask-image:linear-gradient(to_right,black_80%,transparent)]"
+      className="max-w-full overflow-x-auto [scrollbar-width:none] max-md:data-more:[mask-image:linear-gradient(to_right,black_80%,transparent)]"
     >
-      <ul className="flex w-max min-w-full gap-1.5 md:w-auto md:flex-wrap">
+      <ul ref={listRef} className="admin-tabs relative flex w-max gap-0.5 rounded-full bg-muted p-1">
+        <span ref={pillRef} aria-hidden className="admin-tabs-pill absolute top-1 left-0 h-9 rounded-full bg-card md:h-8" />
         {tabs.map((t) => (
-          <li key={t.key}>
+          <li key={t.key} className="relative">
             <Link
               to={t.href}
               aria-current={t.active ? 'page' : undefined}
               className={cn(
-                'flex h-11 items-center gap-1.5 rounded-lg px-3 text-sm font-medium whitespace-nowrap transition-colors md:h-9',
+                // Tablet ve yan menülü dizüstünde yedi sekme tek satıra sığsın diye yatay boşluk daralır
+                'flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[0.8125rem] font-medium whitespace-nowrap transition-colors md:h-8 md:px-2.5 lg:px-2 2xl:px-3.5',
                 'focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-                t.active
-                  ? 'admin-pill font-semibold text-foreground'
-                  : 'text-muted-foreground hover:bg-sidebar-accent hover:text-foreground',
+                t.active ? 'font-semibold text-foreground' : 'text-foreground/70 hover:text-foreground',
               )}
             >
               {t.label}
               {t.count !== undefined && (
                 <span
                   className={cn(
-                    'text-xs tabular-nums',
-                    t.active ? 'text-foreground' : 'text-muted-foreground',
-                    t.attention && t.count > 0 && 'font-semibold text-warning-strong',
+                    'text-xs font-semibold tabular-nums',
+                    t.active ? 'text-foreground/70' : 'text-muted-foreground',
+                    t.attention && t.count > 0 && 'text-warning-strong',
                   )}
                 >
                   {t.count}
@@ -152,15 +190,5 @@ export function Kbd({ children }: { children: React.ReactNode }) {
     <kbd className="inline-grid h-5 min-w-5 place-items-center rounded border border-b-2 bg-card px-1 font-sans text-[0.6875rem] font-semibold text-muted-foreground">
       {children}
     </kbd>
-  )
-}
-
-/** Listenin altındaki kısayol ipucu; yalnız ince işaretçili (fare) cihazda görünür. */
-export function RowKeysHint({ opens }: { opens: string }) {
-  return (
-    <p className="mt-2 hidden items-center gap-1.5 text-xs text-muted-foreground pointer-fine:flex">
-      Bir satırdayken <Kbd>J</Kbd>
-      <Kbd>K</Kbd> satırlar arasında gezer · <Kbd>Enter</Kbd> {opens}
-    </p>
   )
 }

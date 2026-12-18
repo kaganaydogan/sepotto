@@ -25,6 +25,8 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { CategoryStatusText, ReorderButtons } from './parts'
+import { SiteLink } from '@/features/admin/ui'
+import { categorySearchHref } from '@/features/search/search-params'
 import { reportActionError } from './actions'
 import { CategoryNameDialog, ConfirmDialog, MoveCategoryDialog, type NameDialogMode } from './dialogs'
 import { categoryStatusCopy, type StatusTarget } from './status-copy'
@@ -133,6 +135,14 @@ export function AdminCategoriesPage() {
       <Breadcrumb items={[{ label: 'Yönetim', to: '/yonetim' }, { label: 'Kategoriler' }]} />
       <PageHeader
         title="Kategoriler"
+        description={
+          tree.data && (
+            <>
+              {all.length} ana kategori · {all.reduce((n, r) => n + r.children.length, 0)} alt kategori
+              {counts && counts.pasif > 0 && <> · {counts.pasif} pasif</>}
+            </>
+          )
+        }
       />
 
       {tree.isPending ? (
@@ -143,10 +153,7 @@ export function AdminCategoriesPage() {
         </section>
       ) : all.length === 0 ? (
         <section className="admin-box">
-          <EmptyState
-            icon={FolderTreeIcon}
-            title="Henüz kategori yok"
-          >
+          <EmptyState icon={FolderTreeIcon} title="Henüz kategori yok">
             <Button size="sm" onClick={open.addRoot}>
               <PlusIcon aria-hidden /> Ana kategori ekle
             </Button>
@@ -347,6 +354,15 @@ function RootPanel({
                 {root.name}
               </h2>
               <CategoryStatusText isActive={root.isActive} />
+              {root.isActive && (
+                <SiteLink
+                  to={categorySearchHref(root.id)}
+                  title="Kategoriyi sitede aç"
+                  className="text-[0.8125rem] font-medium text-primary"
+                >
+                  Sitede gör
+                </SiteLink>
+              )}
             </div>
             <p className="mt-0.5 text-sm text-muted-foreground tabular-nums">
               {childTotal} alt kategori · {root.listingCount} ilan, {root.publishedCount} yayında
@@ -405,9 +421,7 @@ function RootPanel({
             {filter === 'tumu' ? 'Bu ana kategoride alt kategori yok' : 'Bu süzgeçte gösterilecek alt kategori yok'}
           </p>
           {filter === 'tumu' && (
-            <p className="max-w-sm text-sm text-muted-foreground">
-              Alt kategorisi olmayan ana kategori ilan verirken görünmez.
-            </p>
+            <p className="max-w-sm text-sm text-muted-foreground">Alt kategorisi olmayan ana kategori ilan verirken görünmez.</p>
           )}
         </div>
       ) : (
@@ -511,7 +525,16 @@ function ChildRow({
       </div>
 
       {/* Düğmeler bağlantının üstünde kalır (relative z-10) */}
-      <div className="relative z-10 flex shrink-0 items-center">
+      <div className="relative z-10 flex shrink-0 items-center gap-1">
+        {child.isActive && parent.isActive && (
+          <SiteLink
+            to={categorySearchHref(child.id)}
+            title={`${child.name} kategorisini sitede aç`}
+            className="px-1.5 text-xs font-medium text-muted-foreground max-sm:hidden"
+          >
+            Sitede
+          </SiteLink>
+        )}
         <RowMenu label={`${child.name} alt kategorisi`}>
           <DropdownMenuItem asChild>
             <Link to={`/yonetim/kategoriler/${child.id}`}>

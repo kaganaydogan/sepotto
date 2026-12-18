@@ -1,0 +1,305 @@
+/*
+ * Karar #93 · yönetim panelinin hareketleri. Kısa (0,2–0,6 sn), yalnız transform / opacity / renk; zıplama ve dönme yok. Amaç bir
+ * şeyin değiştiğini fark ettirmek. Hesabım'daki gibi reduced-motion'a bakmaz (karar #60). Yalnız `.admin-shell` içinde.
+ */
+:root {
+  --admin-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ---------- Sayfa ve içerik ---------- */
+
+@keyframes admin-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+/* Sayfa değişince yeni sayfa hafifçe yükselerek gelir (sayfanın kökü yeniden kurulur) */
+/* Dolgu yalnız başlangıçta (backwards): animasyon bitince transform kalmaz. Kalırsa öğe "fixed" çocukları için kap olur ve telefondaki
+   sabit "Karar ver" çubuğu ekrana değil sayfanın sonuna yapışır. */
+.admin-shell main > div > * {
+  animation: admin-rise 0.38s var(--admin-ease) backwards;
+}
+.admin-rise {
+  animation: admin-rise 0.35s var(--admin-ease) backwards;
+}
+
+/* ---------- Gezinme ---------- */
+
+/* Yan menü: seçili satırın beyaz kutusu yeni sayfaya kayar (admin-layout.tsx ölçer) */
+.admin-nav-pill {
+  transition:
+    transform 0.38s var(--admin-ease),
+    height 0.38s var(--admin-ease),
+    opacity 0.2s;
+}
+.has-glider .admin-nav-link.admin-pill {
+  background: transparent;
+  box-shadow: none;
+}
+
+/* Sekme kapsülü: seçili hap kayar */
+.admin-tabs-pill {
+  box-shadow: var(--admin-pill-shadow);
+  transition:
+    transform 0.38s var(--admin-ease),
+    width 0.38s var(--admin-ease),
+    opacity 0.2s;
+}
+
+/* ---------- Sayılar ---------- */
+
+/* Değişen sayı bir an vurgulanır */
+@keyframes admin-flash {
+  0% {
+    background: color-mix(in oklch, var(--warning) 35%, transparent);
+  }
+  100% {
+    background: transparent;
+  }
+}
+.admin-flash {
+  border-radius: 4px;
+  animation: admin-flash 0.7s ease-out;
+}
+
+/* Menü sayacı değişince küçük "pop" */
+@keyframes admin-pop {
+  40% {
+    transform: scale(1.25);
+  }
+}
+.admin-pop {
+  animation: admin-pop 0.32s var(--admin-ease);
+}
+
+/* Yeni iş gelince zil bir kez sallanır */
+@keyframes admin-ring {
+  20% {
+    transform: rotate(14deg);
+  }
+  40% {
+    transform: rotate(-11deg);
+  }
+  60% {
+    transform: rotate(7deg);
+  }
+  80% {
+    transform: rotate(-3deg);
+  }
+}
+.admin-ring svg {
+  transform-origin: 50% 10%;
+  animation: admin-ring 0.6s ease-in-out;
+}
+
+/* Dağılım ve oran çubukları soldan dolar */
+@keyframes admin-fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+.admin-fill {
+  transform-origin: left;
+  animation: admin-fill 0.9s 0.15s var(--admin-ease) both;
+}
+
+/* Yükleniyor kutuları: yanıp sönme yerine soldan sağa geçen ince ışık */
+.admin-shell .animate-pulse {
+  animation: none;
+  background-image: linear-gradient(
+    100deg,
+    transparent 30%,
+    color-mix(in oklch, var(--card) 70%, transparent) 50%,
+    transparent 70%
+  );
+  background-size: 220% 100%;
+  animation: admin-shimmer 1.3s linear infinite;
+}
+@keyframes admin-shimmer {
+  from {
+    background-position: 120% 0;
+  }
+  to {
+    background-position: -120% 0;
+  }
+}
+
+/* ---------- İşlemler ---------- */
+
+/* Karar verilen öğe sağa kayarak çıkar */
+@keyframes admin-leave {
+  to {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+.admin-leave {
+  animation: admin-leave 0.3s var(--admin-ease) forwards;
+  pointer-events: none;
+}
+
+/* Akışa yeni eklenen satır (not, adım) yükselir ve kısa bir an sarımsı vurgulanır */
+@keyframes admin-new {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+    background: color-mix(in oklch, var(--warning) 22%, transparent);
+  }
+  60% {
+    background: color-mix(in oklch, var(--warning) 14%, transparent);
+  }
+  to {
+    background: transparent;
+  }
+}
+.admin-new {
+  animation: admin-new 1.1s var(--admin-ease) both;
+}
+
+/* Durum etiketi rengi yumuşakça değişir */
+.admin-pill-tag {
+  transition:
+    background-color 0.4s,
+    color 0.4s;
+}
+
+/* Düğmede kısa "Kaydedildi" */
+@keyframes admin-done {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+.admin-done {
+  animation: admin-done 0.25s var(--admin-ease);
+}
+
+/* ---------- Küçük dokunuşlar ---------- */
+
+/* Siteye açılan bağlantının ↗ işareti üzerine gelince sağ üste kayar */
+.admin-ext::after {
+  content: '↗';
+  display: inline-block;
+  margin-left: 0.2em;
+  font-size: 0.78em;
+  color: var(--muted-foreground);
+  transition:
+    transform 0.2s var(--admin-ease),
+    color 0.2s;
+}
+.admin-ext:hover::after {
+  color: var(--primary);
+  transform: translate(1.5px, -1.5px);
+}
+
+/* Liste satırı: üzerine gelince solda ince çizgi */
+.admin-row {
+  position: relative;
+}
+.admin-row::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 2px;
+  background: var(--primary);
+  transform: scaleY(0);
+  transition: transform 0.2s var(--admin-ease);
+}
+.admin-row:hover::before,
+.admin-row:focus-visible::before {
+  transform: scaleY(1);
+}
+/* Tablo satırında sözde öğe hücre gibi davranıp sütunları kaydırır: çizgi ilk hücrenin gölgesiyle çizilir */
+tr.admin-row::before {
+  content: none;
+}
+tr.admin-row > td:first-child {
+  transition: box-shadow 0.2s var(--admin-ease);
+}
+tr.admin-row:hover > td:first-child,
+tr.admin-row:focus-within > td:first-child {
+  box-shadow: inset 2px 0 0 var(--primary);
+}
+
+/* Kart üzerine gelince hafifçe kalkar */
+.admin-lift {
+  transition:
+    transform 0.2s var(--admin-ease),
+    box-shadow 0.2s;
+}
+.admin-lift:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    0 12px 22px -14px oklch(0.2 0.03 192 / 0.45),
+    var(--admin-box-shadow);
+}
+
+/* Görünüm değişimi (ör. "Sitede nasıl görünecek"): içerik hafifçe büyüyerek açılır */
+@keyframes admin-zoom {
+  from {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+}
+.admin-zoom {
+  animation: admin-zoom 0.3s var(--admin-ease) both;
+}
+
+/* Tema değişirken ekran çakmaz: renkler 0,3 sn'de geçer (yalnız geçiş anında, admin-layout.tsx sınıfı koyar) */
+.admin-theme-switching,
+.admin-theme-switching * {
+  transition:
+    background-color 0.3s ease,
+    color 0.3s ease,
+    border-color 0.3s ease,
+    box-shadow 0.3s ease !important;
+}
+
+/* Ctrl + K: pencere yukarıdan hafifçe iner; seçim çubuğu satırdan satıra kayar */
+@keyframes admin-palette-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -10px) scale(0.98);
+  }
+}
+.admin-palette[data-state='open'] {
+  animation: admin-palette-in 0.22s var(--admin-ease) both;
+}
+.admin-palette-bar {
+  transition:
+    transform 0.18s var(--admin-ease),
+    height 0.18s var(--admin-ease),
+    opacity 0.15s;
+}
+
+/* Windows Yüksek Karşıtlık gölgeleri siler: kayan kutular görünmez, seçili sekme ve menü öğesi bağlantının üstünde gerçek çizgiyle
+   ayrışır (odaklanınca odak çizgisi geçerli) */
+@media (forced-colors: active) {
+  .admin-tabs-pill,
+  .admin-nav-pill {
+    display: none;
+  }
+  .admin-tabs a[aria-current='page']:not(:focus-visible),
+  .admin-nav-link[aria-current='page']:not(:focus-visible) {
+    outline: 1px solid CanvasText;
+  }
+}
+
+/* "Hareketi azalt" (işletim sistemi ayarı, WCAG 2.3.3): yönetimdeki bütün giriş, kayma ve vurgu hareketleri kapanır; öğeler son
+   hâlinde görünür (kayan haplar yerinde durur, sayılar sayılmaz: ui.tsx › CountUp) */
+@media (prefers-reduced-motion: reduce) {
+  .admin-shell *,
+  .admin-shell *::before,
+  .admin-shell *::after,
+  .admin-palette,
+  .admin-palette * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0s !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+  }
+}
+

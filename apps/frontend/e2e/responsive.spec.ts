@@ -188,12 +188,18 @@ test.describe('yönetim', () => {
         await route.fulfill({ response, json: body })
       })
       await page.goto(`/yonetim/ilanlar?durum=yayinda&ara=${encodeURIComponent(listing.title)}`)
-      const row = page.getByRole('region', { name: 'İlan listesi' }).getByRole('link', { name: new RegExp(listing.title) })
+      // Bağlantı yalnız başlık (karar #93); satıcı, fiyat ve durum satırda
+      const row = page
+        .getByRole('region', { name: 'İlan listesi' })
+        .getByRole('listitem')
+        .filter({ has: page.getByRole('link', { name: new RegExp(listing.title) }) })
       const title = row.getByText(listing.title, { exact: true })
       await expect(title).toBeVisible()
 
       for (const width of [320, 360, 768, 820, 900, 1024, 1100, 1180, 1280, 1366, 1920]) {
         await page.setViewportSize({ width, height: 800 })
+        // Kap sorgusu (@container) düzeni yeni genişliğe bir sonraki karede geçer: ölçmeden önce iki kare bekle (yük altında tur yavaş)
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
         const where = `${width} px`
         const hidden = await title.evaluate((el) => Math.max(el.scrollHeight - el.clientHeight, el.scrollWidth - el.clientWidth))
         // 360 px altında en uzun adlar iki satırdan sonra kısalabilir

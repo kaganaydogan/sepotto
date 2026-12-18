@@ -57,7 +57,7 @@ const NO_PAST: OwnerPast = { rejected: 0, removed: 0 };
 const PHOTO_ORDER: Prisma.ListingPhotoOrderByWithRelationInput[] = [{ sortOrder: 'asc' }, { id: 'asc' }];
 
 /** Yanıta giren alanlar AÇIKÇA seçilir: sahibin parolası, oturumları, telefonu hiçbir zaman seçilmez. */
-const OWNER_SELECT = { id: true, firstName: true, lastName: true, email: true, status: true } satisfies Prisma.UserSelect;
+const OWNER_SELECT = { id: true, firstName: true, lastName: true, email: true, status: true, sellerHandle: true } satisfies Prisma.UserSelect;
 
 const LIST_SELECT = {
   id: true,
@@ -266,6 +266,7 @@ export class ModerationService {
         id: row.owner.id,
         name: `${row.owner.firstName} ${row.owner.lastName}`,
         email: row.owner.email,
+        handle: row.owner.sellerHandle,
         status: row.owner.status,
         memberSince: row.owner.createdAt.toISOString(),
         listingCounts,
@@ -539,6 +540,7 @@ function toListItem(
       id: row.owner.id,
       name: `${row.owner.firstName} ${row.owner.lastName}`,
       email: row.owner.email,
+      handle: row.owner.sellerHandle,
       status: row.owner.status,
       past,
     },

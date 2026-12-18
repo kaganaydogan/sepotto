@@ -17,6 +17,7 @@ import type { MyReview, SellerReviewSummary } from './reviews.js';
  *   POST /my/sales/:id/cancel             { reason, note }      satıcı iptali
  *   POST /my/sales/:id/return/approve                           iadeyi onayla
  *   POST /my/sales/:id/return/reject      { reason }            iadeyi reddet (gerekçe alıcıya gösterilir)
+ *   POST /my/orders/packages/:id/dispute  { note }              karar #92: reddedilen iadeye Sepotto'ya itiraz (bir kez, süresinde)
  * İşlemler gövdesiz 204 döner; paket o arada başka durumdaysa 409 PACKAGE_STATE_CHANGED. Başkasının paketi ve olmayan paket 404.
  */
 
@@ -49,9 +50,22 @@ export const RETURN_REASONS = {
 } as const;
 export type ReturnReason = keyof typeof RETURN_REASONS;
 
+/**
+ * Karar #92 · Sepotto'nun (yönetici) iptal gerekçeleri. Kendiliğinden iptalde (sistem, satıcı geç kaldı) `SELLER_LATE` kullanılır.
+ * Yöneticinin notu iki tarafa da gösterilir.
+ */
+export const PLATFORM_CANCEL_REASONS = {
+  SELLER_UNRESPONSIVE: 'Satıcı siparişi işleme almadı',
+  SELLER_SUSPENDED: 'Satıcı hesabı askıya alındı',
+  SECURITY: 'Güvenlik incelemesi',
+  BUYER_REQUEST: 'Alıcının talebi',
+  OTHER: 'Diğer',
+} as const;
+export type PlatformCancelReason = keyof typeof PLATFORM_CANCEL_REASONS;
+
 /** Kayıttaki gerekçe kodunun adı (eski / bilinmeyen kod olduğu gibi gösterilir) */
 export function reasonLabel(code: string): string {
-  const all: Record<string, string> = { ...BUYER_CANCEL_REASONS, ...SELLER_CANCEL_REASONS, ...RETURN_REASONS };
+  const all: Record<string, string> = { ...BUYER_CANCEL_REASONS, ...SELLER_CANCEL_REASONS, ...RETURN_REASONS, ...PLATFORM_CANCEL_REASONS };
   return all[code] ?? code;
 }
 
@@ -131,6 +145,13 @@ export const rejectReturnSchema = z.strictObject({
 });
 export type RejectReturnInput = z.input<typeof rejectReturnSchema>;
 export type RejectReturnData = z.output<typeof rejectReturnSchema>;
+
+/** Karar #92 · alıcının itirazı: açıklama isteğe bağlı */
+export const openDisputeSchema = z.strictObject({
+  note: note(1000, 'Açıklama en fazla 1000 karakter olabilir'),
+});
+export type OpenDisputeInput = z.input<typeof openDisputeSchema>;
+export type OpenDisputeData = z.output<typeof openDisputeSchema>;
 
 export const packageIdSchema = z.uuid({ error: 'Paket bulunamadı' });
 
@@ -233,6 +254,20 @@ export interface PackageCoreView {
     rejectReason: string | null;
   } | null;
   returnedAt: string | null;
+  /**
+   * Karar #92 · iade itirazı. `until`: reddedilen iadede itirazın son anı (itiraz edildiyse de kalır). İtiraz yoksa `opened` boş;
+   * `decideDay`: yönetim bu güne kadar karar vermezse ertesi gün alıcı lehine kapanır ("2026-12-24").
+   */
+  dispute: {
+    until: string;
+    opened: {
+      at: string;
+      note: string | null;
+      decideDay: string;
+      /** Karar verildiyse: kim (Sepotto ya da süre dolduğu için sistem), sonuç ve gerekçe */
+      decision: { at: string; by: PackageActor; outcome: 'BUYER' | 'SELLER'; note: string | null } | null;
+    } | null;
+  } | null;
   /** Teslim edildiyse iade isteğinin son anı; reddedilen ya da iade süresi dolan pakette de dolu */
   returnDeadline: string | null;
   allowChangeOfMind: boolean;

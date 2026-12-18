@@ -23,15 +23,7 @@ import {
 import { sellerHref } from '@/features/seller/queries'
 import { QuestionSection } from '@/features/questions/question-section'
 import { ReviewSection } from '@/features/reviews/review-section'
-import {
-  ListingActions,
-  ListingBreadcrumb,
-  ListingDescription,
-  ListingSummary,
-  SellerCard,
-  ShareRow,
-  TrustList,
-} from './detail-parts'
+import { ListingActions, ListingBreadcrumb, ListingDescription, ListingSummary, SellerCard, ShareRow, TrustList } from './detail-parts'
 import './listing-detail.css'
 
 /**
@@ -187,6 +179,45 @@ function DetailView({ listing: l }: { listing: ListingDetail }) {
 }
 
 /**
+ * Karar #93 · yönetimde "Sitede nasıl görünecek": ilan sayfasının üst kısmı ve açıklama, özellikler, taksit ve kargo bölümleri, sitedeki
+ * parçalarla. Veri getiren bölümler (değerlendirmeler, sorular) ve raflar yok; çağıran basılamaz (inert) gösterir.
+ */
+export function ListingSitePreview({ listing: l }: { listing: ListingDetail }) {
+  return (
+    <div className="detail-page space-y-4 p-4 sm:p-6">
+      <ListingBreadcrumb listing={l} />
+      <div className={GRID}>
+        <div className="min-w-0 lg:col-start-1 lg:row-start-1">
+          <DetailGallery key={l.id} photos={l.photos} title={l.title} />
+        </div>
+        <aside aria-label="İlan özeti" className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          <div className="space-y-5 lg:rounded-md lg:border lg:bg-card lg:p-6">
+            <ListingSummary listing={l} />
+            <PurchaseLines listing={l} />
+            <ListingActions listing={l} />
+            <TrustList sellerVerified={l.seller.emailVerified} />
+          </div>
+          <div className="mt-6 border-t pt-6">
+            <SellerCard seller={l.seller} isOwn={false} />
+          </div>
+        </aside>
+        <div className="min-w-0 space-y-8 pt-2 lg:col-start-1 lg:row-start-2 lg:pt-4">
+          <DetailSectionBlock id="aciklama" title="Ürün açıklaması">
+            <ListingDescription text={l.description} />
+          </DetailSectionBlock>
+          <DetailSectionBlock id="ozellikler" title="Ürün özellikleri">
+            <ListingSpecs listing={l} />
+          </DetailSectionBlock>
+          <DetailSectionBlock id="taksit-ve-kargo" title="Taksit ve kargo">
+            <PaymentShipping listing={l} />
+          </DetailSectionBlock>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/**
  * Bölüm bağlantısıyla gelinince (ör. İlanlarım'daki "2 soru cevap bekliyor" → `#soru-ve-cevap`) o bölüme kayılır. Sayfa veri
  * gelmeden çizilmediği için tarayıcının kendi kaydırması işe yaramaz; ilan açılınca bir kez yapılır.
  */
@@ -215,9 +246,7 @@ function ListingNotFound() {
         <SearchXIcon className="size-8" aria-hidden />
       </span>
       <h1 className="mt-6 text-2xl font-bold tracking-tight sm:text-3xl">İlan bulunamadı</h1>
-      <p className="mt-3 text-muted-foreground">
-        İlan yayından kaldırılmış, satılmış ya da bağlantı hatalı olabilir.
-      </p>
+      <p className="mt-3 text-muted-foreground">İlan yayından kaldırılmış, satılmış ya da bağlantı hatalı olabilir.</p>
       <div className="mt-8 flex flex-wrap justify-center gap-3">
         <Button asChild size="lg" className="h-10 px-5">
           <Link to="/ilanlar">

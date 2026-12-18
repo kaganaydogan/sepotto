@@ -301,6 +301,9 @@ describe('Karar #91 · Hesabım (e2e)', () => {
 
     const admin = browser();
     await admin.login('yonetici');
+    expect((await admin.post(`/admin/users/${userId.sil}/deletion/apply`)).body.code).toBe('REAUTH_REQUIRED'); // karar #93
+    expect((await admin.post('/my/account/confirm-password', { password: 'yanlis-sifre' })).status).toBe(400);
+    expect((await admin.post('/my/account/confirm-password', { password: PASSWORD })).status).toBe(200);
     const member = browser();
     await member.login('satici');
     expect((await member.post(`/admin/users/${userId.sil}/deletion/apply`)).status).toBe(403);

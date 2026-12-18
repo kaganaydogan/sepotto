@@ -19,9 +19,9 @@ const panel = (page: Page) => page.getByRole('form', { name: 'Karar' })
 /** Karar seçeneği: adında altındaki açıklama da var ("Onayla Yayına alınır, …") */
 const option = (page: Page, label: 'Onayla' | 'Reddet' | 'Yayından Kaldır') =>
   panel(page).getByRole('radio', { name: new RegExp(`^${label}`) })
-/** Gönder düğmesi seçilen kararın adını taşır */
+/** Gönder düğmesi seçilen kararın adını taşır; sıradakine geçilecekse sonuna "ve sıradakine geç" eklenir (karar #93) */
 const submit = (page: Page, label: 'Onayla' | 'Reddet' | 'Yayından kaldır') =>
-  panel(page).getByRole('button', { name: label, exact: true })
+  panel(page).getByRole('button', { name: new RegExp(`^${label}( ve sıradakine geç)?$`) })
 /** Testte karardan sonra aynı ilanda kalınsın (kuyruk başka testlerin ilanlarıyla dolu) */
 const stayHere = (page: Page) => panel(page).getByRole('checkbox', { name: 'Karardan sonra sıradaki ilanı aç' }).uncheck()
 /** Başlığıyla bulunan kart ("İlan bilgileri", "Durum geçmişi") */
@@ -49,8 +49,12 @@ test('bekleyen ilan kuyrukta; açınca fotoğrafları, ürün bilgileri, otomati
   await list.getByRole('search').getByRole('textbox').fill(l.title)
   await list.getByRole('search').getByRole('button', { name: 'Ara', exact: true }).click()
   const row = list.getByRole('link', { name: new RegExp(l.title) })
-  await expect(row).toContainText('İkinci el · Lenovo · İzmir')
-  await expect(row).toContainText('3.200 TL')
+  // Bağlantı yalnız başlıktır (karar #93, satırın tamamına yayılır); bilgiler satırda
+  const line = list.getByRole('listitem').filter({ has: page.getByRole('link', { name: new RegExp(l.title) }) })
+  // Ürün durumu başlığın yanında etiket (karar #93), marka ve şehir ürün satırında
+  await expect(line.getByText('İkinci el', { exact: true })).toBeVisible()
+  await expect(line).toContainText('Lenovo · İzmir')
+  await expect(line).toContainText('3.200 TL')
   await list.getByRole('search').getByRole('textbox').blur()
   // Arama sonucu gelsin (liste daralsın), sonra satıra gelinir (J/K yalnız listedeyken çalışır, WCAG 2.1.4)
   await expect(list.locator('a[data-row]')).toHaveCount(1)
@@ -211,7 +215,9 @@ test('moderatör kendi ilanı hakkında karar veremez', async ({ page, api, crea
 
   // Kuyrukta "Sizin ilanınız" işareti
   await page.goto(`/yonetim/ilanlar?ara=${encodeURIComponent(own.title)}`)
-  await expect(page.getByRole('link', { name: new RegExp(own.title) })).toContainText('Sizin ilanınız')
+  await expect(
+    page.getByRole('listitem').filter({ has: page.getByRole('link', { name: new RegExp(own.title) }) }),
+  ).toContainText('Sizin ilanınız')
 
   await page.goto(reviewUrl(own.id))
   await expect(side(page).getByText('Kendi ilanınız hakkında karar veremezsiniz.')).toBeVisible()
@@ -260,7 +266,9 @@ test('otomatik denetim iletişim bilgisini ve satıcının geçmişini uyarır; 
 
   // Listede satıcının geçmişi satırda yazar
   await page.goto(`/yonetim/ilanlar?ara=${encodeURIComponent(l.title)}`)
-  await expect(page.getByRole('link', { name: new RegExp(tag) })).toContainText(/ilanı kaldırılmış/)
+  await expect(page.getByRole('listitem').filter({ has: page.getByRole('link', { name: new RegExp(tag) }) })).toContainText(
+    /ilanı kaldırılmış/,
+  )
 
   await page.goto(reviewUrl(l.id))
   const checks = section(page, 'Otomatik denetim')

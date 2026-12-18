@@ -2,20 +2,25 @@ import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Role } from '@sepotto/shared';
 import { ApiException } from '../common/api-exception.js';
-import { ROLES, type AuthUser } from './decorators.js';
+import { RECENT_AUTH, ROLES, type AuthUser } from './decorators.js';
 
-/** @Roles(...) ile işaretlenmiş uç noktalarda kullanıcının rolünü kontrol eder. */
+/**
+ * @Roles(...) ile işaretlenmiş uç noktalarda kullanıcının rolünü kontrol eder. Karar #93: @RecentAuth() ile işaretli uçta rolden SONRA
+ * şifre doğrulamasına bakılır (yetkisiz kişiye şifre sorulmaz, "yetkiniz yok" denir).
+ */
 @Injectable()
 export class RolesGuard implements CanActivate {
   constructor(private readonly reflector: Reflector) {}
 
   canActivate(ctx: ExecutionContext): boolean {
     const roles = this.reflector.getAllAndOverride<Role[] | undefined>(ROLES, [ctx.getHandler(), ctx.getClass()]);
-    if (!roles?.length) return true;
-
     const user: AuthUser | undefined = ctx.switchToHttp().getRequest().user;
-    if (!user || !roles.includes(user.role)) {
+    if (roles?.length && (!user || !roles.includes(user.role))) {
       throw new ApiException(403, 'FORBIDDEN', 'Bu işlem için yetkiniz yok');
+    }
+    const recent = this.reflector.getAllAndOverride<boolean | undefined>(RECENT_AUTH, [ctx.getHandler(), ctx.getClass()]);
+    if (recent && !(user?.reauthUntil && user.reauthUntil > new Date())) {
+      throw new ApiException(403, 'REAUTH_REQUIRED', 'Bu işlem için şifrenizi yeniden doğrulayın.');
     }
     return true;
   }

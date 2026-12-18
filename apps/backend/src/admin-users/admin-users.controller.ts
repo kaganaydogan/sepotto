@@ -4,12 +4,14 @@ import {
   adminUserListQuerySchema,
   reasonOptionalSchema,
   reasonRequiredSchema,
+  suspendUserSchema,
   userIdSchema,
   type AdminAuditQuery,
   type AdminUserListQuery,
   type ReasonRequiredInput,
+  type SuspendUserInput,
 } from '@sepotto/shared';
-import { CurrentUser, Roles, type AuthUser } from '../auth/decorators.js';
+import { CurrentUser, RecentAuth, Roles, type AuthUser } from '../auth/decorators.js';
 import { AdminUsersService } from './admin-users.service.js';
 
 /**
@@ -63,19 +65,21 @@ export class AdminUsersController {
     return this.users.decide(actor, id, 'REJECT', body.reason);
   }
 
-  /** Aktif hesabı gerekçeyle askıya al → bütün oturumları kapanır. */
+  /** Aktif hesabı gerekçeyle askıya al → bütün oturumları kapanır; istenirse kargoya verilmemiş satışları iptal edilir (karar #92). */
   @Post(':id/suspend')
+  @RecentAuth()
   @HttpCode(200)
   suspend(
     @CurrentUser() actor: AuthUser,
     @Param('id', { schema: userIdSchema }) id: string,
-    @Body({ schema: reasonRequiredSchema }) body: ReasonRequiredInput,
+    @Body({ schema: suspendUserSchema }) body: SuspendUserInput,
   ) {
-    return this.users.decide(actor, id, 'SUSPEND', body.reason);
+    return this.users.decide(actor, id, 'SUSPEND', body.reason, { cancelOpenSales: body.cancelOpenSales === true });
   }
 
   /** Karar #91 · Üyenin silme talebini uygula (kişisel veriler silinir, geri alınamaz). */
   @Post(':id/deletion/apply')
+  @RecentAuth()
   @HttpCode(200)
   applyDeletion(@CurrentUser() actor: AuthUser, @Param('id', { schema: userIdSchema }) id: string) {
     return this.users.applyDeletion(actor, id);

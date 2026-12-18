@@ -498,6 +498,7 @@ describe('Karar #89 · Şikâyetler (e2e)', () => {
       .body as StartConversationResult).conversationId;
     await as('baska').post(`/api/v1/my/conversations/${conv}/messages`).send({ body: 'Hakaret içeren bir yanıt', clientMessageId: randomUUID() }).expect(200);
     await report('alici3', { type: 'CONVERSATION', conversationId: conv, reason: 'HARASSMENT' }).expect(200);
+    await as('yonetici').post('/api/v1/my/account/confirm-password').send({ password: PASSWORD }).expect(200); // karar #93: hassas işlem
     await as('yonetici').post(`/api/v1/admin/users/${userId.baska}/suspend`).send({ reason: 'Tekrarlayan hakaret.' }).expect(200);
     expect(await prisma.report.findFirstOrThrow({ where: { conversationId: conv } })).toMatchObject({ status: 'ACTIONED', resolvedById: userId.yonetici });
     await prisma.user.update({ where: { id: userId.baska }, data: { status: 'ACTIVE', statusReason: null } });

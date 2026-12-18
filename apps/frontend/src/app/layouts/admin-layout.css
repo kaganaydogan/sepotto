@@ -7,12 +7,16 @@
 .admin-shell {
   --sidebar: var(--admin-canvas);
   --sidebar-accent: var(--admin-hover);
-  background: var(--admin-canvas);
+  background: var(--background);
+}
+/* Karar #93: içerik alanı beyaz (sitenin zemini), yan menü hafif gri ve ince çizgiyle ayrılır */
+.admin-side {
+  border-right: 1px solid var(--border);
 }
 /* Sayfa gövdesi de aynı zeminde: kısa sayfada ya da telefonda adres çubuğu gizlenip ekran uzayınca iskeletin altında beyaz şerit
    kalmaz. Yalnız iskelet ekrandayken (siteye dönünce gövde yine sitenin zemini). */
 body:has(.admin-shell) {
-  background: var(--admin-canvas);
+  background: var(--background);
 }
 /* Telefon çekmecesi iskeletin dışında (portal) açılır: aynı zemin */
 .admin-sheet {
@@ -21,11 +25,12 @@ body:has(.admin-shell) {
 }
 /* Yapışkan üst şerit: bulanıklaştırma varsa hafif saydam, yoksa altındaki yazı karışmasın diye opak */
 .admin-bar {
-  background: var(--admin-canvas);
+  background: var(--background);
+  border-bottom: 1px solid color-mix(in oklch, var(--border) 70%, transparent);
 }
 @supports (backdrop-filter: blur(0)) {
   .admin-bar {
-    background: color-mix(in oklch, var(--admin-canvas) 88%, transparent);
+    background: color-mix(in oklch, var(--background) 88%, transparent);
   }
 }
 /* Kutu (`admin-box`) ve hap (`admin-pill`) index.css'te, Tailwind'in bileşen katmanında (yardımcı sınıflar onları ezebilsin). */

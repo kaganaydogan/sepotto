@@ -8,6 +8,7 @@ import type {
   UserAuditEntry,
   UserStatus,
 } from '@sepotto/shared'
+import { withReauth } from '@/features/admin/reauth'
 import { api } from '@/lib/api'
 import { refreshPublicListings } from '@/features/search/queries'
 import { INBOX_KEY } from '@/features/admin/inbox'
@@ -82,11 +83,14 @@ const ACTION_PATHS: Record<UserAction, string> = {
 export function useUserDecision(id: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ action, reason }: { action: UserAction; reason?: string }) =>
-      api<AdminUserDetail>(`/admin/users/${encodeURIComponent(id)}/${ACTION_PATHS[action]}`, {
-        method: 'POST',
-        body: reason ? { reason } : {},
-      }),
+    // Karar #93: askıya alma hassas işlem (şifre doğrulaması istenebilir)
+    mutationFn: ({ action, reason, cancelOpenSales }: { action: UserAction; reason?: string; cancelOpenSales?: boolean }) =>
+      withReauth(() =>
+        api<AdminUserDetail>(`/admin/users/${encodeURIComponent(id)}/${ACTION_PATHS[action]}`, {
+          method: 'POST',
+          body: { ...(reason && { reason }), ...(action === 'SUSPEND' && cancelOpenSales && { cancelOpenSales: true }) },
+        }),
+      ),
     onSuccess: (detail) => {
       queryClient.setQueryData([...KEY, 'detail', id], detail)
       void queryClient.invalidateQueries({ queryKey: [...KEY, 'list'] })
@@ -95,6 +99,8 @@ export function useUserDecision(id: string) {
       void queryClient.invalidateQueries({ queryKey: INBOX_KEY })
       // Askıya alınanın ilanları listelerden çıkar, etkinleştirilince geri gelir (karar #23)
       refreshPublicListings(queryClient)
+      // Karar #92: askıyla iptal edilen satışlar sipariş ekranlarına yansısın
+      void queryClient.invalidateQueries({ queryKey: ['admin-orders'] })
     },
   })
 }
@@ -103,11 +109,14 @@ export function useUserDecision(id: string) {
 export function useDeletionDecision(id: string) {
   const queryClient = useQueryClient()
   return useMutation({
+    // Karar #93: uygulama hassas işlem (şifre doğrulaması istenebilir)
     mutationFn: ({ apply, reason }: { apply: boolean; reason?: string }) =>
-      api<AdminUserDetail>(`/admin/users/${encodeURIComponent(id)}/deletion/${apply ? 'apply' : 'reject'}`, {
-        method: 'POST',
-        body: apply ? undefined : { reason },
-      }),
+      withReauth(() =>
+        api<AdminUserDetail>(`/admin/users/${encodeURIComponent(id)}/deletion/${apply ? 'apply' : 'reject'}`, {
+          method: 'POST',
+          body: apply ? undefined : { reason },
+        }),
+      ),
     onSuccess: (detail) => {
       queryClient.setQueryData([...KEY, 'detail', id], detail)
       void queryClient.invalidateQueries({ queryKey: [...KEY, 'list'] })

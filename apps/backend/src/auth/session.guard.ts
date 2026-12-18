@@ -50,6 +50,7 @@ export class SessionGuard implements CanActivate {
           firstName: u.firstName,
           lastName: u.lastName,
           role: u.role,
+          reauthUntil: session.reauthUntil,
         };
         // Karar #91 · "Açık oturumlar"daki son etkinlik: en çok beş dakikada bir yazılır (her istekte yazmak gereksiz yük)
         const now = Date.now();

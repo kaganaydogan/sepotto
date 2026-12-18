@@ -3,6 +3,7 @@ import {
   BUYER_CANCEL_REASONS,
   MY_ORDERS_PAGE_SIZE,
   MY_ORDER_TAB_STATUSES,
+  disputeDeadline,
   foldForSearch,
   isShipLate,
   returnDeadline,
@@ -10,6 +11,7 @@ import {
   type MyOrderTab,
   type MyOrdersPage,
   type MyOrdersQuery,
+  type OpenDisputeData,
   type OrderPeriod,
   type ReturnRequestData,
 } from '@sepotto/shared';
@@ -17,7 +19,16 @@ import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ApiException } from '../common/api-exception.js';
 import type { AuthUser } from '../auth/decorators.js';
-import { catchUpPackage, lockPackage, packageNotFound, policyOf, transition, type LockedPackage } from './package-workflow.js';
+import {
+  catchUpPackage,
+  lockPackage,
+  notifyParty,
+  packageNotFound,
+  policyOf,
+  stateChanged,
+  transition,
+  type LockedPackage,
+} from './package-workflow.js';
 import {
   PACKAGE_CORE_SELECT,
   PAID_SHARE_SELECT,
@@ -190,7 +201,7 @@ export class MyOrdersService {
       const policy = policyOf(p);
       if (p.status === 'DELIVERED') {
         if (p.returnRejectedAt) {
-          throw new ApiException(409, 'RETURN_ALREADY_REJECTED', 'Bu paket için iade isteğin daha önce reddedildi.');
+          throw new ApiException(409, 'RETURN_ALREADY_REJECTED', 'Bu paket için iade isteğiniz daha önce reddedildi.');
         }
         if (!p.deliveredAt || now > returnDeadline(p.deliveredAt, policy.days)) {
           throw new ApiException(409, 'RETURN_WINDOW_CLOSED', `İade süresi doldu (teslimden sonra ${policy.days} gün).`);
@@ -207,6 +218,27 @@ export class MyOrdersService {
         data: { returnRequestedAt: now, returnReason: input.reason, returnNote: input.note },
         event: { reason: input.reason },
       });
+    });
+  }
+
+  /**
+   * Karar #92 · iade itirazı: satıcının reddettiği iadeye, redden sonra `DISPUTE_DAYS` gün içinde, bir kez. Paket durumu değişmez
+   * (Teslim edildi); satıcıya bildirim gider, yönetimin kuyruğuna düşer.
+   */
+  openDispute(user: AuthUser, id: string, input: OpenDisputeData): Promise<void> {
+    return this.own(user, id, async (tx, p) => {
+      if (p.status !== 'DELIVERED' || !p.returnRejectedAt) throw stateChanged();
+      if (p.disputedAt) throw new ApiException(409, 'DISPUTE_EXISTS', 'Bu paket için daha önce itiraz ettiniz.');
+      const now = new Date();
+      if (now > disputeDeadline(p.returnRejectedAt)) {
+        throw new ApiException(409, 'DISPUTE_WINDOW_CLOSED', 'İtiraz süresi doldu (iadenin reddinden sonra 7 gün).');
+      }
+      const n = await tx.orderPackage.updateMany({
+        where: { id: p.id, status: 'DELIVERED', disputedAt: null },
+        data: { disputedAt: now, disputeNote: input.note },
+      });
+      if (n.count !== 1) throw stateChanged();
+      await notifyParty(tx, p, 'SELLER', 'DISPUTE_OPENED', now, user.id);
     });
   }
 

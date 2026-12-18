@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type {
+  ListingDetail,
   AdminListingDetail,
   AdminListingListResponse,
   AdminListingSummary,
@@ -67,6 +68,15 @@ const ACTION_PATHS: Record<ModerationAction, string> = { APPROVE: 'approve', REJ
  * Onayla / Reddet / Yayından Kaldır. `version` olarak ekranda incelenen sürüm (updatedAt) gönderilir:
  * ilan bu arada değiştiyse sunucu 409 döner. Başarıda dönen güncel detay önbelleğe yazılır, listeler tazelenir.
  */
+/** Karar #93 · "Sitede nasıl görünecek": ilanın sitedeki sayfasının verisi (yalnız istenince) */
+export function useListingSitePreview(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [...KEY, 'preview', id],
+    queryFn: () => api<ListingDetail>(`/admin/listings/${encodeURIComponent(id)}/preview`),
+    enabled,
+  })
+}
+
 export function useListingDecision(listing: Pick<AdminListingDetail, 'id' | 'updatedAt'>) {
   const queryClient = useQueryClient()
   return useMutation({

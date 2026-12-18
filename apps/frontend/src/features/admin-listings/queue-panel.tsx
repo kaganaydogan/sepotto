@@ -5,6 +5,7 @@ import { LoadError, Panel, PanelLink } from '@/features/admin/page-parts'
 import { formatDateTime } from '@/features/admin-users/format'
 import { Button } from '@/components/ui/button'
 import { WaitBadge } from './parts'
+import { CondTag } from '@/features/admin/ui'
 import { useMe } from '@/features/auth/use-me'
 import { usePendingQueue } from './queries'
 
@@ -69,7 +70,7 @@ export function ListingQueuePanel() {
             <li key={l.id}>
               <Link
                 to={`/yonetim/ilanlar/${l.id}`}
-                className="group grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 px-4 py-3 transition-colors hover:bg-muted/50 focus-visible:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset sm:grid-cols-[auto_minmax(0,1fr)_auto_auto_auto] sm:px-5"
+                className="admin-row group grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 px-4 py-3 transition-colors hover:bg-muted/50 focus-visible:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset sm:grid-cols-[auto_minmax(0,1fr)_auto_auto_auto] sm:px-5"
               >
                 <span className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-sm bg-muted ring-1 ring-border">
                   {l.coverThumbUrl ? (
@@ -80,8 +81,11 @@ export function ListingQueuePanel() {
                 </span>
                 <span className="min-w-0">
                   <span className="block truncate font-medium">{l.title}</span>
-                  <span className="block truncate text-xs text-muted-foreground">
-                    No {l.number} · {l.categoryPath ?? 'Kategorisiz'} · {l.owner.name}
+                  <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                    <span className="truncate">
+                      No {l.number} · {l.categoryPath ?? 'Kategorisiz'} · {l.owner.name}
+                    </span>
+                    <CondTag condition={l.condition} className="shrink-0" />
                   </span>
                   {l.owner.past.removed + l.owner.past.rejected > 0 && (
                     <span className="block truncate text-xs font-medium text-destructive-strong">{pastText(l.owner.past)}</span>

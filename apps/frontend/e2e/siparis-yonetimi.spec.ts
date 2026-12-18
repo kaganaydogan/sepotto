@@ -1,0 +1,195 @@
+import type { APIRequestContext, Locator, Page } from '@playwright/test'
+import { LEGAL_VERSION, type Address, type CartResponse } from '@sepotto/shared'
+import { expect, test, uniq } from './support/fixtures.ts'
+import { expectNoHorizontalOverflow } from './support/layout.ts'
+import { runData, sessionFile } from './support/run-data.ts'
+
+/**
+ * Karar #92 · Yönetim › Siparişler ve iade itirazı, kullanıcının ve yöneticinin gördüğü hâliyle. Sunucu kuralları (yetki, stok, itiraz
+ * süresi ve tek sefer, kendiliğinden iptal ve karar, askı, yarış) backend testinde: `apps/backend/test/siparis-yonetimi.e2e-spec.ts`.
+ * Alıcı "other", satıcı "owner".
+ */
+
+async function ensureAddress(a: APIRequestContext): Promise<string> {
+  const list = (await (await a.get('/api/v1/my/addresses')).json()) as Address[]
+  if (list[0]) return list[0].id
+  const r = await a.post('/api/v1/my/addresses', {
+    data: {
+      title: 'Ev',
+      fullName: 'Deneme Alıcı',
+      phone: '05000002747',
+      city: 'İzmir',
+      district: 'Konak',
+      neighborhood: 'Alsancak Mah.',
+      line: 'Kıbrıs Şehitleri Cad. No: 1',
+    },
+  })
+  return ((await r.json()) as Address).id
+}
+
+/**
+ * Karar #93: hassas işlemde şifre penceresi açılırsa doldurur. Oturum son 15 dakikada doğrulandıysa (aynı oturumu kullanan önceki test)
+ * pencere açılmaz, işlem penceresi doğrudan kapanır.
+ */
+async function confirmPassword(page: Page, action: Locator) {
+  const reauth = page.getByRole('dialog', { name: 'Şifrenizi doğrulayın' })
+  await expect.poll(async () => (await reauth.count()) > 0 || (await action.count()) === 0).toBe(true)
+  if ((await reauth.count()) === 0) return
+  await reauth.getByLabel('Şifreniz').fill(runData().password)
+  await reauth.getByRole('button', { name: 'Doğrula ve devam et' }).click()
+  await expect(reauth).toBeHidden()
+}
+
+/** "other" ilanı API'den satın alır; sipariş numarası ve paket kimliği döner */
+async function buy(a: APIRequestContext, listingNo: number): Promise<{ number: string; packageId: string }> {
+  const cart = (await (await a.get('/api/v1/my/cart')).json()) as CartResponse
+  for (const n of [...cart.lines.map((l) => l.number), ...cart.unavailable.map((u) => u.number)])
+    await a.delete(`/api/v1/my/cart/items/${n}`)
+  await a.post(`/api/v1/my/cart/items/${listingNo}`, { data: { quantity: 1 } })
+  const { total, contentKey } = ((await (await a.get('/api/v1/my/cart')).json()) as CartResponse).summary
+  const r = await a.post('/api/v1/my/orders', {
+    data: {
+      idempotencyKey: crypto.randomUUID(),
+      addressId: await ensureAddress(a),
+      installments: 1,
+      card: { brand: 'VISA', bank: null, last4: '4242' },
+      legalVersion: LEGAL_VERSION,
+      acceptPreInfo: true,
+      acceptContract: true,
+      expectedTotal: total,
+      cartKey: contentKey,
+    },
+  })
+  expect(r.status()).toBe(201)
+  const number = ((await r.json()) as { number: string }).number
+  const detail = (await (await a.get(`/api/v1/my/orders/${number}`)).json()) as { packages: { id: string }[] }
+  return { number, packageId: detail.packages[0]!.id }
+}
+
+test.describe('yönetici', () => {
+  test.use({ storageState: sessionFile('admin') })
+
+  test('siparişi bulur, iç not ekler, paketi gerekçeyle iptal eder; alıcı "Sepotto iptal etti"yi görür', async ({
+    page,
+    browser,
+    baseURL,
+    api,
+    createListing,
+  }) => {
+    const l = await createListing({ title: `Yönetim siparişi ${uniq()}`, price: 260, stock: 3, condition: 'NEW' })
+    const { number } = await buy(await api('other'), l.number)
+
+    await page.goto('/yonetim/siparisler')
+    await expect(page.getByRole('heading', { name: 'Siparişler', level: 1 })).toBeVisible()
+    await page.getByLabel(/Sipariş numarası/).fill(number)
+    await page.getByRole('search').getByRole('button', { name: 'Ara', exact: true }).click()
+    await expect(page).toHaveURL(new RegExp(`ara=${number}`))
+    await page.getByRole('link', { name: number, exact: true }).first().click()
+    await expect(page.getByRole('heading', { name: number, level: 1 })).toBeVisible()
+    await expect(page.getByText('•••• 4242')).toBeVisible()
+
+    // İç not: yalnız yönetimde
+    await page.getByLabel('Not', { exact: true }).fill('Satıcıyı aradım, bugün kargolayacak.')
+    await page.getByRole('button', { name: 'Not ekle' }).click()
+    await expect(page.getByText('Satıcıyı aradım, bugün kargolayacak.')).toBeVisible()
+
+    // İptal: gerekçe ve açıklama zorunlu
+    await page.getByRole('button', { name: 'Paketi iptal et' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Paketi iptal et' })
+    await dialog.getByRole('button', { name: 'Paketi iptal et' }).click()
+    await expect(dialog.getByText('Bir gerekçe seçin')).toBeVisible()
+    await expect(dialog.getByText('Gerekçeyi en az 5 karakterle yazın')).toBeVisible()
+    await dialog.getByText('Alıcının talebi').click()
+    await dialog.getByLabel(/Açıklama/).fill('Alıcı destek hattından iptal istedi.')
+    await dialog.getByRole('button', { name: 'Paketi iptal et' }).click()
+    await confirmPassword(page, dialog)
+    await expect(dialog).toHaveCount(0)
+    await expect(page.getByText('İptal edildi').first()).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Paketi iptal et' })).toHaveCount(0)
+    await expectNoHorizontalOverflow(page, 'sipariş detayı')
+
+    // Alıcı: Sepotto'nun iptali ve açıklaması; iç not görünmez
+    const buyer = await browser.newContext({ baseURL, storageState: sessionFile('other') })
+    const buyerPage = await buyer.newPage()
+    await buyerPage.goto(`/siparislerim/${number}`)
+    await expect(buyerPage.getByText(/Sepotto iptal etti/).first()).toBeVisible()
+    await expect(buyerPage.getByText(/Alıcı destek hattından iptal istedi/).first()).toBeVisible()
+    await expect(buyerPage.getByText('Satıcıyı aradım')).toHaveCount(0)
+    await buyer.close()
+  })
+
+  test('genel bakışta Siparişler paneli süzülmüş listeye götürür', async ({ page }) => {
+    await page.goto('/yonetim')
+    const panel = page.getByRole('region', { name: 'Siparişler' })
+    await expect(panel).toBeVisible()
+    await panel.getByRole('link', { name: /Kargo süresi geçen/ }).click()
+    await expect(page).toHaveURL(/\/yonetim\/siparisler\?dikkat=gecikme/)
+    // Karar #93: dikkat süzgeci özet kutusunda seçili görünür
+    await expect(page.getByRole('group', { name: 'Özet' }).getByRole('link', { name: /Kargo süresi geçen/ })).toHaveAttribute(
+      'aria-current',
+      'true',
+    )
+  })
+})
+
+test.describe('iade itirazı', () => {
+  test.use({ storageState: sessionFile('other') })
+
+  test('alıcı reddedilen iadeye itiraz eder; yönetici satıcıyı haklı bulur; iki taraf sonucu görür', async ({
+    page,
+    browser,
+    baseURL,
+    api,
+    createListing,
+  }) => {
+    const l = await createListing({ title: `İtiraz ürünü ${uniq()}`, price: 410, stock: 2, condition: 'NEW' })
+    const buyerApi = await api('other')
+    const sellerApi = await api('owner')
+    const { number, packageId } = await buy(buyerApi, l.number)
+    expect((await sellerApi.post(`/api/v1/my/sales/${packageId}/ship`, { data: { carrier: 'ARAS', trackingNo: 'AR-1' } })).status()).toBe(
+      204,
+    )
+    expect((await buyerApi.post(`/api/v1/my/orders/packages/${packageId}/deliver`)).status()).toBe(204)
+    expect(
+      (
+        await buyerApi.post(`/api/v1/my/orders/packages/${packageId}/return`, { data: { reason: 'DEFECTIVE', note: 'Kapak kırık.' } })
+      ).status(),
+    ).toBe(204)
+    expect(
+      (
+        await sellerApi.post(`/api/v1/my/sales/${packageId}/return/reject`, { data: { reason: 'Gönderirken sağlamdı, videosu var.' } })
+      ).status(),
+    ).toBe(204)
+
+    await page.goto(`/siparislerim/${number}`)
+    await page.getByRole('button', { name: "Sepotto'ya itiraz et" }).click()
+    const dialog = page.getByRole('dialog', { name: "Sepotto'ya itiraz et" })
+    await expect(dialog.getByText('Gönderirken sağlamdı, videosu var.')).toBeVisible()
+    await dialog.getByLabel(/Açıklamanız/).fill('Kutu açılır açılmaz kırık çıktı, fotoğrafı var.')
+    await dialog.getByRole('button', { name: 'İtiraz et' }).click()
+    await expect(dialog).toHaveCount(0)
+    await expect(page.getByText('İtirazınız inceleniyor')).toBeVisible()
+    await expect(page.getByRole('button', { name: "Sepotto'ya itiraz et" })).toHaveCount(0)
+
+    // Yönetici: itiraz süzgecinde, karar penceresinde iki tarafın sözü
+    const admin = await browser.newContext({ baseURL, storageState: sessionFile('admin') })
+    const adminPage = await admin.newPage()
+    await adminPage.goto('/yonetim/siparisler?dikkat=itiraz')
+    await adminPage.getByRole('link', { name: number, exact: true }).first().click()
+    await adminPage.getByRole('button', { name: 'İtirazı karara bağla' }).click()
+    const decide = adminPage.getByRole('dialog', { name: 'İtirazı karara bağla' })
+    await expect(decide.getByText('Kutu açılır açılmaz kırık çıktı, fotoğrafı var.')).toBeVisible()
+    await decide.getByText('Satıcı haklı: red geçerli').click()
+    await decide.getByLabel(/Açıklama/).fill('Gönderim videosu ürünü sağlam gösteriyor.')
+    await decide.getByRole('button', { name: 'Kararı kaydet' }).click()
+    await confirmPassword(adminPage, decide)
+    await expect(decide).toHaveCount(0)
+    await expect(adminPage.getByRole('button', { name: 'İtirazı karara bağla' })).toHaveCount(0)
+    await expect(adminPage.getByText('Satıcı haklı bulundu')).toBeVisible()
+    await admin.close()
+
+    await page.reload()
+    await expect(page.getByText(/İtirazınız sonuçlandı/)).toBeVisible()
+    await expect(page.getByText(/Gönderim videosu ürünü sağlam gösteriyor/)).toBeVisible()
+  })
+})

@@ -313,6 +313,7 @@ describe('İlan Ara (e2e)', () => {
     const l = await listing(`${w} askıdaki satıcının telefonu`, 'PUBLISHED', 'askida');
     expect(titles(await search({ q: w }))).toEqual([l.title]);
 
+    await as('yonetici').post('/api/v1/my/account/confirm-password', { password: PASSWORD }).expect(200); // karar #93: hassas işlem
     await as('yonetici').post(`/api/v1/admin/users/${userId.askida}/suspend`, { reason: 'Kurallara aykırı davranış' }).expect(200);
     expect((await search({ q: w })).total).toBe(0);
     expect((await search({ q: w, sort: 'price_asc' })).total).toBe(0);

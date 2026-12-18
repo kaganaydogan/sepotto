@@ -21,6 +21,7 @@ import {
   type NotificationTopic,
   type OngoingWork,
   type UpdateNotificationSettingsInput,
+  REAUTH_MINUTES,
 } from '@sepotto/shared';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -35,6 +36,7 @@ import { photoUrl } from '../listings/listings.service.js';
 import { ratingSummary } from '../reviews/review-view.js';
 import { accountMail, webUrl } from './account-mail.js';
 import { deviceLabel, recordEvent } from './device.js';
+import { openPackagesOf } from '../orders/open-packages.js';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -45,7 +47,6 @@ const EMAIL_RESEND_COOLDOWN_MS = MINUTE;
 const KNOWN_DEVICE_KEEP_DAYS = 365;
 
 /** Hesabı dondurmayı ve silmeyi engelleyen paket durumları: sipariş ya da iade sürüyor */
-const OPEN_PACKAGE_STATUSES = ['PLACED', 'PREPARING', 'SHIPPED', 'RETURN_REQUESTED'] as const;
 
 type Tx = Prisma.TransactionClient;
 
@@ -302,7 +303,7 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
   /** Dondurmayı / silmeyi engelleyen süren siparişler ve iadeler (pencere bağlantılarıyla gösterir) */
   async blockers(user: AuthUser) {
     const rows = await this.prisma.orderPackage.findMany({
-      where: openPackageWhere(user.id),
+      where: openPackagesOf(user.id),
       select: {
         id: true,
         status: true,
@@ -349,7 +350,7 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
         SELECT status::text AS status, role::text AS role FROM "User" WHERE id = ${user.id}::uuid FOR UPDATE`;
       if (!u || u.status !== 'ACTIVE') throw stateChanged();
       if (u.role !== 'MEMBER') throw staffAccount();
-      if ((await tx.orderPackage.count({ where: openPackageWhere(user.id) })) > 0) throw openOrders();
+      if ((await tx.orderPackage.count({ where: openPackagesOf(user.id) })) > 0) throw openOrders();
       await tx.user.update({ where: { id: user.id }, data: { status: 'FROZEN', frozenAt: now }, select: { id: true } });
       if (deletion) await tx.accountRequest.create({ data: { userId: user.id, type: 'DELETE', createdAt: now }, select: { id: true } });
       await tx.session.deleteMany({ where: { userId: user.id } });
@@ -500,6 +501,17 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
    * Mevcut şifre: giriş kilidi açık mı, şifre doğru mu. Yanlış şifre giriş sayacına yazılır (aynı hesabın şifresi bu yoldan da
    * tahmin edilemesin). Doğruysa özet döner (işlemde "hâlâ aynı mı" diye denetlenir).
    */
+  /**
+   * Karar #93 · hassas işlem için şifre doğrulaması: şifre denetlenir (yanlış denemeler girişle aynı sayaca, kilitlenir), yalnız bu
+   * oturuma `REAUTH_MINUTES` dakikalık süre yazılır.
+   */
+  async confirmPassword(user: AuthUser, password: string): Promise<{ until: string }> {
+    await this.checkPassword(user, password, 'password');
+    const until = new Date(Date.now() + REAUTH_MINUTES * 60_000);
+    await this.prisma.session.updateMany({ where: { id: user.sessionId, userId: user.id }, data: { reauthUntil: until } });
+    return { until: until.toISOString() };
+  }
+
   private async checkPassword(user: AuthUser, plain: string, field: string): Promise<string> {
     const lockedMs = this.attempts.lockedFor(user.email);
     if (lockedMs > 0) throw loginLocked(lockedMs);
@@ -545,10 +557,6 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
 
 const emailLinkInvalid = () => new ApiException(400, 'EMAIL_LINK_INVALID', 'Bu bağlantı geçerli değil. Yalnız en son istediğiniz bağlantı geçerlidir.');
 
-/** Kişinin alıcı ya da satıcı olarak taraf olduğu, süren paketler */
-function openPackageWhere(userId: string): Prisma.OrderPackageWhereInput {
-  return { status: { in: [...OPEN_PACKAGE_STATUSES] }, OR: [{ sellerId: userId }, { order: { buyerId: userId } }] };
-}
 
 const ONGOING_SELECT = {
   id: true,

@@ -12,6 +12,7 @@ import {
   type UserAction,
 } from '@sepotto/shared'
 import { ApiRequestError } from '@/lib/api'
+import { ReauthCancelled } from '@/features/admin/reauth'
 import { applyApiErrors } from '@/lib/form-errors'
 import { FormNotice } from '@/components/form-notice'
 import { Button } from '@/components/ui/button'
@@ -119,6 +120,9 @@ function DecisionForm({
   const decision = useUserDecision(user.id)
   const refresh = useRefreshAdminUsers()
   const [notice, setNotice] = useState<string | null>(null)
+  // Karar #92: askıda kargoya verilmemiş satışlar varsa alıcılar beklemesin diye iptal önerilir (varsayılan açık)
+  const openSales = action === 'SUSPEND' ? (user.seller?.openToShip ?? 0) : 0
+  const [cancelOpenSales, setCancelOpenSales] = useState(true)
 
   const schema = reasonRule === 'required' ? reasonRequiredSchema : reasonOptionalFormSchema
   const form = useForm<ReasonForm>({
@@ -135,10 +139,15 @@ function DecisionForm({
   const submit = form.handleSubmit(async ({ reason }) => {
     setNotice(null)
     try {
-      await decision.mutateAsync({ action, reason: reasonRule === 'none' ? undefined : reason })
+      await decision.mutateAsync({
+        action,
+        reason: reasonRule === 'none' ? undefined : reason,
+        cancelOpenSales: openSales > 0 && cancelOpenSales,
+      })
       toast.success(copy.success)
       onClose()
     } catch (error) {
+      if (error instanceof ReauthCancelled) return
       // Başka bir yönetici bu arada işlem yaptıysa: pencere kapanır, güncel durum gösterilir
       if (error instanceof ApiRequestError && (error.status === 409 || error.status === 404)) {
         toast.error(error.message)
@@ -186,6 +195,23 @@ function DecisionForm({
       </DialogDescription>
 
       {notice && <FormNotice notice={{ tone: 'error', message: notice }} />}
+
+      {openSales > 0 && (
+        <label className="flex cursor-pointer items-start gap-3 rounded-md border px-3 py-2.5 text-sm">
+          <input
+            type="checkbox"
+            checked={cancelOpenSales}
+            onChange={(e) => setCancelOpenSales(e.target.checked)}
+            className="mt-0.5 size-4 shrink-0 accent-[var(--primary)]"
+          />
+          <span>
+            <span className="block font-medium">Kargoya verilmemiş {openSales} satışını iptal et</span>
+            <span className="block text-muted-foreground">
+              Tutar alıcılara iade edilir, ürünler stoğa döner; iki tarafa "Satıcı hesabı askıya alındı" yazar. Kargodakiler sürer.
+            </span>
+          </span>
+        </label>
+      )}
 
       {reasonRule !== 'none' && (
         <Field data-invalid={errors.reason ? true : undefined}>

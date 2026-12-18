@@ -3,6 +3,7 @@ import { Throttle } from '@nestjs/throttler';
 import {
   buyerCancelSchema,
   myOrdersQuerySchema,
+  openDisputeSchema,
   orderNumberSchema,
   packageIdSchema,
   placeOrderSchema,
@@ -10,6 +11,7 @@ import {
   type BuyerCancelData,
   type MyOrdersPage,
   type MyOrdersQuery,
+  type OpenDisputeData,
   type OrderDetail,
   type PlaceOrderData,
   type PlaceOrderResponse,
@@ -85,5 +87,17 @@ export class OrdersController {
     @Body({ schema: returnRequestSchema }) body: ReturnRequestData,
   ): Promise<void> {
     return this.myOrders.requestReturn(user, id, body);
+  }
+
+  /** Karar #92 · reddedilen iadeye Sepotto'ya itiraz */
+  @Post('packages/:id/dispute')
+  @HttpCode(204)
+  @Throttle({ default: PACKAGE_ACTION_THROTTLE })
+  openDispute(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: packageIdSchema }) id: string,
+    @Body({ schema: openDisputeSchema }) body: OpenDisputeData,
+  ): Promise<void> {
+    return this.myOrders.openDispute(user, id, body);
   }
 }

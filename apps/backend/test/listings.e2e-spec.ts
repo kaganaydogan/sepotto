@@ -407,6 +407,7 @@ describe('Yeni İlan Oluştur (e2e)', () => {
     });
     const s = sidFrom(await http().post('/api/v1/auth/login').send({ email: testEmail('askida'), password: PASSWORD }));
     await http().post(API).set('Cookie', `sid=${s}`).send({ createKey: randomUUID(), title: 'Önce' }).expect(201);
+    await as('yonetici').post('/api/v1/my/account/confirm-password', { password: PASSWORD }).expect(200); // karar #93: hassas işlem
     await as('yonetici').post(`/api/v1/admin/users/${sus.id}/suspend`, { reason: 'Deneme amaçlı askı' }).expect(200);
     await http().post(API).set('Cookie', `sid=${s}`).send({ createKey: randomUUID(), title: 'Sonra' }).expect(401);
     expect(await prisma.listing.count({ where: { ownerId: sus.id } })).toBe(1);

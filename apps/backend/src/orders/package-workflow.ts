@@ -1,6 +1,8 @@
 import {
   STOCK_RETURNING_STATUSES,
+  autoCancelDay,
   autoDeliverAt,
+  autoDisputeDecideDay,
   autoReturnApproveDay,
   dayAfter,
   istanbulDay,
@@ -15,6 +17,7 @@ import {
 import type { Prisma } from '../generated/prisma/client.js';
 import { ApiException } from '../common/api-exception.js';
 import { notify } from '../notifications/notify.js';
+import { dbDay } from './package-view.js';
 
 /**
  * Karar #86 · paket durum geçişlerinin TEK yolu. Alıcı ve satıcı işlemleri ile kendiliğinden geçişler (sistem) hep
@@ -24,6 +27,7 @@ import { notify } from '../notifications/notify.js';
  *   2. `transition`: durum makinesi (`canPackageTransition`) denetlenir, paket güncellenir, geçmişe satır yazılır; iptal ve onaylanan
  *      iadede stok ilana geri eklenir (ham SQL: ilanın içerik sürümü ve updatedAt değişmez, karar #73).
  * Yetki (paket kimin?) çağıranın işidir: kilitli kayıttaki `buyerId` / `sellerId`'ye bakar, başkasınınkine 404 döner.
+ * Karar #92 · Sepotto (PLATFORM) da aynı yoldan geçer: yönetim müdahalesi ve kendiliğinden iptal / itiraz kararı.
  */
 
 export const LOCKED_PACKAGE_SELECT = {
@@ -35,7 +39,9 @@ export const LOCKED_PACKAGE_SELECT = {
   deliveredAt: true,
   returnRequestedAt: true,
   returnRejectedAt: true,
-  order: { select: { buyerId: true } },
+  disputedAt: true,
+  disputeResolvedAt: true,
+  order: { select: { id: true, buyerId: true, number: true } },
   items: { select: { listingId: true, quantity: true, condition: true, title: true }, orderBy: { id: 'asc' } },
 } satisfies Prisma.OrderPackageSelect;
 
@@ -104,34 +110,48 @@ export async function transition(tx: Prisma.TransactionClient, p: LockedPackage,
     }
   }
 
-  // Karar #90: karşı tarafa bildirim (kargodayken takip no düzeltmesi yeni olay değildir)
-  const notice = packageNotice(input.action, input.actor, from);
-  if (notice) {
-    await notify(
-      tx,
-      { userId: notice.to === 'SELLER' ? p.sellerId : p.order.buyerId, type: notice.type, subject: packageSubject(p.items), targetId: p.id, at },
-      input.actorId,
-    );
+  // Karar #90: karşı tarafa bildirim (kargodayken takip no düzeltmesi yeni olay değildir). Karar #92: Sepotto'nun işleminde iki tarafa.
+  for (const notice of packageNotices(input.action, input.actor, from)) {
+    await notifyParty(tx, p, notice.to, notice.type, at, input.actorId);
   }
   return to;
 }
 
-/** Hangi geçişte kime hangi bildirim gider (yoksa null) */
-function packageNotice(action: PackageAction, actor: PackageActor, from: PackageStatus): { to: 'BUYER' | 'SELLER'; type: NotificationType } | null {
+type Party = 'BUYER' | 'SELLER';
+
+/** Paketin tarafına bildirim (konu ürün adı, hedef paket) */
+export async function notifyParty(tx: Prisma.TransactionClient, p: LockedPackage, to: Party, type: NotificationType, at: Date, actorId: string | null) {
+  await notify(tx, { userId: to === 'SELLER' ? p.sellerId : p.order.buyerId, type, subject: packageSubject(p.items), targetId: p.id, at }, actorId);
+}
+
+/** Hangi geçişte kime hangi bildirim gider */
+function packageNotices(action: PackageAction, actor: PackageActor, from: PackageStatus): { to: Party; type: NotificationType }[] {
   switch (action) {
     case 'SHIP':
-      return from === 'SHIPPED' ? null : { to: 'BUYER', type: 'ORDER_SHIPPED' };
+      return from === 'SHIPPED' ? [] : [{ to: 'BUYER', type: 'ORDER_SHIPPED' }];
     case 'CANCEL':
-      if (actor === 'BUYER') return { to: 'SELLER', type: 'ORDER_CANCELLED_BY_BUYER' };
-      return actor === 'SELLER' ? { to: 'BUYER', type: 'ORDER_CANCELLED_BY_SELLER' } : null;
+      if (actor === 'BUYER') return [{ to: 'SELLER', type: 'ORDER_CANCELLED_BY_BUYER' }];
+      if (actor === 'SELLER') return [{ to: 'BUYER', type: 'ORDER_CANCELLED_BY_SELLER' }];
+      // Sepotto ya da kendiliğinden (satıcı geç kaldı): iki taraf
+      return [
+        { to: 'BUYER', type: 'ORDER_CANCELLED_BY_SEPOTTO' },
+        { to: 'SELLER', type: 'SALE_CANCELLED_BY_SEPOTTO' },
+      ];
+    case 'DELIVER':
+      return actor === 'PLATFORM' ? [{ to: 'BUYER', type: 'ORDER_MARKED_DELIVERED' }] : [];
     case 'REQUEST_RETURN':
-      return { to: 'SELLER', type: 'RETURN_REQUESTED' };
+      return [{ to: 'SELLER', type: 'RETURN_REQUESTED' }];
     case 'APPROVE_RETURN':
-      return { to: 'BUYER', type: 'RETURN_APPROVED' };
+      return [{ to: 'BUYER', type: 'RETURN_APPROVED' }];
     case 'REJECT_RETURN':
-      return { to: 'BUYER', type: 'RETURN_REJECTED' };
-    default:
-      return null;
+      return [{ to: 'BUYER', type: 'RETURN_REJECTED' }];
+    case 'REFUND':
+      return [
+        { to: 'BUYER', type: 'DISPUTE_DECIDED' },
+        { to: 'SELLER', type: 'SALE_DISPUTE_DECIDED' },
+      ];
+    case 'PREPARE':
+      return [];
   }
 }
 
@@ -143,7 +163,8 @@ export function packageSubject(items: readonly { title: string }[]): string {
 
 /**
  * Vakti gelmiş kendiliğinden geçişi uygular: kargodan 14 gün geçtiyse Teslim edildi (teslim anı kargo + 14 gün),
- * iade isteğine 3 iş günü yanıt verilmediyse İade edildi. Tarama (`OrderSweeper`) ve kullanıcı işlemleri aynı kuralı kullanır: kullanıcı
+ * iade isteğine 3 iş günü yanıt verilmediyse İade edildi. Karar #92: kargolama son gününden 3 iş günü sonra hâlâ kargoya verilmediyse
+ * İptal (satıcı geç kaldı); açık itiraz 5 iş günü karara bağlanmadıysa alıcı lehine İade edildi. Tarama (`OrderSweeper`) ve kullanıcı işlemleri aynı kuralı kullanır: kullanıcı
  * işleminden ÖNCE ayrı bir işlemde çağrılır, böylece taramanın gecikmesi süreyi uzatmaz (süresi dolmuş iade reddedilemez, geç basılan
  * "Teslim aldım" iade süresini ileri taşımaz). Paket kilitli olmalı. Geçiş olduysa true.
  */
@@ -157,8 +178,33 @@ export async function applyDueTransition(tx: Prisma.TransactionClient, p: Locked
     await transition(tx, p, { action: 'APPROVE_RETURN', actor: 'SYSTEM', actorId: null, at: now, data: { returnedAt: now } });
     return true;
   }
+  if ((p.status === 'PLACED' || p.status === 'PREPARING') && dayAfter(istanbulDay(now), autoCancelDay(dbDay(p.shipBy)))) {
+    await transition(tx, p, {
+      action: 'CANCEL',
+      actor: 'SYSTEM',
+      actorId: null,
+      at: now,
+      data: { cancelledAt: now, cancelledBy: 'SYSTEM', cancelReason: 'SELLER_LATE', cancelNote: null },
+      event: { reason: 'SELLER_LATE' },
+    });
+    return true;
+  }
+  if (isDisputeOpen(p) && dayAfter(istanbulDay(now), autoDisputeDecideDay(p.disputedAt!))) {
+    await transition(tx, p, {
+      action: 'REFUND',
+      actor: 'SYSTEM',
+      actorId: null,
+      at: now,
+      data: { returnedAt: now, disputeResolvedAt: now, disputeOutcome: 'BUYER', disputeResolvedBy: 'SYSTEM' },
+    });
+    return true;
+  }
   return false;
 }
+
+/** Karar #92 · açık itiraz: teslim edilmiş, iadesi reddedilmiş, itiraz edilmiş ve henüz karara bağlanmamış paket */
+export const isDisputeOpen = (p: Pick<LockedPackage, 'status' | 'disputedAt' | 'disputeResolvedAt'>) =>
+  p.status === 'DELIVERED' && p.disputedAt !== null && p.disputeResolvedAt === null;
 
 /** Kullanıcı işleminden önce: paketi kilitleyip vakti gelmiş geçişi ayrı işlemde uygular (sonraki işlem hata verse de kalıcı) */
 export async function catchUpPackage(prisma: { $transaction: <T>(fn: (tx: Prisma.TransactionClient) => Promise<T>) => Promise<T> }, id: string) {

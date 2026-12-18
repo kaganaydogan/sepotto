@@ -13,13 +13,14 @@ import { SearchController } from './search.controller.js';
 import { SearchService } from './search.service.js';
 import { SellerPageService } from './seller-page.service.js';
 import { SellersController } from './sellers.controller.js';
+import { AdminListingPreviewController } from './admin-listing-preview.controller.js';
 
 // İlan Ver (taslak, fotoğraflar, onaya gönderme) ve İlanlarım (liste, pasife al, tamamlandı, sil).
 // İlan Düzenle (yayındaki ilan: PublishedEditService). İlan Ara (SearchService). İlan Detay (ListingDetailService).
 // Karar #81 · herkese açık satıcı sayfası (SellerPageService).
 @Module({
   imports: [CategoriesModule, SettingsModule],
-  controllers: [MyListingsController, ListingPhotosController, SearchController, SellersController],
+  controllers: [MyListingsController, ListingPhotosController, SearchController, SellersController, AdminListingPreviewController],
   providers: [ListingsService, MyListingsService, PublishedEditService, PriceHintService, SearchService, ListingDetailService, SellerPageService, PhotoStorage],
   exports: [ListingsService],
 })

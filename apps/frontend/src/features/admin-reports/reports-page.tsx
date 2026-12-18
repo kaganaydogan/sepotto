@@ -5,11 +5,12 @@ import { REPORT_STATUS_LABELS, REPORT_TARGET_LABELS, type ReportCaseItem, type R
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { Breadcrumb, EmptyState, LoadError, PageHeader, Pager } from '@/features/admin/page-parts'
-import { ListSearch, RowKeysHint, StatusTabs } from '@/features/admin/list-parts'
+import { ListSearch, StatusTabs } from '@/features/admin/list-parts'
 import { useRowKeys } from '@/features/admin/use-row-keys'
-import { formatDateTime, formatRelative } from '@/features/admin-users/format'
+import { formatDateTime } from '@/features/admin-users/format'
 import { CaseThumb, PriorityMark, ReasonChip } from './parts'
 import { caseHref, useReportCases } from './queries'
+import { Ago } from '@/features/admin/ui'
 
 const TABS: { slug: string; status: ReportStatus }[] = [
   { slug: 'acik', status: 'OPEN' },
@@ -74,20 +75,22 @@ export function AdminReportsPage() {
         </PageHeader>
       </div>
 
-      <section aria-label="Şikâyet listesi">
-        <StatusTabs
-          label="Şikâyet durumu"
-          tabs={TABS.map((t) => ({
-            key: t.slug,
-            label: REPORT_STATUS_LABELS[t.status],
-            href: hrefWith({ durum: t === TABS[0] ? null : t.slug }),
-            active: t === tab,
-            count: counts?.[t.status],
-            attention: t.status === 'OPEN',
-          }))}
-        />
+      <section aria-label="Şikâyet listesi" className="overflow-hidden admin-box">
+        <div className="px-3 pt-3">
+          <StatusTabs
+            label="Şikâyet durumu"
+            tabs={TABS.map((t) => ({
+              key: t.slug,
+              label: REPORT_STATUS_LABELS[t.status],
+              href: hrefWith({ durum: t === TABS[0] ? null : t.slug }),
+              active: t === tab,
+              count: counts?.[t.status],
+              attention: t.status === 'OPEN',
+            }))}
+          />
+        </div>
 
-        <div className="flex flex-col gap-2.5 py-3.5 md:flex-row">
+        <div className="flex flex-col gap-2 border-b px-3 py-3 md:flex-row">
           <ListSearch
             key={q}
             initial={q}
@@ -111,11 +114,9 @@ export function AdminReportsPage() {
         {cases.isPending ? (
           <ListSkeleton />
         ) : cases.isError ? (
-          <div className="admin-box">
-            <LoadError message={cases.error.message} onRetry={() => void cases.refetch()} />
-          </div>
+          <LoadError message={cases.error.message} onRetry={() => void cases.refetch()} />
         ) : cases.data.items.length === 0 ? (
-          <div className="admin-box">
+          <div>
             {page > 1 ? (
               <EmptyState icon={FlagIcon} title="Bu sayfada kayıt yok">
                 <Button asChild variant="outline" size="sm">
@@ -138,7 +139,13 @@ export function AdminReportsPage() {
         ) : (
           <div className={cn('transition-opacity', cases.isPlaceholderData && 'opacity-60')}>
             <CaseList items={cases.data.items} listSearch={location.search} />
-            <Pager page={page} pageSize={cases.data.pageSize} total={cases.data.total} hrefFor={hrefForPage} className="pt-3" />
+            <Pager
+              page={page}
+              pageSize={cases.data.pageSize}
+              total={cases.data.total}
+              hrefFor={hrefForPage}
+              className="border-t px-4 py-2.5"
+            />
           </div>
         )}
       </section>
@@ -190,7 +197,7 @@ function CaseList({ items, listSearch }: { items: ReportCaseItem[]; listSearch: 
   useRowKeys(list)
   return (
     <div className="@container">
-      <div className="overflow-hidden admin-box">
+      <div>
         <div
           aria-hidden
           className="hidden items-center gap-3 border-b bg-muted/40 px-4 py-2 text-xs font-medium text-muted-foreground @5xl:flex"
@@ -215,7 +222,7 @@ function CaseList({ items, listSearch }: { items: ReportCaseItem[]; listSearch: 
                   state={state}
                   data-row
                   className={cn(
-                    'group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/50',
+                    'admin-row group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/50',
                     'focus-visible:bg-muted/70 focus-visible:shadow-[inset_2px_0_0_var(--primary)] focus-visible:outline-none',
                     c.priority && 'shadow-[inset_3px_0_0_var(--destructive)]',
                   )}
@@ -267,11 +274,14 @@ function CaseList({ items, listSearch }: { items: ReportCaseItem[]; listSearch: 
                       {open ? (
                         <>
                           <time dateTime={c.firstAt} title={formatDateTime(c.firstAt)} className="text-sm tabular-nums">
-                            {formatRelative(c.firstAt)}
+                            <Ago iso={c.firstAt} />
                           </time>
                           {c.reports > 1 && (
                             <span className="block text-xs text-muted-foreground">
-                              son <time dateTime={c.lastAt}>{formatRelative(c.lastAt)}</time>
+                              son{' '}
+                              <time dateTime={c.lastAt}>
+                                <Ago iso={c.lastAt} />
+                              </time>
                             </span>
                           )}
                         </>
@@ -286,7 +296,10 @@ function CaseList({ items, listSearch }: { items: ReportCaseItem[]; listSearch: 
                             {c.status === 'ACTIONED' ? 'İşlem yapıldı' : 'Kapatıldı'}
                           </span>
                           <span className="block truncate text-xs text-muted-foreground">
-                            {c.resolvedBy ?? 'Kendiliğinden'} · <time dateTime={c.resolvedAt!}>{formatRelative(c.resolvedAt!)}</time>
+                            {c.resolvedBy ?? 'Kendiliğinden'} ·{' '}
+                            <time dateTime={c.resolvedAt!}>
+                              <Ago iso={c.resolvedAt!} />
+                            </time>
                           </span>
                         </>
                       )}
@@ -299,14 +312,13 @@ function CaseList({ items, listSearch }: { items: ReportCaseItem[]; listSearch: 
           })}
         </ul>
       </div>
-      <RowKeysHint opens="şikâyeti açar" />
     </div>
   )
 }
 
 function ListSkeleton() {
   return (
-    <ul className="admin-box divide-y" aria-busy="true" aria-label="Yükleniyor">
+    <ul className="divide-y" aria-busy="true" aria-label="Yükleniyor">
       {Array.from({ length: 5 }, (_, i) => (
         <li key={i} className="flex items-center gap-3 px-4 py-3">
           <span className="size-12 animate-pulse rounded-sm bg-muted" />

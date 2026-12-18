@@ -180,6 +180,13 @@ export const TOPIC_OF: Record<NotificationType, NotificationTopic> = {
   REVIEW_REPLIED: 'REVIEWS',
   REVIEW_REMOVED: 'REVIEWS',
   REPORT_RESOLVED: 'REPORTS',
+  ORDER_CANCELLED_BY_SEPOTTO: 'ORDERS',
+  SALE_CANCELLED_BY_SEPOTTO: 'SALES',
+  ORDER_MARKED_DELIVERED: 'ORDERS',
+  DISPUTE_OPENED: 'SALES',
+  DISPUTE_DECIDED: 'ORDERS',
+  SALE_DISPUTE_DECIDED: 'SALES',
+  SALE_CANCEL_WARNING: 'SALES',
 };
 
 export type NotificationSettings = Record<NotificationTopic, TopicSetting>;
@@ -291,3 +298,18 @@ export interface BlockedPerson {
   since: string;
 }
 export const sessionIdSchema = z.uuid({ error: 'Oturum bulunamadı' });
+
+// ───────────────────────── Karar #93 · hassas işlemde şifre doğrulaması ─────────────────────────
+
+/** Şifre doğrulaması bu kadar dakika geçerli (yalnız o oturumda) */
+export const REAUTH_MINUTES = 15;
+
+/**
+ * POST /my/account/confirm-password { password } → { until }. Hassas yönetim işlemleri (askıya alma, silme talebini uygulama, sipariş
+ * müdahalesi) son 15 dakikada şifre doğrulanmamışsa 403 REAUTH_REQUIRED döner; arayüz şifreyi sorar, doğrulayıp işlemi yineler.
+ */
+export const confirmPasswordSchema = z.strictObject({
+  password: z.string().min(1, 'Şifrenizi yazın').max(200, 'Şifre çok uzun'),
+});
+export type ConfirmPasswordInput = z.infer<typeof confirmPasswordSchema>;
+

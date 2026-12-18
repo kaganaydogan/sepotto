@@ -19,6 +19,7 @@ import { LEGAL_LINKS } from './layouts/legal-links'
  *   /yonetim/...  (AdminLayout: yalnız MODERATOR, ADMIN)
  *   /yonetim/kullanicilar/...  (RequireAuth roles=[ADMIN])
  *   /yonetim/kategoriler/...   (RequireAuth roles=[ADMIN])
+ *   /yonetim/siparisler/...    (RequireAuth roles=[ADMIN])
  *
  * Üç iskelet var: AuthLayout (üst menüsüz, tam ekran giriş/kayıt), AppLayout (üst menülü üye ekranları)
  * ve AdminLayout (yan menülü yönetim alanı; yeni yönetim ekranı eklenince yan menüye de eklenir).
@@ -315,6 +316,15 @@ export const router = createBrowserRouter([
               {
                 path: 'kullanicilar/:id',
                 lazy: () => import('@/features/admin-users/user-detail-page').then((m) => ({ Component: m.AdminUserDetailPage })),
+              },
+              // Karar #92 · Siparişler yalnız Sistem Yöneticisine açık (adres, iletişim ve ödeme bilgisi; moderatör içerikle ilgilenir)
+              {
+                path: 'siparisler',
+                lazy: () => import('@/features/admin-orders/orders-page').then((m) => ({ Component: m.AdminOrdersPage })),
+              },
+              {
+                path: 'siparisler/:number',
+                lazy: () => import('@/features/admin-orders/order-page').then((m) => ({ Component: m.AdminOrderPage })),
               },
               // Kategori yönetimi de yalnız Sistem Yöneticisine açık (karar #30)
               {

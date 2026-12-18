@@ -435,6 +435,7 @@ describe('İlan Detay (e2e)', () => {
     const [photo] = (await detail(l.number)).photos;
     const etag = (await as('alici').get(photo.url).expect(200)).headers.etag as string;
 
+    await as('yonetici').post('/api/v1/my/account/confirm-password', { password: PASSWORD }).expect(200); // karar #93: hassas işlem
     await as('yonetici').post(`/api/v1/admin/users/${userId.askida}/suspend`, { reason: 'Kurallara aykırı davranış' }).expect(200);
     await expectHidden(l.number, 'alici');
     await as('alici').get(photo.url).set('If-None-Match', etag).expect(404);
@@ -474,6 +475,7 @@ describe('İlan Detay (e2e)', () => {
     // Benzer ilanın sahibi askıya alınınca listeden düşer
     const otherOwner = await listing(`${w} askıdaki`, 'PUBLISHED', { ...opts, owner: 'askida' });
     expect((await detail(main.number)).similar[0].id).toBe(otherOwner.id);
+    await as('yonetici').post('/api/v1/my/account/confirm-password', { password: PASSWORD }).expect(200); // karar #93: hassas işlem
     await as('yonetici').post(`/api/v1/admin/users/${userId.askida}/suspend`, { reason: 'Kurallara aykırı davranış' }).expect(200);
     expect((await detail(main.number)).similar.map((s) => s.id)).not.toContain(otherOwner.id);
     await as('yonetici').post(`/api/v1/admin/users/${userId.askida}/activate`, {}).expect(200);

@@ -40,7 +40,15 @@ const gone = (notice: string): NotificationOpenResult => ({ href: null, notice }
 const LISTING_GONE = gone('Bu ilan artık yayında değil.');
 
 /** Paketin satıcı tarafındaki bildirimleri (ötekiler alıcının) */
-const SELLER_PACKAGE_TYPES = new Set<NotificationType>(['ORDER_RECEIVED', 'ORDER_CANCELLED_BY_BUYER', 'RETURN_REQUESTED']);
+const SELLER_PACKAGE_TYPES = new Set<NotificationType>([
+  'ORDER_RECEIVED',
+  'ORDER_CANCELLED_BY_BUYER',
+  'RETURN_REQUESTED',
+  'SALE_CANCELLED_BY_SEPOTTO',
+  'DISPUTE_OPENED',
+  'SALE_DISPUTE_DECIDED',
+  'SALE_CANCEL_WARNING',
+]);
 
 /**
  * Karar #90 · Bildirimlerim. Kimlik her zaman oturumdan gelir; başkasının bildirimi yokmuş gibi 404. Bildirimi yazan işlemler
@@ -188,7 +196,14 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       case 'ORDER_SHIPPED':
       case 'ORDER_CANCELLED_BY_SELLER':
       case 'RETURN_APPROVED':
-      case 'RETURN_REJECTED': {
+      case 'RETURN_REJECTED':
+      case 'ORDER_CANCELLED_BY_SEPOTTO':
+      case 'SALE_CANCELLED_BY_SEPOTTO':
+      case 'ORDER_MARKED_DELIVERED':
+      case 'DISPUTE_OPENED':
+      case 'DISPUTE_DECIDED':
+      case 'SALE_DISPUTE_DECIDED':
+      case 'SALE_CANCEL_WARNING': {
         const p = await this.prisma.orderPackage.findUnique({
           where: { id: targetId },
           select: { sellerId: true, order: { select: { number: true, buyerId: true } } },

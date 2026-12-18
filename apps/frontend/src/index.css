@@ -160,7 +160,7 @@
        Hapın 1 px kenarı seçili olanın kalıcı işaretidir: zemine karşı en az 3:1 (WCAG 1.4.11; ölçüm açıkta 3,58, koyuda 3,57). */
     --admin-canvas: oklch(0.968 0.005 192);
     --admin-hover: oklch(0.935 0.008 192);
-    --admin-box-shadow: 0 1px 2px oklch(0.2 0.03 192 / 0.07), 0 0 0 1px oklch(0.915 0.009 190);
+    --admin-box-shadow: 0 1px 2px oklch(0.2 0.03 192 / 0.04), 0 0 0 1px oklch(0.915 0.009 190);
     --admin-pill-shadow: 0 1px 2px oklch(0.2 0.03 192 / 0.1), 0 0 0 1px oklch(0.6 0.012 192);
     --admin-rail-shadow: 6px 0 28px -8px oklch(0.2 0.03 192 / 0.28);
 }
@@ -248,7 +248,7 @@
  */
 @layer components {
     .admin-box {
-        border-radius: 0.625rem;
+        border-radius: 0.75rem;
         background: var(--card);
         box-shadow: var(--admin-box-shadow);
     }

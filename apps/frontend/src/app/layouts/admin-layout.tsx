@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, Navigate, Outlet, useLocation, useNavigation } from 'react-router'
 import {
   ArrowLeftIcon,
@@ -9,6 +9,8 @@ import {
   LayoutDashboardIcon,
   MenuIcon,
   MoonIcon,
+  PackageIcon,
+  SearchIcon,
   SunIcon,
   UsersIcon,
   type LucideIcon,
@@ -28,7 +30,11 @@ import { ServerUnavailable } from '@/app/guards/server-unavailable'
 import { cn } from '@/lib/utils'
 import { AdminAccountMenu } from './admin-account-menu'
 import { AppFrame } from './app-layout'
+import { ReauthHost } from '@/features/admin/reauth'
+import { CommandPalette, ShortcutsDialog } from '@/features/admin/command-palette'
+import { Kbd } from '@/features/admin/list-parts'
 import './admin-layout.css'
+import './admin-motion.css'
 
 interface NavItem {
   to: string
@@ -39,7 +45,7 @@ interface NavItem {
   /** Bulunulan sayfa bu bağlantıya mı ait? */
   isActive: (path: string) => boolean
   /** Yanında gösterilen bekleyen iş: onay bekleyen ilan, açık hesap talebi (karar #78) */
-  count?: 'pendingListings' | 'openReports' | 'openRequests'
+  count?: 'pendingListings' | 'openReports' | 'openRequests' | 'orderAttention'
 }
 
 /**
@@ -82,6 +88,20 @@ const SECTIONS: { label?: string; items: NavItem[] }[] = [
     ],
   },
   {
+    label: 'Alışveriş',
+    items: [
+      {
+        // Karar #92 · yalnız Sistem Yöneticisi; sayaç: kargo süresi geçen, itirazdaki ve satıcısı askıdaki paketler
+        to: '/yonetim/siparisler',
+        label: 'Siparişler',
+        icon: PackageIcon,
+        roles: ['ADMIN'],
+        count: 'orderAttention',
+        isActive: (p) => p.startsWith('/yonetim/siparisler'),
+      },
+    ],
+  },
+  {
     label: 'Hesaplar',
     items: [
       {
@@ -104,7 +124,12 @@ const SECTIONS: { label?: string; items: NavItem[] }[] = [
   },
 ]
 
-const COUNT_LABELS = { pendingListings: 'onay bekleyen ilan', openReports: 'açık şikâyet', openRequests: 'açık hesap talebi' } as const
+const COUNT_LABELS = {
+  pendingListings: 'onay bekleyen ilan',
+  openReports: 'açık şikâyet',
+  openRequests: 'açık hesap talebi',
+  orderAttention: 'dikkat isteyen sipariş',
+} as const
 
 /**
  * Yönetim alanının iskeleti (karar #75, #78): solda daraltılabilir yan menü, üstte konum yolu + bildirim zili.
@@ -136,8 +161,22 @@ export function AdminLayout() {
 
 function AdminShell({ me }: { me: SessionUser }) {
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  useAdminKeys(setPaletteOpen, setShortcutsOpen)
+  useTabCount()
   const [crumbSlot, setCrumbSlot] = useState<HTMLElement | null>(null)
-  const theme = usePanelTheme()
+  const panelTheme = usePanelTheme()
+  // Tema değişirken renkler 0,3 sn'de geçer (yalnız geçiş anında; sürekli geçiş sayfayı ağırlaştırır)
+  const theme = {
+    ...panelTheme,
+    setPref: (next: Parameters<typeof panelTheme.setPref>[0]) => {
+      const root = document.documentElement
+      root.classList.add('admin-theme-switching')
+      panelTheme.setPref(next)
+      window.setTimeout(() => root.classList.remove('admin-theme-switching'), 350)
+    },
+  }
   const menu = usePanelMenu()
   // Yeni ekranın kodu yüklenirken (rotalar parça parça yüklenir) üst çubukta ince çizgi
   const busy = useNavigation().state !== 'idle'
@@ -176,6 +215,9 @@ function AdminShell({ me }: { me: SessionUser }) {
           </SheetContent>
         </Sheet>
 
+        <ReauthHost />
+        <CommandPalette role={me.role} open={paletteOpen} onOpenChange={setPaletteOpen} />
+        <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
         <div className="flex min-w-0 flex-1 flex-col">
           <header className="admin-bar sticky top-0 z-20 backdrop-blur">
             <div className="relative flex h-14 items-center gap-2 px-4 sm:px-6 lg:px-9">
@@ -207,8 +249,37 @@ function AdminShell({ me }: { me: SessionUser }) {
               <div ref={setCrumbSlot} className="hidden min-w-0 flex-1 md:flex" />
 
               <div className="ml-auto flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setPaletteOpen(true)}
+                  className="mr-1 hidden h-8 w-56 items-center gap-2 rounded-md border bg-muted/40 px-2.5 text-[0.8125rem] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:flex xl:w-72"
+                >
+                  <SearchIcon className="size-3.5" aria-hidden />
+                  <span className="flex-1 text-left">Ara…</span>
+                  <Kbd>Ctrl K</Kbd>
+                </button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="text-muted-foreground md:hidden"
+                  aria-label="Ara"
+                  onClick={() => setPaletteOpen(true)}
+                >
+                  <SearchIcon className="size-[1.15rem]" aria-hidden />
+                </Button>
+                <a
+                  href="/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="admin-ext mr-1 hidden h-8 items-center rounded-md border px-2.5 text-[0.8125rem] font-medium text-foreground/80 transition-colors hover:bg-muted hover:text-foreground sm:inline-flex"
+                >
+                  Siteyi aç<span className="sr-only"> (yeni sekmede açılır)</span>
+                </a>
                 <NotificationBell me={me} />
-                <ThemeToggle dark={theme.dark} onChange={(dark) => theme.setPref(dark ? 'dark' : 'light')} />
+                {/* Dar telefonda tema düğmesi hesap menüsünde (üst çubuk 320 px'e sığsın) */}
+                <div className="hidden sm:contents">
+                  <ThemeToggle dark={theme.dark} onChange={(dark) => theme.setPref(dark ? 'dark' : 'light')} />
+                </div>
                 <div className="lg:hidden">
                   <AdminAccountMenu me={me} placement="header" theme={theme.pref} onTheme={theme.setPref} />
                 </div>
@@ -247,11 +318,52 @@ function Sidebar({
     pendingListings: inbox?.listings.pending ?? 0,
     openReports: inbox?.reports.open ?? 0,
     openRequests: inbox?.requests?.open ?? 0,
+    orderAttention: inbox?.orders?.attention ?? 0,
   }
 
   const sections = SECTIONS.map((s) => ({ ...s, items: s.items.filter((i) => i.roles.includes(me.role)) })).filter(
     (s) => s.items.length > 0,
   )
+
+  // Karar #93: seçili satırın beyaz kutusu yeni sayfaya kayar. Kutu nav'ın içinde mutlak konumlu; ilk çizimde yerinde durur.
+  const navRef = useRef<HTMLElement>(null)
+  const gliderRef = useRef<HTMLSpanElement>(null)
+  const placed = useRef(false)
+  useLayoutEffect(() => {
+    const nav = navRef.current
+    const glider = gliderRef.current
+    if (!nav || !glider) return
+    const place = (animate: boolean) => {
+      const on = nav.querySelector<HTMLElement>('a[aria-current=page]')
+      if (!on) {
+        glider.style.opacity = '0'
+        nav.classList.remove('has-glider')
+        return
+      }
+      const jump = !animate || !placed.current
+      if (jump) glider.style.transition = 'none'
+      glider.style.opacity = '1'
+      glider.style.width = `${on.offsetWidth}px`
+      glider.style.height = `${on.offsetHeight}px`
+      glider.style.transform = `translate(${on.offsetLeft}px, ${on.offsetTop}px)`
+      nav.classList.add('has-glider')
+      if (jump) {
+        void glider.offsetWidth
+        glider.style.transition = ''
+        placed.current = true
+      }
+    }
+    // Sayfa değişince kayar; menü ya da pencere boyutu değişince kaymadan yerine oturur
+    place(true)
+    // Gözlem başlarken bir kez hemen çağrılır: o çağrı kaymayı kesmesin
+    let started = false
+    const ro = new ResizeObserver(() => {
+      if (started) place(false)
+      started = true
+    })
+    ro.observe(nav)
+    return () => ro.disconnect()
+  }, [pathname])
 
   return (
     <div className="flex h-full flex-col">
@@ -268,7 +380,12 @@ function Sidebar({
         <span className="admin-brand-tag border-l pl-2.5 text-xs leading-5 font-semibold text-muted-foreground">Yönetim</span>
       </div>
 
-      <nav aria-label="Yönetim menüsü" className="flex-1 space-y-5 overflow-x-hidden overflow-y-auto px-3 py-4">
+      <nav ref={navRef} aria-label="Yönetim menüsü" className="relative flex-1 space-y-5 overflow-x-hidden overflow-y-auto px-3 py-4">
+        <span
+          ref={gliderRef}
+          aria-hidden
+          className="admin-nav-pill admin-pill pointer-events-none absolute top-0 left-0 rounded-md opacity-0"
+        />
         {sections.map((section, si) => (
           <div key={section.label ?? si} className="space-y-1">
             {section.label && (
@@ -302,7 +419,10 @@ function Sidebar({
                       {n > 0 && (
                         <span className="admin-nav-count text-xs font-semibold text-primary tabular-nums">
                           <span className="sr-only">, </span>
-                          {n}
+                          {/* key: sayı değişince küçük "pop" */}
+                          <span key={n} className="admin-pop inline-block">
+                            {n}
+                          </span>
                           <span className="sr-only"> {COUNT_LABELS[count!]}</span>
                         </span>
                       )}
@@ -348,4 +468,50 @@ function ThemeToggle({ dark, onChange }: { dark: boolean; onChange: (dark: boole
       {dark ? <SunIcon className="size-[1.15rem]" aria-hidden /> : <MoonIcon className="size-[1.15rem]" aria-hidden />}
     </Button>
   )
+}
+
+/** Ctrl / ⌘ + K her yerden arama; "?" (yazı alanında değilken) kısayollar penceresi */
+function useAdminKeys(openPalette: (o: boolean) => void, openShortcuts: (o: boolean) => void) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) {
+        e.preventDefault()
+        openPalette(true)
+        return
+      }
+      if (e.key !== '?' || e.ctrlKey || e.metaKey || e.altKey) return
+      const t = e.target as HTMLElement | null
+      if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return
+      if (document.querySelector('[role=dialog]')) return
+      e.preventDefault()
+      openShortcuts(true)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [openPalette, openShortcuts])
+}
+
+/**
+ * Karar #93 · sekme başlığında bekleyen iş sayısı: "(8) İlanlar · Sepotto". Sayfalar başlığı kendisi değiştirir; başlık değişince sayı
+ * yeniden eklenir. Yönetimden çıkınca sayı kalkar.
+ */
+function useTabCount() {
+  const inbox = useStaffInbox().data
+  const n = inbox ? inbox.listings.pending + inbox.reports.open + (inbox.requests?.open ?? 0) + (inbox.orders?.attention ?? 0) : 0
+  useEffect(() => {
+    const strip = (t: string) => t.replace(/^\(\d+\) /, '')
+    const apply = () => {
+      const base = strip(document.title)
+      const next = n > 0 ? `(${n}) ${base}` : base
+      if (document.title !== next) document.title = next
+    }
+    apply()
+    const el = document.querySelector('title')
+    const mo = el ? new MutationObserver(apply) : null
+    if (el && mo) mo.observe(el, { childList: true })
+    return () => {
+      mo?.disconnect()
+      document.title = strip(document.title)
+    }
+  }, [n])
 }

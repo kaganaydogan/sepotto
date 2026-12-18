@@ -364,7 +364,8 @@ describe('Karar #86 · Siparişlerim ve Satışlarım (e2e)', () => {
     expect(
       (await as('alici').post(`/api/v1/my/orders/packages/${o.id}/cancel`, { reason: 'SELLER_LATE' }).expect(422)).body.code,
     ).toBe('REASON_NOT_ALLOWED');
-    await prisma.orderPackage.update({ where: { id: o.id }, data: { shipBy: new Date(Date.now() - 3 * DAY) } });
+    // Son gün dün: geçti ama kendiliğinden iptale (son günden sonra 3 iş günü, karar #92) daha var; saatten ve haftanın gününden bağımsız
+    await prisma.orderPackage.update({ where: { id: o.id }, data: { shipBy: new Date(Date.now() - DAY) } });
     await as('alici').post(`/api/v1/my/orders/packages/${o.id}/cancel`, { reason: 'SELLER_LATE' }).expect(204);
     const sales = (await as('satici').get('/api/v1/my/sales?sekme=iptal').expect(200)).body as MySalesPage;
     expect(sales.items.find((s) => s.id === o.id)?.cancel).toMatchObject({ by: 'BUYER', reason: 'SELLER_LATE' });

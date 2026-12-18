@@ -160,6 +160,7 @@ describe('Ana Sayfa (e2e)', () => {
 
   it('askıya alınan üyenin ilanı çıkar, etkinleşince geri gelir (karar #23)', async () => {
     const l = await published('Askıdaki satıcının ilanı');
+    await as('yonetici').post('/api/v1/my/account/confirm-password', { password: PASSWORD }).expect(200); // karar #93: hassas işlem
     await as('yonetici').post(`/api/v1/admin/users/${userId.satici}/suspend`, { reason: 'Kurallara aykırı davranış' }).expect(200);
     expect(await latestIds()).not.toContain(l.id);
     await as('yonetici').post(`/api/v1/admin/users/${userId.satici}/activate`).expect(200);
@@ -227,6 +228,7 @@ describe('Ana Sayfa (e2e)', () => {
     });
 
     it('sahibi askıdaysa ya da kategori pasifse raf ve sayılar çıkmaz', async () => {
+      await as('yonetici').post('/api/v1/my/account/confirm-password', { password: PASSWORD }).expect(200); // karar #93: hassas işlem
       await as('yonetici').post(`/api/v1/admin/users/${userId.satici}/suspend`, { reason: 'Kurallara aykırı davranış' }).expect(200);
       let r = await home();
       expect(shelf(r)).toBeUndefined();

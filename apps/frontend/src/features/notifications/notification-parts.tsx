@@ -1,4 +1,5 @@
 import {
+  AlarmClockIcon,
   BadgeCheckIcon,
   CheckCircle2Icon,
   EyeOffIcon,
@@ -7,7 +8,9 @@ import {
   MessageCircleQuestionIcon,
   MessageSquareReplyIcon,
   PackageIcon,
+  PackageCheckIcon,
   PackageXIcon,
+  ScaleIcon,
   PencilLineIcon,
   StarIcon,
   StarOffIcon,
@@ -18,8 +21,9 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import type { NotificationItem, NotificationType } from '@sepotto/shared'
-import { formatRelative } from '@/features/admin-users/format'
+
 import { cn } from '@/lib/utils'
+import { Ago } from '@/features/admin/ui'
 
 const GOOD = 'bg-success-soft text-success-strong'
 const INFO = 'bg-info-soft text-info-strong'
@@ -46,6 +50,13 @@ const LOOK: Record<NotificationType, { icon: LucideIcon; tone: string }> = {
   REVIEW_REPLIED: { icon: MessageSquareReplyIcon, tone: INFO },
   REVIEW_REMOVED: { icon: StarOffIcon, tone: BAD },
   REPORT_RESOLVED: { icon: FlagIcon, tone: INFO },
+  ORDER_CANCELLED_BY_SEPOTTO: { icon: PackageXIcon, tone: BAD },
+  SALE_CANCELLED_BY_SEPOTTO: { icon: PackageXIcon, tone: BAD },
+  ORDER_MARKED_DELIVERED: { icon: PackageCheckIcon, tone: GOOD },
+  DISPUTE_OPENED: { icon: ScaleIcon, tone: WARN },
+  DISPUTE_DECIDED: { icon: ScaleIcon, tone: INFO },
+  SALE_DISPUTE_DECIDED: { icon: ScaleIcon, tone: INFO },
+  SALE_CANCEL_WARNING: { icon: AlarmClockIcon, tone: WARN },
 }
 
 export function NotificationIcon({ type, className }: { type: NotificationType; className?: string }) {
@@ -67,7 +78,9 @@ export function NotificationBody({ n, compact = false }: { n: NotificationItem; 
           {n.title}
         </span>
         <span className="block truncate text-[0.8125rem] text-muted-foreground">{n.subject}</span>
-        <span className="block text-xs text-muted-foreground tabular-nums">{formatRelative(n.at)}</span>
+        <span className="block text-xs text-muted-foreground tabular-nums">
+          <Ago iso={n.at} />
+        </span>
       </span>
       {!n.read && (
         <>

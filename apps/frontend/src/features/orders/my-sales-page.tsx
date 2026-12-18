@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils'
 import { useMySales, usePackageAction } from './queries'
 import { PackageDialog, type DialogTarget, type PackageDialogKind } from './package-dialog'
 import { ItemList, Progress, ReturnReason, StateHeading } from './package-parts'
-import { pkgTotal, sellerState } from './package-state'
+import { autoCancelIso, pkgTotal, sellerState } from './package-state'
 import { Crumb, EmptyState, ListSearch, LoadError, PageHead, Pager, TabList } from '@/components/list-page'
 import { BTN_DARK, BTN_LINE, LINK_BTN } from '@/components/list-page-styles'
 import { calDay, calDayWeekday, dayTime, daysFromToday, tl } from './format'
@@ -171,7 +171,8 @@ function Deadline({ s }: { s: SaleListItem }) {
   if (k < 0)
     return (
       <span className="ml-auto font-medium text-destructive-strong max-sm:ml-0 max-sm:w-full">
-        <b className="font-semibold">Kargoya son gün geçti</b> ({calDay(s.shipBy)}) · alıcı iptal edebilir
+        <b className="font-semibold">Kargoya son gün geçti</b> ({calDay(s.shipBy)}) · {calDay(autoCancelIso(s.shipBy))} bitince
+        kendiliğinden iptal edilir
       </span>
     )
   if (k === 0)
@@ -187,7 +188,7 @@ function Deadline({ s }: { s: SaleListItem }) {
   )
 }
 
-function SaleBox({
+export function SaleBox({
   s,
   busy,
   onPrepare,

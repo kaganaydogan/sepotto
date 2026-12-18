@@ -25,7 +25,7 @@ test.describe('giriş yapmamış ziyaretçi', () => {
 test.describe('üye', () => {
   test.use({ storageState: sessionFile('owner') })
 
-  for (const path of ['/yonetim', '/yonetim/ilanlar', '/yonetim/kullanicilar', '/yonetim/kategoriler']) {
+  for (const path of ['/yonetim', '/yonetim/ilanlar', '/yonetim/kullanicilar', '/yonetim/kategoriler', '/yonetim/siparisler']) {
     test(`${path} açılmaz`, async ({ page }) => {
       await page.goto(path)
       await expect(page.getByRole('heading', { name: 'Bu sayfaya erişim yetkiniz yok' })).toBeVisible()
@@ -34,7 +34,13 @@ test.describe('üye', () => {
   }
 
   test('yönetim uçları 403 döner; hesap menüsünde yönetim bağlantısı yok', async ({ page }) => {
-    for (const path of ['/api/v1/admin/listings', '/api/v1/admin/listings/summary', '/api/v1/admin/users', '/api/v1/admin/categories']) {
+    for (const path of [
+      '/api/v1/admin/listings',
+      '/api/v1/admin/listings/summary',
+      '/api/v1/admin/users',
+      '/api/v1/admin/categories',
+      '/api/v1/admin/orders',
+    ]) {
       expect((await page.request.get(path)).status(), path).toBe(403)
     }
     await page.goto('/')
@@ -50,10 +56,10 @@ test.describe('yönetici', () => {
   test('bütün yönetim alanlarına girer: yan menüde ilanlar, kullanıcılar ve kategoriler', async ({ page }) => {
     await page.goto('/yonetim')
     const menu = page.getByRole('navigation', { name: 'Yönetim menüsü' })
-    for (const name of [/^İlanlar/, /^Kullanıcılar/, /^İşlem geçmişi/, /^Kategoriler/]) {
+    for (const name of [/^İlanlar/, /^Kullanıcılar/, /^İşlem geçmişi/, /^Kategoriler/, /^Siparişler/]) {
       await expect(menu.getByRole('link', { name })).toBeVisible()
     }
-    for (const path of ['/yonetim/kullanicilar', '/yonetim/kategoriler']) {
+    for (const path of ['/yonetim/kullanicilar', '/yonetim/kategoriler', '/yonetim/siparisler']) {
       await page.goto(path)
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
       await expect(page.getByRole('heading', { name: 'Bu sayfaya erişim yetkiniz yok' })).toHaveCount(0)
@@ -71,9 +77,10 @@ test.describe('moderatör', () => {
     await expect(menu.getByRole('link', { name: /^Kullanıcılar/ })).toHaveCount(0)
     await expect(menu.getByRole('link', { name: /^Kategoriler/ })).toHaveCount(0)
     await expect(menu.getByRole('link', { name: /^İşlem geçmişi/ })).toHaveCount(0)
+    await expect(menu.getByRole('link', { name: /^Siparişler/ })).toHaveCount(0)
   })
 
-  for (const path of ['/yonetim/kullanicilar', '/yonetim/kullanicilar/islem-gecmisi', '/yonetim/kategoriler']) {
+  for (const path of ['/yonetim/kullanicilar', '/yonetim/kullanicilar/islem-gecmisi', '/yonetim/kategoriler', '/yonetim/siparisler']) {
     test(`yöneticiye ait ${path} açılmaz`, async ({ page }) => {
       await page.goto(path)
       await expect(page.getByRole('heading', { name: 'Bu sayfaya erişim yetkiniz yok' })).toBeVisible()
@@ -82,7 +89,7 @@ test.describe('moderatör', () => {
 
   test('yönetici uçları 403, ilan yönetimi uçları 200 döner', async ({ api }) => {
     const mod = await api('moderator')
-    for (const path of ['/api/v1/admin/users', '/api/v1/admin/categories']) {
+    for (const path of ['/api/v1/admin/users', '/api/v1/admin/categories', '/api/v1/admin/orders', '/api/v1/admin/orders/summary']) {
       expect((await mod.get(path)).status(), path).toBe(403)
     }
     for (const path of ['/api/v1/admin/listings', '/api/v1/admin/listings/summary']) {

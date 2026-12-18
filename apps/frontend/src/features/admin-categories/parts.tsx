@@ -1,18 +1,10 @@
 import { useState } from 'react'
-import {
-  ArrowDownIcon,
-  ArrowUpIcon,
-  HashIcon,
-  ListIcon,
-  ToggleRightIcon,
-  TypeIcon,
-  type LucideIcon,
-} from 'lucide-react'
+import { ArrowDownIcon, ArrowUpIcon, HashIcon, ListIcon, ToggleRightIcon, TypeIcon, type LucideIcon } from 'lucide-react'
 import { FIELD_TYPE_LABELS, type FieldType } from '@sepotto/shared'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
-import { StatusText } from '@/features/admin/list-parts'
+import { Pill, type Tone } from '@/features/admin/ui'
 
 /** Kategori yönetimi ekranlarının ortak parçaları. */
 
@@ -38,11 +30,11 @@ export function FieldTypeIcon({ type, className }: { type: FieldType; className?
 
 type CategoryState = 'active' | 'inactive' | 'parentInactive'
 
-/** Kategori durumu: renkli nokta + düz yazı (karar #78; rozet yok). Renk değişkenlerden: koyu temada da okunur. */
-const STATE_STYLES: Record<CategoryState, { label: string; text: string; dot: string }> = {
-  active: { label: 'Aktif', text: 'text-success-strong', dot: 'bg-success' },
-  inactive: { label: 'Pasif', text: 'text-muted-foreground', dot: 'bg-muted-foreground/60' },
-  parentInactive: { label: 'Ana kategori pasif', text: 'text-warning-strong', dot: 'bg-warning' },
+/** Kategori durumu (karar #93): renkli etiket. Renk değişkenlerden: koyu temada da okunur. */
+const STATE_STYLES: Record<CategoryState, { label: string; tone: Tone }> = {
+  active: { label: 'Aktif', tone: 'success' },
+  inactive: { label: 'Pasif', tone: 'muted' },
+  parentInactive: { label: 'Ana kategori pasif', tone: 'warning' },
 }
 
 /**
@@ -60,7 +52,11 @@ export function CategoryStatusText({
 }) {
   const state: CategoryState = !isActive ? 'inactive' : parentActive ? 'active' : 'parentInactive'
   const s = STATE_STYLES[state]
-  return <StatusText dot={s.dot} label={s.label} className={cn('font-medium', s.text, className)} />
+  return (
+    <Pill tone={s.tone} className={className}>
+      {s.label}
+    </Pill>
+  )
 }
 
 /**

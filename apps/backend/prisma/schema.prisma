@@ -74,6 +74,7 @@ model User {
   addresses            Address[]
   orders               Order[]                  @relation("OrderBuyer")
   soldPackages         OrderPackage[]           @relation("PackageSeller")
+  orderNotes           OrderNote[]              @relation("OrderNoteAuthor")
   questionsRemoved     ListingQuestion[]        @relation("QuestionRemover")
   reviewsWritten       Review[]                 @relation("ReviewAuthor")
   reviewsReceived      Review[]                 @relation("ReviewSeller")
@@ -173,13 +174,15 @@ model NotificationSetting {
 }
 
 model Session {
-  id         String   @id @default(uuid(7)) @db.Uuid
-  userId     String   @db.Uuid
-  tokenHash  String   @unique // tarayıcıdaki token'ın SHA-256 özeti
-  userAgent  String?
-  expiresAt  DateTime
-  lastSeenAt DateTime @default(now())
-  createdAt  DateTime @default(now())
+  id          String    @id @default(uuid(7)) @db.Uuid
+  userId      String    @db.Uuid
+  tokenHash   String    @unique // tarayıcıdaki token'ın SHA-256 özeti
+  userAgent   String?
+  expiresAt   DateTime
+  lastSeenAt  DateTime  @default(now())
+  createdAt   DateTime  @default(now())
+  // Karar #93 · hassas yönetim işlemi için şifre bu ana kadar doğrulandı (15 dakika); yalnız bu oturumda geçerli
+  reauthUntil DateTime?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -505,11 +508,18 @@ enum PackageStatus {
   RETURNED
 }
 
-/// Paket işlemini yapan: alıcı, satıcı ya da kendiliğinden geçişte sistem
+/// Paket işlemini yapan: alıcı, satıcı, kendiliğinden geçişte sistem ya da (karar #92) Sepotto yönetimi
 enum PackageActor {
   BUYER
   SELLER
   SYSTEM
+  PLATFORM
+}
+
+/// İade itirazının sonucu (karar #92): alıcı haklı (paket iade edildi) ya da satıcı haklı (red geçerli)
+enum DisputeOutcome {
+  BUYER
+  SELLER
 }
 
 /// Sipariş (karar #84). Bir sipariş satıcı başına bir paket içerir. Tutarlar, adres, fatura ve ödeme sipariş anındaki
@@ -539,6 +549,7 @@ model Order {
 
   buyer    User           @relation("OrderBuyer", fields: [buyerId], references: [id])
   packages OrderPackage[]
+  notes    OrderNote[]
 
   @@unique([buyerId, idempotencyKey])
   @@index([buyerId, createdAt(sort: Desc)])
@@ -573,6 +584,17 @@ model OrderPackage {
   returnRejectReason String?
   returnedAt         DateTime?
 
+  // Karar #92 · iade itirazı: reddedilen iadeye alıcı bir kez, süresi içinde Sepotto'ya itiraz eder. Kararı yönetici verir; süresinde
+  // verilmezse alıcı lehine kendiliğinden kapanır. Migration'daki CHECK'ler: itiraz red ister, karar alanları birlikte, uzunluklar.
+  disputedAt          DateTime?
+  disputeNote         String? // alıcının açıklaması (isteğe bağlı)
+  disputeResolvedAt   DateTime?
+  disputeOutcome      DisputeOutcome?
+  disputeResolvedBy   PackageActor? // PLATFORM (yönetici) ya da SYSTEM (süre doldu)
+  disputeDecisionNote String? // yöneticinin iki tarafa gösterilen gerekçesi
+  // Karar #92 · kendiliğinden iptalden bir gün önce satıcıya uyarı gitti (bir kez)
+  lateWarnedAt        DateTime?
+
   order  Order               @relation(fields: [orderId], references: [id], onDelete: Cascade)
   seller User                @relation("PackageSeller", fields: [sellerId], references: [id])
   items  OrderItem[]
@@ -582,6 +604,7 @@ model OrderPackage {
   @@index([sellerId, createdAt(sort: Desc)])
   @@index([status, shippedAt]) // kendiliğinden teslim taraması
   @@index([status, returnRequestedAt]) // kendiliğinden iade onayı taraması
+  @@index([status, shipBy]) // geciken paket: yönetim süzgeci ve kendiliğinden iptal taraması (karar #92)
 }
 
 /// Paketin durum geçmişi: her geçiş bir satır. Sistem geçişinde actorId boş.
@@ -600,6 +623,21 @@ model OrderPackageEvent {
   package OrderPackage @relation(fields: [packageId], references: [id], onDelete: Cascade)
 
   @@index([packageId, createdAt])
+}
+
+/// Karar #92 · siparişe yönetimin iç notu: yalnız yöneticiler görür, alıcı ve satıcı görmez. Düzenlenmez, silinmez (iz kalır).
+/// Uzunluk 1–1000 (CHECK `OrderNote_text_len`).
+model OrderNote {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  orderId   String   @db.Uuid
+  authorId  String   @db.Uuid
+  text      String
+  createdAt DateTime @default(now())
+
+  order  Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  author User  @relation("OrderNoteAuthor", fields: [authorId], references: [id])
+
+  @@index([orderId, createdAt])
 }
 
 /// Sipariş satırı: ilanın sipariş anındaki adı, fiyatı, durumu ve kargo ücreti. Adet 1–999 (CHECK `OrderItem_quantity`).
@@ -857,6 +895,14 @@ enum NotificationType {
   REVIEW_REPLIED
   REVIEW_REMOVED
   REPORT_RESOLVED
+  // Karar #92 · Sepotto'nun müdahaleleri ve iade itirazı
+  ORDER_CANCELLED_BY_SEPOTTO
+  SALE_CANCELLED_BY_SEPOTTO
+  ORDER_MARKED_DELIVERED
+  DISPUTE_OPENED
+  DISPUTE_DECIDED
+  SALE_DISPUTE_DECIDED
+  SALE_CANCEL_WARNING
 }
 
 /// Kişisel bildirim. Hedef türe göre: ilan, konuşma, soru, paket ya da değerlendirme kimliği (yabancı anahtar YOK: hedef silinse de

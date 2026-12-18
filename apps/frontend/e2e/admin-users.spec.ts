@@ -161,6 +161,20 @@ test.describe('Yönetim › Kullanıcılar', () => {
       await expect(suspend).toContainText('açık oturumları hemen kapanır')
       await suspend.getByRole('textbox', { name: /Askı gerekçesi/ }).fill(SUSPEND_REASON)
       await suspend.getByRole('button', { name: 'Askıya Al', exact: true }).click()
+      // Karar #93: hassas işlem şifre doğrulaması ister (bu oturumda 15 dakika); doğrulanınca işlem kendiliğinden sürer
+      const reauth = dialog(page, 'Şifrenizi doğrulayın')
+      // Vazgeçilirse işlem yapılmaz ve hata gösterilmez: askı penceresi olduğu gibi kalır
+      await reauth.getByRole('button', { name: 'Vazgeç' }).click()
+      await expect(reauth).toBeHidden()
+      await expect(suspend).toBeVisible()
+      await expect(suspend.getByRole('alert')).toHaveCount(0)
+      await suspend.getByRole('button', { name: 'Askıya Al', exact: true }).click()
+      await reauth.getByLabel('Şifreniz').fill('yanlis-sifre-1')
+      await reauth.getByRole('button', { name: 'Doğrula ve devam et' }).click()
+      await expect(reauth.getByRole('alert')).toContainText('Şifre yanlış')
+      await reauth.getByLabel('Şifreniz').fill(password)
+      await reauth.getByRole('button', { name: 'Doğrula ve devam et' }).click()
+      await expect(reauth).toBeHidden()
       await expect(suspend).toBeHidden()
 
       await expect(header(page).getByText('Askıya alındı', { exact: true })).toBeVisible()
@@ -208,7 +222,9 @@ test.describe('Yönetim › Kullanıcılar', () => {
     await expect(header(page)).toContainText('Bu sizin hesabınız. Kendi hesabınızda durum değişikliği yapamazsınız.')
     await expect(header(page).getByRole('button')).toHaveCount(0)
 
-    // Arayüzde gizlemek yetki değildir: doğrudan istek de reddedilir, hesap değişmez
+    // Arayüzde gizlemek yetki değildir: doğrudan istek de reddedilir, hesap değişmez (şifresi doğrulanmış oturumla da)
+    const { password } = runData()
+    expect((await admin.post('/api/v1/my/account/confirm-password', { data: { password } })).status()).toBe(200)
     const res = await admin.post(`/api/v1/admin/users/${me.id}/suspend`, { data: { reason: SUSPEND_REASON } })
     expect(res.status()).toBe(403)
     expect(((await res.json()) as { code: string }).code).toBe('SELF_ACTION')

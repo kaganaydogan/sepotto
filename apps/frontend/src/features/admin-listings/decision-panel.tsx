@@ -108,9 +108,7 @@ export function DecisionPanel({
 
   const pendingInClosedCategory =
     listing.status === 'PENDING_REVIEW' && !listing.isOwnListing && listing.category !== null && !listing.category.isActive
-  const options = ORDER.filter(
-    (a) => listing.allowedActions.includes(a) || (a === 'APPROVE' && pendingInClosedCategory),
-  )
+  const options = ORDER.filter((a) => listing.allowedActions.includes(a) || (a === 'APPROVE' && pendingInClosedCategory))
   const enabled = (a: ModerationAction) => listing.allowedActions.includes(a)
 
   const form = useForm<ReasonForm>({
@@ -190,7 +188,14 @@ export function DecisionPanel({
 
   const togglePreset = (p: string) => {
     const now = reason.trim()
-    const next = now.includes(p) ? now.replace(p, '').replace(/\s{2,}/g, ' ').trim() : now ? `${now} ${p}` : p
+    const next = now.includes(p)
+      ? now
+          .replace(p, '')
+          .replace(/\s{2,}/g, ' ')
+          .trim()
+      : now
+        ? `${now} ${p}`
+        : p
     setValue('reason', next.slice(0, REASON_MAX), { shouldValidate: true, shouldDirty: true })
   }
 
@@ -291,8 +296,7 @@ export function DecisionPanel({
               </p>
             </div>
             <p id={hintId} className="text-xs text-muted-foreground">
-              Gerekçe <strong className="font-medium text-foreground">ilan sahibine gösterilir</strong> ve durum geçmişine
-              yazılır. Kural ve düzeltme bilgisi yazın.
+              Gerekçe <strong className="font-medium text-foreground">ilan sahibine gösterilir</strong> ve durum geçmişine yazılır.
             </p>
           </div>
         )}
@@ -310,7 +314,11 @@ export function DecisionPanel({
             disabled={!action || isSubmitting}
             className={cn('h-11 w-full', copy?.destructive && 'bg-destructive-solid text-white hover:bg-destructive-solid/90')}
           >
-            {isSubmitting && copy ? copy.submitting : action ? SUBMIT_LABELS[action] : 'Bir karar seçin'}
+            {isSubmitting && copy
+              ? copy.submitting
+              : action
+                ? `${SUBMIT_LABELS[action]}${autoNext && listing.queue?.nextId ? ' ve sıradakine geç' : ''}`
+                : 'Bir karar seçin'}
           </Button>
           {listing.status === 'PENDING_REVIEW' && (
             <label className="flex cursor-pointer items-center gap-2 text-[0.8125rem] text-muted-foreground">
@@ -323,23 +331,8 @@ export function DecisionPanel({
               Karardan sonra sıradaki ilanı aç
             </label>
           )}
-          {shortcuts && (
-            <p className="hidden items-center gap-1.5 text-xs text-muted-foreground lg:pointer-fine:flex">
-              <Kbd>1</Kbd>
-              <Kbd>2</Kbd>
-              <Kbd>3</Kbd> seç · <Kbd>Ctrl</Kbd>+<Kbd>Enter</Kbd> gönder
-            </p>
-          )}
         </div>
       </fieldset>
     </form>
-  )
-}
-
-function Kbd({ children }: { children: React.ReactNode }) {
-  return (
-    <kbd className="inline-grid h-5 min-w-5 place-items-center rounded border border-b-2 bg-card px-1 font-sans text-[0.6875rem] font-semibold text-muted-foreground">
-      {children}
-    </kbd>
   )
 }
