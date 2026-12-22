@@ -10,6 +10,7 @@ import {
   type ReportTarget,
 } from '@sepotto/shared'
 import { ApiRequestError } from '@/lib/api'
+import { ReauthCancelled } from '@/features/admin/reauth'
 import { FormNotice } from '@/components/form-notice'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -97,6 +98,7 @@ export function CaseDecision({ c, onDecided }: { c: ReportCaseDetail; onDecided?
       setShown(false)
       onDecided?.()
     } catch (err) {
+      if (err instanceof ReauthCancelled) return
       if (err instanceof ApiRequestError && [403, 404, 409].includes(err.status)) {
         setNotice(`${err.message}`)
         setDecision(null)

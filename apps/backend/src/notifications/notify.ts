@@ -19,7 +19,14 @@ export interface NotifyInput {
   at?: Date;
 }
 
-/** Satıcıya yeni sipariş e-postasını sipariş işlemi kendisi (ayrıntılı) gönderir; bildirim e-postası ayrıca gitmez */
+/** Okunmamış satır varken yeni olay: sayı artar, satır öne çıkar, kişinin ŞİMDİKİ tercihine uyar (sitede açıldıysa görünür olur) */
+const MERGE = Prisma.sql`DO UPDATE SET "count" = "Notification"."count" + 1, "subject" = EXCLUDED."subject", "createdAt" = EXCLUDED."createdAt",
+  "silent" = EXCLUDED."silent", "emailPending" = "Notification"."emailPending" OR EXCLUDED."emailPending"`;
+
+/**
+ * Satıcıya yeni sipariş e-postasını sipariş işlemi kendisi (ayrıntılı) gönderir; bildirim e-postası ayrıca gitmez. Satır "gitti" diye
+ * yazılır: yönetim sipariş geçmişinde satıcıya e-posta gittiğini görür.
+ */
 const OWN_MAIL = new Set<NotificationType>(['ORDER_RECEIVED']);
 
 /** Kişinin bu türdeki tercihi (karar #91): satırı yoksa varsayılan; sipariş ve satış sitede kapatılamaz */
@@ -41,7 +48,7 @@ export async function notify(tx: Tx, input: NotifyInput, actorId: string | null)
   const pref = await preferenceOf(tx, input.userId, input.type);
   if (!pref.inApp && !pref.email) return;
   const silent = !pref.inApp;
-  const emailPending = pref.email && !OWN_MAIL.has(input.type);
+  const emailPending = pref.email;
   const subject = subjectOf(input.subject);
   const at = input.at ?? new Date();
   if (GROUPED.has(input.type)) {
@@ -49,11 +56,11 @@ export async function notify(tx: Tx, input: NotifyInput, actorId: string | null)
       INSERT INTO "Notification" ("id", "userId", "type", "subject", "targetId", "count", "createdAt", "silent", "emailPending")
       VALUES (uuidv7(), ${input.userId}::uuid, ${input.type}::"NotificationType", ${subject}, ${input.targetId}::uuid, 1, ${at}, ${silent}, ${emailPending})
       ON CONFLICT ("userId", "type", "targetId") WHERE "readAt" IS NULL AND "type" IN ('NEW_MESSAGE', 'PRICE_DROPPED')
-      DO UPDATE SET "count" = "Notification"."count" + 1, "subject" = EXCLUDED."subject", "createdAt" = EXCLUDED."createdAt"`;
+      ${MERGE}`;
     return;
   }
   await tx.notification.create({
-    data: { userId: input.userId, type: input.type, subject, targetId: input.targetId, createdAt: at, silent, emailPending },
+    data: { userId: input.userId, type: input.type, subject, targetId: input.targetId, createdAt: at, silent, emailPending, emailedAt: emailPending && OWN_MAIL.has(input.type) ? at : null },
     select: { id: true },
   });
 }
@@ -78,7 +85,7 @@ export async function notifyPriceDrop(tx: Tx, listing: { id: string; ownerId: st
       AND (${actorId}::uuid IS NULL OR f."userId" <> ${actorId}::uuid)
       AND (COALESCE(s."inApp", ${NOTIFICATION_DEFAULTS.PRICE_DROPS.inApp}) OR COALESCE(s."email", ${NOTIFICATION_DEFAULTS.PRICE_DROPS.email}))
     ON CONFLICT ("userId", "type", "targetId") WHERE "readAt" IS NULL AND "type" IN ('NEW_MESSAGE', 'PRICE_DROPPED')
-    DO UPDATE SET "count" = "Notification"."count" + 1, "subject" = EXCLUDED."subject", "createdAt" = EXCLUDED."createdAt"`;
+    ${MERGE}`;
 }
 
 /** Konuşma okununca (açıldı, yanıt yazıldı, silindi) o konuşmanın mesaj bildirimi de okunur */

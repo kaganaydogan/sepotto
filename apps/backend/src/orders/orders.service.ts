@@ -59,12 +59,17 @@ const LINE_SELECT = {
 
 type Line = Prisma.CartItemGetPayload<{ select: typeof LINE_SELECT }>;
 
+async function cartSellers(tx: Prisma.TransactionClient, userId: string): Promise<string[]> {
+  const rows = await tx.cartItem.findMany({ where: { userId }, select: { listing: { select: { ownerId: true } } } });
+  return rows.map((r) => r.listing.ownerId);
+}
+
 const kurus = (d: Prisma.Decimal | null) => (d === null ? 0 : Math.round(d.toNumber() * 100));
 const money = (k: number) => (k / 100).toFixed(2);
 
 /**
  * Sipariş (karar #84). GERÇEK ÖDEME YOKTUR: kart numarası sunucuya gelmez; gelen son 4 hane yalnız onaylanan test
- * kartlarından biri olabilir. Sipariş tek işlemdir: kullanıcı satırı ve sepetteki ilanlar kilitlenir (`FOR UPDATE`), fiyat, adet ve
+ * kartlarından biri olabilir. Sipariş tek işlemdir: kullanıcı, satıcılar ve sepetteki ilanlar kilitlenir (`FOR UPDATE`), fiyat, adet ve
  * stok kilitten SONRA okunur, toplam burada hesaplanır; istemcinin gördüğü toplamdan farklıysa sipariş oluşmaz. Aynı son ürüne
  * aynı anda gelen iki siparişten ikincisi güncel stoğu görür (toplam değişti ya da sepet boş).
  */
@@ -93,7 +98,14 @@ export class OrdersService {
     }
 
     const placed = await this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT 1 FROM "User" WHERE "id" = ${user.id}::uuid FOR UPDATE`;
+      // Alıcı ve sepetteki satıcılar kimlik sırasıyla kilitlenir (iki kişi aynı anda birbirinden alırken kilitlenme olmasın). Satıcının
+      // paylaşımlı kilidi, sipariş oluşurken hesabını dondurmasını ya da askıya alınmasını bekletir: o işlem yeni paketi görür.
+      const sellers = await cartSellers(tx, user.id);
+      const locked = new Set([user.id, ...sellers]);
+      for (const id of [...locked].sort()) {
+        if (id === user.id) await tx.$queryRaw`SELECT 1 FROM "User" WHERE "id" = ${id}::uuid FOR UPDATE`;
+        else await tx.$queryRaw`SELECT 1 FROM "User" WHERE "id" = ${id}::uuid FOR SHARE`;
+      }
 
       // Çift tıklama / yeniden deneme: aynı anahtarla verilmiş sipariş varsa o döner
       const done = await tx.order.findUnique({
@@ -131,6 +143,11 @@ export class OrdersService {
           q: Math.min(r.quantity, r.listing.stock),
         }));
       if (!lines.length) throw new ApiException(409, 'CART_EMPTY', 'Sepetinizde satın alınabilecek ürün kalmadı.');
+
+      // Kilitler alınırken sepete başka satıcının ürünü eklendiyse
+      if (lines.some(({ l }) => !locked.has(l.ownerId))) {
+        throw new ApiException(409, 'ORDER_TOTAL_CHANGED', 'Sepetiniz değişti. Güncel sepeti kontrol edip yeniden onaylayın.');
+      }
 
       let items = 0;
       let ship = 0;

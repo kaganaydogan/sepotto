@@ -19,9 +19,10 @@ export const RESET_RESEND_COOLDOWN_MS = 60_000;
 
 /**
  * Şifresini yenileyebilecek hesaplar (karar tablosu #28). E-postasını doğrulamamış hesap da yenileyebilir; bağlantı e-postaya
- * gittiği için bu, e-postanın ona ait olduğunu da kanıtlar ve hesap etkinleşir (karar #62). Reddedilmiş ve askıdaki hesaba bağlantı gönderilmez.
+ * gittiği için bu, e-postanın ona ait olduğunu da kanıtlar ve hesap etkinleşir (karar #62). Dondurulmuş hesap da
+ * yenileyebilir ama donuk kalır: üye yeni şifresiyle girip açar ya da silmekten vazgeçer. Reddedilmiş ve askıdaki hesaba gönderilmez.
  */
-const ELIGIBLE: UserStatus[] = ['ACTIVE', 'PENDING'];
+const ELIGIBLE: UserStatus[] = ['ACTIVE', 'PENDING', 'FROZEN'];
 
 /**
  * Şifremi Unuttum ve Yeni Şifre.
@@ -92,6 +93,8 @@ export class PasswordResetService {
 
       await tx.session.deleteMany({ where: { userId: link.userId } });
       await tx.passwordResetToken.deleteMany({ where: { userId: link.userId, usedAt: null } });
+      // Eski şifreyi bilen birinin başlattığı e-posta değişikliği de düşer (bağlantı oturumsuz açılır)
+      await tx.emailChangeToken.deleteMany({ where: { userId: link.userId, usedAt: null } });
       await recordEvent(tx, link.userId, 'PASSWORD_RESET', null);
     });
 

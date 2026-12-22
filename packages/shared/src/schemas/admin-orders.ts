@@ -35,6 +35,10 @@ export const ADMIN_ORDER_STAGES = {
 export type AdminOrderStage = keyof typeof ADMIN_ORDER_STAGES;
 
 /** Sıralama: en yeni (varsayılan), en eski, en geç kalan (kargo son günü en eski olan önce) */
+/** Sıralama seçilmediğinde: gecikende son günü en eski, itirazda en eski üstte (liste ve sıralama kutusu aynı kuralı kullanır) */
+export const defaultOrderSort = (attention: AdminOrderAttention | undefined): AdminOrderSort =>
+  attention === 'gecikme' ? 'gecikme' : attention === 'itiraz' ? 'eski' : 'yeni';
+
 export const ADMIN_ORDER_SORTS = ['yeni', 'eski', 'gecikme'] as const;
 export type AdminOrderSort = (typeof ADMIN_ORDER_SORTS)[number];
 

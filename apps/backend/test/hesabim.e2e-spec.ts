@@ -24,6 +24,7 @@ import { DEVICE_COOKIE } from '../src/account/device.js';
 import { Mailer, type Mail } from '../src/mail/mailer-base.js';
 import { AccountService } from '../src/account/account.service.js';
 import { AuthService } from '../src/auth/auth.service.js';
+import { PasswordResetService } from '../src/auth/password-reset.service.js';
 import { AdminUsersService } from '../src/admin-users/admin-users.service.js';
 import { NotificationMailer } from '../src/notifications/notification-mailer.service.js';
 import { notify } from '../src/notifications/notify.js';
@@ -79,6 +80,11 @@ describe('Karar #91 · Hesabım (e2e)', () => {
       ['dondur', 'MEMBER'],
       ['sil', 'MEMBER'],
       ['satici', 'MEMBER'],
+      ['guvenlik', 'MEMBER'],
+      ['unutan', 'MEMBER'],
+      ['askili', 'MEMBER'],
+      ['izsiz', 'MEMBER'],
+      ['haber', 'MEMBER'],
       ['moderator', 'MODERATOR'],
       ['yonetici', 'ADMIN'],
     ] as const) {
@@ -344,4 +350,146 @@ describe('Karar #91 · Hesabım (e2e)', () => {
       expect((await browser().get(path)).status).toBe(401);
     }
   });
+
+  it('8 · şifre değişince ya da yenilenince bekleyen e-posta değişikliği düşer; aynı adrese dakikada bir', async () => {
+    const pc = browser();
+    await pc.login('guvenlik');
+    const target = testEmail('saldirgan');
+    const linkTo = (address: string) => /eposta-degistir#([A-Za-z0-9_-]+)/.exec(mailer.to(address).at(-1)!.text)![1];
+
+    expect((await pc.post('/my/account/email', { newEmail: target, password: PASSWORD })).status).toBe(204);
+    await app.get(AccountService).whenIdle();
+    const stolen = linkTo(target);
+    // Aynı adres: yeniden istemek, yeniden göndermek ve vazgeçip istemek süreyi atlatmaz; başka adres serbest
+    expect((await pc.post('/my/account/email', { newEmail: target, password: PASSWORD })).status).toBe(429);
+    expect((await pc.post('/my/account/email/resend')).status).toBe(429);
+    await pc.delete('/my/account/email');
+    expect((await pc.get('/my/account/security')).body.pendingEmail).toBeNull();
+    expect((await browser().post('/auth/email-change/confirm', { token: stolen })).status).toBe(400);
+    expect((await pc.post('/my/account/email', { newEmail: target, password: PASSWORD })).status).toBe(429);
+    expect(mailer.to(target)).toHaveLength(1);
+    const second = testEmail('saldirgan2');
+    expect((await pc.post('/my/account/email', { newEmail: second, password: PASSWORD })).status).toBe(204);
+    await app.get(AccountService).whenIdle();
+
+    // Şifre değişikliği bağlantıyı düşürür
+    expect((await pc.post('/my/account/password', { currentPassword: PASSWORD, newPassword: NEW_PASSWORD, newPasswordConfirm: NEW_PASSWORD })).status).toBe(204);
+    expect((await browser().post('/auth/email-change/confirm', { token: linkTo(second) })).body.code).toBe('EMAIL_LINK_INVALID');
+
+    // Şifre yenileme de
+    const third = testEmail('saldirgan3');
+    expect((await pc.post('/my/account/email', { newEmail: third, password: NEW_PASSWORD })).status).toBe(204);
+    await app.get(AccountService).whenIdle();
+    await resetPassword('guvenlik', PASSWORD);
+    expect((await browser().post('/auth/email-change/confirm', { token: linkTo(third) })).body.code).toBe('EMAIL_LINK_INVALID');
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: userId.guvenlik } })).email).toBe(testEmail('guvenlik'));
+  });
+
+  it('9 · dondurulmuş hesap şifresini yenileyebilir, donuk kalır; yeni şifreyle açılır', async () => {
+    const pc = browser();
+    await pc.login('unutan');
+    expect((await pc.post('/my/account/delete-request', { password: PASSWORD, confirm: true })).status).toBe(204);
+    await resetPassword('unutan', NEW_PASSWORD);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: userId.unutan } })).status).toBe('FROZEN');
+    const refused = await browser().login('unutan', NEW_PASSWORD);
+    expect(refused.body.code).toBe('ACCOUNT_DELETION_PENDING');
+    expect(refused.body.message).toContain('Silinene kadar vazgeçebilirsiniz');
+    expect((await browser().post('/auth/reopen', { email: testEmail('unutan'), password: NEW_PASSWORD })).status).toBe(200);
+    expect(await prisma.accountRequest.count({ where: { userId: userId.unutan, status: 'OPEN' } })).toBe(0);
+  });
+
+  it('10 · dondurmak askıdan kaçırmaz: askıda açılamaz, askı kalkınca donuk döner; silme talebi askıda da karara bağlanır', async () => {
+    const admin = browser();
+    await admin.login('yonetici');
+    await admin.post('/my/account/confirm-password', { password: PASSWORD });
+    const user = `/admin/users/${userId.askili}`;
+    const pc = browser();
+    await pc.login('askili');
+    expect((await pc.post('/my/account/freeze', { password: PASSWORD })).status).toBe(204);
+    expect((await admin.post(`${user}/suspend`, { reason: 'Dolandırıcılık şikâyeti.' })).body.status).toBe('SUSPENDED');
+    expect((await browser().post('/auth/reopen', { email: testEmail('askili'), password: PASSWORD })).status).toBe(403);
+    expect((await admin.post(`${user}/activate`, {})).body.status).toBe('FROZEN');
+    expect((await browser().post('/auth/reopen', { email: testEmail('askili'), password: PASSWORD })).status).toBe(200);
+
+    // Silme talebi varken askı: talep sürer; ret hesabı açmaz, askı kalkınca etkin olur
+    await pc.login('askili');
+    expect((await pc.post('/my/account/delete-request', { password: PASSWORD, confirm: true })).status).toBe(204);
+    expect((await admin.post(`${user}/suspend`, { reason: 'Dolandırıcılık şikâyeti.' })).body.deletion).not.toBeNull();
+    const rejected = (await admin.post(`${user}/deletion/reject`, { reason: 'İnceleme sürüyor.' })).body;
+    expect(rejected).toMatchObject({ status: 'SUSPENDED', deletion: null });
+    await app.get(AdminUsersService).whenIdle();
+    expect(mailer.to(testEmail('askili')).at(-1)!.text).not.toContain('yeniden açıldı');
+    expect((await admin.post(`${user}/activate`, {})).body.status).toBe('ACTIVE');
+  });
+
+  it('11 · silinen üyenin adı ve e-postası işlem geçmişinin eski kayıtlarında kalmaz; kayıtlar durur ve yine değiştirilemez', async () => {
+    const admin = browser();
+    await admin.login('yonetici');
+    await admin.post('/my/account/confirm-password', { password: PASSWORD });
+    const user = `/admin/users/${userId.izsiz}`;
+    expect((await admin.post(`${user}/suspend`, { reason: 'Kurallara aykırı ilan.' })).status).toBe(200);
+    expect((await admin.post(`${user}/activate`, {})).status).toBe(200);
+    const person = { id: userId.izsiz, name: 'Test Kişi izsiz', email: testEmail('izsiz') };
+    const actor = { name: 'Test Kişi yonetici', email: testEmail('yonetici') };
+    for (const [action, targetType, metadata] of [
+      ['listing.remove', 'listing', { actor, owner: person, listing: { number: 1, title: 'Lamba' } }],
+      ['report.close', 'report', { actor, person, reports: 1 }],
+    ] as const) {
+      await prisma.auditLog.create({ data: { actorId: userId.yonetici, action, targetType, targetId: randomUUID(), reason: 'Deneme', metadata } });
+    }
+    const pc = browser();
+    await pc.login('izsiz');
+    expect((await pc.post('/my/account/delete-request', { password: PASSWORD, confirm: true })).status).toBe(204);
+    expect((await admin.post(`${user}/suspend`, { reason: 'Kurallara aykırı ilan.' })).status).toBe(200);
+    expect((await admin.post(`${user}/deletion/apply`)).body.status).toBe('DELETED'); // askıdaki hesabın talebi de uygulanır
+
+    const mine = await prisma.auditLog.findMany({ where: { actorId: userId.yonetici } });
+    const text = JSON.stringify(mine.map((l) => l.metadata));
+    expect(text).not.toContain('Kişi izsiz');
+    expect(text).not.toContain(testEmail('izsiz'));
+    expect(text).toContain('Kişi yonetici');
+    expect(mine.filter((l) => l.targetId === userId.izsiz).map((l) => l.action)).toEqual(
+      expect.arrayContaining(['user.suspend', 'user.activate', 'user.delete']),
+    );
+    expect(mine.find((l) => l.action === 'listing.remove')?.metadata).toMatchObject({ owner: { id: userId.izsiz, name: 'Silinmiş üye' }, listing: { title: 'Lamba' } });
+    expect((await admin.get(`/admin/audit?q=${encodeURIComponent(testEmail('izsiz'))}`)).body.total).toBe(0);
+  });
+
+  it('12 · bildirim e-postası: yalnız e-postayla istenen her fiyat düşüşü gider; sitede okunan mesaja gitmez; tercih değişince satır görünür', async () => {
+    const send = (type: 'PRICE_DROPPED' | 'NEW_MESSAGE', targetId: string) =>
+      prisma.$transaction((tx) => notify(tx, { userId: userId.haber, type, subject: 'Lamba', targetId }, null));
+    const mails = () => mailer.to(testEmail('haber')).filter((m) => m.text.includes('Lamba')).length;
+    const pc = browser();
+    await pc.login('haber');
+    await pc.patch('/my/notification-settings', { PRICE_DROPS: { inApp: false, email: true }, MESSAGES: { inApp: true, email: true } });
+    const listingId = randomUUID();
+    for (const expected of [1, 2]) {
+      await send('PRICE_DROPPED', listingId);
+      await app.get(NotificationMailer).sendDue();
+      expect(mails()).toBe(expected);
+    }
+    // Gönderilmeden sitede açıldı: aynı satır görünür olur
+    await send('PRICE_DROPPED', listingId);
+    await pc.patch('/my/notification-settings', { PRICE_DROPS: { inApp: true, email: true } });
+    await send('PRICE_DROPPED', listingId);
+    expect((await pc.get('/my/notifications/unread')).body.count).toBe(1);
+    await app.get(NotificationMailer).sendDue();
+    expect(mails()).toBe(3);
+
+    const conversationId = randomUUID();
+    await send('NEW_MESSAGE', conversationId);
+    await prisma.notification.updateMany({ where: { userId: userId.haber, type: 'NEW_MESSAGE' }, data: { readAt: new Date() } });
+    await app.get(NotificationMailer).sendDue();
+    expect(mails()).toBe(3);
+  });
+
+  /** Şifremi Unuttum: e-postadaki bağlantıyla yeni şifre */
+  async function resetPassword(who: string, password: string) {
+    await browser().post('/auth/forgot-password', { email: testEmail(who) });
+    await app.get(PasswordResetService).whenIdle();
+    const mail = mailer.to(testEmail(who)).filter((m) => m.text.includes('/yeni-sifre#')).at(-1)!;
+    const token = /yeni-sifre#([A-Za-z0-9_-]+)/.exec(mail.text)![1];
+    expect((await browser().post('/auth/reset-password', { token, password, passwordConfirm: password })).status).toBeLessThan(300);
+    await app.get(PasswordResetService).whenIdle();
+  }
 });

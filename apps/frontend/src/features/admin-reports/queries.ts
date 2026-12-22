@@ -8,6 +8,7 @@ import {
   type ReportTarget,
 } from '@sepotto/shared'
 import { api } from '@/lib/api'
+import { withReauth } from '@/features/admin/reauth'
 import { INBOX_KEY } from '@/features/admin/inbox'
 import { refreshPublicListings } from '@/features/search/queries'
 
@@ -56,10 +57,13 @@ export function useReportDecision(c: ReportCaseDetail) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: ({ decision, reason }: { decision: ReportDecision; reason: string }) =>
-      api<ReportCaseDetail>(`/admin/reports/${REPORT_TARGET_SLUGS[c.type]}/${c.targetId}/decision${personQuery(c.type, c.person.id)}`, {
-        method: 'POST',
-        body: { decision, reason, upTo: c.upTo, version: c.version },
-      }),
+      // Hesabı askıya almak şifre ister (karar #93)
+      withReauth(() =>
+        api<ReportCaseDetail>(`/admin/reports/${REPORT_TARGET_SLUGS[c.type]}/${c.targetId}/decision${personQuery(c.type, c.person.id)}`, {
+          method: 'POST',
+          body: { decision, reason, upTo: c.upTo, version: c.version },
+        }),
+      ),
     onSuccess: (detail, { decision }) => {
       qc.setQueryData(detailKey(c.type, c.targetId, c.person.id), detail)
       void qc.invalidateQueries({ queryKey: [...KEY, 'list'] })

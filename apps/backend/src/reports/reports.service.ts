@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   LISTING_TRANSITIONS,
+  checkUserAction,
   REPORT_AUDIT_ACTIONS,
   REPORT_CASES_PAGE_SIZE,
   REPORT_DAILY_LIMIT,
@@ -27,6 +28,7 @@ import { ApiException } from '../common/api-exception.js';
 import { escapeLike, searchTerms } from '../common/like.js';
 import { dayEnd, dayStart } from '../common/istanbul-day.js';
 import type { AuthUser } from '../auth/decorators.js';
+import { requireRecentAuth } from '../auth/roles.guard.js';
 import { AdminUsersService } from '../admin-users/admin-users.service.js';
 import { ModerationService } from '../moderation/moderation.service.js';
 import { ReviewsService } from '../reviews/reviews.service.js';
@@ -435,7 +437,7 @@ export class ReportsService {
     else if (type === 'CONVERSATION' && viewer.role !== 'ADMIN') actionBlock = 'ROLE';
     else if (type === 'LISTING' && !LISTING_TRANSITIONS.REMOVE.from.includes(listing.status)) actionBlock = 'STATE';
     else if (type === 'REVIEW' && review!.status !== 'PUBLISHED') actionBlock = 'STATE';
-    else if (type === 'CONVERSATION' && (person.status !== 'ACTIVE' || person.role === 'ADMIN')) actionBlock = 'STATE';
+    else if (type === 'CONVERSATION' && checkUserAction('SUSPEND', person, viewer.id) !== null) actionBlock = 'STATE';
 
     return {
       type,
@@ -562,6 +564,7 @@ export class ReportsService {
           if (viewer.role !== 'ADMIN') {
             throw new ApiException(403, 'FORBIDDEN_ACTION', 'Hesabı yalnız Sistem Yöneticisi askıya alabilir');
           }
+          requireRecentAuth(viewer); // askı hangi ekrandan yapılırsa yapılsın şifre ister (karar #93)
           await this.users.decideTx(tx, viewer, personId, 'SUSPEND', input.reason);
         }
       }

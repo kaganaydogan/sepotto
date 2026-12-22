@@ -282,6 +282,10 @@ describe('Karar #92 · Yönetim › Siparişler ve iade itirazı (e2e)', () => {
     expect(sale?.cancel).toMatchObject({ by: 'PLATFORM', note: CANCEL.note });
     expect(await notices('alici', 'ORDER_CANCELLED_BY_SEPOTTO')).toBe(1);
     expect(await notices('satici', 'SALE_CANCELLED_BY_SEPOTTO')).toBe(1);
+    // Satıcıya sipariş e-postasını sipariş işlemi gönderdi: geçmişte "gitti" görünür
+    const received = (await adminView(o.number)).packages[0]!.notices.find((n) => n.type === 'ORDER_RECEIVED');
+    expect(received).toMatchObject({ emailPending: true });
+    expect(received?.emailedAt).not.toBeNull();
     const log = await prisma.auditLog.findFirstOrThrow({ where: { actorId: userId.yonetici, action: 'order.cancel' }, orderBy: { createdAt: 'desc' } });
     expect(log).toMatchObject({ targetType: 'order', reason: CANCEL.note, metadata: { number: o.number, packageId: o.id, reason: 'SELLER_UNRESPONSIVE' } });
 

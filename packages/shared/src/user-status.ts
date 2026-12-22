@@ -9,17 +9,19 @@ export const USER_ACTIONS = ['APPROVE', 'REJECT', 'SUSPEND', 'ACTIVATE'] as cons
 export type UserAction = (typeof USER_ACTIONS)[number];
 
 interface UserTransition {
-  from: UserStatus;
+  from: readonly UserStatus[];
   to: UserStatus;
   /** Gerekçe zorunlu mu? (ret ve askı: evet · etkinleştirme: isteğe bağlı · onay: alınmaz) */
   reason: 'required' | 'optional' | 'none';
 }
 
 export const USER_TRANSITIONS: Record<UserAction, UserTransition> = {
-  APPROVE: { from: 'PENDING', to: 'ACTIVE', reason: 'none' },
-  REJECT: { from: 'PENDING', to: 'REJECTED', reason: 'required' },
-  SUSPEND: { from: 'ACTIVE', to: 'SUSPENDED', reason: 'required' },
-  ACTIVATE: { from: 'SUSPENDED', to: 'ACTIVE', reason: 'optional' },
+  APPROVE: { from: ['PENDING'], to: 'ACTIVE', reason: 'none' },
+  REJECT: { from: ['PENDING'], to: 'REJECTED', reason: 'required' },
+  // Dondurulmuş hesap da: üye hesabını dondurarak askıdan kaçamaz
+  SUSPEND: { from: ['ACTIVE', 'FROZEN'], to: 'SUSPENDED', reason: 'required' },
+  // Askıdan önce dondurulmuşsa yeniden Donduruldu olur (`activatedStatus`)
+  ACTIVATE: { from: ['SUSPENDED'], to: 'ACTIVE', reason: 'optional' },
 };
 
 export const USER_ACTION_LABELS: Record<UserAction, string> = {
@@ -63,10 +65,13 @@ export function checkUserAction(
   actorId: string,
 ): UserActionBlock | null {
   if (target.id === actorId) return 'SELF';
-  if (USER_TRANSITIONS[action].from !== target.status) return 'INVALID_STATE';
+  if (!USER_TRANSITIONS[action].from.includes(target.status)) return 'INVALID_STATE';
   if (action === 'SUSPEND' && target.role === 'ADMIN') return 'PROTECTED';
   return null;
 }
+
+/** Askısı kalkan hesabın durumu: üye askıdan önce dondurduysa donuk kalır (ilanları kendiliğinden yayına girmez, silme talebi sürer). */
+export const activatedStatus = (frozenAt: Date | null): UserStatus => (frozenAt ? 'FROZEN' : 'ACTIVE');
 
 /** Hedef hesap için şu an yapılabilecek işlemler (detay ekranındaki düğmeler). */
 export function availableUserActions(

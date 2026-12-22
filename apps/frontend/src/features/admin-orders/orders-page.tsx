@@ -6,6 +6,7 @@ import {
   ADMIN_ORDER_ATTENTION,
   ADMIN_ORDER_SORTS,
   ADMIN_ORDER_STAGES,
+  defaultOrderSort,
   istanbulDay,
   type AdminOrderAttention,
   type AdminOrderSort,
@@ -181,8 +182,8 @@ export function AdminOrdersPage() {
           <div className="flex flex-wrap items-center gap-2">
             <DateRange from={from} to={to} onChange={(f, t) => setParams(hrefWith({ bas: f, bit: t }))} />
             <SortSelect
-              value={sirala ?? (dikkat === 'gecikme' ? 'gecikme' : 'yeni')}
-              onChange={(v) => setParams(hrefWith({ sirala: v === 'yeni' ? null : v }))}
+              value={sirala ?? defaultOrderSort(dikkat)}
+              onChange={(v) => setParams(hrefWith({ sirala: v === defaultOrderSort(dikkat) ? null : v }))}
             />
           </div>
         </div>

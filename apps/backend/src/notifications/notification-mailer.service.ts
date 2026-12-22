@@ -51,7 +51,9 @@ interface DueRow {
 /**
  * Karar #91 · Bildirim e-postaları. Bildirim satırı olayın işleminde "e-postası gidecek" diye yazılır (tercih o anki hâliyle); bu iş
  * dakikada bir işlenmiş (commit edilmiş) satırları alır, önce "gitti" diye işaretler (en çok bir kez), sonra gönderir. Kuyruk yok
- * (sipariş taramasındaki gibi sunucu içinde zamanlayıcı). Etkin olmayan hesaba gitmez.
+ * (sipariş taramasındaki gibi sunucu içinde zamanlayıcı). Etkin olmayan hesaba gitmez; bu arada sitede okunan bildirimin e-postası da
+ * gitmez. Yalnız e-postayla istenen fiyat düşüşü sitede hiç okunamaz: gönderilince okundu sayılır ki sonraki düşüş yeni e-posta olsun
+ * (mesajda konuşma açılınca okunur).
  */
 @Injectable()
 export class NotificationMailer implements OnModuleInit, OnModuleDestroy {
@@ -83,11 +85,12 @@ export class NotificationMailer implements OnModuleInit, OnModuleDestroy {
 
   private async run(now: Date): Promise<number> {
     const rows = await this.prisma.$queryRaw<DueRow[]>`
-      UPDATE "Notification" n SET "emailedAt" = ${now}
+      UPDATE "Notification" n SET "emailedAt" = ${now},
+        "readAt" = CASE WHEN n."silent" AND n."type" = 'PRICE_DROPPED' THEN ${now} ELSE n."readAt" END
       FROM "User" u
       WHERE u."id" = n."userId" AND n."id" IN (
         SELECT "id" FROM "Notification"
-        WHERE "emailPending" AND "emailedAt" IS NULL AND "createdAt" > ${new Date(now.getTime() - MAX_AGE_MS)}
+        WHERE "emailPending" AND "emailedAt" IS NULL AND "readAt" IS NULL AND "createdAt" > ${new Date(now.getTime() - MAX_AGE_MS)}
         ORDER BY "createdAt" LIMIT ${BATCH} FOR UPDATE SKIP LOCKED)
       RETURNING n."type"::text AS type, n."subject", u."email", u."firstName", u."status"::text AS status`;
     let sent = 0;

@@ -121,7 +121,7 @@ export const accountMail = {
       '',
       `Talebiniz ${longDate(at)} tarihinde alındı ve hesabınız donduruldu. Hesabınız en geç ${longDate(due)} tarihinde silinir.`,
       '',
-      'Vazgeçerseniz o güne kadar giriş yapıp "Vazgeç, hesabımı aç"a basmanız yeterli.',
+      'Hesabınız silinene kadar vazgeçebilirsiniz: giriş yapıp "Vazgeç, hesabımı aç"a basmanız yeterli.',
       ...SIGN,
     ].join('\n'),
   }),
@@ -139,7 +139,7 @@ export const accountMail = {
     ].join('\n'),
   }),
 
-  deletionRejected: (to: string, firstName: string, reason: string): Mail => ({
+  deletionRejected: (to: string, firstName: string, reason: string, reopened: boolean): Mail => ({
     to,
     subject: 'Hesap silme talebiniz',
     text: [
@@ -148,7 +148,7 @@ export const accountMail = {
       'Hesap silme talebiniz şu nedenle şimdilik uygulanamadı:',
       reason,
       '',
-      'Hesabınız yeniden açıldı. Sorunuz varsa bize yazın: destek.sepotto@gmail.com',
+      `${reopened ? 'Hesabınız yeniden açıldı. ' : ''}Sorunuz varsa bize yazın: destek.sepotto@gmail.com`,
       ...SIGN,
     ].join('\n'),
   }),

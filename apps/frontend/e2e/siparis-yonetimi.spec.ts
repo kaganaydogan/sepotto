@@ -175,6 +175,12 @@ test.describe('iade itirazı', () => {
     const admin = await browser.newContext({ baseURL, storageState: sessionFile('admin') })
     const adminPage = await admin.newPage()
     await adminPage.goto('/yonetim/siparisler?dikkat=itiraz')
+    // Sıralama kutusu listenin gerçek sırasını söyler; öteki seçenek de seçili kalır
+    const sort = adminPage.getByLabel('Sırala')
+    await expect(sort).toHaveValue('eski')
+    await sort.selectOption('yeni')
+    await expect(adminPage).toHaveURL(/sirala=yeni/)
+    await expect(sort).toHaveValue('yeni')
     await adminPage.getByRole('link', { name: number, exact: true }).first().click()
     await adminPage.getByRole('button', { name: 'İtirazı karara bağla' }).click()
     const decide = adminPage.getByRole('dialog', { name: 'İtirazı karara bağla' })

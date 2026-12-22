@@ -94,7 +94,7 @@ describe('Karar #84 · Adres ve sipariş (e2e)', () => {
     prisma = app.get(PrismaService);
     orders = app.get(OrdersService);
     const passwordHash = await hashPassword(PASSWORD);
-    for (const name of ['satici', 'satici2', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8', 'a9', 'yaris1', 'yaris2', 'baska']) {
+    for (const name of ['satici', 'satici2', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8', 'a9', 'yaris1', 'yaris2', 'baska', 'd1', 'd5', 'd6']) {
       const u = await prisma.user.create({
         data: { email: testEmail(name), passwordHash, firstName: 'Test', lastName: name, role: 'MEMBER', status: 'ACTIVE' },
         select: { id: true },
@@ -434,5 +434,37 @@ describe('Karar #84 · Adres ve sipariş (e2e)', () => {
     expect((await as('a9').post('/api/v1/my/orders', seenTwo).expect(409)).body.code).toBe('ORDER_TOTAL_CHANGED');
     // Güncel anahtarla sipariş verilir
     await as('a9').post('/api/v1/my/orders', await orderBody('a9', a.id, 1000)).expect(201);
+  });
+
+  it('11. sipariş yazılırken satıcı hesabını donduramaz: dondurma bekler ve yeni paketi görür', async () => {
+    const a = await addAddress('baska', { isDefault: true });
+    await addToCart('baska', (await listing({ ownerId: userId.d1 })).number);
+    const body = await orderBody('baska', a.id, 100);
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    let placing!: Promise<{ status: number }>;
+    let freezing!: Promise<{ status: number; body: { code?: string } }>;
+    // Paket yazımı bekletilir: sipariş satıcıyı "etkin" okumuş, paketi henüz yazmamışken dondurma gelir (okumalar beklemez)
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`LOCK TABLE "OrderPackage" IN SHARE MODE`;
+      placing = as('baska').post('/api/v1/my/orders', body).then((r) => r);
+      await wait(700);
+      freezing = as('d1').post('/api/v1/my/account/freeze', { password: PASSWORD }).then((r) => r);
+      await wait(1000);
+    });
+    expect((await placing).status).toBe(201);
+    const frozen = await freezing;
+    expect([frozen.status, frozen.body.code]).toEqual([409, 'OPEN_ORDERS']);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: userId.d1 }, select: { status: true } })).status).toBe('ACTIVE');
+  });
+
+  it('12. iki üye aynı anda birbirinden alırken sipariş kilitlenmez', async () => {
+    const [a5, a6] = [await addAddress('d5'), await addAddress('d6')];
+    for (let i = 0; i < 3; i++) {
+      await addToCart('d5', (await listing({ ownerId: userId.d6 })).number);
+      await addToCart('d6', (await listing({ ownerId: userId.d5 })).number);
+      const bodies = [await orderBody('d5', a5.id, 100), await orderBody('d6', a6.id, 100)];
+      const res = await Promise.all([as('d5').post('/api/v1/my/orders', bodies[0]), as('d6').post('/api/v1/my/orders', bodies[1])]);
+      expect(res.map((r) => r.status)).toEqual([201, 201]);
+    }
   });
 });

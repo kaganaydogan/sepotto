@@ -8,6 +8,7 @@ import {
   USER_STATUS_LABELS,
   USER_STATUSES,
   USER_TRANSITIONS,
+  activatedStatus,
   checkUserAction,
   type AdminUserDetail,
   type AdminUserListQuery,
@@ -39,6 +40,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** İşlem geçmişinde kullanıcı işlemlerinin hedef türü (AuditLog.targetType). */
 const AUDIT_TARGET = 'user';
+
+/** Açık silme talebi bu durumlarda karara bağlanır (dondurulmuş hesap sonradan askıya alınmış olabilir) */
+const DELETABLE: UserStatus[] = ['FROZEN', 'SUSPENDED'];
 
 /** Detay ekranında gösterilen son işlem sayısı. Tamamı "İşlem geçmişi" ekranında. */
 const DETAIL_HISTORY_LIMIT = 50;
@@ -93,10 +97,12 @@ export class AdminUsersService {
   }
 
   /**
-   * Karar #91 · Silme talebini uygula. Tek işlemde, hesap satırı kilitlenerek: hesap DONDURULMUŞ ve açık talebi var, kendi hesabı ve yetkili
+   * Karar #91 · Silme talebini uygula. Tek işlemde, hesap satırı kilitlenerek: hesap DONDURULMUŞ (ya da sonradan askıya
+   * alınmış) ve açık talebi var, kendi hesabı ve yetkili
    * hesabı değil, süren sipariş / iade yok. Kişisel veriler silinir (ad, e-posta, telefon, adresler, favoriler, sepet, oturumlar, bağlantılar,
    * tercihler, hareketler, bildirimler, engeller); satır DELETED olarak sipariş kayıtları için kalır (yasal saklama). İlanlar, değerlendirmeler ve
-   * sorular "sahibi etkin" kuralıyla zaten görünmez. İşlem geçmişine yazılır; kişinin adı geçmişe de yazılmaz.
+   * sorular "sahibi etkin" kuralıyla zaten görünmez. İşlem geçmişine yazılır; kişinin adı ve e-postası geçmişin
+   * eski kayıtlarından da silinir.
    */
   async applyDeletion(actor: AuthUser, id: string): Promise<AdminUserDetail> {
     if (id === actor.id) throw new ApiException(403, 'SELF_ACTION', 'Kendi hesabınızda bu işlemi yapamazsınız');
@@ -106,7 +112,7 @@ export class AdminUsersService {
         SELECT email, "firstName", status::text AS status, role::text AS role FROM "User" WHERE id = ${id}::uuid FOR UPDATE`;
       if (!u) throw userNotFound();
       const request = await tx.accountRequest.findFirst({ where: { userId: id, type: 'DELETE', status: 'OPEN' }, select: { id: true } });
-      if (u.status !== 'FROZEN' || !request) throw stateConflict(u.status as UserStatus);
+      if (!DELETABLE.includes(u.status as UserStatus) || !request) throw stateConflict(u.status as UserStatus);
       if (u.role !== 'MEMBER') throw new ApiException(403, 'PROTECTED_ACCOUNT', 'Yetkili hesap silinemez. Önce rolünün değiştirilmesi gerekir.');
       if ((await tx.orderPackage.count({ where: openPackagesOf(id) })) > 0) {
         throw new ApiException(409, 'OPEN_ORDERS', 'Hesabın süren siparişi ya da iadesi var. Tamamlanınca uygulayın.');
@@ -132,8 +138,9 @@ export class AdminUsersService {
       }
       await tx.block.deleteMany({ where: { OR: [{ blockerId: id }, { blockedId: id }] } });
       await tx.accountRequest.update({ where: { id: request.id }, data: { status: 'DONE', resolvedById: actor.id, resolvedAt: now }, select: { id: true } });
+      await this.anonymizeAudit(tx, id, maskEmail(u.email));
       const metadata: UserAuditMetadata = {
-        fromStatus: 'FROZEN',
+        fromStatus: u.status as UserStatus,
         toStatus: 'DELETED',
         actor: { name: `${actor.firstName} ${actor.lastName}`, email: actor.email },
         target: { name: 'Silinmiş üye', email: maskEmail(u.email) },
@@ -147,27 +154,52 @@ export class AdminUsersService {
     return this.detail(id);
   }
 
-  /** Silme talebini gerekçeyle reddet: talep kapanır, hesap yeniden açılır, üyeye gerekçe e-postayla gider */
+  /**
+   * Silinen üyenin adı ve e-postası işlem geçmişinde de kalmaz: ona yapılan işlemler, ilanları, değerlendirmeleri ve hakkındaki şikâyet
+   * kararları. Kaydın kendisi (ne yapıldı, kim yaptı, gerekçe, zaman) durur. Kayıtlar değiştirilemez olduğundan bakım izni yalnız bu
+   * iki güncelleme için, yalnız bu işlemde açılır ve hemen kapatılır.
+   */
+  private async anonymizeAudit(tx: Prisma.TransactionClient, id: string, maskedEmail: string): Promise<void> {
+    const who = JSON.stringify({ name: 'Silinmiş üye', email: maskedEmail });
+    await tx.$queryRaw`SELECT set_config('sepotto.audit_maintenance', 'on', true)`;
+    await tx.$executeRaw`
+      UPDATE "AuditLog" SET "metadata" = "metadata"
+        || CASE WHEN "targetType" = ${AUDIT_TARGET} AND "targetId" = ${id} AND "metadata" ? 'target'
+             THEN jsonb_build_object('target', ("metadata"->'target') || ${who}::jsonb) ELSE '{}'::jsonb END
+        || CASE WHEN "metadata"->'person'->>'id' = ${id} THEN jsonb_build_object('person', ("metadata"->'person') || ${who}::jsonb) ELSE '{}'::jsonb END
+        || CASE WHEN "metadata"->'owner'->>'id' = ${id} THEN jsonb_build_object('owner', ("metadata"->'owner') || ${who}::jsonb) ELSE '{}'::jsonb END
+      WHERE ("targetType" = ${AUDIT_TARGET} AND "targetId" = ${id}) OR "metadata"->'person'->>'id' = ${id} OR "metadata"->'owner'->>'id' = ${id}`;
+    await tx.$executeRaw`
+      UPDATE "AuditLog" SET "metadata" = "metadata" || '{"author":"Silinmiş üye"}'::jsonb
+      WHERE "action" = 'review.remove' AND "targetId" IN (SELECT "id"::text FROM "Review" WHERE "authorId" = ${id}::uuid)`;
+    await tx.$queryRaw`SELECT set_config('sepotto.audit_maintenance', 'off', true)`;
+  }
+
+  /**
+   * Silme talebini gerekçeyle reddet: talep kapanır, hesap yeniden açılır, üyeye gerekçe e-postayla gider. Hesap bu arada askıya
+   * alındıysa askı sürer; askı kalkınca hesap açık olur.
+   */
   async rejectDeletion(actor: AuthUser, id: string, reason: string): Promise<AdminUserDetail> {
     const notice = await this.prisma.$transaction(async (tx) => {
       const [u] = await tx.$queryRaw<{ email: string; firstName: string; lastName: string; status: string }[]>`
         SELECT email, "firstName", "lastName", status::text AS status FROM "User" WHERE id = ${id}::uuid FOR UPDATE`;
       if (!u) throw userNotFound();
       const request = await tx.accountRequest.findFirst({ where: { userId: id, type: 'DELETE', status: 'OPEN' }, select: { id: true } });
-      if (u.status !== 'FROZEN' || !request) throw stateConflict(u.status as UserStatus);
+      if (!DELETABLE.includes(u.status as UserStatus) || !request) throw stateConflict(u.status as UserStatus);
+      const next: UserStatus = u.status === 'SUSPENDED' ? 'SUSPENDED' : 'ACTIVE';
       const now = new Date();
       await tx.accountRequest.update({ where: { id: request.id }, data: { status: 'CANCELLED', note: reason, resolvedById: actor.id, resolvedAt: now }, select: { id: true } });
-      await tx.user.update({ where: { id }, data: { status: 'ACTIVE', frozenAt: null }, select: { id: true } });
+      await tx.user.update({ where: { id }, data: { status: next, frozenAt: null }, select: { id: true } });
       const metadata: UserAuditMetadata = {
-        fromStatus: 'FROZEN',
-        toStatus: 'ACTIVE',
+        fromStatus: u.status as UserStatus,
+        toStatus: next,
         actor: { name: `${actor.firstName} ${actor.lastName}`, email: actor.email },
         target: { name: `${u.firstName} ${u.lastName}`, email: u.email },
       };
       await tx.auditLog.create({
         data: { actorId: actor.id, action: 'user.deletion-reject', targetType: AUDIT_TARGET, targetId: id, reason, metadata: metadata as unknown as Prisma.InputJsonObject },
       });
-      return accountMail.deletionRejected(u.email, u.firstName, reason);
+      return accountMail.deletionRejected(u.email, u.firstName, reason, next === 'ACTIVE');
     });
     this.jobs.run(() => this.mailer.send(notice), 'Silme talebi ret e-postası gönderilemedi');
     return this.detail(id);
@@ -428,7 +460,7 @@ export class AdminUsersService {
     const transition = USER_TRANSITIONS[action];
     const target = await tx.user.findUnique({
       where: { id },
-      select: { id: true, email: true, firstName: true, lastName: true, role: true, status: true },
+      select: { id: true, email: true, firstName: true, lastName: true, role: true, status: true, frozenAt: true },
     });
     if (!target) throw userNotFound();
 
@@ -447,9 +479,10 @@ export class AdminUsersService {
 
     // Durum yalnız beklenen durumdaysa değişir (iyimser kilit). Bu arada başka bir yönetici
     // işlem yaptıysa count 0 olur → 409. Askıda rolün o arada ADMIN'e çevrilmesi de yakalanır.
+    const to = action === 'ACTIVATE' ? activatedStatus(target.frozenAt) : transition.to;
     const { count } = await tx.user.updateMany({
-      where: { id, status: transition.from, ...(action === 'SUSPEND' ? { role: { not: 'ADMIN' } } : {}) },
-      data: { status: transition.to, statusReason: transition.to === 'ACTIVE' ? null : (reason ?? null) },
+      where: { id, status: target.status, ...(action === 'SUSPEND' ? { role: { not: 'ADMIN' } } : {}) },
+      data: { status: to, statusReason: action === 'SUSPEND' || action === 'REJECT' ? (reason ?? null) : null },
     });
     if (count === 0) throw stateConflict();
 
@@ -459,8 +492,8 @@ export class AdminUsersService {
       action === 'SUSPEND' ? (await tx.session.deleteMany({ where: { userId: id } })).count : undefined;
 
     const metadata: UserAuditMetadata = {
-      fromStatus: transition.from,
-      toStatus: transition.to,
+      fromStatus: target.status,
+      toStatus: to,
       actor: { name: `${actor.firstName} ${actor.lastName}`, email: actor.email },
       target: { name: `${target.firstName} ${target.lastName}`, email: target.email },
       ...(sessionsClosed !== undefined && { sessionsClosed }),

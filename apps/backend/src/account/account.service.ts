@@ -41,7 +41,7 @@ import { openPackagesOf } from '../orders/open-packages.js';
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
-/** Aynı yeni adrese en çok bu sıklıkta bağlantı */
+/** Aynı yeni adrese en çok bu sıklıkta e-posta (vazgeçip yeniden istemek de süreyi sıfırlamaz) */
 const EMAIL_RESEND_COOLDOWN_MS = MINUTE;
 /** Tanınan cihaz bu kadar gün görülmezse unutulur */
 const KNOWN_DEVICE_KEEP_DAYS = 365;
@@ -114,8 +114,8 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
 
   /**
    * Şifre değiştir. Mevcut şifre giriş kilidiyle aynı sayaçla denetlenir (5 yanlış → 15 dakika). Yeni özet işlemden önce hesaplanır;
-   * işlemde özet hâlâ aynıysa yazılır (aynı anda iki değişiklikte ikincisi 409), bu oturum dışındaki oturumlar ve şifre yenileme
-   * bağlantıları silinir.
+   * işlemde özet hâlâ aynıysa yazılır (aynı anda iki değişiklikte ikincisi 409), bu oturum dışındaki oturumlar, şifre yenileme
+   * ve bekleyen e-posta değişikliği bağlantıları silinir.
    */
   async changePassword(user: AuthUser, input: ChangePasswordInput, userAgent: string | undefined): Promise<void> {
     const current = await this.checkPassword(user, input.currentPassword, 'currentPassword');
@@ -129,6 +129,8 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
       if (count === 0) throw stateChanged();
       const sessions = await tx.session.deleteMany({ where: { userId: user.id, id: { not: user.sessionId } } });
       await tx.passwordResetToken.deleteMany({ where: { userId: user.id } });
+      // Şifreyi bilen başka birinin başlattığı e-posta değişikliği de düşer (bağlantı oturumsuz açılır, hesabı alabilirdi)
+      await tx.emailChangeToken.deleteMany({ where: { userId: user.id, usedAt: null } });
       await recordEvent(tx, user.id, 'PASSWORD_CHANGED', device, sessions.count);
     });
     const mail = accountMail.passwordChanged(user.email, user.firstName, new Date(), device);
@@ -152,14 +154,11 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
   async resendEmailChange(user: AuthUser): Promise<void> {
     const pending = await this.pendingEmailChange(user.id);
     if (!pending) throw new ApiException(404, 'NO_PENDING_EMAIL', 'Bekleyen bir e-posta değişikliği yok');
-    if (Date.now() - pending.createdAt.getTime() < EMAIL_RESEND_COOLDOWN_MS) {
-      throw new ApiException(429, 'TOO_SOON', 'Bağlantı az önce gönderildi. Bir dakika sonra tekrar deneyin.');
-    }
     await this.issueEmailChange(user, pending.newEmail);
   }
 
   async cancelEmailChange(user: AuthUser): Promise<void> {
-    await this.prisma.emailChangeToken.deleteMany({ where: { userId: user.id, usedAt: null } });
+    await expireEmailChanges(this.prisma, user.id, new Date());
   }
 
   /**
@@ -531,11 +530,21 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  /**
+   * Bağlantıyı yazar ve gönderir. Hesap satırı kilitliyken aynı adrese son bir dakikada gönderilmiş mi bakılır: başkasının posta kutusu
+   * art arda isteklerle doldurulamaz. Eski bağlantılar silinmez, süresi bitirilir (süre denetimi onlara bakar); temizlik sonra siler.
+   */
   private async issueEmailChange(user: AuthUser, newEmail: string): Promise<void> {
     const token = newToken();
     const taken = (await this.prisma.user.count({ where: { email: newEmail } })) > 0;
     await this.prisma.$transaction(async (tx) => {
-      await tx.emailChangeToken.deleteMany({ where: { userId: user.id, usedAt: null } });
+      await tx.$queryRaw`SELECT 1 FROM "User" WHERE id = ${user.id}::uuid FOR UPDATE`;
+      const now = new Date();
+      const recent = await tx.emailChangeToken.count({
+        where: { userId: user.id, newEmail, createdAt: { gt: new Date(now.getTime() - EMAIL_RESEND_COOLDOWN_MS) } },
+      });
+      if (recent > 0) throw new ApiException(429, 'TOO_SOON', 'Bağlantı az önce gönderildi. Bir dakika sonra tekrar deneyin.');
+      await expireEmailChanges(tx, user.id, now);
       await tx.emailChangeToken.create({
         data: {
           userId: user.id,
@@ -553,6 +562,11 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
       : accountMail.confirmNewEmail(newEmail, user.firstName, webUrl(`/eposta-degistir#${token}`), EMAIL_CHANGE_TTL_HOURS);
     this.jobs.run(() => this.mailer.send(mail), 'E-posta değişikliği bağlantısı gönderilemedi');
   }
+}
+
+/** Kullanılmamış bağlantılar geçersiz olur; satır, gönderim sıklığı denetimi için bir gün daha durur */
+function expireEmailChanges(db: Pick<Tx, 'emailChangeToken'>, userId: string, now: Date) {
+  return db.emailChangeToken.updateMany({ where: { userId, usedAt: null, expiresAt: { gt: now } }, data: { expiresAt: now } });
 }
 
 const emailLinkInvalid = () => new ApiException(400, 'EMAIL_LINK_INVALID', 'Bu bağlantı geçerli değil. Yalnız en son istediğiniz bağlantı geçerlidir.');

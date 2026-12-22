@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import {
   ADMIN_ORDERS_PAGE_SIZE,
   ADMIN_ORDER_STAGES,
+  defaultOrderSort,
   autoCancelDay,
   autoDisputeDecideDay,
   foldForSearch,
@@ -118,7 +119,7 @@ export class AdminOrdersService {
       AND: [...where, { status: { in: [...ADMIN_ORDER_STAGES[st]] } }],
     });
     const filter = query.asama ? stageWhere(query.asama) : base;
-    const sort = query.sirala ?? (query.dikkat === 'gecikme' ? 'gecikme' : query.dikkat === 'itiraz' ? 'eski' : 'yeni');
+    const sort = query.sirala ?? defaultOrderSort(query.dikkat);
     const orderBy: Prisma.OrderPackageOrderByWithRelationInput[] =
       sort === 'gecikme'
         ? [{ shipBy: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }]

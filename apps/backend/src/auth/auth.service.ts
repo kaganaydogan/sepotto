@@ -252,7 +252,7 @@ export class AuthService {
     });
     if (request) {
       const due = new Date(request.createdAt.getTime() + ACCOUNT_DELETION_DAYS * 24 * 60 * 60 * 1000);
-      return new ApiException(403, 'ACCOUNT_DELETION_PENDING', `Hesabınız ${longDate(due)} tarihinde silinecek. O güne kadar vazgeçebilirsiniz.`);
+      return new ApiException(403, 'ACCOUNT_DELETION_PENDING', `Hesabınız en geç ${longDate(due)} tarihinde silinecek. Silinene kadar vazgeçebilirsiniz.`);
     }
     return new ApiException(403, 'ACCOUNT_FROZEN', 'Hesabınız dondurulmuş. Açtığınızda ilanlarınız yeniden yayına girer.');
   }

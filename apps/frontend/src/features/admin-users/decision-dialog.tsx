@@ -139,12 +139,12 @@ function DecisionForm({
   const submit = form.handleSubmit(async ({ reason }) => {
     setNotice(null)
     try {
-      await decision.mutateAsync({
+      const updated = await decision.mutateAsync({
         action,
         reason: reasonRule === 'none' ? undefined : reason,
         cancelOpenSales: openSales > 0 && cancelOpenSales,
       })
-      toast.success(copy.success)
+      toast.success(updated.status === 'FROZEN' ? 'Askı kaldırıldı. Hesap, üyenin dondurduğu hâliyle duruyor.' : copy.success)
       onClose()
     } catch (error) {
       if (error instanceof ReauthCancelled) return

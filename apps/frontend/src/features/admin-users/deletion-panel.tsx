@@ -78,7 +78,7 @@ function DecisionDialog({ user, kind, onClose }: { user: AdminUserDetail; kind: 
       { apply: kind === 'apply', reason: reason.trim() },
       {
         onSuccess: () => {
-          toast.success(kind === 'apply' ? 'Hesap silindi' : 'Talep reddedildi, hesap açıldı')
+          toast.success(kind === 'apply' ? 'Hesap silindi' : user.status === 'SUSPENDED' ? 'Talep reddedildi' : 'Talep reddedildi, hesap açıldı')
           close()
         },
         onError: (e) => !(e instanceof ReauthCancelled) && setError(e instanceof ApiRequestError ? e.message : 'İşlem yapılamadı'),

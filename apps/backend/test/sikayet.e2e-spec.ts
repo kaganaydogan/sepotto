@@ -418,6 +418,10 @@ describe('Karar #89 · Şikâyetler (e2e)', () => {
 
     const a = await detail('yonetici', 'mesaj', conv, userId.satici);
     expect(a.actionBlock).toBeNull();
+    // Askı bu ekrandan da şifre ister (karar #93)
+    expect((await decide('yonetici', 'mesaj', conv, a, 'ACTION', 'Site dışında ödeme istedi.').expect(403)).body.code).toBe('REAUTH_REQUIRED');
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: userId.satici } })).status).toBe('ACTIVE');
+    await as('yonetici').post('/api/v1/my/account/confirm-password').send({ password: PASSWORD }).expect(200);
     await decide('yonetici', 'mesaj', conv, a, 'ACTION', 'Site dışında ödeme istedi.').expect(200);
     expect((await prisma.user.findUniqueOrThrow({ where: { id: userId.satici } })).status).toBe('SUSPENDED');
     expect(await prisma.report.count({ where: { conversationId: conv, status: 'ACTIONED' } })).toBe(1);

@@ -99,7 +99,7 @@ export function DataPage() {
           <Row
             className={cn(staff && 'opacity-55')}
             label="Hesabı sil"
-            value={`${ACCOUNT_DELETION_DAYS} gün içinde silinir; bu sürede vazgeçebilirsiniz`}
+            value={`En geç ${ACCOUNT_DELETION_DAYS} gün içinde silinir; silinene kadar vazgeçebilirsiniz`}
             action={
               <button type="button" className={LINK_RED} disabled={staff} onClick={() => setDialog('delete')}>
                 Sil
@@ -231,8 +231,8 @@ function ConfirmForm({
         ) : (
           <>
             <p>
-              Hesabınız hemen dondurulur ve <b className="font-semibold text-foreground">{dateShort(due, true)}</b> tarihine kadar silinir.
-              O güne kadar giriş yapıp vazgeçebilirsiniz.
+              Hesabınız hemen dondurulur ve en geç <b className="font-semibold text-foreground">{dateShort(due, true)}</b> tarihinde silinir.
+              Silinene kadar giriş yapıp vazgeçebilirsiniz.
             </p>
             <p>
               Silindikten sonra adınız, e-postanız, telefonunuz, adresleriniz ve favorileriniz geri getirilemez. Sipariş ve fatura kayıtları
