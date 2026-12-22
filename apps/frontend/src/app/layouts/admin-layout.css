@@ -9,7 +9,7 @@
   --sidebar-accent: var(--admin-hover);
   background: var(--background);
 }
-/* Karar #93: içerik alanı beyaz (sitenin zemini), yan menü hafif gri ve ince çizgiyle ayrılır */
+/* Karar #93: içerik alanı beyaz (sitenin zemini), yan menü açık nane (karar #97; koyu temada nötr gri) ve ince çizgiyle ayrılır */
 .admin-side {
   border-right: 1px solid var(--border);
 }
@@ -115,6 +115,38 @@ body:has(.admin-shell) {
     & .admin-foot > * {
       justify-content: center;
       padding-inline: 0;
+    }
+  }
+}
+
+/*
+ * Kaydırma çubukları: panelde ince, oksuz ve temanın renginde (tarayıcının kalın gri çubuğu yerine). Renk miras alınır: sayfa,
+ * inceleme sütunları ve pencereler aynı görünür. Yalnız yönetim açıkken; sitenin çubuğu değişmez.
+ */
+html:has(.admin-shell) {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklch, var(--muted-foreground) 60%, transparent) transparent;
+}
+.admin-nav {
+  scrollbar-width: thin;
+}
+/* Kısa ekranda (küçük dizüstü) yan menü sıkışır: bütün bölümler kaydırmadan görünür. Daha da kısaysa ince çubukla kayar. */
+@media (min-width: 64rem) and (max-height: 44rem) {
+  .admin-side {
+    & .admin-nav {
+      padding-block: 0.5rem;
+    }
+    & .admin-nav > div + div {
+      margin-block-start: 0.625rem;
+    }
+    & [data-group-label] {
+      padding-block-end: 0;
+    }
+    & .admin-nav-link {
+      height: 2rem;
+    }
+    & .admin-foot {
+      padding-block: 0.5rem;
     }
   }
 }

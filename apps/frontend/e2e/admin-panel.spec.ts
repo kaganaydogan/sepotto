@@ -171,6 +171,19 @@ test.describe('yönetici', () => {
     await expect(page.getByRole('button', { name: 'Menüyü daralt' })).toHaveAttribute('aria-expanded', 'true')
   })
 
+  test('yan menü kısa dizüstü ekranında kaydırmadan sığar (bütün bölümler görünür)', async ({ page }) => {
+    for (const size of [
+      { width: 1366, height: 657 },
+      { width: 1280, height: 640 },
+    ]) {
+      await page.setViewportSize(size)
+      await page.goto('/yonetim')
+      const nav = page.locator('#yonetim-menu nav')
+      await expect(nav.getByRole('link', { name: 'Ayarlar' })).toBeInViewport({ ratio: 1 })
+      expect(await nav.evaluate((el) => el.scrollHeight - el.clientHeight), `${size.width}x${size.height}`).toBeLessThanOrEqual(0)
+    }
+  })
+
   test('koyu tema yalnız yönetimde: hesap menüsünden seçilir, siteye dönünce site açık kalır, yönetime dönünce yine koyu', async ({
     page,
   }) => {
@@ -202,7 +215,58 @@ test.describe('yönetici', () => {
     await expect(html).toHaveClass(/\bdark\b/)
   })
 
-  test('yönetim görünümü yalnız yönetimde (karar #80, #93): beyaz içerik, gri yan menü, seçili öğe kayan hap, odak halkası görünür; site renkleri değişmez', async ({
+  test('tema geçişi tek harekettir: öğeler ayrı ayrı canlanmaz, art arda basınca son seçim kalır; "hareketi azalt"ta da yumuşak geçer', async ({
+    page,
+  }) => {
+    await page.goto('/yonetim')
+    const html = page.locator('html')
+    const theme = page.getByRole('banner').getByRole('button', { name: /temaya geç$/ })
+    await expect(theme).toBeVisible()
+    await page.evaluate(() => {
+      const w = window as unknown as { gecis: number; renk: number }
+      w.gecis = 0
+      w.renk = 0
+      const start = document.startViewTransition.bind(document)
+      document.startViewTransition = ((cb: () => void) => {
+        w.gecis++
+        return start(cb)
+      }) as typeof document.startViewTransition
+      document.addEventListener('transitionrun', (ev) => {
+        if (document.documentElement.classList.contains('admin-theme-switching') && ev.propertyName.includes('color')) w.renk++
+      })
+    })
+    const counts = () =>
+      page.evaluate(() => {
+        const w = window as unknown as { gecis: number; renk: number }
+        return { gecis: w.gecis, renk: w.renk }
+      })
+
+    await theme.click()
+    await expect(html).toHaveClass(/\bdark\b/)
+    await expect(html).not.toHaveClass(/admin-theme-switching/)
+    // İmlecin altındaki düğmenin kendi hover geçişi sayılabilir; sayfanın öğeleri (yüzlerce) canlanmaz
+    const first = await counts()
+    expect(first.gecis).toBe(1)
+    expect(first.renk).toBeLessThan(10)
+
+    // Art arda üç kez: koyu → açık → koyu → açık; işaret sınıfı kalmaz
+    await theme.evaluate(async (b: HTMLElement) => {
+      for (let i = 0; i < 3; i++) {
+        b.click()
+        await new Promise((r) => setTimeout(r, 60))
+      }
+    })
+    await expect(html).not.toHaveClass(/admin-theme-switching/)
+    await expect(html).not.toHaveClass(/\bdark\b/)
+
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    const before = (await counts()).gecis
+    await theme.click()
+    await expect(html).toHaveClass(/\bdark\b/)
+    expect((await counts()).gecis).toBe(before + 1)
+  })
+
+  test('yönetim görünümü yalnız yönetimde (karar #80, #93): beyaz içerik, açık nane yan menü, seçili öğe kayan hap, odak halkası görünür; site renkleri değişmez', async ({
     page,
   }) => {
     const bg = (sel: string) =>
@@ -224,7 +288,7 @@ test.describe('yönetici', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'İlanlar' })).toBeVisible()
     const canvas = await bg('.admin-shell')
     const card = await bg('main .admin-box')
-    // Karar #93: içerik alanı sitenin zemininde (beyaz), kutular çizgiyle ayrılır; yan menü hafif gri ve ince çizgiyle ayrılır
+    // Karar #93: içerik alanı sitenin zemininde (beyaz), kutular çizgiyle ayrılır; yan menü açık nane (karar #97) ve ince çizgiyle ayrılır
     expect(await bg('#yonetim-menu')).not.toBe(canvas)
     expect(await side(page).evaluate((el) => getComputedStyle(el.closest('.admin-side') ?? el).borderRightWidth)).toBe('1px')
     // Sayfa gövdesi de aynı zeminde (kısa sayfada / telefonda iskeletin altında şerit kalmaz)

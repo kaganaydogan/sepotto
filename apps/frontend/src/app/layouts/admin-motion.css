@@ -247,14 +247,28 @@ tr.admin-row:focus-within > td:first-child {
   animation: admin-zoom 0.3s var(--admin-ease) both;
 }
 
-/* Tema değişirken ekran çakmaz: renkler 0,3 sn'de geçer (yalnız geçiş anında, admin-layout.tsx sınıfı koyar) */
-.admin-theme-switching,
+/*
+ * Tema geçişi (karar #97): renkler tek seferde değişir, yeni ekranın görüntüsü eskisinin üstünde belirir (View Transitions). Yalnız saydamlık
+ * oynar, işi ekran kartı yapar: öğe sayısı ne olursa olsun akıcıdır. Her öğenin rengini ayrı canlandırma (ekran donuyordu).
+ */
 .admin-theme-switching * {
-  transition:
-    background-color 0.3s ease,
-    color 0.3s ease,
-    border-color 0.3s ease,
-    box-shadow 0.3s ease !important;
+  transition: none !important;
+}
+.admin-theme-switching::view-transition {
+  pointer-events: none;
+}
+.admin-theme-switching::view-transition-old(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+.admin-theme-switching::view-transition-new(root) {
+  animation: admin-theme-in 0.32s cubic-bezier(0.4, 0, 0.2, 1) both;
+  mix-blend-mode: normal;
+}
+@keyframes admin-theme-in {
+  from {
+    opacity: 0;
+  }
 }
 
 /* Ctrl + K: pencere yukarıdan hafifçe iner; seçim çubuğu satırdan satıra kayar */

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Link, Navigate, Outlet, useLocation, useNavigation } from 'react-router'
 import {
   ArrowLeftIcon,
@@ -23,7 +24,7 @@ import type { LoginRedirectState } from '@/features/auth/redirect'
 import { NotificationBell } from '@/features/notifications/notification-bell'
 import { useStaffInbox } from '@/features/admin/inbox'
 import { CrumbSlotContext } from '@/features/admin/chrome'
-import { usePanelMenu, usePanelTheme } from '@/features/admin/panel-prefs'
+import { usePanelMenu, usePanelTheme, type ThemePref } from '@/features/admin/panel-prefs'
 import { BrandLogo } from '@/components/brand-logo'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
@@ -175,6 +176,25 @@ export function AdminLayout() {
   return <AdminShell key={me.id} me={me} />
 }
 
+let themeRun = 0
+/**
+ * Tema değişimini tek yumuşak geçişle yapar (karar #97, admin-motion.css). "Hareketi azalt" açıkken de çalışır (ürün kararı: yalnız
+ * saydamlık değişir, hiçbir şey yer değiştirmez); tarayıcı desteklemiyorsa tema hemen değişir. Art arda basılınca yeni geçiş eskisini bitirir; işaret sınıfını yalnız sonuncusu kaldırır.
+ */
+function switchTheme(apply: () => void) {
+  if (!('startViewTransition' in document)) return apply()
+  const root = document.documentElement
+  const run = ++themeRun
+  const transition = document.startViewTransition(() => {
+    root.classList.add('admin-theme-switching')
+    flushSync(apply)
+  })
+  transition.ready.catch(() => {}) // yeni geçiş eskisini atladı ya da sekme gizli: tema yine değişir
+  void transition.finished.finally(() => {
+    if (run === themeRun) root.classList.remove('admin-theme-switching')
+  })
+}
+
 function AdminShell({ me }: { me: SessionUser }) {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
@@ -183,16 +203,7 @@ function AdminShell({ me }: { me: SessionUser }) {
   useTabCount()
   const [crumbSlot, setCrumbSlot] = useState<HTMLElement | null>(null)
   const panelTheme = usePanelTheme()
-  // Tema değişirken renkler 0,3 sn'de geçer (yalnız geçiş anında; sürekli geçiş sayfayı ağırlaştırır)
-  const theme = {
-    ...panelTheme,
-    setPref: (next: Parameters<typeof panelTheme.setPref>[0]) => {
-      const root = document.documentElement
-      root.classList.add('admin-theme-switching')
-      panelTheme.setPref(next)
-      window.setTimeout(() => root.classList.remove('admin-theme-switching'), 350)
-    },
-  }
+  const theme = { ...panelTheme, setPref: (next: ThemePref) => switchTheme(() => panelTheme.setPref(next)) }
   const menu = usePanelMenu()
   // Yeni ekranın kodu yüklenirken (rotalar parça parça yüklenir) üst çubukta ince çizgi
   const busy = useNavigation().state !== 'idle'
@@ -396,7 +407,7 @@ function Sidebar({
         <span className="admin-brand-tag border-l pl-2.5 text-xs leading-5 font-semibold text-muted-foreground">Yönetim</span>
       </div>
 
-      <nav ref={navRef} aria-label="Yönetim menüsü" className="relative flex-1 space-y-5 overflow-x-hidden overflow-y-auto px-3 py-4">
+      <nav ref={navRef} aria-label="Yönetim menüsü" className="admin-nav relative flex-1 space-y-5 overflow-x-hidden overflow-y-auto px-3 py-4">
         <span
           ref={gliderRef}
           aria-hidden
