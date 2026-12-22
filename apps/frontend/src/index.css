@@ -85,7 +85,7 @@
     /* İkinci marka rengi: sarı (#FFC94D); üstündeki yazı her zaman koyu. Yalnız ana eylem (İlan Ver) ve küçük vurgular; her yerde kullanma. */
     --cta: oklch(0.863 0.149 84.7);
     --cta-foreground: oklch(0.285 0.037 192.5);
-    /* Çok koyu yeşil (#0F1F1E): giriş ekranı zemini, açık arama */
+    /* Çok koyu yeşil (#0F1F1E): açık arama, ipucu ve avatar zemini */
     --brand-deep: oklch(0.225 0.022 190.6);
     /* Ana sayfa vitrini (#0B3B3A): sayfadaki tek geniş yeşil alan (karar #67) */
     --brand-green: oklch(0.321 0.049 192.9);

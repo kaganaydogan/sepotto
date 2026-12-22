@@ -6,6 +6,8 @@ export interface LoginRedirectState {
   from?: string
   /** Şifre az önce yenilendi: "yeni şifrenizle giriş yapın" mesajı gösterilir. */
   passwordChanged?: boolean
+  /** Giriş Yap ile Kayıt Ol arasında geçerken yazılmış e-posta: yeniden yazılmasın */
+  email?: string
 }
 
 /**

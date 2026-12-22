@@ -9,12 +9,13 @@ import { applyApiErrors } from '@/lib/form-errors'
 import { FormField } from '@/components/form-field'
 import { FormNotice, type Notice } from '@/components/form-notice'
 import { PasswordInput } from '@/components/password-input'
-import { Button } from '@/components/ui/button'
+import { SubmitButton } from '@/components/submit-button'
 import { FieldGroup } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { ResendVerification } from './resend-verification'
 import { DevAccounts } from './dev-accounts'
-import { FrozenAccount, type FrozenState } from './frozen-account'
+import { FrozenAccount } from './frozen-account'
+import type { FrozenState } from './frozen-state'
 import { ME_QUERY_KEY } from './use-me'
 import type { ForgotPasswordState } from './forgot-password-page'
 
@@ -29,10 +30,17 @@ export function LoginForm({
   initialNotice = null,
   idPrefix = '',
   submitClassName,
+  defaultEmail = '',
+  onEmailChange,
+  onFrozen,
 }: {
   initialNotice?: Notice | null
   idPrefix?: string
   submitClassName?: string
+  defaultEmail?: string
+  onEmailChange?: (email: string) => void
+  /** Verilirse dondurulmuş hesap ekranını sayfa kendisi çizer; verilmezse formun yerinde açılır (sepet) */
+  onFrozen?: (state: FrozenState) => void
 }) {
   const queryClient = useQueryClient()
   const [notice, setNotice] = useState<Notice | null>(null)
@@ -43,7 +51,7 @@ export function LoginForm({
 
   const form = useForm({
     resolver: zodResolver(loginSchema),
-    defaultValues: { email: '', password: '' },
+    defaultValues: { email: defaultEmail, password: '' },
     mode: 'onTouched',
   })
   const {
@@ -62,7 +70,8 @@ export function LoginForm({
       queryClient.setQueryData(ME_QUERY_KEY, user)
     } catch (error) {
       if (error instanceof ApiRequestError && (error.code === 'ACCOUNT_FROZEN' || error.code === 'ACCOUNT_DELETION_PENDING')) {
-        setFrozen({
+        const showFrozen = onFrozen ?? setFrozen
+        showFrozen({
           email: values.email,
           password: values.password,
           deletion: error.code === 'ACCOUNT_DELETION_PENDING',
@@ -87,6 +96,7 @@ export function LoginForm({
     return (
       <FrozenAccount
         state={frozen}
+        submitClassName={submitClassName}
         onBack={() => {
           setFrozen(null)
           form.resetField('password')
@@ -111,7 +121,7 @@ export function LoginForm({
               spellCheck={false}
               placeholder="ornek@eposta.com"
               className="h-10"
-              {...register('email')}
+              {...register('email', { onChange: (e: { target: { value: string } }) => onEmailChange?.(e.target.value) })}
             />
           )}
         </FormField>
@@ -125,7 +135,7 @@ export function LoginForm({
               to="/sifremi-unuttum"
               viewTransition
               state={typedEmail ? ({ email: typedEmail } satisfies ForgotPasswordState) : undefined}
-              className="font-medium text-primary underline-offset-4 hover:underline"
+              className="-my-2.5 inline-block py-2.5 font-medium text-primary underline-offset-4 hover:underline"
             >
               Şifremi Unuttum
             </Link>
@@ -145,9 +155,9 @@ export function LoginForm({
           />
         )}
 
-        <Button type="submit" size="lg" className={submitClassName ?? 'h-10 w-full'} disabled={isSubmitting}>
-          {isSubmitting ? 'Giriş yapılıyor…' : 'Giriş Yap'}
-        </Button>
+        <SubmitButton busy={isSubmitting} busyLabel="Giriş yapılıyor…" className={submitClassName}>
+          Giriş Yap
+        </SubmitButton>
       </FieldGroup>
     </form>
   )

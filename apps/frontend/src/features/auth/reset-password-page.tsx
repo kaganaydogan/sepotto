@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -10,9 +10,11 @@ import { applyApiErrors } from '@/lib/form-errors'
 import { FormField } from '@/components/form-field'
 import { FormNotice } from '@/components/form-notice'
 import { PasswordInput } from '@/components/password-input'
+import { SubmitButton } from '@/components/submit-button'
 import { Button } from '@/components/ui/button'
 import { FieldGroup } from '@/components/ui/field'
 import { AuthShell } from './auth-shell'
+import { PasswordRules } from './password-rules'
 import { ME_QUERY_KEY } from './use-me'
 import type { LoginRedirectState } from './redirect'
 
@@ -110,8 +112,10 @@ function NewPasswordForm({
   })
   const {
     register,
+    control,
     formState: { errors, isSubmitting },
   } = form
+  const password = useWatch({ control, name: 'password' })
 
   const onSubmit = form.handleSubmit(async (values) => {
     setFormError(null)
@@ -150,10 +154,11 @@ function NewPasswordForm({
         <FieldGroup className="gap-5">
           {formError && <FormNotice notice={{ tone: 'error', message: formError }} />}
 
-          <FormField id="password" label="Yeni şifre" error={errors.password} hint="En az 8 karakter; harf ve rakam">
+          <FormField id="password" label="Yeni şifre" error={errors.password}>
             {(field) => (
               <PasswordInput
                 {...field}
+                aria-describedby={[field['aria-describedby'], 'password-rules'].filter(Boolean).join(' ')}
                 autoComplete="new-password"
                 autoFocus
                 className="h-10"
@@ -165,15 +170,17 @@ function NewPasswordForm({
             )}
           </FormField>
 
+          <PasswordRules id="password-rules" value={password} className="-mt-2" />
+
           <FormField id="passwordConfirm" label="Yeni şifre tekrarı" error={errors.passwordConfirm}>
             {(field) => (
               <PasswordInput {...field} autoComplete="new-password" className="h-10" {...register('passwordConfirm')} />
             )}
           </FormField>
 
-          <Button type="submit" size="lg" className="h-10 w-full" disabled={isSubmitting}>
-            {isSubmitting ? 'Kaydediliyor…' : 'Şifreyi Kaydet'}
-          </Button>
+          <SubmitButton busy={isSubmitting} busyLabel="Kaydediliyor…">
+            Şifreyi Kaydet
+          </SubmitButton>
         </FieldGroup>
       </form>
     </AuthShell>
@@ -186,11 +193,7 @@ function LinkProblemView({ problem }: { problem: LinkProblem }) {
   return (
     <div role="alert" className="animate-in duration-300 fade-in motion-reduce:animate-none">
       <AuthShell
-        icon={
-          <span className="mb-3 flex size-12 items-center justify-center rounded-full bg-amber-50 text-amber-600">
-            <Icon className="size-6" aria-hidden />
-          </span>
-        }
+        icon={<Icon className="size-8 text-warning" strokeWidth={1.6} aria-hidden />}
         title={title}
         description={problem.message}
         footer={

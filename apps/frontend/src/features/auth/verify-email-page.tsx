@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils'
 import { FormField } from '@/components/form-field'
 import { FormNotice } from '@/components/form-notice'
 import { PasswordInput } from '@/components/password-input'
+import { SubmitButton } from '@/components/submit-button'
 import { Button } from '@/components/ui/button'
 import { FieldGroup } from '@/components/ui/field'
 import { AuthShell } from './auth-shell'
@@ -72,7 +73,7 @@ export function VerifyEmailPage() {
   }
   if (link.isError) {
     return (
-      <AuthShell title="E-postanı doğrula">
+      <AuthShell title="E-postanızı doğrulayın">
         <FormNotice notice={{ tone: 'error', message: link.error.message }} />
         <Button type="button" size="lg" className="mt-5 h-10 w-full" onClick={() => void link.refetch()}>
           Tekrar dene
@@ -123,11 +124,11 @@ function VerifyForm({
 
   return (
     <AuthShell
-      title="E-postanı doğrula"
+      title="E-postanızı doğrulayın"
       description={
         <>
-          <strong className="break-all text-foreground">{email}</strong> hesabını açmak için kayıt olurken belirlediğin
-          şifreyi gir.
+          <strong className="break-all text-foreground">{email}</strong> hesabını açmak için kayıt olurken belirlediğiniz
+          şifreyi girin.
         </>
       }
       footer={
@@ -146,9 +147,9 @@ function VerifyForm({
               <PasswordInput {...field} autoComplete="current-password" autoFocus className="h-10" {...register('password')} />
             )}
           </FormField>
-          <Button type="submit" size="lg" className="h-10 w-full" disabled={isSubmitting}>
-            {isSubmitting ? 'Doğrulanıyor…' : 'Doğrula ve giriş yap'}
-          </Button>
+          <SubmitButton busy={isSubmitting} busyLabel="Doğrulanıyor…">
+            Doğrula ve giriş yap
+          </SubmitButton>
         </FieldGroup>
       </form>
     </AuthShell>
@@ -161,16 +162,7 @@ function LinkProblemView({ problem }: { problem: LinkProblem }) {
   return (
     <div role="alert" className="animate-in duration-300 fade-in motion-reduce:animate-none">
       <AuthShell
-        icon={
-          <span
-            className={cn(
-              'mb-3 flex size-12 items-center justify-center rounded-full',
-              done ? 'bg-success-soft text-success' : 'bg-warning-soft text-warning',
-            )}
-          >
-            <Icon className="size-6" aria-hidden />
-          </span>
-        }
+        icon={<Icon className={cn('size-8', done ? 'text-success' : 'text-warning')} strokeWidth={1.6} aria-hidden />}
         title={title}
         description={problem.message}
       >

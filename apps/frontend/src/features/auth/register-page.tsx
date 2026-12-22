@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { Controller, useForm } from 'react-hook-form'
+import { Controller, useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { MailCheckIcon } from 'lucide-react'
 import { LEGAL_VERSION, registerSchema, VERIFY_LINK_TTL_HOURS, type RegisterRequest, type RegisterResponse } from '@sepotto/shared'
 import { api, ApiRequestError } from '@/lib/api'
@@ -9,41 +9,37 @@ import { applyApiErrors } from '@/lib/form-errors'
 import { FormField } from '@/components/form-field'
 import { FormNotice } from '@/components/form-notice'
 import { PasswordInput } from '@/components/password-input'
-import { Button } from '@/components/ui/button'
+import { SubmitButton } from '@/components/submit-button'
 import { FieldGroup } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { AuthShell } from './auth-shell'
+import { EmailSuggestion } from './email-suggestion'
+import { PasswordRules } from './password-rules'
+import type { LoginRedirectState } from './redirect'
 import { ResendVerification } from './resend-verification'
 import { TermsConsent } from './terms-consent'
 
 /** Sunucudan gelen alan hatalarının yazılabileceği form alanları. */
 const FIELDS = Object.keys(registerSchema.shape) as (keyof typeof registerSchema.shape)[]
 
-const loginLink = (
-  <>
-    Zaten hesabınız var mı?{' '}
-    <Link to="/giris" viewTransition className="font-medium text-primary underline-offset-4 hover:underline">
-      Giriş Yap
-    </Link>
-  </>
-)
-
 /** Kayıt Ol */
 export function RegisterPage() {
+  const redirectState = useLocation().state as LoginRedirectState | null
   const [registeredEmail, setRegisteredEmail] = useState<string | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
 
   const form = useForm({
     // Backend'in kullandığı şemanın aynısı: kurallar iki tarafta birebir aynı
     resolver: zodResolver(registerSchema),
-    defaultValues: { firstName: '', lastName: '', email: '', password: '', passwordConfirm: '', acceptTerms: false },
+    defaultValues: { firstName: '', lastName: '', email: redirectState?.email ?? '', password: '', passwordConfirm: '', acceptTerms: false },
     mode: 'onTouched', // alandan çıkınca doğrula, sonra yazdıkça güncelle
   })
   const {
     register,
     control,
-    formState: { errors, isSubmitting },
+    formState: { errors, isSubmitting, touchedFields },
   } = form
+  const [email, password] = useWatch({ control, name: ['email', 'password'] })
 
   // İstek sürerken isSubmitting true kalır ve düğme kapanır: çift tıklama ikinci kayıt göndermez.
   const onSubmit = form.handleSubmit(async (values) => {
@@ -61,18 +57,30 @@ export function RegisterPage() {
     }
   })
 
-  if (registeredEmail) return <RegisterSuccess email={registeredEmail} />
+  if (registeredEmail) return <RegisterSuccess email={registeredEmail} from={redirectState?.from} />
 
   return (
     <AuthShell
       title="Kayıt Ol"
-      footer={loginLink}
+      footer={
+        <>
+          Zaten hesabınız var mı?{' '}
+          <Link
+            to="/giris"
+            viewTransition
+            state={{ from: redirectState?.from, email: email.trim() } satisfies LoginRedirectState}
+            className="font-medium text-primary underline-offset-4 hover:underline"
+          >
+            Giriş Yap
+          </Link>
+        </>
+      }
     >
       <form onSubmit={onSubmit} noValidate>
         <FieldGroup className="gap-4">
           {formError && <FormNotice notice={{ tone: 'error', message: formError }} />}
 
-          <div className="grid gap-5 sm:grid-cols-2">
+          <div className="grid grid-cols-2 items-start gap-3.5 max-[19rem]:grid-cols-1">
             <FormField id="firstName" label="Ad" error={errors.firstName}>
               {(field) => (
                 <Input {...field} autoComplete="given-name" autoCapitalize="words" className="h-10" {...register('firstName')} />
@@ -101,11 +109,23 @@ export function RegisterPage() {
             )}
           </FormField>
 
-          <div className="grid gap-5 sm:grid-cols-2">
-            <FormField id="password" label="Şifre" error={errors.password} hint="En az 8 karakter; harf ve rakam">
+          {/* Alandan çıkınca görünür, yazarken araya girmez */}
+          {touchedFields.email && !errors.email && (
+            <EmailSuggestion
+              value={email}
+              onAccept={(value) => {
+                form.setValue('email', value, { shouldValidate: true })
+                form.setFocus('password')
+              }}
+            />
+          )}
+
+          <div className="grid grid-cols-2 items-start gap-3.5 max-[19rem]:grid-cols-1">
+            <FormField id="password" label="Şifre" error={errors.password}>
               {(field) => (
                 <PasswordInput
                   {...field}
+                  aria-describedby={[field['aria-describedby'], 'password-rules'].filter(Boolean).join(' ')}
                   autoComplete="new-password"
                   className="h-10"
                   {...register('password', {
@@ -120,6 +140,7 @@ export function RegisterPage() {
                 <PasswordInput {...field} autoComplete="new-password" className="h-10" {...register('passwordConfirm')} />
               )}
             </FormField>
+            <PasswordRules id="password-rules" value={password} className="col-span-full" />
           </div>
 
           {/* Aydınlatma metni + kullanım koşulları: pencerede okunur, "Okudum, kabul ediyorum" */}
@@ -137,9 +158,9 @@ export function RegisterPage() {
             )}
           />
 
-          <Button type="submit" size="lg" className="h-10 w-full" disabled={isSubmitting}>
-            {isSubmitting ? 'Gönderiliyor…' : 'Kayıt Ol'}
-          </Button>
+          <SubmitButton busy={isSubmitting} busyLabel="Gönderiliyor…">
+            Kayıt Ol
+          </SubmitButton>
         </FieldGroup>
       </form>
     </AuthShell>
@@ -147,32 +168,33 @@ export function RegisterPage() {
 }
 
 /** Kayıt sonrası: e-postadaki bağlantı beklenir (karar #62). Hesap açılmadan giriş yapılamaz. */
-function RegisterSuccess({ email }: { email: string }) {
+function RegisterSuccess({ email, from }: { email: string; from?: string }) {
   return (
     // Başarı ekranı yumuşakça belirir ("animasyonları azalt" ayarında efekt yok)
     <div role="status" className="animate-in duration-500 fade-in zoom-in-95 motion-reduce:animate-none">
       <AuthShell
-        icon={
-          <span className="mb-3 flex size-12 items-center justify-center rounded-full bg-success-soft text-success">
-            <MailCheckIcon className="size-6" aria-hidden />
-          </span>
-        }
-        title="E-postanı kontrol et"
+        icon={<MailCheckIcon className="size-8 text-primary" strokeWidth={1.6} aria-hidden />}
+        title="E-postanızı kontrol edin"
         description={
           <>
             <strong className="break-all text-foreground">{email}</strong> adresine doğrulama bağlantısı gönderdik.
-            Bağlantıyı açıp şifreni girince hesabın hazır.
+            Bağlantıyı açıp şifrenizi girince hesabınız hazır.
           </>
         }
         footer={
-          <Link to="/giris" viewTransition className="font-medium text-primary underline-offset-4 hover:underline">
+          <Link
+            to="/giris"
+            viewTransition
+            state={{ from, email } satisfies LoginRedirectState}
+            className="font-medium text-primary underline-offset-4 hover:underline"
+          >
             Giriş sayfasına git
           </Link>
         }
       >
         <ul className="mb-5 list-disc space-y-1.5 pl-5 text-sm text-muted-foreground">
           <li>Bağlantı {VERIFY_LINK_TTL_HOURS} saat geçerlidir ve yalnız bir kez kullanılabilir.</li>
-          <li>E-posta gelmezse istenmeyen (spam) klasörüne bak.</li>
+          <li>E-posta gelmezse istenmeyen (spam) klasörüne bakın.</li>
         </ul>
         <ResendVerification email={email} justSent />
       </AuthShell>

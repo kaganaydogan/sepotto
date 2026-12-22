@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 
 /**
- * GEÇİCİ · YAYINDAN ÖNCE SİLİNECEK: bu dosya ve login-page.tsx'teki kullanımı.
+ * GEÇİCİ · YAYINDAN ÖNCE SİLİNECEK: bu dosya ve login-form.tsx'teki kullanımı.
  * Deneme hesapları menüsü: hesap seçilince form dolar ve giriş yapılır. Şifre burada açık yazılıdır; bu yüzden yalnız
  * `pnpm dev`'de çizilir (`import.meta.env.DEV`) ve derlenen siteye hiç girmez (denetleyen test: e2e/auth.spec.ts).
  * Hesaplar `pnpm db:seed` ile kurulur.

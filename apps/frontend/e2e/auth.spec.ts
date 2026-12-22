@@ -148,7 +148,7 @@ test.describe('Kayıt Ol', () => {
     await fillForm(page, { email: registerEmail, password: 'Kayit1234' })
     await submit(page)
 
-    await expect(page.getByRole('heading', { name: 'E-postanı kontrol et' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'E-postanızı kontrol edin' })).toBeVisible()
     await expect(page.getByText(registerEmail)).toBeVisible()
     // E-posta az önce gitti: hemen yeniden gönderilemez
     await expect(page.getByRole('button', { name: /^Yeniden gönder \(\d+ sn\)$/ })).toBeDisabled()
@@ -166,7 +166,7 @@ test.describe('Kayıt Ol', () => {
     // Sunucu 60 saniyede bir e-posta gönderir: yenisi gitmedi, ilk bağlantı hâlâ geçerli
     const link = verifyLinkIn(mail)
     await page.goto(link)
-    await expect(page.getByRole('heading', { name: 'E-postanı doğrula' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'E-postanızı doğrulayın' })).toBeVisible()
     await expect(page.getByText(registerEmail)).toBeVisible()
     const password = page.getByLabel('Şifre', { exact: true })
     await password.fill('Yanlis1234')
@@ -204,7 +204,7 @@ test.describe('Kayıt Ol', () => {
     const email = page.getByLabel('E-posta')
     await expect(email).toHaveAttribute('aria-invalid', 'true')
     await expect(email).toHaveAccessibleDescription(/daha önce kayıt olunmuş/)
-    await expect(page.getByRole('heading', { name: 'E-postanı kontrol et' })).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'E-postanızı kontrol edin' })).toHaveCount(0)
   })
 
   test('metin güncellendiyse (eski sekme) hesap açılmaz; onay kutusu boşalır, hata altında (karar #77)', async ({ page }) => {
@@ -220,14 +220,14 @@ test.describe('Kayıt Ol', () => {
     await expect(consent).not.toBeChecked()
     await expect(consent).toHaveAttribute('aria-invalid', 'true')
     await expect(consent).toHaveAccessibleDescription(/Kullanım koşulları güncellendi/)
-    await expect(page.getByRole('heading', { name: 'E-postanı kontrol et' })).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'E-postanızı kontrol edin' })).toHaveCount(0)
     await expect(page).toHaveURL('/kayit')
 
     // Güncel metin yeniden onaylanınca kayıt tamamlanır (form verisi yerinde, yalnız kutu yeniden işaretlenir)
     await page.unroute('**/api/v1/auth/register')
     await consent.check()
     await submit(page)
-    await expect(page.getByRole('heading', { name: 'E-postanı kontrol et' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'E-postanızı kontrol edin' })).toBeVisible()
     await expect(page.getByText(email)).toBeVisible()
   })
 
@@ -247,12 +247,111 @@ test.describe('Kayıt Ol', () => {
   })
 })
 
+/** Tam ekran, fotoğraflı giriş düzeni (karar #98) */
+test.describe('giriş ekranlarının düzeni', () => {
+  const overflow = (page: Page) =>
+    page.evaluate(() => {
+      const el = document.documentElement
+      return { dikey: el.scrollHeight - el.clientHeight, yatay: el.scrollWidth - el.clientWidth }
+    })
+
+  test('Giriş Yap ve Kayıt Ol yaygın ekranlarda kaydırmadan sığar', async ({ page }) => {
+    for (const path of ['/giris', '/kayit']) {
+      await page.goto(path)
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+      for (const [width, height] of [[1920, 950], [1366, 650], [1280, 600], [820, 1100], [412, 780], [390, 664], [360, 640]] as const) {
+        await page.setViewportSize({ width, height })
+        await expect.poll(() => overflow(page), `${path} ${width}x${height}`).toEqual({ dikey: 0, yatay: 0 })
+        await expect(page.getByRole('main').getByRole('button', { name: /^(Giriş Yap|Kayıt Ol)$/ })).toBeInViewport({ ratio: 1 })
+      }
+    }
+  })
+
+  test('sekme başlığı sayfanın adıdır; logo ana sayfaya götürür', async ({ page }) => {
+    await page.goto('/giris')
+    await expect(page).toHaveTitle('Giriş Yap · Sepotto')
+    await page.getByRole('main').getByRole('link', { name: 'Kayıt Ol', exact: true }).click()
+    await expect(page).toHaveTitle('Kayıt Ol · Sepotto')
+    await page.getByRole('link', { name: 'Sepotto – Ana Sayfa' }).click()
+    await expect(page).toHaveURL('/')
+    await expect(page).not.toHaveTitle(/Kayıt Ol/)
+  })
+
+  test('Kayıt Ol: şifre kuralları yazdıkça işaretlenir', async ({ page }) => {
+    await page.goto('/kayit')
+    const rules = page.locator('#password-rules li')
+    const met = () => rules.evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.ok === 'true'))
+    const password = page.getByLabel('Şifre', { exact: true })
+    await expect.poll(met).toEqual([false, false, false])
+    await password.fill('ığüş')
+    await expect.poll(met).toEqual([false, true, false])
+    await password.fill('ığüşabc1')
+    await expect.poll(met).toEqual([true, true, true])
+    await expect(password).toHaveAccessibleDescription(/En az 8 karakter/)
+  })
+
+  test('yanlış yazılan posta adresine öneri çıkar, basınca düzelir; doğru adrese çıkmaz', async ({ page }) => {
+    await page.goto('/kayit')
+    const email = page.getByLabel('E-posta')
+    const suggestion = page.getByText('Bunu mu demek istediniz')
+    await email.fill('ayse@gmial.com')
+    await expect(suggestion).toHaveCount(0) // yazarken araya girmez
+    await email.blur()
+    await expect(suggestion).toBeVisible()
+    await page.getByRole('button', { name: 'ayse@gmail.com' }).click()
+    await expect(email).toHaveValue('ayse@gmail.com')
+    await expect(page.getByLabel('Şifre', { exact: true })).toBeFocused()
+    for (const right of ['ayse@mail.com', 'ayse@hotmail.com', 'ayse@sepotto.test']) {
+      await email.fill(right)
+      await email.blur()
+      await expect(suggestion, right).toHaveCount(0)
+    }
+  })
+
+  test('Giriş Yap ile Kayıt Ol arasında yazılan e-posta ve dönülecek sayfa taşınır', async ({ page }) => {
+    await page.goto('/favorilerim')
+    await expect(page).toHaveURL('/giris')
+    await page.getByLabel('E-posta').fill(runData().accounts.owner.email)
+    await page.getByRole('main').getByRole('link', { name: 'Kayıt Ol', exact: true }).click()
+    await expect(page.getByLabel('E-posta')).toHaveValue(runData().accounts.owner.email)
+    await page.getByRole('main').getByRole('link', { name: 'Giriş Yap', exact: true }).click()
+    // E-posta iki ekranda da aynı: önce giriş ekranının açıldığından emin olunur
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Giriş Yap')
+    await expect(page.getByLabel('E-posta')).toHaveValue(runData().accounts.owner.email)
+    await page.getByLabel('Şifre', { exact: true }).fill(runData().password)
+    await page.getByRole('button', { name: 'Giriş Yap', exact: true }).click()
+    await expect(page).toHaveURL('/favorilerim')
+  })
+
+  test('dondurulmuş hesap: tek başlık, "Başka bir hesapla giriş yap" forma döner', async ({ page }) => {
+    await page.route('**/auth/login', (route) =>
+      route.fulfill({ status: 403, json: { statusCode: 403, code: 'ACCOUNT_FROZEN', message: 'Hesabınız dondurulmuş.' } }),
+    )
+    await login(page, 'ayse@sepotto.test', 'Dondu1234')
+    await expect(page.getByRole('main').getByRole('heading')).toHaveText(['Tekrar hoş geldiniz'])
+    await expect(page.getByText('Hesabınız yok mu?')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Başka bir hesapla giriş yap' }).click()
+    await expect(page.getByLabel('E-posta')).toHaveValue('ayse@sepotto.test')
+    await expect(page.getByLabel('Şifre', { exact: true })).toHaveValue('')
+  })
+
+  test('Caps Lock açıksa şifre alanının altında yazar, alandan çıkınca kalkar', async ({ page }) => {
+    await page.goto('/giris')
+    const password = page.getByLabel('Şifre', { exact: true })
+    await password.focus()
+    await password.evaluate((el) => el.dispatchEvent(new KeyboardEvent('keydown', { key: 'A', bubbles: true, modifierCapsLock: true })))
+    await expect(page.getByText('Caps Lock açık')).toBeVisible()
+    await password.blur()
+    await expect(page.getByText('Caps Lock açık')).toHaveCount(0)
+  })
+})
+
 /** Giriş ↔ Kayıt sayfa geçişi (app/layouts/auth-transition.css) */
 test.describe('giriş ve kayıt arasında geçiş', () => {
   const heading = (page: Page, name: string) => page.getByRole('heading', { name, level: 1 })
   const link = (page: Page, name: string) => page.getByRole('main').getByRole('link', { name, exact: true })
 
-  /** Her geçişte oynayan form animasyonlarını (CSS adlarıyla) `window.gecisler` içine yazar */
+  /** Her geçişte oynayan yana kayma animasyonlarını (CSS adlarıyla; sayfanın açılış hareketi sayılmaz) `window.gecisler` içine yazar */
   async function recordTransitions(page: Page) {
     await page.addInitScript(() => {
       const w = window as unknown as { gecisler: string[][] }
@@ -264,7 +363,7 @@ test.describe('giriş ve kayıt arasında geçiş', () => {
           w.gecisler.push(
             document
               .getAnimations()
-              .flatMap((a) => (a instanceof CSSAnimation && a.animationName.startsWith('auth-') ? [a.animationName] : []))
+              .flatMap((a) => (a instanceof CSSAnimation && /^auth-(in|out)-/.test(a.animationName) ? [a.animationName] : []))
               .sort(),
           ),
         )
@@ -281,6 +380,8 @@ test.describe('giriş ve kayıt arasında geçiş', () => {
     await expect(page).toHaveURL('/kayit')
     await expect(heading(page, 'Kayıt Ol')).toBeVisible()
     await expect.poll(() => transitions(page)).toEqual([['auth-in-right', 'auth-out-left']])
+    // Sayfa açılır açılmaz geçildi: yeni form açılıştaki yükselmeyi ayrıca oynamaz
+    expect(await page.locator('.auth-shell > header').evaluate((el) => getComputedStyle(el).animationName)).toBe('none')
 
     // Tarayıcının geri tuşu da aynı geçişi ters yönde oynatır
     await page.goBack()

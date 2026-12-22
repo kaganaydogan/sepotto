@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react'
+import { useDocumentTitle } from '@/lib/document-title'
 
 interface AuthShellProps {
-  title: ReactNode
+  /** Başlık; tarayıcı sekmesinin adı da olur */
+  title: string
   description?: ReactNode
   /** Formun altındaki satır (ör. "Hesabınız yok mu? Kayıt Ol") */
   footer?: ReactNode
@@ -11,19 +13,20 @@ interface AuthShellProps {
 }
 
 /**
- * Giriş Yap / Kayıt Ol formlarının başlık + içerik + alt satır düzeni.
- * Sayfa iskeleti (logo alanı, tam ekran) app/layouts/auth-layout.tsx içinde.
+ * Giriş Yap / Kayıt Ol ve benzeri ekranların başlık + içerik + alt satır düzeni.
+ * Sayfa iskeleti (fotoğraf alanı, tam ekran) app/layouts/auth-layout.tsx içinde.
  */
 export function AuthShell({ title, description, footer, icon, children }: AuthShellProps) {
+  useDocumentTitle(title)
   return (
-    <section>
-      <header className="mb-5 space-y-1.5">
+    <section className="auth-shell">
+      <header className="space-y-2">
         {icon}
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        {description && <p className="text-sm text-muted-foreground">{description}</p>}
+        <h1 className="auth-title leading-tight font-semibold tracking-[-0.03em]">{title}</h1>
+        {description && <p className="text-[0.95rem] leading-relaxed text-muted-foreground">{description}</p>}
       </header>
       {children}
-      {footer && <p className="mt-5 border-t pt-4 text-center text-sm text-muted-foreground">{footer}</p>}
+      {footer && <footer className="text-center text-[0.95rem] text-muted-foreground">{footer}</footer>}
     </section>
   )
 }

@@ -8,6 +8,7 @@ import { api } from '@/lib/api'
 import { applyApiErrors } from '@/lib/form-errors'
 import { FormField } from '@/components/form-field'
 import { FormNotice } from '@/components/form-notice'
+import { SubmitButton } from '@/components/submit-button'
 import { Button } from '@/components/ui/button'
 import { FieldGroup } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
@@ -81,9 +82,9 @@ export function ForgotPasswordPage() {
             )}
           </FormField>
 
-          <Button type="submit" size="lg" className="h-10 w-full" disabled={isSubmitting}>
-            {isSubmitting ? 'Gönderiliyor…' : 'Bağlantı Gönder'}
-          </Button>
+          <SubmitButton busy={isSubmitting} busyLabel="Gönderiliyor…">
+            Bağlantı Gönder
+          </SubmitButton>
         </FieldGroup>
       </form>
     </AuthShell>
@@ -98,11 +99,7 @@ function LinkSent({ email, onRetry }: { email: string; onRetry: () => void }) {
   return (
     <div role="status" className="animate-in duration-500 fade-in zoom-in-95 motion-reduce:animate-none">
       <AuthShell
-        icon={
-          <span className="mb-3 flex size-12 items-center justify-center rounded-full bg-accent text-primary">
-            <MailCheckIcon className="size-6" aria-hidden />
-          </span>
-        }
+        icon={<MailCheckIcon className="size-8 text-primary" strokeWidth={1.6} aria-hidden />}
         title="E-postanızı kontrol edin"
         description={
           <>
