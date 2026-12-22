@@ -1,44 +1,61 @@
 /*
  * İlan Ver / İlan Düzenle (yeni tasarım, tasarım kararı 2026-11-29).
- * Koyu üst alan, canlı kart ve geçişler. Renkler site değişkenlerinden türetilir (karar #36).
+ * Üst alan, canlı kart ve geçişler. Renkler site değişkenlerinden türetilir (karar #36).
  * Yalnız transform ve opacity canlandırılır (akıcı). Hareketler reduced-motion ayarına bakmaz (karar #60).
  */
 
+/*
+ * Üst alan (karar #99): vitrinin dili. Fotoğraf (ürününü çekip ilan ver) yazı tarafında açık banda erir; makine, yazıyla canlı kartın
+ * arasındaki boşluğa oturur. Yatay yer sayfanın ortasına bağlıdır, içerik de ortalı olduğundan geniş ekranda ikisi birlikte kayar.
+ */
 .lf-band {
-  --lf-deep: color-mix(in oklch, var(--brand-deep) 72%, black);
-  --lf-glow: color-mix(in oklch, var(--primary), white 22%);
+  --lf-photo-left: calc(50% - 6.5rem);
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  color: #fff;
-  background: radial-gradient(120% 140% at 85% -10%, var(--brand-green) 0%, var(--lf-deep) 55%);
+  background: var(--showcase-from);
 }
-/* Yavaş kayan ışık */
-.lf-glow {
-  position: absolute;
+.lf-band::before,
+.lf-band::after { content: ''; position: absolute; top: 0; bottom: 0; left: var(--lf-photo-left); }
+.lf-band::before {
+  z-index: -2;
+  width: max(73rem, 50vw + 6.5rem);
+  background: url('./images/ilan-masa-lg.webp') 0 26% / cover;
+}
+.lf-band::after {
   z-index: -1;
-  width: 46rem;
-  height: 46rem;
-  right: -10rem;
-  top: -22rem;
-  border-radius: 50%;
-  background: radial-gradient(circle, color-mix(in oklch, var(--lf-glow) 38%, transparent), transparent 62%);
-  animation: lf-drift 14s ease-in-out infinite alternate;
-  pointer-events: none;
+  right: 0;
+  background: linear-gradient(90deg, var(--showcase-from) 1.5rem, color-mix(in oklch, var(--showcase-from) 88%, transparent) 5rem, color-mix(in oklch, var(--showcase-from) 38%, transparent) 9rem, transparent 13rem);
 }
-.lf-glow-b {
-  width: 30rem;
-  height: 30rem;
-  left: -8rem;
-  right: auto;
-  top: 6rem;
-  background: radial-gradient(circle, color-mix(in oklch, var(--cta) 10%, transparent), transparent 65%);
-  animation-duration: 18s;
-}
-@keyframes lf-drift {
-  to {
-    transform: translate(-6rem, 4rem) scale(1.08);
+/* Tablet ve telefon: canlı kart yok, fotoğraf küçülür ve sağ üst köşede kalır; aşağıdaki yazılara varmadan erir */
+@media (max-width: 63.99rem) {
+  .lf-band {
+    --lf-photo-left: calc(100% - 27rem);
+    --lf-photo-end: 15rem;
   }
+  .lf-band::before { width: 44rem; background: url('./images/ilan-masa-sm.webp') 0 0 / 100% auto no-repeat; }
+  .lf-band::after {
+    background:
+      linear-gradient(90deg, var(--showcase-from) 1rem, color-mix(in oklch, var(--showcase-from) 40%, transparent) 5rem, transparent 9rem),
+      linear-gradient(180deg, transparent calc(var(--lf-photo-end) * 0.6), var(--showcase-from) var(--lf-photo-end));
+  }
+}
+@media (max-width: 47.99rem) {
+  .lf-band {
+    --lf-photo-left: calc(100% - 12.25rem);
+    --lf-photo-end: 12rem;
+  }
+  .lf-band::before { width: 33rem; }
+  .lf-band::after {
+    background:
+      linear-gradient(90deg, var(--showcase-from), color-mix(in oklch, var(--showcase-from) 45%, transparent) 4rem, transparent 6.5rem),
+      linear-gradient(180deg, transparent calc(var(--lf-photo-end) * 0.65), var(--showcase-from) var(--lf-photo-end));
+  }
+}
+/* En dar ekran ve büyük yazı: başlığın yanında yer yok, düz zemin */
+@media (max-width: 22.4rem) {
+  .lf-band::before,
+  .lf-band::after { display: none; }
 }
 
 /* Başlık kelime kelime aşağıdan yükselir */
@@ -241,7 +258,7 @@
   box-shadow: 0 12px 32px -20px color-mix(in oklch, var(--foreground) 25%, transparent);
 }
 .lf-card {
-  box-shadow: 0 30px 60px -20px color-mix(in oklch, var(--brand-deep) 60%, transparent);
+  box-shadow: 0 26px 50px -24px color-mix(in oklch, var(--brand-deep) 45%, transparent);
 }
 .lf-tile:hover,
 .lf-tile:focus-visible {

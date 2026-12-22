@@ -1,22 +1,26 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { PauseIcon, PlayIcon } from 'lucide-react'
+import { ArrowRightIcon, ChevronLeftIcon, ChevronRightIcon, PauseIcon, PlayIcon } from 'lucide-react'
 import type { CategoryOption } from '@sepotto/shared'
 import { searchHref } from '@/features/catalog/queries'
 import { useMenuBand } from '@/app/layouts/menu-band'
 import { Button } from '@/components/ui/button'
+import { IntroFilm } from '@/features/intro/intro-film'
+import { warmCover } from '@/features/intro/opening'
 import { BRAND } from '@/lib/brand'
-import sofaLg from './images/vitrin-koltuk-lg.webp'
-import sofaSm from './images/vitrin-koltuk-sm.webp'
+import roomLg from './images/vitrin-oda-lg.webp'
+import roomSm from './images/vitrin-oda-sm.webp'
 import laptopLg from './images/vitrin-laptop-lg.webp'
 import laptopSm from './images/vitrin-laptop-sm.webp'
 import bikeLg from './images/vitrin-bisiklet-lg.webp'
 import bikeSm from './images/vitrin-bisiklet-sm.webp'
+import filmThumb from './images/kesfet-kulaklik.webp'
+import filmRoom from './images/kesfet-oda.webp'
 
 /** Açılışta ilk fotoğraf en çok bu kadar beklenir (ms); yüklenemese de vitrin çalışır */
 const OPENING_LIMIT = 2500
-/** Bir slaytın ekranda kalma süresi (ms); kayma süresi home.css'te */
-const STAY = 6000
+/** Bir slaytın ekranda kalma süresi (ms) */
+const STAY = 7000
 
 interface Slide {
   title: string
@@ -31,7 +35,7 @@ const SLIDES: Slide[] = [
   {
     title: `${BRAND.slogan}.`,
     text: 'Doğrulanmış üyelerden, incelenmiş ilanlar.',
-    image: { lg: sofaLg, sm: sofaSm, alt: 'Aydınlık odada yeşil kadife koltuk' },
+    image: { lg: roomLg, sm: roomSm, alt: 'Gün ışığı alan odada okuma koltuğu' },
     label: 'Ürünleri incele',
   },
   {
@@ -51,10 +55,10 @@ const SLIDES: Slide[] = [
 ]
 
 /**
- * Ana sayfanın vitrini (karar #67; zemin açık vitrin bandı, karar #76): yazı düz zeminde, fotoğraf yanında. Açılışta (`opening`) ilk fotoğraf yüklenince sağdan
- * kayarak girer. Sonra fotoğraflar kendiliğinden kayar; fare yazının
- * üstündeyken, odak içindeyken, sekme arkadayken ya da vitrin ekranda değilken durur. Kayan içerik durdurulabilmelidir
- * (erişilebilirlik): fotoğrafın köşesindeki küçük düğme. Windows'un "animasyon" ayarına bakmaz (karar #60).
+ * Ana sayfanın vitrini (karar #67, #76; yeni görünüm #99): büyük fotoğraf, yazı tarafında sitenin açık
+ * bandına erir (telefonda altı). Slaytlar yerinde yumuşakça değişir, gelen fotoğraf hafif yakından yerine
+ * oturur. Fare yazının üstündeyken, odak içindeyken, sekme arkadayken ya da vitrin ekranda değilken durur; kendiliğinden değişen
+ * içerik durdurulabilmelidir (erişilebilirlik): kapsüldeki düğme. Windows'un "animasyon" ayarına bakmaz (karar #60).
  */
 export function HeroCarousel({
   categories,
@@ -72,24 +76,27 @@ export function HeroCarousel({
     return found ? [{ ...s, to: searchHref({ kategori: found.id }) }] : []
   })
   const ref = useRef<HTMLElement>(null)
-  const [{ at, from }, move] = useState({ at: 0, from: -1 })
+  const [at, move] = useState(0)
   const [stopped, setStopped] = useState(false)
   const [held, setHeld] = useState(false)
+  const [film, setFilm] = useState(false)
+  const filmButton = useRef<HTMLButtonElement>(null)
   const onScreen = useOnScreen(ref)
   useMenuBand(ref)
   const firstPhoto = useRef<HTMLImageElement>(null)
   const entered = useEntered(firstPhoto, opening)
+  const [loaded, setLoaded] = useState(!opening)
   const many = slides.length > 1
   const current = at % slides.length
 
   useEffect(() => {
-    if (!many || stopped || held || !onScreen || !entered) return
-    const timer = setTimeout(() => move({ at: (current + 1) % slides.length, from: current }), STAY)
+    if (!many || stopped || held || film || !onScreen || !entered) return
+    const timer = setTimeout(() => move((current + 1) % slides.length), STAY)
     return () => clearTimeout(timer)
-  }, [current, many, stopped, held, onScreen, entered, slides.length])
+  }, [current, many, stopped, held, film, onScreen, entered, slides.length])
 
   return (
-    <section ref={ref} aria-label="Öne çıkanlar" className="home-hero text-foreground">
+    <section ref={ref} aria-label="Öne çıkanlar" className="home-hero">
       <div className="home-hero-grid">
         <div
           className="home-hero-text home-rise"
@@ -100,8 +107,8 @@ export function HeroCarousel({
         >
           {slides.map((s, i) => (
             <div key={s.title} className="home-hero-slide" data-on={i === current || undefined} inert={i !== current}>
-              <h2 className="text-[clamp(2rem,3.2vw,3.1rem)] leading-[1.06] font-semibold tracking-tight text-balance">{s.title}</h2>
-              <p className="mt-4 mb-7 max-w-[30ch] text-[1.06rem] text-muted-foreground">{s.text}</p>
+              <h2 className="home-hero-title">{s.title}</h2>
+              <p className="mt-4 mb-7 max-w-[32ch] text-[1.06rem] text-muted-foreground">{s.text}</p>
               <div className="flex flex-wrap gap-3">
                 <Button asChild variant="cta" className="h-12 px-6 text-[0.94rem] font-semibold">
                   <Link to={s.to}>{s.label}</Link>
@@ -116,56 +123,98 @@ export function HeroCarousel({
                   </Button>
                 )}
               </div>
+              {/* Tanıtım filmi (karar #99). WebGL 2 ile çizilir; tarayıcıda yoksa bağlantısı da yoktur. */}
+              {i === 0 && 'WebGL2RenderingContext' in window && (
+                <button
+                  ref={filmButton}
+                  type="button"
+                  onClick={() => setFilm(true)}
+                  onPointerEnter={warmCover}
+                  onFocus={warmCover}
+                  className="home-film"
+                  data-open={film || undefined}
+                  data-still={stopped || !onScreen || film || undefined}
+                >
+                  <img src={filmRoom} alt="" width={640} height={153} className="home-film-room" />
+                  <span className="home-film-thumb">
+                    <img src={filmThumb} alt="" width={144} height={144} />
+                  </span>
+                  <span>{BRAND.name}’yu keşfet</span>
+                  <ArrowRightIcon aria-hidden />
+                </button>
+              )}
             </div>
           ))}
           {/* Yer tutucu: henüz gösterilmeyen slaytlar da yazı alanının yüksekliğine katılır. Kategori sayıları gelip yeni slayt
               eklenince (telefonda başlığı iki satır olan) alan uzamaz, aşağıdaki içerik itilmez (CLS). Görünmez ve odaklanamaz. */}
           {SLIDES.filter((s) => !slides.some((x) => x.title === s.title)).map((s) => (
             <div key={s.title} className="home-hero-slide" aria-hidden inert>
-              <p className="text-[clamp(2rem,3.2vw,3.1rem)] leading-[1.06] font-semibold tracking-tight text-balance">{s.title}</p>
-              <p className="mt-4 mb-7 max-w-[30ch] text-[1.06rem]">{s.text}</p>
+              <p className="home-hero-title">{s.title}</p>
+              <p className="mt-4 mb-7 max-w-[32ch] text-[1.06rem]">{s.text}</p>
               <div className="h-12" />
             </div>
           ))}
         </div>
 
-        <div className="home-hero-photos">
+        {/* İlk fotoğraf inene kadar yerinde onun minik, bulanık hâli durur (home.css; boş alan görünmez) */}
+        <div className="home-hero-photos" data-loaded={loaded || undefined}>
           {slides.map((s, i) => (
             <img
               key={s.title}
               ref={i === 0 ? firstPhoto : undefined}
+              onLoad={i === 0 ? () => setLoaded(true) : undefined}
               src={s.image.lg}
+              // Değişirse home-preload.ts'teki ön yükleme de değişmeli
               srcSet={`${s.image.sm} 800w, ${s.image.lg} 1600w`}
-              sizes="(min-width: 48rem) 62vw, 100vw"
+              sizes="(min-width: 48rem) 70vw, 125vw"
               width={1600}
               height={992}
               alt={s.image.alt}
               aria-hidden={i !== current || undefined}
               loading={i === 0 ? 'eager' : 'lazy'}
-              fetchPriority={i === 0 ? 'high' : 'auto'}
-              decoding="async"
-              data-state={i === current && entered ? 'on' : i === from ? 'out' : 'next'}
+              fetchPriority={i === 0 ? 'high' : 'low'}
+              decoding={i === 0 ? 'sync' : 'async'}
+              data-state={i === current && entered ? 'on' : 'off'}
             />
           ))}
-          {many && (
-            <button
-              type="button"
-              aria-label={stopped ? 'Kaymayı sürdür' : 'Kaymayı duraklat'}
-              onClick={() => setStopped((v) => !v)}
-              className="absolute right-4 bottom-4 grid size-9 place-items-center rounded-full bg-black/45 text-white transition-colors outline-none hover:bg-black/65 focus-visible:ring-3 focus-visible:ring-white"
-            >
-              {stopped ? <PlayIcon className="size-4" aria-hidden /> : <PauseIcon className="size-4" aria-hidden />}
-            </button>
-          )}
         </div>
+        <div className="home-hero-shade" aria-hidden />
+
+        {many && (
+          <div className="home-hero-nav home-rise">
+            <button type="button" aria-label="Önceki" onClick={() => move((current - 1 + slides.length) % slides.length)}>
+              <ChevronLeftIcon aria-hidden />
+            </button>
+            <button type="button" aria-label={stopped ? 'Kaymayı sürdür' : 'Kaymayı duraklat'} onClick={() => setStopped((v) => !v)}>
+              {stopped ? <PlayIcon aria-hidden /> : <PauseIcon aria-hidden />}
+            </button>
+            <button type="button" aria-label="Sonraki" onClick={() => move((current + 1) % slides.length)}>
+              <ChevronRightIcon aria-hidden />
+            </button>
+          </div>
+        )}
       </div>
+      {film && <IntroFilm opener={filmButton} onClose={() => setFilm(false)} />}
     </section>
   )
 }
 
-/** Açılış kayması başlasın mı? Fotoğraf yüklenip bir kez sağda çizildikten sonra (yoksa hareket boş alanda oynar) */
+/** Açılış hareketi başlasın mı? Fotoğraf yüklenip bir kez çizildikten sonra (yoksa hareket boş alanda oynar) */
 function useEntered(photo: React.RefObject<HTMLImageElement | null>, opening: boolean) {
   const [entered, setEntered] = useState(!opening)
+  // Önceden inmiş fotoğraf (home-preload.ts, tarayıcı belleği) ilk karede doğrudan görünür, bulanık hâli hiç çıkmaz
+  useLayoutEffect(() => {
+    const img = photo.current
+    if (!img?.complete || img.naturalWidth === 0) return
+    img.setAttribute('data-instant', '')
+    // oxlint-disable-next-line react/set-state-in-effect -- fotoğrafın inip inmediği ancak ekrana kurulunca bilinir; ilk çizimden önce
+    setEntered(true)
+    const frame = requestAnimationFrame(() => requestAnimationFrame(() => img.removeAttribute('data-instant')))
+    return () => {
+      cancelAnimationFrame(frame)
+      img.removeAttribute('data-instant')
+    }
+  }, [photo])
   useEffect(() => {
     const img = photo.current
     if (entered || !img) return

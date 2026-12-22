@@ -17,19 +17,18 @@ let opened = false
 
 /**
  * Ana Sayfa (karar #36, #55, #67; #76). Herkese açık (karar #63).
- * Sıra: vitrin, kategoriler, yeni eklenenler, derlemeler, bütçeye göre, kategoride son ilanlar, satış şeridi, güven notları.
+ * Sıra: vitrin (ilk slaytından tanıtım filmi açılır, karar #99), kategoriler, yeni eklenenler, derlemeler, bütçeye göre, kategoride son ilanlar, satış şeridi, güven notları.
  * İlanı olmayan bölüm gösterilmez (GET /listings/home). Arama üst menüdedir.
  */
 export function HomePage() {
-  const { data: me, isPending, isError, isFetching, refetch } = useMe()
-  if (isPending) return <div className="min-h-svh" aria-busy />
+  const { data: me, isError, isFetching, refetch } = useMe()
   // Sunucuya ulaşılamadı: oturumu açık üyeye misafir ekranı gösterme
   if (isError && me === undefined) return <ServerUnavailable onRetry={() => void refetch()} retrying={isFetching} />
-  // key: aynı sekmede kullanıcı değişirse satış alanına yazılan kalmaz (karar #55)
-  return <Home key={me?.id ?? 'misafir'} />
+  // Oturum cevabı beklenmez: vitrin ve ilanlar herkese aynıdır, açılışta boş ekran olmasın (karar #99)
+  return <Home userId={me?.id} />
 }
 
-function Home() {
+function Home({ userId }: { userId: string | undefined }) {
   const categories = useCategoryOptions()
   const shelves = useHomeShelves()
   const navigation = useNavigationType()
@@ -54,7 +53,8 @@ function Home() {
         <Budgets show={Object.keys(counts).length > 0} />
         <CategoryShelf categories={list} shelves={shelves.data?.shelves ?? []} />
       </div>
-      <SellStrip categories={list} />
+      {/* key: aynı sekmede kullanıcı değişirse satış alanına yazılan kalmaz (karar #55) */}
+      <SellStrip key={userId ?? 'misafir'} categories={list} />
       <Reveal className={WIDE}>
         <TrustNotes />
       </Reveal>

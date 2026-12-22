@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { createLogger, defineConfig } from 'vite'
+import { homePreload } from './home-preload.ts'
 
 /**
  * Backend henüz açılmadıysa (pnpm dev'in ilk saniyeleri) veya kod değişince yeniden derleniyorsa, Vite her /api
@@ -33,9 +34,18 @@ const apiProxy = { '/api': process.env.API_PROXY_TARGET ?? 'http://localhost:300
 
 export default defineConfig({
   customLogger: logger,
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), homePreload()],
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
+  },
+  build: {
+    rolldownOptions: {
+      input: {
+        main: fileURLToPath(new URL('./index.html', import.meta.url)),
+        // Tanıtım filmi kendi çerçevesinde ayrı sayfadır (karar #99): kodu ve görselleri sitenin paketine girmez
+        tanitim: fileURLToPath(new URL('./tanitim.html', import.meta.url)),
+      },
+    },
   },
   server: {
     // Backend gibi yalnız bu bilgisayar (karar #57), IPv4 adresinde: varsayılan "localhost" Node'da yalnız [::1]'e bağlanıyordu,

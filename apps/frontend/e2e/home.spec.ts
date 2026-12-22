@@ -50,8 +50,8 @@ test.describe('vitrin ve bölümler', () => {
     const second = (await slide(page).textContent())!
     // Görünmeyen slaytın bağlantısına klavyeyle gidilmez
     await expect(hero(page).getByRole('link', { name: 'Ürünleri incele' })).toHaveCount(0)
-    // Giren fotoğraf tam yerinde durur
-    await expect.poll(() => hero(page).locator('img[data-state="on"]').evaluate((el) => getComputedStyle(el).transform)).toBe('none')
+    // Gelen fotoğraf tam görünür, giden kaybolur
+    await expect.poll(() => hero(page).locator('.home-hero-photos img').evaluateAll((all) => all.map((el) => getComputedStyle(el).opacity).sort())).toEqual(['0', '0', '1'])
 
     await slide(page).hover()
     await page.waitForTimeout(7500)
@@ -66,21 +66,21 @@ test.describe('vitrin ve bölümler', () => {
     await expect(slide(page)).not.toHaveText(second, { timeout: 10_000 })
   })
 
-  test('açılışta ilk fotoğraf yüklenince sağdan kayarak girer; ana sayfaya dönünce yine, geri tuşunda oynamaz', async ({ page }) => {
+  test('açılışta fotoğraf inene kadar yeri boş kalmaz, inince yumuşakça belirir; ana sayfaya dönünce hazırdır', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     // Yavaş fotoğraf: hareket boş alanda oynayıp bitmemeli
-    await page.route(/vitrin-koltuk.*\.webp$/, async (route) => {
+    await page.route(/vitrin-oda.*\.webp$/, async (route) => {
       await new Promise((resolve) => setTimeout(resolve, 700))
       await route.continue()
     })
-    // Her karede ilk fotoğrafın yeri (genişliğe oranı) ve yüklenip yüklenmediği
+    // Her karede ilk fotoğrafın saydamlığı (1: hiç görünmez) ve yüklenip yüklenmediği
     await page.addInitScript(() => {
       const w = window as unknown as { frames: { x: number; loaded: boolean; rise: string }[] }
       w.frames = []
       const tick = () => {
         const img = document.querySelector<HTMLImageElement>('.home-hero-photos img')
         if (img) {
-          const x = new DOMMatrix(getComputedStyle(img).transform).e / img.clientWidth
+          const x = 1 - Number(getComputedStyle(img).opacity)
           w.frames.push({ x, loaded: img.complete && img.naturalWidth > 0, rise: getComputedStyle(document.querySelector('.home-hero-text')!).animationName })
         }
         requestAnimationFrame(tick)
@@ -90,11 +90,15 @@ test.describe('vitrin ve bölümler', () => {
     const frames = () => page.evaluate(() => (window as unknown as { frames: { x: number; loaded: boolean; rise: string }[] }).frames)
     const restart = () => page.evaluate(() => void ((window as unknown as { frames: unknown[] }).frames = []))
     const settled = async () => expect.poll(async () => (await frames()).at(-1)?.x, { timeout: 10_000 }).toBe(0)
-    /** Kayma gerçekten görüldü mü: ara konumlar var ve hepsi yüklü fotoğrafla */
+    /** Belirme gerçekten görüldü mü: ara değerler var ve hepsi yüklü fotoğrafla */
     const slid = async () => (await frames()).filter((f) => f.x > 0.02 && f.x < 0.98)
 
     await page.goto('/')
+    // Boş alan yok: fotoğrafın minik, bulanık hâli yerinde
+    const waiting = () => hero(page).locator('.home-hero-photos').evaluate((el) => getComputedStyle(el, '::before').visibility)
+    expect(await waiting()).toBe('visible')
     await settled()
+    await expect.poll(waiting).toBe('hidden')
     expect((await frames())[0].x).toBeCloseTo(1, 1)
     expect((await slid()).length).toBeGreaterThan(3)
     expect((await slid()).every((f) => f.loaded)).toBe(true)
@@ -105,7 +109,6 @@ test.describe('vitrin ve bölümler', () => {
     await restart()
     await goHome(page)
     await settled()
-    expect((await slid()).length).toBeGreaterThan(3)
 
     await page.getByRole('contentinfo').getByRole('link', { name: 'Tüm ilanlar' }).click()
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Tüm ilanlar')
@@ -116,9 +119,9 @@ test.describe('vitrin ve bölümler', () => {
   })
 
   test('fotoğraf yüklenemese de vitrin yazısı ve bağlantıları çalışır', async ({ page }) => {
-    await page.route(/vitrin-koltuk.*\.webp$/, (route) => route.abort())
+    await page.route(/vitrin-oda.*\.webp$/, (route) => route.abort())
     await page.goto('/')
-    await expect(hero(page).locator('img').first()).toHaveAttribute('data-state', 'on')
+    await expect(hero(page).locator('.home-hero-photos img').first()).toHaveAttribute('data-state', 'on')
     await hero(page).getByRole('link', { name: 'Ürünleri incele' }).click()
     await expect(page).toHaveURL('/ilanlar')
   })
@@ -129,15 +132,22 @@ test.describe('vitrin ve bölümler', () => {
     await fullHome(page)
     await page.goto('/')
     for (const part of parts(page)) await expect(part).toBeVisible()
-    await expect(hero(page).locator('img')).toHaveCount(3)
+    await expect(hero(page).locator('.home-hero-photos img')).toHaveCount(3)
     await expect(hero(page).getByRole('button', { name: 'Kaymayı duraklat' })).toBeVisible()
+    // Kapsüldeki oklar: ileri, geri, baştan sona sarar
+    await hero(page).getByRole('button', { name: 'Sonraki' }).click()
+    await expect(slide(page)).toContainText('Masanı kurmanın')
+    await hero(page).getByRole('button', { name: 'Önceki' }).click()
+    await expect(slide(page)).toContainText('Güvenle al')
+    await hero(page).getByRole('button', { name: 'Önceki' }).click()
+    await expect(slide(page)).toContainText('Yola bugün çık')
 
     await page.unroute('**/api/v1/listings/home')
     await fullHome(page, () => ({ shelves: [], counts: {}, covers: {} }))
     await page.reload()
     await expect(latest(page).getByRole('article').first()).toBeVisible()
-    await expect(hero(page).locator('img')).toHaveCount(1)
-    await expect(hero(page).getByRole('button')).toHaveCount(0) // tek slaytta duraklat düğmesi yok
+    await expect(hero(page).locator('.home-hero-photos img')).toHaveCount(1)
+    await expect(hero(page).getByRole('button', { name: 'Kaymayı duraklat' })).toHaveCount(0) // tek slayt
     for (const part of parts(page)) await expect(part).toHaveCount(0)
   })
 

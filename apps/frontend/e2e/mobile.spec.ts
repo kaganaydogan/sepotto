@@ -245,6 +245,46 @@ test.describe('yatay taşma yok', () => {
   })
 })
 
+test('tanıtım filmi: düğme en dar ekrana sığar; film parmakla ilerler ve geri gider, taşmaz, kapanır (karar #99)', async ({ page }) => {
+  test.setTimeout(60_000)
+  await page.route('**/api/v1/listings/home', (route) => route.fulfill({ json: { shelves: [], counts: {}, covers: {} } }))
+  const button = page.getByRole('button', { name: 'Sepotto’yu keşfet' })
+  await page.setViewportSize({ width: 320, height: 640 })
+  await visit(page, '/')
+  await button.scrollIntoViewIfNeeded()
+  await expect(button).toBeInViewport({ ratio: 1 })
+
+  await page.setViewportSize({ width: 360, height: 740 })
+  await button.tap()
+  const film = page.getByRole('dialog', { name: 'Bir hayattan diğerine' })
+  const slider = page.frameLocator('.intro-film iframe').getByRole('slider')
+  const at = async () => Number(await slider.getAttribute('aria-valuenow'))
+  await expect(film.locator('iframe[data-ready]')).toBeVisible({ timeout: 20_000 })
+  await expect(slider).toHaveAttribute('aria-valuenow', '0', { timeout: 10_000 })
+  await expect(film.getByRole('button', { name: 'Kapat' })).toBeInViewport({ ratio: 1 })
+  await expectNoHorizontalOverflow(page, 'Tanıtım filmi')
+
+  // Parmak hareketi: tarayıcının kendi dokunma olaylarıyla
+  const cdp = await page.context().newCDPSession(page)
+  const swipe = async (from: number, to: number) => {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 180, y: from }] })
+    for (let i = 1; i <= 10; i++) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 180, y: from + ((to - from) * i) / 10 }] })
+      await page.waitForTimeout(16)
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  }
+  await swipe(600, 250)
+  await expect.poll(at).toBeGreaterThan(3)
+  await page.waitForTimeout(1200)
+  await swipe(200, 650)
+  await expect.poll(at).toBeLessThan(3)
+
+  await film.getByRole('button', { name: 'Kapat' }).tap()
+  await expect(film).toHaveCount(0)
+  await expect(button).toBeFocused()
+})
+
 test('misafir, alt çubuk: Hesabım giriş ve kayıt sunar, İlan Ver ve Favoriler girişe götürür (karar #68)', async ({ page }) => {
   await page.goto('/')
   const nav = bottomNav(page)

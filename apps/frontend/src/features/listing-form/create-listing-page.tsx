@@ -120,8 +120,8 @@ function FormSkeleton() {
         <div className="mx-auto w-full max-w-7xl px-4 sm:px-6">
           <EditorTopBar />
           <div className="space-y-3 pt-10">
-            <div className="h-3 w-40 rounded bg-white/15" />
-            <div className="h-12 w-80 max-w-full rounded bg-white/10" />
+            <div className="h-3 w-40 rounded bg-foreground/12" />
+            <div className="h-12 w-80 max-w-full rounded bg-foreground/8" />
           </div>
         </div>
       </section>

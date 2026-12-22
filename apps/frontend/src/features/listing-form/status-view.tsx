@@ -36,34 +36,32 @@ const JOURNEY = [
 function SubmittedScene({ listing }: { listing: MyListing }) {
   return (
     <section className="lf-band flex flex-1 flex-col">
-      <div className="lf-glow" aria-hidden />
-      <div className="lf-glow lf-glow-b" aria-hidden />
       <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col px-4 sm:px-6">
         <EditorTopBar />
         <div className="grid flex-1 grid-cols-1 items-center gap-8 py-[clamp(1rem,4vh,3.5rem)] lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-14">
           <div className="min-w-0">
-            <svg viewBox="0 0 72 72" className="lf-draw size-11 fill-none stroke-cta sm:size-14" aria-hidden>
+            <svg viewBox="0 0 72 72" className="lf-draw size-11 fill-none stroke-primary sm:size-14" aria-hidden>
               <circle cx="36" cy="36" r="34" strokeWidth="3" />
               <path d="m23 37 9 9 17-19" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
-            <p className="mt-[clamp(0.75rem,2.5vh,1.25rem)] inline-flex items-center gap-2 text-[0.72rem] font-semibold tracking-[0.14em] text-white/70 uppercase">
+            <p className="mt-[clamp(0.75rem,2.5vh,1.25rem)] inline-flex items-center gap-2 text-[0.72rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
               <i className="lf-pulse size-[0.45rem] rounded-full bg-cta" aria-hidden />
               İlan ver · Tamamlandı
             </p>
             <AnimatedHeading heading={[['İlanınız', 'onaya'], ['gönderildi.*']]} delayMs={250} />
-            <p className="lf-in mt-3 text-[0.95rem] text-white/70 [--lf-delay:500ms]">
-              İlan no <b className="font-semibold text-white">{listing.number}</b> · <span className="break-words">{listing.title}</span>
+            <p className="lf-in mt-3 text-[0.95rem] text-muted-foreground [--lf-delay:500ms]">
+              İlan no <b className="font-semibold text-foreground">{listing.number}</b> · <span className="break-words">{listing.title}</span>
             </p>
-            <ol aria-label="İlanın durumu" className="mt-[clamp(1.25rem,4.5vh,2.25rem)] grid max-w-[40rem] grid-cols-3">
+            <ol aria-label="İlanın durumu" className="mt-[clamp(1.25rem,4.5vh,2.25rem)] grid max-w-[34rem] grid-cols-3 lg:max-w-[31rem]">
               {JOURNEY.map((s, i) => (
                 <li key={s.title} style={{ '--lf-n': i, '--lf-delay': '1000ms' } as React.CSSProperties} className="lf-in relative pt-7 pr-2 sm:pr-4" aria-current={i === 0 ? 'step' : undefined}>
-                  {i < JOURNEY.length - 1 && <span aria-hidden className="absolute top-[0.55rem] right-1 left-6 h-0.5 bg-white/16" />}
+                  {i < JOURNEY.length - 1 && <span aria-hidden className="absolute top-[0.55rem] right-1 left-6 h-0.5 bg-foreground/14" />}
                   <i
                     aria-hidden
-                    className={cn('absolute top-0 left-0 size-[1.15rem] rounded-full border-2', i === 0 ? 'lf-pulse border-cta bg-cta' : 'border-white/35')}
+                    className={cn('absolute top-0 left-0 size-[1.15rem] rounded-full border-2', i === 0 ? 'lf-pulse border-cta bg-cta' : 'border-foreground/30')}
                   />
                   <b className="block text-[0.78rem] leading-tight font-semibold sm:text-[0.9rem]">{s.title}</b>
-                  <span className="mt-0.5 block text-[0.78rem] text-white/60 max-sm:hidden">{s.text}</span>
+                  <span className="mt-0.5 block text-[0.78rem] text-muted-foreground max-sm:hidden">{s.text}</span>
                   <span className="sr-only">{i === 0 ? ' (şu an burada)' : ' (sırada)'}</span>
                 </li>
               ))}
@@ -72,7 +70,7 @@ function SubmittedScene({ listing }: { listing: MyListing }) {
               <Button asChild variant="cta" size="lg" className="h-11 rounded-full px-6">
                 <Link to="/ilanlarim?durum=onay-bekleyen">İlanlarıma git</Link>
               </Button>
-              <Button asChild size="lg" variant="ghost" className="h-11 rounded-full border border-white/30 px-6 text-white hover:border-white hover:bg-white/8 hover:text-white">
+              <Button asChild size="lg" variant="outline" className="h-11 rounded-full border-foreground/25 bg-transparent px-6 hover:border-foreground hover:bg-white/50">
                 <Link to="/ilan-ver">Yeni ilan ver</Link>
               </Button>
             </div>

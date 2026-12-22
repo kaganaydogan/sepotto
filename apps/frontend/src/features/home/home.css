@@ -7,59 +7,202 @@
   --slide: cubic-bezier(0.45, 0.05, 0.15, 1);
 }
 
-/* Vitrin: telefonda fotoğraf üstte, yazı altta; tablet ve üstünde yan yana.
-   Zemin: koyu yeşil yerine vitrin bandı (açık nane → krem, karar #71); arkadaki ızgara kalktı (karar #79). */
+/* Vitrin (karar #99): büyük fotoğraf, yazı tarafında açık banda (karar #71) erir. Telefonda fotoğraf üstte, yazı altta; tablet ve
+   üstünde yazı solda. */
 .home-hero {
   position: relative;
   container-type: inline-size;
   overflow: hidden;
-  background: linear-gradient(100deg, var(--showcase-from) 0%, var(--showcase-mid) 55%, var(--showcase-to) 100%);
+  background: var(--showcase-from);
 }
+/* minmax(0, 1fr): büyük yazıda en uzun düğme sütunu ekrandan taşırmaz */
 .home-hero-grid { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); }
-.home-hero-text { display: grid; align-items: center; padding: 1.75rem 1.25rem; }
+.home-hero-text { position: relative; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr); align-items: end; padding: 17rem 1.25rem 1.75rem; }
+.home-hero-title { font-size: min(clamp(2.15rem, 4.3vw, 4rem), 11vw); line-height: 1.03; font-weight: 600; letter-spacing: -0.035em; text-wrap: balance; }
 .home-hero-slide {
   grid-area: 1 / 1;
   opacity: 0;
   visibility: hidden;
-  transform: translateY(0.6rem);
+  transform: translateY(0.8rem);
   transition: opacity 250ms, transform 350ms var(--slide), visibility 0s 300ms;
 }
 .home-hero-slide[data-on] {
   opacity: 1;
   visibility: visible;
   transform: none;
-  transition: opacity 450ms 200ms, transform 600ms 200ms var(--spring);
+  transition: opacity 550ms 300ms, transform 800ms 300ms var(--spring);
 }
-.home-hero-photos { position: relative; overflow: hidden; height: 15rem; order: -1; }
+.home-hero-photos { position: absolute; inset: 0 0 auto; height: 19rem; overflow: hidden; }
+.home-hero-photos::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  scale: 1.06;
+  background: url('./images/vitrin-oda-mini.webp') center / cover;
+}
+/* Asıl fotoğraf tamamen belirince kalkar: slaytlar değişirken arkadan görünmesin */
+.home-hero-photos[data-loaded]::before { visibility: hidden; transition: visibility 0s 1s; }
 .home-hero-photos img {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transform: translateX(100%);
+  opacity: 0;
+  scale: 1.06;
+  transition: opacity 700ms ease-in-out, scale 0s 700ms;
 }
-/* Giren sağdan gelir (açılışta ilk fotoğraf da), çıkan sola gider; bekleyenler sağda (kayma görünmeden) durur */
-.home-hero-photos img[data-state='on'] { transform: none; transition: transform 850ms var(--slide); }
-.home-hero-photos img[data-state='out'] { transform: translateX(-100%); transition: transform 850ms var(--slide); }
+.home-hero-photos img[data-state='on'] { opacity: 1; scale: 1; transition: opacity 700ms ease-in-out, scale 2400ms var(--spring); }
+.home-hero-photos img[data-instant] { transition: none; }
+.home-hero-shade {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, transparent 12rem, color-mix(in oklch, var(--showcase-from) 72%, transparent) 15.5rem, var(--showcase-from) 18.5rem);
+}
+
+/* Önceki, duraklat, sonraki: fotoğrafın köşesinde, arkasını gösteren buzlu cam. Koyuluğu beyaz simgeler açık fotoğrafta da
+   seçilsin diye. Telefonda fotoğraf üstte olduğundan üst köşede. */
+.home-hero-nav {
+  position: absolute;
+  z-index: 3;
+  right: 1rem;
+  top: 1rem;
+  display: flex;
+  padding: 0.1875rem;
+  border: 1px solid rgb(255 255 255 / 0.28);
+  border-radius: 0.625rem;
+  background: rgb(18 26 24 / 0.44);
+  backdrop-filter: blur(14px) saturate(1.3);
+  color: white;
+}
+.home-hero-nav button { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 0.4375rem; cursor: pointer; outline: none; transition: background-color 180ms; }
+.home-hero-nav button:hover { background: rgb(255 255 255 / 0.18); }
+.home-hero-nav button:focus-visible { box-shadow: 0 0 0 2px white; }
+.home-hero-nav svg { width: 1.125rem; height: 1.125rem; stroke-width: 1.75; }
+.home-hero-nav button:nth-child(2) svg { width: 0.9375rem; height: 0.9375rem; }
 
 @container (min-width: 48rem) {
-  .home-hero-grid { grid-template-columns: 42fr 58fr; height: 20rem; }
-  .home-hero-text { padding: 0 1.5rem; }
-  .home-hero-photos { height: auto; order: 0; }
+  .home-hero-grid { min-height: 25rem; }
+  .home-hero-text { align-items: center; width: 52%; padding: 2.5rem 1.5rem; }
+  /* Başlık iki satır: fotoğraftaki ürünün üstüne taşmasın */
+  .home-hero-title { max-width: 8.6em; }
+  .home-hero-slide > p { max-width: 24ch; }
+  .home-hero-photos { inset: 0 0 0 40%; height: auto; }
+  .home-hero-shade {
+    background: linear-gradient(
+      90deg,
+      var(--showcase-from) 40%,
+      color-mix(in oklch, var(--showcase-from) 84%, transparent) 46%,
+      color-mix(in oklch, var(--showcase-from) 36%, transparent) 54%,
+      transparent 64%
+    );
+  }
+  .home-hero-nav { inset: auto 1.5rem 1.5rem auto; }
 }
-@container (min-width: 64rem) {
-  .home-hero-grid { grid-template-columns: minmax(24rem, 38fr) 62fr; height: 23.5rem; }
+@container (min-width: 72rem) {
+  .home-hero-slide > p { max-width: 32ch; }
+  .home-hero-photos { left: 31%; }
+  .home-hero-shade {
+    background: linear-gradient(
+      90deg,
+      var(--showcase-from) 31%,
+      color-mix(in oklch, var(--showcase-from) 84%, transparent) 38%,
+      color-mix(in oklch, var(--showcase-from) 36%, transparent) 47%,
+      transparent 58%
+    );
+  }
 }
 @container (min-width: 80rem) {
-  .home-hero-text { padding: 0 3rem 0 max(2.5rem, (100cqw - 90rem) / 2); }
+  .home-hero-text { padding-left: max(2.5rem, (100cqw - 90rem) / 2); }
+  .home-hero-nav { right: max(2.5rem, (100cqw - 90rem) / 2); bottom: 1.75rem; }
 }
 
-/* Açılış: yazı ve bölümler sırayla yükselir, vitrin fotoğrafı sağdan kayar */
+/*
+ * Tanıtım filminin düğmesi (karar #99): filmin odasından küçük yuvarlak bir kare. Üstüne gelince oda düğmenin içine yayılır, basınca
+ * aynı oda ekrana kayar (intro/). Sürekli hareketler (yavaş yakınlaşma, halka) yalnız dönüşüm ve saydamlıktır; vitrin durdurulunca
+ * ya da ekranda değilken durur (`data-still`).
+ */
+.home-film {
+  --thumb: 2.75rem;
+  --pad: 0.3rem;
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.8rem;
+  max-width: 100%;
+  min-height: calc(var(--thumb) + 2 * var(--pad));
+  margin-top: 1.1rem;
+  padding: var(--pad) 1.25rem var(--pad) var(--pad);
+  border-radius: 2rem;
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 0.94rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+  box-shadow: 0 1px 2px rgb(18 26 24 / 0.08), 0 8px 22px -8px rgb(18 26 24 / 0.22);
+  transition: color 300ms ease, transform 200ms ease, box-shadow 300ms ease;
+}
+.home-film:focus-visible { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--ring); }
+.home-film:active { transform: scale(0.98); }
+/* En dar ekran ve büyük yazı */
+@media (max-width: 15rem) {
+  .home-film { --thumb: 1.9rem; gap: 0.45rem; padding-right: 0.7rem; font-size: 0.8rem; }
+  .home-film svg { display: none; }
+  .home-hero-slide a { height: auto; min-height: 3rem; padding-inline: 1rem; white-space: normal; text-align: center; }
+}
+.home-film-room {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: brightness(0.55);
+  clip-path: inset(calc(50% - var(--thumb) / 2 + 1px) calc(100% - var(--pad) - var(--thumb) + 1px) calc(50% - var(--thumb) / 2 + 1px) calc(var(--pad) + 1px) round 2rem);
+  transition: clip-path 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.home-film-thumb { flex: none; overflow: hidden; width: var(--thumb); height: var(--thumb); border-radius: 999px; }
+.home-film-thumb img { width: 100%; height: 100%; animation: home-film-zoom 7s ease-in-out infinite alternate; }
+.home-film::after {
+  content: '';
+  position: absolute;
+  left: var(--pad);
+  top: calc(50% - var(--thumb) / 2);
+  width: var(--thumb);
+  height: var(--thumb);
+  pointer-events: none;
+  border: 1.5px solid var(--primary);
+  border-radius: 999px;
+  opacity: 0;
+  animation: home-film-ring 3.6s 1.2s ease-out infinite;
+}
+.home-film svg { flex: none; width: 1rem; height: 1rem; transition: transform 400ms cubic-bezier(0.22, 1, 0.36, 1); }
+.home-film[data-still] .home-film-thumb img,
+.home-film[data-still]::after { animation-play-state: paused; }
+.home-film:is(:focus-visible, [data-open]) { color: #fffaf0; }
+.home-film:is(:focus-visible, [data-open]) .home-film-room { clip-path: inset(0 round 2rem); }
+@media (hover: hover) {
+  .home-film:hover { color: #fffaf0; box-shadow: 0 2px 4px rgb(18 26 24 / 0.1), 0 14px 30px -10px rgb(18 26 24 / 0.4); }
+  .home-film:hover .home-film-room { clip-path: inset(0 round 2rem); }
+  .home-film:hover svg { transform: translateX(0.25rem); }
+}
+@keyframes home-film-zoom { from { transform: scale(1); } to { transform: scale(1.12); } }
+@keyframes home-film-ring {
+  0% { opacity: 0.7; transform: scale(1); }
+  45%, 100% { opacity: 0; transform: scale(1.4); }
+}
+
+/* Açılış: yazı ve bölümler sırayla yükselir, vitrin fotoğrafı yumuşakça belirir */
 .home[data-opening] .home-rise {
   animation: home-rise 650ms var(--spring) both;
   animation-delay: calc(var(--n, 0) * 80ms);
 }
+.home[data-opening] .home-hero-text { animation-duration: 450ms; }
 @keyframes home-rise {
   from { opacity: 0; transform: translateY(0.9rem); }
 }
@@ -309,6 +452,6 @@
    uzanır, yazı kapsülün altından başlar. Fotoğraf da sayfanın en üstüne kadar çıkar. */
 @media (min-width: 64rem) {
   .home-hero { margin-top: calc(-1 * var(--header-space)); }
-  .home-hero-grid { height: calc(23.5rem + var(--header-space)); }
-  .home-hero-text { padding-top: var(--header-space); }
+  .home-hero-grid { min-height: clamp(30rem, 74svh, 42rem); }
+  .home-hero-text { padding-top: calc(var(--header-space) + 1rem); }
 }

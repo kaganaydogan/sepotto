@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="robots" content="noindex" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Sepotto · Bir hayattan diğerine</title>
+  </head>
+  <body>
+    <main>
+      <canvas
+        hidden
+        width="1672"
+        height="941"
+        tabindex="0"
+        role="slider"
+        aria-label="Bir hayattan diğerine"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-valuenow="0"
+      ></canvas>
+      <canvas id="edge-left" aria-hidden="true" hidden></canvas>
+      <canvas id="edge-right" aria-hidden="true" hidden></canvas>
+      <header><img src="/sepotto-yazili-beyaz.svg" alt="Sepotto" width="463" height="120" /></header>
+      <p id="hint" hidden>Kaydırarak keşfet</p>
+      <button id="enter" type="button" hidden>Alışverişe başla</button>
+      <div id="line" aria-hidden="true"></div>
+    </main>
+    <script type="module" src="/src/features/intro/film/film.js"></script>
+  </body>
+</html>

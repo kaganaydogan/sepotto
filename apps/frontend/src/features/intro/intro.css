@@ -1,0 +1,81 @@
+/* Tanıtım filmi (karar #99). Yalnız konum ve saydamlık oynar; Windows'un "animasyon" ayarına bakmaz (karar #60). */
+
+.intro-film {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background: #100f0c;
+  /* Açılış: oda alttan yukarı kayar; içindeki görüntü biraz geriden gelir (derinlik), arkadaki sayfa hafifçe kararır */
+  --glide: 900ms cubic-bezier(0.66, 0, 0.16, 1);
+  translate: 0 100%;
+  will-change: translate;
+}
+.intro-film[data-open] { translate: 0 0; transition: translate var(--glide); }
+.intro-film::backdrop { background: #0a0f0e; opacity: 0; }
+.intro-film[data-open]::backdrop { opacity: 0.5; transition: opacity 900ms ease; }
+/* Filmin yüzeyiyle aynı yer ve boy (film.css › main): kareler üst üste gelsin */
+.intro-film-room {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% calc(-50% - 30dvh);
+  width: min(100vw, max(177.68dvh, 100vw / 1.11));
+  aspect-ratio: 1672 / 941;
+}
+.intro-film[data-open] .intro-film-room { translate: -50% -50%; transition: translate var(--glide); }
+.intro-film-room img { display: block; width: 100%; height: 100%; max-width: none; object-fit: cover; }
+.intro-film-room canvas { position: absolute; top: 0; width: calc((100vw - 100%) / 2 + 22%); height: 100%; }
+.intro-film-room canvas[hidden] { display: none; }
+.intro-film-room canvas:first-of-type { right: 78%; }
+.intro-film-room canvas:last-of-type { left: 78%; }
+@media (orientation: portrait) { .intro-film-room { width: 100vw; height: 100dvh; aspect-ratio: auto; } }
+/* 0 değil 0.01: tamamen saydam çerçeveyi tarayıcı ekran kartına göndermez, bütün çizim belirme anına yığılıp takılır */
+.intro-film iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; color-scheme: normal; opacity: 0.01; }
+.intro-film iframe[data-ready] { opacity: 1; transition: opacity 200ms ease-out; }
+/* Uzun sürerse beliren ince çizgi */
+.intro-film-loading {
+  position: absolute;
+  left: 50%;
+  bottom: max(1.75rem, env(safe-area-inset-bottom));
+  translate: -50% 0;
+  width: 7rem;
+  height: 1px;
+  background: #fffaf03d;
+  animation: intro-film-in 500ms 500ms ease-out both;
+}
+.intro-film-loading::after { content: ''; position: absolute; inset: 0; background: #fffaf0; transform: scaleX(var(--done, 0)); transform-origin: 0 50%; transition: transform 300ms ease-out; }
+.intro-film-loading[data-done] { display: none; }
+/* Yavaş bağlantı ya da cihaz: sıradaki sahne durakta hâlâ hazır değil (film.js › pause) */
+.intro-film[data-waiting] .intro-film-loading { display: block; }
+@keyframes intro-film-in { from { opacity: 0; } }
+.intro-film > button {
+  position: absolute;
+  top: max(0.75rem, env(safe-area-inset-top));
+  right: max(0.75rem, 2.4vw);
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 999px;
+  color: #fffaf0;
+  cursor: pointer;
+  filter: drop-shadow(0 1px 5px #000a);
+  outline: none;
+  transition: background-color 180ms;
+}
+.intro-film > button:hover { background: #fff2; }
+.intro-film > button:focus-visible { outline: 2px solid #fff; }
+.intro-film[data-leaving] { translate: 0 100%; transition: translate 600ms cubic-bezier(0.6, 0, 0.3, 1); pointer-events: none; }
+.intro-film[data-leaving]::backdrop { opacity: 0; transition: opacity 500ms ease; }
+.intro-film[data-landing] { background: transparent; pointer-events: none; }
+.intro-film[data-landing]::backdrop { opacity: 0; transition: none; }
+.intro-film[data-landing] > button,
+.intro-film[data-landing] .intro-film-room { display: none; }
+.intro-film-logo { position: absolute; height: auto; max-width: none; overflow: visible; transform-origin: 0 0; pointer-events: none; }

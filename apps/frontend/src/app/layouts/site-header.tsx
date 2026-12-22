@@ -88,7 +88,7 @@ export function SiteHeader({ bottomNav = true }: { bottomNav?: boolean }) {
             >
               <MenuIcon className="size-5" aria-hidden />
             </Button>
-            <Link to="/" aria-label={`${BRAND.name} – Ana Sayfa`} className="shrink-0 whitespace-nowrap">
+            <Link to="/" data-site-logo aria-label={`${BRAND.name} – Ana Sayfa`} className="shrink-0 whitespace-nowrap">
               {/* Telefonda yalnız simge, tablette ve kapsülde yazılı logo */}
               <BrandLogo variant="mark" animate className="h-9 max-[18em]:h-8 md:hidden" />
               <BrandLogo animate className="hidden h-9 md:block lg:h-[1.45rem]" />

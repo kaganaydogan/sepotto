@@ -16,24 +16,28 @@ import { cn } from '@/lib/utils'
 import './editor.css'
 
 /*
- * İlan formunun üst alanı (yeni tasarım): koyu yeşil zemin, kayan ışık (ızgara #79'da kalktı); sade şerit (logo, kurallar,
+ * İlan formunun üst alanı (yeni tasarım): vitrinin dilinde fotoğraf (karar #99); sade şerit (logo, kurallar,
  * geri dönüş), kelime kelime yükselen başlık ve adım çizgisi. Sayfa site menüsüz "odak ekranı"dır (rota handle.focus).
  */
 
-/** Başlık: her satır kelimelerden oluşur; sonu "*" ile biten kelime sarı vurgulanır ("tanıtın.*"). */
+/** Başlık: her satır kelimelerden oluşur; sonu "*" ile biten kelime marka yeşiliyle vurgulanır ("tanıtın.*"). */
 export type Heading = [string[], string[]]
+
+/** Fotoğrafın üstünde de okunan açık cam kapsül */
+const PILL =
+  'inline-flex h-9 items-center rounded-full bg-card/80 font-semibold whitespace-nowrap backdrop-blur-md transition-colors outline-none hover:bg-card focus-visible:ring-3 focus-visible:ring-ring/50'
 
 export function EditorTopBar() {
   return (
-    <div className="flex h-16 items-center justify-between gap-4 border-b border-white/10 sm:h-17">
-      <Link to="/" aria-label="Sepotto ana sayfa" className="rounded-md outline-none focus-visible:ring-3 focus-visible:ring-white/40">
-        <BrandLogo tone="inverse" className="h-7 sm:h-8" />
+    <div className="flex min-h-16 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 py-2.5 sm:min-h-17">
+      <Link to="/" aria-label="Sepotto ana sayfa" className="rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+        <BrandLogo className="h-7 sm:h-8" />
       </Link>
-      <div className="flex items-center gap-4 text-sm sm:gap-5">
+      <div className="flex flex-wrap items-center gap-2 text-sm max-[22.4rem]:gap-1.5 max-[22.4rem]:text-xs">
         <RulesDialog />
         <Link
           to="/ilanlarim"
-          className="inline-flex h-9 items-center gap-1 rounded-full border border-white/25 pr-3.5 pl-2.5 font-semibold transition-colors outline-none hover:border-white/50 hover:bg-white/8 focus-visible:ring-3 focus-visible:ring-white/40"
+          className={cn(PILL, 'gap-1 pr-3.5 pl-2.5 max-[22.4rem]:pr-2.5 max-[22.4rem]:pl-1.5')}
         >
           <ChevronLeftIcon className="size-4" aria-hidden />
           <span>
@@ -63,19 +67,17 @@ export function EditorBand({
 }) {
   return (
     <section className="lf-band pb-[5.5rem] sm:pb-[6.5rem]">
-      <div className="lf-glow" aria-hidden />
-      <div className="lf-glow lf-glow-b" aria-hidden />
       <div className="mx-auto w-full max-w-7xl px-4 sm:px-6">
         <EditorTopBar />
         {/* Sağdaki canlı kart bu alana taşar: geniş ekranda yazı ona yer bırakır */}
         <div className="pt-6 sm:pt-10 lg:max-w-[calc(100%-25rem)]">
-          <p className="inline-flex items-center gap-2 text-[0.72rem] font-semibold tracking-[0.14em] text-white/70 uppercase">
+          <p className="inline-flex items-center gap-2 text-[0.72rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
             <i className="lf-pulse size-[0.45rem] rounded-full bg-cta" aria-hidden />
             {eyebrow}
           </p>
           {/* key: adım değişince başlık yeniden yükselir */}
           <AnimatedHeading key={heading.flat().join(' ')} heading={heading} />
-          <p key={intro} className="lf-in mt-3.5 max-w-[36rem] text-[0.95rem] text-white/70 [--lf-delay:350ms]">
+          <p key={intro} className="lf-in mt-3.5 max-w-[27rem] text-[0.95rem] text-muted-foreground [--lf-delay:350ms]">
             {intro}
           </p>
           <StepRail steps={steps} current={current} onStep={onStep} />
@@ -93,7 +95,7 @@ export function AnimatedHeading({ heading, delayMs = 0 }: { heading: Heading; de
         <span key={i}>
           {i > 0 && ' '}
           <span className="lf-word">
-            <span style={{ '--lf-n': offset + i, '--lf-delay': `${delayMs}ms` } as React.CSSProperties} className={cn(accent && 'text-cta')}>
+            <span style={{ '--lf-n': offset + i, '--lf-delay': `${delayMs}ms` } as React.CSSProperties} className={cn(accent && 'text-primary')}>
               {accent ? w.slice(0, -1) : w}
             </span>
           </span>
@@ -121,36 +123,36 @@ function StepRail({
   onStep: (step: number) => void
 }) {
   return (
-    <ol aria-label="İlan adımları" className="mt-7 grid max-w-[38rem] grid-cols-3 gap-3 sm:mt-9 sm:gap-5">
+    <ol aria-label="İlan adımları" className="mt-7 grid max-w-[32rem] grid-cols-3 gap-3 sm:mt-9 sm:gap-5">
       {steps.map((s, i) => {
         const n = i + 1
         const state = n === current ? 'on' : n < current ? 'past' : 'next'
         const label = (
           <span className="flex items-center gap-1.5">
             {state === 'past' && (
-              <svg viewBox="0 0 24 24" aria-hidden className="lf-check size-3.5 shrink-0 fill-none stroke-cta stroke-3">
+              <svg viewBox="0 0 24 24" aria-hidden className="lf-check size-3.5 shrink-0 fill-none stroke-primary stroke-3">
                 <path d="m5 12 5 5 9-10" />
               </svg>
             )}
             <span className={cn(state !== 'on' && 'max-sm:sr-only')}>{s.label}</span>
-            {state !== 'on' && <span className="text-white/60 sm:hidden">{n}</span>}
+            {state !== 'on' && <span className="sm:hidden">{n}</span>}
           </span>
         )
         return (
           <li
             key={s.label}
             aria-current={state === 'on' ? 'step' : undefined}
-            className={cn('text-[0.8rem] font-semibold', state === 'next' ? 'text-white/50' : 'text-white')}
+            className={cn('text-[0.8rem] font-semibold', state === 'next' && 'text-muted-foreground')}
           >
             {state === 'past' ? (
-              <button type="button" onClick={() => onStep(n)} className="mb-2 rounded-sm text-left outline-none hover:underline focus-visible:ring-2 focus-visible:ring-white/50">
+              <button type="button" onClick={() => onStep(n)} className="mb-2 rounded-sm text-left outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
                 {label}
                 <span className="sr-only"> (tamamlandı, geri dön)</span>
               </button>
             ) : (
               <div className="mb-2">{label}</div>
             )}
-            <div className="h-0.5 overflow-hidden rounded-full bg-white/15" aria-hidden>
+            <div className="h-0.5 overflow-hidden rounded-full bg-foreground/12" aria-hidden>
               <i
                 className={cn(
                   'block h-full origin-left bg-linear-to-r from-primary to-cta transition-transform duration-900 ease-[cubic-bezier(.22,1,.36,1)]',
@@ -173,7 +175,7 @@ function RulesDialog() {
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <button type="button" className="rounded-sm font-medium text-white/80 outline-none hover:text-white hover:underline focus-visible:ring-2 focus-visible:ring-white/50">
+        <button type="button" className={cn(PILL, 'cursor-pointer px-3.5 max-[22.4rem]:px-2.5')}>
           İlan kuralları
         </button>
       </DialogTrigger>
