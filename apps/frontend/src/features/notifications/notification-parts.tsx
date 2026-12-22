@@ -68,23 +68,34 @@ export function NotificationIcon({ type, className }: { type: NotificationType; 
   )
 }
 
-/** Satırın içi: simge, başlık (okunmamışsa koyu), konu, zaman, okunmamış noktası */
-export function NotificationBody({ n, compact = false }: { n: NotificationItem; compact?: boolean }) {
+/**
+ * Satırın içi: simge, başlık (okunmamışsa koyu), konu, zaman, okunmamış noktası. `compact`: zil menüsü. `wide`: Bildirimler sayfası;
+ * telefondan geniş ekranda zaman sağa geçer (satır iki satır yüksekliğinde kalır).
+ */
+export function NotificationBody({ n, compact = false, wide = false }: { n: NotificationItem; compact?: boolean; wide?: boolean }) {
   return (
     <>
       <NotificationIcon type={n.type} className={compact ? 'size-8' : undefined} />
-      <span className="min-w-0 flex-1 leading-snug">
-        <span className={cn('block text-sm break-words', n.read ? 'font-normal text-foreground/80' : 'font-semibold text-foreground')}>
-          {n.title}
+      <span className={cn('min-w-0 flex-1 leading-snug', wide && 'sm:flex sm:items-center sm:gap-6 sm:self-center')}>
+        <span className="block min-w-0 sm:flex-1">
+          <span
+            className={cn(
+              'block text-sm break-words',
+              wide && 'sm:text-[0.94rem]',
+              n.read ? 'font-normal text-foreground/80' : 'font-semibold text-foreground',
+            )}
+          >
+            {n.title}
+          </span>
+          <span className={cn('block truncate text-[0.8125rem] text-muted-foreground', wide && 'sm:text-sm')}>{n.subject}</span>
         </span>
-        <span className="block truncate text-[0.8125rem] text-muted-foreground">{n.subject}</span>
-        <span className="block text-xs text-muted-foreground tabular-nums">
+        <span className={cn('block text-xs text-muted-foreground tabular-nums', wide && 'sm:shrink-0 sm:text-[0.8125rem]')}>
           <Ago iso={n.at} />
         </span>
       </span>
       {!n.read && (
         <>
-          <span className="mt-1.5 size-2 shrink-0 rounded-full bg-primary" aria-hidden />
+          <span className={cn('mt-1.5 size-2 shrink-0 rounded-full bg-primary', wide && 'sm:mt-0 sm:self-center')} aria-hidden />
           <span className="sr-only">Okunmadı</span>
         </>
       )}

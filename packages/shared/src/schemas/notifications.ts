@@ -99,6 +99,10 @@ export function notificationTitle(type: NotificationType, count = 1): string {
   }
 }
 
+/** Bildirimler sayfasının sekmeleri (karar #100); hangi türün hangi sekmede olduğu `account.ts` › `notificationTabOf` */
+export const NOTIFICATION_TABS = ['tumu', 'okunmamis', 'siparis', 'satis', 'ilan', 'mesaj'] as const;
+export type NotificationTab = (typeof NOTIFICATION_TABS)[number];
+
 export const NOTIFICATIONS_PAGE_SIZE = 20;
 /** Zilde gösterilen en yeni bildirim sayısı */
 export const NOTIFICATIONS_BELL_SIZE = 6;
@@ -120,7 +124,9 @@ export interface NotificationItem {
 }
 
 export interface NotificationsPage extends Paginated<NotificationItem> {
+  /** Bütün sekmelerdeki okunmamış sayısı (`total` seçili sekmeninki) */
   unread: number;
+  counts: Record<NotificationTab, number>;
   /** Sayımın sunucu anı: "Tümünü okundu yap" yalnız bu ana kadar gelenleri okur (arada geleni değil) */
   asOf: string;
 }
@@ -141,7 +147,10 @@ export interface NotificationOpenResult {
 export const notificationIdSchema = z.uuid({ error: 'Geçersiz bildirim' });
 
 const pageParam = z.coerce.number({ error: 'Geçersiz sayfa' }).int('Geçersiz sayfa').min(1).max(10_000).default(1);
-export const notificationsQuerySchema = z.object({ page: pageParam });
+export const notificationsQuerySchema = z.object({
+  sekme: z.enum(NOTIFICATION_TABS, { error: 'Geçersiz sekme' }).default('tumu'),
+  page: pageParam,
+});
 export type NotificationsQuery = z.infer<typeof notificationsQuerySchema>;
 
 const EARLIEST = Date.UTC(2000, 0, 1);

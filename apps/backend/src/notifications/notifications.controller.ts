@@ -17,11 +17,11 @@ import { NotificationsService } from './notifications.service.js';
 export class NotificationsController {
   constructor(private readonly notifications: NotificationsService) {}
 
-  /** GET /my/notifications?page= — en yeni üstte; okunmamış sayısı ve sayım anı da döner */
+  /** GET /my/notifications?sekme=&page= — en yeni üstte; sekme sayıları, okunmamış sayısı ve sayım anı da döner */
   @Header('Cache-Control', 'private, no-store')
   @Get()
   list(@CurrentUser() user: AuthUser, @Query({ schema: notificationsQuerySchema }) query: NotificationsQuery): Promise<NotificationsPage> {
-    return this.notifications.list(user, query.page);
+    return this.notifications.list(user, query);
   }
 
   /** GET /my/notifications/unread — zil rozeti */

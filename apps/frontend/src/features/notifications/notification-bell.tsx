@@ -95,7 +95,7 @@ export function NotificationBell({ me }: { me: SessionUser }) {
   const markSeen = useMarkInboxSeen()
   const unread = useUnreadNotifications() ?? 0
   const [open, setOpen] = useState(false)
-  const list = useNotifications(1, open)
+  const list = useNotifications({}, open)
   const readAll = useReadAllNotifications()
   const go = useGoToNotification()
   // Açılış anında hangi işlerin yeni olduğu: rozet hemen söner ama açık menüde "yeni" işareti kalır

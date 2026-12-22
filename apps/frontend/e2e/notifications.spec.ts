@@ -103,7 +103,60 @@ test.describe('üye bildirimleri', () => {
     await expect(page.getByText(c.title)).toBeVisible()
 
     await page.getByRole('button', { name: new RegExp(`^Sil: .*${c.title}`) }).click()
-    await expect(page.getByRole('heading', { name: 'Henüz bildirimin yok' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Henüz bildiriminiz yok' })).toBeVisible()
+  })
+
+  test('sekmeler listeyi süzer ve adreste kalır; toplu silme yalnız Tümü’nde; güne göre başlık; telefonda taşmaz (karar #100)', async ({
+    page,
+    api,
+    createListing,
+  }) => {
+    const owner = await api('owner')
+    await readAll(owner)
+    const before = (await (await owner.get('/api/v1/my/notifications')).json()) as NotificationsPage
+    expect((await owner.post('/api/v1/my/notifications/delete-read', { data: { asOf: before.asOf } })).status()).toBe(204)
+    const l = await createListing({ title: `Sekmeli ${uniq()}`, price: 90, stock: 2 })
+    const other = await api('other')
+    const sent = await other.post('/api/v1/my/conversations', {
+      data: { listingNo: l.number, body: 'Merhaba', clientMessageId: crypto.randomUUID() },
+    })
+    expect(sent.ok()).toBe(true)
+
+    await page.goto('/bildirimler')
+    const list = page.getByRole('region', { name: 'Bildirimler', exact: true })
+    const tabs = page.getByRole('group', { name: 'Göster' })
+    await expect(tabs.getByRole('button', { name: /^Tümü/ })).toContainText('2')
+    await expect(list.getByRole('heading', { level: 2 })).toHaveText(['Bugün'])
+    await expect(list.getByRole('listitem')).toHaveCount(2)
+
+    await tabs.getByRole('button', { name: /^İlanlar/ }).click()
+    await expect(page).toHaveURL('/bildirimler?sekme=ilan')
+    await expect(list.getByRole('listitem')).toHaveCount(1)
+    await expect(list).toContainText('İlanınız yayında')
+    await expect(page.getByRole('button', { name: 'Tümünü okundu yap' })).toHaveCount(0)
+
+    await tabs.getByRole('button', { name: /^Siparişlerim/ }).click()
+    await expect(page.getByText('Siparişlerinizle ilgili bildirim yok.')).toBeVisible()
+
+    // Yenilemede sekme korunur; hepsi okununca Okunmamış boşalır, bildirimler Tümü'nde durur
+    await tabs.getByRole('button', { name: /^Okunmamış/ }).click()
+    await expect(page).toHaveURL('/bildirimler?sekme=okunmamis')
+    await page.reload()
+    await expect(list.getByRole('listitem')).toHaveCount(2)
+    await page.getByRole('button', { name: 'Tümünü okundu yap' }).click()
+    await expect(page.getByText('Okunmamış bildirim yok.')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Okunmuşları sil' })).toHaveCount(0)
+    await tabs.getByRole('button', { name: /^Tümü/ }).click()
+    await expect(page).toHaveURL('/bildirimler')
+    await expect(list.getByRole('listitem')).toHaveCount(2)
+    await expect(page.getByRole('button', { name: 'Okunmuşları sil' })).toBeVisible()
+
+    for (const width of [360, 820]) {
+      await page.setViewportSize({ width, height: 740 })
+      await expectNoHorizontalOverflow(page, `Bildirimler @ ${width} px`)
+    }
+    await page.getByRole('link', { name: 'Bildirim ayarları' }).click()
+    await expect(page).toHaveURL('/hesabim/bildirimler')
   })
 
   test('320 px ve %200 yazıda zil ve listesi ekrana sığar; Bildirimler sayfası yana taşmaz', async ({ page, api, createListing }) => {

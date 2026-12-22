@@ -175,8 +175,9 @@ export const router = createBrowserRouter([
                 lazy: () => import('@/features/messages/messages-page').then((m) => ({ Component: m.MessagesPage })),
               },
               {
-                // Bildirimler (karar #90): ?sayfa=2
+                // Bildirimler (karar #90, #100): ?sekme=okunmamis&sayfa=2
                 path: '/bildirimler',
+                handle: { fullBleed: true },
                 lazy: () => import('@/features/notifications/notifications-page').then((m) => ({ Component: m.NotificationsPage })),
               },
               {

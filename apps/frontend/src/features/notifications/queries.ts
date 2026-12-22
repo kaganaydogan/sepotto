@@ -2,9 +2,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import {
+  NOTIFICATION_TABS,
   NOTIFICATION_TYPES,
   type NotificationItem,
   type NotificationOpenResult,
+  type NotificationTab,
   type NotificationsPage,
   type UnreadNotifications,
 } from '@sepotto/shared'
@@ -17,7 +19,7 @@ import { useMe } from '@/features/auth/use-me'
  */
 export const NOTIFICATIONS_KEY = 'notifications'
 const unreadKey = [NOTIFICATIONS_KEY, 'unread'] as const
-const pageKey = (page: number) => [NOTIFICATIONS_KEY, 'page', page] as const
+const pageKey = (tab: NotificationTab, page: number) => [NOTIFICATIONS_KEY, 'page', tab, page] as const
 const POLL = 30_000
 
 const TYPES = new Set<string>(NOTIFICATION_TYPES)
@@ -55,12 +57,21 @@ export function useUnreadNotifications() {
   return me ? q.data : undefined
 }
 
-export function useNotifications(page: number, enabled = true) {
+export function useNotifications({ tab = 'tumu', page = 1 }: { tab?: NotificationTab; page?: number }, enabled = true) {
   return useQuery({
-    queryKey: pageKey(page),
+    queryKey: pageKey(tab, page),
     queryFn: async () => {
-      const body = await api<NotificationsPage>(`/my/notifications?page=${page}`, { expect: 'page' })
-      if (!body.items.every(isItem) || !isNum(body.unread) || !isStr(body.asOf)) throw new ApiRequestError(200, INVALID_RESPONSE)
+      const body = await api<NotificationsPage>(`/my/notifications?sekme=${tab}&page=${page}`, { expect: 'page' })
+      const { counts } = body
+      if (
+        !body.items.every(isItem) ||
+        !isNum(body.unread) ||
+        !isStr(body.asOf) ||
+        !isObj(counts) ||
+        !NOTIFICATION_TABS.every((t) => isNum(counts[t]))
+      ) {
+        throw new ApiRequestError(200, INVALID_RESPONSE)
+      }
       return body
     },
     enabled,

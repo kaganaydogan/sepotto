@@ -2,14 +2,18 @@ import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@ne
 import {
   NOTIFICATION_KEEP_DAYS,
   NOTIFICATIONS_PAGE_SIZE,
+  notificationTabOf,
   notificationTitle,
+  notificationTypesIn,
   type ListingStatus,
   type NotificationItem,
   type NotificationOpenResult,
   type NotificationsPage,
+  type NotificationsQuery,
   type NotificationType,
   type UnreadNotifications,
 } from '@sepotto/shared';
+import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ApiException } from '../common/api-exception.js';
 import { errorText } from '../common/background-jobs.js';
@@ -80,10 +84,12 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       SELECT "id" FROM "Notification" WHERE "readAt" < ${before} OR ("silent" AND "createdAt" < ${before}) LIMIT ${CLEAN_BATCH})`;
   }
 
-  async list(user: AuthUser, page: number): Promise<NotificationsPage> {
+  async list(user: AuthUser, { sekme, page }: NotificationsQuery): Promise<NotificationsPage> {
     const asOf = new Date();
-    const where = { userId: user.id, silent: false };
-    const [rows, total, unread] = await Promise.all([
+    const mine = { userId: user.id, silent: false };
+    const where: Prisma.NotificationWhereInput =
+      sekme === 'tumu' ? mine : sekme === 'okunmamis' ? { ...mine, readAt: null } : { ...mine, type: { in: notificationTypesIn(sekme) } };
+    const [rows, byType] = await Promise.all([
       this.prisma.notification.findMany({
         where,
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -91,9 +97,15 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
         take: NOTIFICATIONS_PAGE_SIZE,
         select: { id: true, type: true, subject: true, count: true, createdAt: true, readAt: true },
       }),
-      this.prisma.notification.count({ where }),
-      this.prisma.notification.count({ where: { ...where, readAt: null } }),
+      // `readAt` sayımı yalnız dolu olanları sayar: okunmuşlar
+      this.prisma.notification.groupBy({ by: ['type'], where: mine, _count: { _all: true, readAt: true } }),
     ]);
+    const counts: NotificationsPage['counts'] = { tumu: 0, okunmamis: 0, siparis: 0, satis: 0, ilan: 0, mesaj: 0 };
+    for (const { type, _count: n } of byType) {
+      counts.tumu += n._all;
+      counts.okunmamis += n._all - n.readAt;
+      counts[notificationTabOf(type)] += n._all;
+    }
     return {
       items: rows.map(
         (n): NotificationItem => ({
@@ -106,10 +118,11 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
           read: n.readAt !== null,
         }),
       ),
-      total,
+      total: counts[sekme],
       page,
       pageSize: NOTIFICATIONS_PAGE_SIZE,
-      unread,
+      unread: counts.okunmamis,
+      counts,
       asOf: asOf.toISOString(),
     };
   }

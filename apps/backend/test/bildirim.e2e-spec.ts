@@ -21,6 +21,7 @@ import {
   NOTIFICATION_KEEP_DAYS,
   type NotificationOpenResult,
   type NotificationsPage,
+  type NotificationType,
   type ReportCaseDetail,
   type StartConversationResult,
 } from '@sepotto/shared';
@@ -249,6 +250,49 @@ describe('Karar #90 · Bildirimler (e2e)', () => {
     expect(await unread('satici')).toBe(0);
     await as('satici').post('/api/v1/my/notifications/read-all').send({ asOf: 'dün' }).expect(400);
     await as('satici').post('/api/v1/my/notifications/read-all').send({ asOf: after.asOf, extra: 1 }).expect(400);
+  });
+
+  it('3b. sekmeler: her tür kendi sekmesinde, sayılar listeyle eşleşir, başkasınınki sayılmaz; bozuk sekme 400', async () => {
+    const at = new Date();
+    const seed = (who: string, type: NotificationType, read = false) =>
+      prisma.notification.create({ data: { userId: userId[who], type, subject: `Sekme ${type}`, targetId: randomUUID(), createdAt: at, readAt: read ? at : null } });
+    const made = await Promise.all([
+      seed('satici', 'ORDER_SHIPPED'),
+      seed('satici', 'ORDER_RECEIVED', true),
+      seed('satici', 'PRICE_DROPPED'),
+      seed('satici', 'REVIEW_RECEIVED', true),
+    ]);
+    // Başkasının ve sitede gösterilmeyen (`silent`) satır hiçbir sayıda yok
+    const other = await seed('baska', 'ORDER_SHIPPED');
+    const hidden = await prisma.notification.create({
+      data: { userId: userId.satici, type: 'ORDER_SHIPPED', subject: 'Sessiz', targetId: randomUUID(), silent: true },
+    });
+    const tab = async (sekme: string) =>
+      (await as('satici').get(`/api/v1/my/notifications?sekme=${sekme}`).expect(200)).body as NotificationsPage;
+
+    const visible = await prisma.notification.findMany({ where: { userId: userId.satici, silent: false } });
+    const all = await tab('tumu');
+    expect(all.total).toBe(visible.length);
+    expect(all.counts.tumu).toBe(visible.length);
+    expect(all.counts.okunmamis).toBe(visible.filter((n) => !n.readAt).length);
+    expect(all.unread).toBe(all.counts.okunmamis);
+    // Konu sekmeleri birbirini tamamlar: hiçbir tür açıkta kalmaz, iki kez sayılmaz
+    expect(all.counts.siparis + all.counts.satis + all.counts.ilan + all.counts.mesaj).toBe(all.counts.tumu);
+
+    for (const [sekme, row] of [['siparis', made[0]], ['satis', made[1]], ['ilan', made[2]], ['mesaj', made[3]]] as const) {
+      const page = await tab(sekme);
+      expect(page.total, sekme).toBe(all.counts[sekme]);
+      const ids = page.items.map((n) => n.id);
+      expect(ids, sekme).toContain(row.id);
+      for (const m of [...made.filter((x) => x.id !== row.id), other, hidden]) expect(ids, sekme).not.toContain(m.id);
+      expect(page.counts).toEqual(all.counts);
+    }
+    const unreadTab = await tab('okunmamis');
+    expect(unreadTab.total).toBe(all.counts.okunmamis);
+    expect(unreadTab.items.every((n) => !n.read)).toBe(true);
+
+    await as('satici').get('/api/v1/my/notifications?sekme=hepsi').expect(400);
+    await prisma.notification.deleteMany({ where: { id: { in: [...made, other, hidden].map((n) => n.id) } } });
   });
 
   it('4. kapalı hedef açıklama döner; başkasının bildirimi 404; misafir 401; bozuk kimlik 400', async () => {

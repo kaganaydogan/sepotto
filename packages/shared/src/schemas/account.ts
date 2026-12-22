@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { Paginated } from '../api.js';
 import type { Role } from '../roles.js';
-import type { NotificationType } from './notifications.js';
+import type { NotificationTab, NotificationType } from './notifications.js';
 import { emailSchema, newPasswordSchema, personName } from './auth.js';
 import type { PackageItemView } from './my-orders.js';
 
@@ -190,6 +190,22 @@ export const TOPIC_OF: Record<NotificationType, NotificationTopic> = {
   SALE_DISPUTE_DECIDED: 'SALES',
   SALE_CANCEL_WARNING: 'SALES',
 };
+
+/** Karar #100 · Bildirimler sayfasında konunun sekmesi. "Tümü" ve "Okunmamış" bütün konulardandır. */
+export type NotificationTopicTab = Exclude<NotificationTab, 'tumu' | 'okunmamis'>;
+const TAB_OF_TOPIC: Record<NotificationTopic, NotificationTopicTab> = {
+  ORDERS: 'siparis',
+  SALES: 'satis',
+  LISTINGS: 'ilan',
+  PRICE_DROPS: 'ilan',
+  REPORTS: 'ilan',
+  MESSAGES: 'mesaj',
+  QUESTIONS: 'mesaj',
+  REVIEWS: 'mesaj',
+};
+export const notificationTabOf = (type: NotificationType): NotificationTopicTab => TAB_OF_TOPIC[TOPIC_OF[type]];
+export const notificationTypesIn = (tab: NotificationTopicTab): NotificationType[] =>
+  (Object.keys(TOPIC_OF) as NotificationType[]).filter((t) => notificationTabOf(t) === tab);
 
 export type NotificationSettings = Record<NotificationTopic, TopicSetting>;
 
