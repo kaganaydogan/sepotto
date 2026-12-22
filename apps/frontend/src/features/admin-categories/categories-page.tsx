@@ -31,6 +31,7 @@ import { reportActionError } from './actions'
 import { CategoryNameDialog, ConfirmDialog, MoveCategoryDialog, type NameDialogMode } from './dialogs'
 import { categoryStatusCopy, type StatusTarget } from './status-copy'
 import { useCategoryTree, useRefreshCategories, useReorderCategory, useSetCategoryActive } from './queries'
+import { InstallmentsButton } from './installments'
 
 /** Durum süzgeci. "Aktif": yeni ilanda seçilebilenler. "Pasif": kendisi veya ana kategorisi pasif olanlar. */
 const FILTERS = [
@@ -378,6 +379,7 @@ function RootPanel({
                 onMove={(d) => onReorder(root.id, d)}
               />
             )}
+            <InstallmentsButton category={root} />
             <Button variant="outline" size="sm" onClick={() => open.rename(root)}>
               <PencilIcon aria-hidden /> Yeniden adlandır
             </Button>

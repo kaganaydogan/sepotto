@@ -2,12 +2,14 @@ import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/com
 import {
   adminAuditQuerySchema,
   adminUserListQuerySchema,
+  changeRoleSchema,
   reasonOptionalSchema,
   reasonRequiredSchema,
   suspendUserSchema,
   userIdSchema,
   type AdminAuditQuery,
   type AdminUserListQuery,
+  type ChangeRoleInput,
   type ReasonRequiredInput,
   type SuspendUserInput,
 } from '@sepotto/shared';
@@ -94,6 +96,18 @@ export class AdminUsersController {
     @Body({ schema: reasonRequiredSchema }) body: ReasonRequiredInput,
   ) {
     return this.users.rejectDeletion(actor, id, body.reason);
+  }
+
+  /** Karar #94 · Rolü değiştir (gerekçe zorunlu, şifre doğrulaması; son aktif Sistem Yöneticisi korunur). */
+  @Post(':id/role')
+  @RecentAuth()
+  @HttpCode(200)
+  changeRole(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', { schema: userIdSchema }) id: string,
+    @Body({ schema: changeRoleSchema }) body: ChangeRoleInput,
+  ) {
+    return this.users.changeRole(actor, id, body.role, body.reason);
   }
 
   /** Askıdaki hesabı yeniden etkinleştir (gerekçe isteğe bağlı). */

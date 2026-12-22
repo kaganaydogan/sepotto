@@ -5,6 +5,7 @@ import type { UserStatus } from '../roles.js';
 import type { AddressSnapshot } from './addresses.js';
 import type { NotificationType } from './notifications.js';
 import { PLATFORM_CANCEL_REASONS, type PackageCoreView } from './my-orders.js';
+import { DAY_ORDER_ERROR, dayOrder, dayRangeFields } from './day.js';
 
 /*
  * Karar #92 · Yönetim › Siparişler. YALNIZ Sistem Yöneticisi (moderatör içerikle ilgilenir; siparişte adres, telefon ve ödeme var).
@@ -46,12 +47,6 @@ export type AdminOrderSort = (typeof ADMIN_ORDER_SORTS)[number];
 export const ADMIN_ORDER_ATTENTION = ['gecikme', 'itiraz', 'askida'] as const;
 export type AdminOrderAttention = (typeof ADMIN_ORDER_ATTENTION)[number];
 
-const isoDayField = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Geçersiz tarih')
-  .refine((s) => !Number.isNaN(Date.parse(`${s}T00:00:00Z`)), 'Geçersiz tarih')
-  .optional();
-
 export const adminOrdersQuerySchema = z
   .object({
     q: z.string().trim().max(100, 'Arama en fazla 100 karakter olabilir').optional(),
@@ -61,11 +56,10 @@ export const adminOrdersQuerySchema = z
     /** Alıcı ya da satıcı olarak bu kullanıcının paketleri (kullanıcı detayından gelinir) */
     kullanici: z.uuid({ error: 'Geçersiz kullanıcı' }).optional(),
     /** Sipariş günü aralığı (Türkiye günü, iki uç dahil) */
-    from: isoDayField,
-    to: isoDayField,
+    ...dayRangeFields,
     page: z.coerce.number({ error: 'Geçersiz sayfa' }).int('Geçersiz sayfa').min(1).max(10_000).default(1),
   })
-  .refine((v) => !v.from || !v.to || v.from <= v.to, { path: ['to'], message: 'Bitiş tarihi başlangıçtan önce olamaz' });
+  .refine(dayOrder, DAY_ORDER_ERROR);
 export type AdminOrdersQuery = z.infer<typeof adminOrdersQuerySchema>;
 
 // ───────────────────────── İstek gövdeleri ─────────────────────────

@@ -85,6 +85,7 @@ model User {
   notificationSettings NotificationSetting[]
 
   @@index([status])
+  @@index([createdAt]) // Raporlar (karar #94)
 }
 
 /// Karar #91 · Hesap hareketleri (Giriş ve güvenlik). 90 gün sonra silinir. Cihaz yalnız okunur kısa adıyla ("Chrome · Windows")
@@ -102,6 +103,7 @@ enum AccountEventType {
   ACCOUNT_REOPENED
   DELETION_REQUESTED
   DATA_EXPORTED
+  ROLE_CHANGED // Karar #94
 }
 
 model AccountEvent {
@@ -433,6 +435,9 @@ model ListingStatusHistory {
   listing Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
 
   @@index([listingId, createdAt])
+  // Raporlar (karar #94): dilimde onaya gelen ilanlar, dilimde verilen kararlar
+  @@index([toStatus, createdAt])
+  @@index([fromStatus, createdAt])
 }
 
 /// Favorilerim (karar #79). Eklenme anının fiyatı "Fiyatı düştü" bilgisi içindir; başlık, ilan sonradan yayından
@@ -553,6 +558,7 @@ model Order {
 
   @@unique([buyerId, idempotencyKey])
   @@index([buyerId, createdAt(sort: Desc)])
+  @@index([createdAt]) // Raporlar (karar #94)
 }
 
 /// Satıcı başına paket: kargo ve durum pakettedir (sipariş takibi satıcıya göre ilerletir).
@@ -865,6 +871,7 @@ model Report {
   resolvedBy   User?         @relation("ReportResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
 
   @@index([status, createdAt])
+  @@index([createdAt]) // Raporlar (karar #94)
   @@index([listingId, status])
   @@index([reviewId])
   @@index([conversationId])
@@ -940,7 +947,8 @@ model SystemSetting {
   updatedAt   DateTime @updatedAt
 }
 
-/// İşlem geçmişi: her yönetim işlemi buraya yazılır
+/// İşlem geçmişi: her yönetim işlemi buraya yazılır. DEĞİŞMEZ (karar #94): veritabanı tetikleyicisi düzenlemeyi ve silmeyi reddeder;
+/// yalnız bakımda `sepotto.audit_maintenance = 'on'` (test veritabanı, deneme verisi betiği)
 model AuditLog {
   id         String   @id @default(uuid(7)) @db.Uuid
   actorId    String   @db.Uuid
@@ -953,4 +961,6 @@ model AuditLog {
 
   @@index([createdAt(sort: Desc)])
   @@index([targetType, targetId])
+  @@index([actorId, createdAt(sort: Desc)])
+  @@index([action, createdAt(sort: Desc)])
 }

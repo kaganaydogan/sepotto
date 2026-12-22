@@ -8,7 +8,8 @@ import { cn } from '@/lib/utils'
 import { useAdminUsers } from './queries'
 import { formatDate, formatDateTime } from './format'
 import { Breadcrumb, EmptyState, LoadError, PageHeader, Pager } from '@/features/admin/page-parts'
-import { ListSearch, StatusTabs } from '@/features/admin/list-parts'
+import { readDayRange } from '@/features/admin/days'
+import { DayFilterRow, ListSearch, StatusTabs } from '@/features/admin/list-parts'
 import { useRowKeys } from '@/features/admin/use-row-keys'
 import { UserStatusText } from './parts'
 import { UserAvatar } from '@/components/user-avatar'
@@ -39,10 +40,11 @@ export function AdminUsersPage() {
   const tab = TABS.find((t) => t.slug === params.get('durum')) ?? DEFAULT_TAB
   const q = params.get('ara')?.trim() ?? ''
   const openRequest = params.get('talep') === '1'
+  const days = readDayRange(params)
   const page = toPage(params.get('sayfa'))
-  const filtered = !!q || openRequest
+  const filtered = !!q || openRequest || !!days.label
 
-  const users = useAdminUsers({ q, status: tab.status, openRequest, page })
+  const users = useAdminUsers({ q, status: tab.status, openRequest, from: days.from, to: days.to, page })
   const counts = users.data?.counts
 
   /** Mevcut adresten yeni adres üretir. Sekme/arama/filtre değişince ilk sayfaya dönülür. */
@@ -91,12 +93,14 @@ export function AdminUsersPage() {
           </label>
           {filtered && (
             <Button asChild variant="ghost" className="h-9 shrink-0 px-3 text-muted-foreground">
-              <Link to={hrefWith({ ara: null, talep: null })}>
+              <Link to={hrefWith({ ara: null, talep: null, bas: null, bit: null })}>
                 <FilterXIcon aria-hidden /> Temizle
               </Link>
             </Button>
           )}
         </div>
+
+        <DayFilterRow label="Kayıt" days={days.label} clearHref={hrefWith({ bas: null, bit: null })} />
 
         {users.isPending ? (
           <ListSkeleton />
@@ -113,7 +117,7 @@ export function AdminUsersPage() {
             ) : filtered ? (
               <EmptyState icon={SearchXIcon} title="Sonuç bulunamadı">
                 <Button asChild variant="outline" size="sm">
-                  <Link to={hrefWith({ ara: null, talep: null })}>Aramayı temizle</Link>
+                  <Link to={hrefWith({ ara: null, talep: null, bas: null, bit: null })}>Filtreleri temizle</Link>
                 </Button>
               </EmptyState>
             ) : (

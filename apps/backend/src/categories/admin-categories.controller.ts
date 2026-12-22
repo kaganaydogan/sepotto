@@ -1,6 +1,7 @@
 import { Body, Controller, Get, HttpCode, Param, Patch, Post } from '@nestjs/common';
 import {
   categoryIdSchema,
+  categoryInstallmentsSchema,
   createCategorySchema,
   createFieldSchema,
   fieldIdSchema,
@@ -8,6 +9,7 @@ import {
   renameCategorySchema,
   reorderSchema,
   updateFieldSchema,
+  type CategoryInstallmentsInput,
   type CreateCategoryInput,
   type CreateFieldData,
   type MoveCategoryInput,
@@ -52,6 +54,16 @@ export class AdminCategoriesController {
     @Body({ schema: renameCategorySchema }) body: RenameCategoryInput,
   ) {
     return this.categories.rename(actor, id, body.name);
+  }
+
+  /** Karar #94 · Taksit sınırı (0–12; null = sınır yok) */
+  @Patch(':id/installments')
+  setInstallments(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', { schema: categoryIdSchema }) id: string,
+    @Body({ schema: categoryInstallmentsSchema }) body: CategoryInstallmentsInput,
+  ) {
+    return this.categories.setInstallments(actor, id, body.maxInstallments);
   }
 
   /** Alt kategoriyi başka bir ana kategoriye bağla */

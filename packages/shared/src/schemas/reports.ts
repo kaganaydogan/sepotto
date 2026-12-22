@@ -3,6 +3,7 @@ import type { Paginated } from '../api.js';
 import type { ListingStatus } from '../listing-status.js';
 import type { UserStatus } from '../roles.js';
 import { reasonRequiredSchema } from './admin-users.js';
+import { DAY_ORDER_ERROR, dayOrder, dayRangeFields } from './day.js';
 
 /*
  * Karar #89 · Şikâyetler.
@@ -165,13 +166,17 @@ export interface MyOpenReports {
 
 const pageParam = z.coerce.number({ error: 'Geçersiz sayfa' }).int('Geçersiz sayfa').min(1).max(10_000).default(1);
 
-/** GET /admin/reports?status=&type=&q=&page= · q: ilan başlığı / numarası ya da şikâyet edilen kişinin adı / e-postası */
+/**
+ * GET /admin/reports?status=&type=&q=&from=&to=&page= · q: ilan başlığı / numarası ya da şikâyet edilen kişinin adı / e-postası
+ * from / to: bu günlerde en az bir şikâyet gelen vakalar (karar #94)
+ */
 export const reportCasesQuerySchema = z.object({
   status: z.enum(REPORT_STATUSES).default('OPEN'),
   type: z.enum(REPORT_TARGETS).optional(),
   q: z.string().trim().max(100, 'Arama en fazla 100 karakter olabilir').optional(),
+  ...dayRangeFields,
   page: pageParam,
-});
+}).refine(dayOrder, DAY_ORDER_ERROR);
 export type ReportCasesQuery = z.infer<typeof reportCasesQuerySchema>;
 
 /** Adresteki hedef türü: /admin/reports/ilan/<kimlik> */

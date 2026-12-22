@@ -63,6 +63,12 @@ export const useReorderCategory = () =>
     api<AdminCategoryDetail>(path(id, 'reorder'), { method: 'POST', body: { direction } }),
   )
 
+/** Karar #94 · taksit sınırı (0–12; null = sınır yok) */
+export const useSetInstallments = () =>
+  useCategoryMutation(({ id, maxInstallments }: { id: string; maxInstallments: number | null }) =>
+    api<AdminCategoryDetail>(path(id, 'installments'), { method: 'PATCH', body: { maxInstallments } }),
+  )
+
 export const useSetCategoryActive = () =>
   useCategoryMutation(({ id, active }: { id: string; active: boolean }) =>
     api<AdminCategoryDetail>(path(id, active ? 'activate' : 'deactivate'), { method: 'POST' }),

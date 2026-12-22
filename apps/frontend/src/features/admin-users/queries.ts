@@ -1,13 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type {
-  AdminUserDetail,
-  AdminUserListResponse,
-  AdminUserSummary,
-  Paginated,
-  UserAction,
-  UserAuditEntry,
-  UserStatus,
-} from '@sepotto/shared'
+import type { AdminUserDetail, AdminUserListResponse, AdminUserSummary, ChangeRoleInput, UserAction, UserStatus } from '@sepotto/shared'
 import { withReauth } from '@/features/admin/reauth'
 import { api } from '@/lib/api'
 import { refreshPublicListings } from '@/features/search/queries'
@@ -20,6 +12,9 @@ export interface UserListParams {
   q: string
   status: UserStatus | undefined
   openRequest: boolean
+  /** Kayıt günü aralığı (Raporlar'dan gelinir) */
+  from?: string
+  to?: string
   page: number
 }
 
@@ -28,6 +23,8 @@ export function useAdminUsers(params: UserListParams) {
   if (params.q) search.set('q', params.q)
   if (params.status) search.set('status', params.status)
   if (params.openRequest) search.set('openRequest', '1')
+  if (params.from) search.set('from', params.from)
+  if (params.to) search.set('to', params.to)
 
   return useQuery({
     queryKey: [...KEY, 'list', params],
@@ -59,16 +56,6 @@ export function useAdminUser(id: string) {
   })
 }
 
-export function useUserHistory(page: number, userId?: string) {
-  const search = new URLSearchParams({ page: String(page) })
-  if (userId) search.set('userId', userId)
-  return useQuery({
-    queryKey: [...KEY, 'history', page, userId],
-    queryFn: () => api<Paginated<UserAuditEntry>>(`/admin/users/history?${search}`, { expect: 'page' }),
-    placeholderData: keepPreviousData,
-  })
-}
-
 const ACTION_PATHS: Record<UserAction, string> = {
   APPROVE: 'approve',
   REJECT: 'reject',
@@ -94,13 +81,28 @@ export function useUserDecision(id: string) {
     onSuccess: (detail) => {
       queryClient.setQueryData([...KEY, 'detail', id], detail)
       void queryClient.invalidateQueries({ queryKey: [...KEY, 'list'] })
-      void queryClient.invalidateQueries({ queryKey: [...KEY, 'history'] })
+      void queryClient.invalidateQueries({ queryKey: ['admin-audit'] })
       void queryClient.invalidateQueries({ queryKey: [...KEY, 'summary'] })
       void queryClient.invalidateQueries({ queryKey: INBOX_KEY })
       // Askıya alınanın ilanları listelerden çıkar, etkinleştirilince geri gelir (karar #23)
       refreshPublicListings(queryClient)
       // Karar #92: askıyla iptal edilen satışlar sipariş ekranlarına yansısın
       void queryClient.invalidateQueries({ queryKey: ['admin-orders'] })
+    },
+  })
+}
+
+/** Karar #94 · Rolü değiştir (şifre doğrulaması istenebilir). Rol değişince listeler, geçmiş ve son işlemler yenilenir. */
+export function useRoleChange(id: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (body: ChangeRoleInput) =>
+      withReauth(() => api<AdminUserDetail>(`/admin/users/${encodeURIComponent(id)}/role`, { method: 'POST', body })),
+    onSuccess: (detail) => {
+      queryClient.setQueryData([...KEY, 'detail', id], detail)
+      void queryClient.invalidateQueries({ queryKey: [...KEY, 'list'] })
+      void queryClient.invalidateQueries({ queryKey: ['admin-audit'] })
+      void queryClient.invalidateQueries({ queryKey: ['admin-activity'] })
     },
   })
 }
@@ -120,7 +122,7 @@ export function useDeletionDecision(id: string) {
     onSuccess: (detail) => {
       queryClient.setQueryData([...KEY, 'detail', id], detail)
       void queryClient.invalidateQueries({ queryKey: [...KEY, 'list'] })
-      void queryClient.invalidateQueries({ queryKey: [...KEY, 'history'] })
+      void queryClient.invalidateQueries({ queryKey: ['admin-audit'] })
       void queryClient.invalidateQueries({ queryKey: [...KEY, 'summary'] })
       void queryClient.invalidateQueries({ queryKey: INBOX_KEY })
       refreshPublicListings(queryClient)

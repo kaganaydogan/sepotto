@@ -286,7 +286,7 @@ function Events() {
               value={
                 [
                   e.device,
-                  e.type === 'NEW_DEVICE_LOGIN' && 'size e-postayla bildirildi',
+                  (e.type === 'NEW_DEVICE_LOGIN' || e.type === 'ROLE_CHANGED') && 'size e-postayla bildirildi',
                   e.count && e.type !== 'SESSION_CLOSED' && `${e.count} oturum kapatıldı`,
                 ]
                   .filter(Boolean)

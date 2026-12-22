@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { useIsFetching, useQueryClient } from '@tanstack/react-query'
 import { ChevronRightIcon } from 'lucide-react'
-import { ACCOUNT_REQUEST_LABELS, activityVerb, type AdminUserSummary, type ModerationStatus } from '@sepotto/shared'
+import { ACCOUNT_REQUEST_LABELS, activityVerb, type AdminUserSummary } from '@sepotto/shared'
 import { useMe } from '@/features/auth/use-me'
 import { useAdminSummary, useAdminUsers } from '@/features/admin-users/queries'
 
@@ -15,7 +15,9 @@ import { tl } from '@/features/admin-orders/parts'
 import { INBOX_KEY, useStaffInbox } from './inbox'
 import { Breadcrumb, Freshness, LoadError, PageHeader, Panel, PanelLink } from './page-parts'
 import { KpiStrip, type KpiItem } from './ui'
+import { LISTING_ROWS } from './status-rows'
 import { useActivity } from './activity'
+import { RecentPanel } from '@/features/admin-statistics/recent-panel'
 import { Ago } from '@/features/admin/ui'
 
 const TZ = 'Europe/Istanbul'
@@ -32,7 +34,7 @@ function greeting(now: Date): string {
 
 /**
  * Yönetim › Genel bakış (karar #78, #93): karşılama, ilgi bekleyenlerin özeti (her sayı süzülmüş listeye götürür), solda yapılacak iş
- * (onay kuyruğu, hesap talepleri, doğrulama bekleyenler) ve son işlemler, sağda platformun durumu. Uydurma grafik / karşılaştırma yok.
+ * (onay kuyruğu, hesap talepleri, doğrulama bekleyenler) ve son işlemler, sağda platformun durumu ve son 14 gün (karar #94).
  * Moderatör: onay kuyruğu, şikâyetler, ilanlar ve içerik işlemleri.
  */
 export function AdminHomePage() {
@@ -141,6 +143,7 @@ export function AdminHomePage() {
           {isAdmin && <OrdersPanel />}
           <ListingsPanel />
           {isAdmin && <AccountsPanel />}
+          {isAdmin && <RecentPanel />}
         </div>
       </div>
     </div>
@@ -148,7 +151,7 @@ export function AdminHomePage() {
 }
 
 /** Genel bakışın verisi bu sorgulardan: "Yenile" hepsini tazeler, "Güncellendi" en son gelen veriyi gösterir. */
-const HOME_KEYS = ['admin-users', 'admin-listings', 'admin-orders', 'admin-activity', INBOX_KEY[0]]
+const HOME_KEYS = ['admin-users', 'admin-listings', 'admin-orders', 'admin-activity', 'admin-statistics', INBOX_KEY[0]]
 
 /** Açık dondurma / silme talebi olan hesaplar: yöneticinin işi (yalnız varken görünür). */
 function OpenRequestsPanel() {
@@ -266,19 +269,10 @@ function AccountsPanel() {
 const total = (s: AdminUserSummary) => Object.values(s.counts).reduce((a, b) => a + b, 0)
 
 /** İlanların duruma göre dağılımı (gerçek sayılar; İlanlar ekranındaki sekmelerle aynı). */
-const LISTING_ROWS: { status: ModerationStatus; label: string; slug: string; swatch: string }[] = [
-  { status: 'PUBLISHED', label: 'Yayında', slug: 'yayinda', swatch: 'bg-success' },
-  { status: 'PENDING_REVIEW', label: 'Onay bekleyen', slug: 'bekleyen', swatch: 'bg-warning' },
-  { status: 'REJECTED', label: 'Reddedilen', slug: 'reddedilen', swatch: 'bg-destructive' },
-  { status: 'REMOVED', label: 'Kaldırılan', slug: 'kaldirilan', swatch: 'bg-foreground/55' },
-  { status: 'INACTIVE', label: 'Pasif', slug: 'pasif', swatch: 'bg-muted-foreground/45' },
-  { status: 'COMPLETED', label: 'Tamamlanan', slug: 'tamamlanan', swatch: 'bg-info' },
-]
-
 function ListingsPanel() {
   const queue = usePendingQueue()
   const counts = queue.data?.counts
-  const sum = counts ? LISTING_ROWS.reduce((a, r) => a + counts[r.status], 0) : 0
+  const sum = counts ? LISTING_ROWS.reduce((a, r) => a + counts[r.key], 0) : 0
   return (
     <Panel title="İlanlar" hint={counts ? `${sum} ilan` : undefined}>
       {queue.isError ? (
@@ -291,20 +285,20 @@ function ListingsPanel() {
             <div
               className="mx-4 mt-3.5 mb-1.5 flex h-2 gap-0.5 overflow-hidden rounded-full sm:mx-5"
               role="img"
-              aria-label={`İlanların duruma göre dağılımı: ${LISTING_ROWS.map((r) => `${r.label} ${counts[r.status]}`).join(', ')}`}
+              aria-label={`İlanların duruma göre dağılımı: ${LISTING_ROWS.map((r) => `${r.label} ${counts[r.key]}`).join(', ')}`}
             >
-              {LISTING_ROWS.filter((r) => counts[r.status] > 0).map((r) => (
-                <span key={r.status} className={cn('admin-fill', r.swatch)} style={{ width: `${(counts[r.status] / sum) * 100}%` }} />
+              {LISTING_ROWS.filter((r) => counts[r.key] > 0).map((r) => (
+                <span key={r.key} className={cn('admin-fill', r.swatch)} style={{ width: `${(counts[r.key] / sum) * 100}%` }} />
               ))}
             </div>
           )}
           <ul className="divide-y">
             {LISTING_ROWS.map((r) => (
               <CountRow
-                key={r.status}
-                to={r.status === 'PENDING_REVIEW' ? '/yonetim/ilanlar' : `/yonetim/ilanlar?durum=${r.slug}`}
+                key={r.key}
+                to={r.key === 'PENDING_REVIEW' ? '/yonetim/ilanlar' : `/yonetim/ilanlar?durum=${r.slug}`}
                 label={r.label}
-                value={counts[r.status]}
+                value={counts[r.key]}
                 swatch={r.swatch}
               />
             ))}
@@ -357,7 +351,7 @@ function ActivityPanel() {
   const feed = useActivity()
   const items = feed.data ?? []
   return (
-    <Panel title="Son işlemler" action={<PanelLink to="/yonetim/kullanicilar/islem-gecmisi">İşlem geçmişi</PanelLink>}>
+    <Panel title="Son işlemler" action={<PanelLink to="/yonetim/islem-gecmisi">İşlem geçmişi</PanelLink>}>
       {feed.isError ? (
         <LoadError message={feed.error.message} onRetry={() => void feed.refetch()} />
       ) : !feed.data ? (

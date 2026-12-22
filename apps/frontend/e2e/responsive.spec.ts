@@ -230,7 +230,7 @@ test.describe('yönetim', () => {
   test.describe('yönetici', () => {
     test.use({ storageState: sessionFile('admin') })
     test('yönetici ekranları yana taşmaz', async ({ page }) => {
-      await sweep(page, ['/yonetim/kullanicilar', '/yonetim/kategoriler'], expectNoHorizontalOverflow)
+      await sweep(page, ['/yonetim/kullanicilar', '/yonetim/kategoriler', '/yonetim/raporlar?onceki=1'], expectNoHorizontalOverflow)
     })
   })
 })

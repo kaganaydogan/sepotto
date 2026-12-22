@@ -28,6 +28,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ApiException } from '../common/api-exception.js';
 import { escapeLike, searchTerms } from '../common/like.js';
+import { betweenDays, dayStart } from '../common/istanbul-day.js';
 import type { AuthUser } from '../auth/decorators.js';
 import { CATEGORY_WRITE_LOCK } from '../categories/categories.service.js';
 import { photoUrl } from '../listings/listings.service.js';
@@ -47,6 +48,18 @@ const AUDIT_TARGET = 'listing';
 
 /** Yönetimde yalnız bu durumlar görünür: taslak sahibinin özel çalışması (karar #40), silinen görünümden kalkmış. */
 const VISIBLE: Prisma.ListingWhereInput = { status: { in: [...MODERATION_STATUSES] } };
+
+/** Bu günlerde İLK kez onaya gelen ilanlar: Raporlar'daki "Yeni ilan" ile aynı kural (`StatisticsService`, karar #94) */
+function submittedWhere(from: string | undefined, to: string | undefined): Prisma.ListingWhereInput {
+  const createdAt = betweenDays(from, to);
+  if (!createdAt) return {};
+  return {
+    statusHistory: {
+      some: { toStatus: 'PENDING_REVIEW', createdAt },
+      ...(from && { none: { toStatus: 'PENDING_REVIEW', createdAt: { lt: dayStart(from) } } }),
+    },
+  };
+}
 
 /** Satış koşulu (karar #69): fiyat TL, şehir 81 il listesinden. Onaya gönderme (checkListingForSubmit) ile aynı kural. */
 const isSellable = (l: { currency: string; city: string | null }) => l.currency === 'TRY' && !!l.city && !!cityByName(l.city);
@@ -145,7 +158,13 @@ export class ModerationService {
   /** Liste: arama + durum sekmesi + sayfalama. Onay bekleyenler sıra gibi: ilk gönderilen en üstte. */
   async list(query: AdminListingListQuery): Promise<AdminListingListResponse> {
     const base: Prisma.ListingWhereInput = {
-      AND: [VISIBLE, searchWhere(query.q), categoryWhere(query.categoryId), query.ownerId ? { ownerId: query.ownerId } : {}],
+      AND: [
+        VISIBLE,
+        searchWhere(query.q),
+        categoryWhere(query.categoryId),
+        query.ownerId ? { ownerId: query.ownerId } : {},
+        submittedWhere(query.from, query.to),
+      ],
     };
     const where: Prisma.ListingWhereInput = query.status ? { AND: [base, { status: query.status }] } : base;
     const pageSize = ADMIN_LISTINGS_PAGE_SIZE;

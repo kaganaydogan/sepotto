@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import type { Paginated } from '../api.js';
-import { USER_STATUSES, type Role, type UserStatus } from '../roles.js';
+import { ROLES, USER_STATUSES, type Role, type UserStatus } from '../roles.js';
 import type { SellerScorecard } from './admin-orders.js';
+import { DAY_ORDER_ERROR, dayOrder, dayRangeFields } from './day.js';
 
 /**
  * Yönetim › Kullanıcılar — istek şemaları ve yanıt tipleri.
@@ -41,6 +42,29 @@ export const reasonRequiredSchema = z.object({ reason: requiredReason });
  */
 export const suspendUserSchema = z.object({ reason: requiredReason, cancelOpenSales: z.boolean().default(false) });
 export type SuspendUserInput = z.input<typeof suspendUserSchema>;
+/**
+ * Karar #94 · Rol değiştir: yeni rol + gerekçe. Kurallar sunucuda (`AdminUsersService.changeRole`): yalnız Sistem Yöneticisi, kendi rolü
+ * değil, hesap aktif ve açık talebi yok, yetki verilecekse e-postası doğrulanmış; son aktif Sistem Yöneticisinin rolü düşürülemez.
+ */
+export const changeRoleSchema = z.object({
+  role: z.enum(ROLES, { error: 'Rol seçin' }),
+  reason: requiredReason,
+});
+export type ChangeRoleInput = z.infer<typeof changeRoleSchema>;
+
+/** Rolün neden değiştirilemediği; `null` → değiştirilebilir (düğme ve pencere aynı kuralı gösterir, sunucu ayrıca denetler) */
+export type RoleChangeBlock = 'SELF' | 'NOT_ACTIVE' | 'OPEN_REQUEST';
+
+export function roleChangeBlock(
+  target: { id: string; status: UserStatus; openRequests: readonly unknown[] },
+  actorId: string,
+): RoleChangeBlock | null {
+  if (target.id === actorId) return 'SELF';
+  if (target.status !== 'ACTIVE') return 'NOT_ACTIVE';
+  if (target.openRequests.length > 0) return 'OPEN_REQUEST';
+  return null;
+}
+
 /** Etkinleştirme penceresindeki form (gerekçe isteğe bağlı). */
 export const reasonOptionalFormSchema = z.object({ reason: optionalReason });
 /** Etkinleştirme isteği: gövde hiç gönderilmezse de geçerli, `{}` gibi doğrulanır. */
@@ -51,7 +75,7 @@ export type ReasonOptionalInput = z.input<typeof reasonOptionalSchema>;
 /** Sorgu metnindeki sayfa numarası: "2" → 2. Bozuk değer 400 döner. */
 const pageParam = z.coerce.number({ error: 'Geçersiz sayfa' }).int('Geçersiz sayfa').min(1).max(10_000).default(1);
 
-/** GET /admin/users?q=&status=&openRequest=1&page= */
+/** GET /admin/users?q=&status=&openRequest=1&from=&to=&page= · from / to: kayıt günü (karar #94) */
 export const adminUserListQuerySchema = z.object({
   q: z.string().trim().max(100, 'Arama en fazla 100 karakter olabilir').optional(),
   status: z.enum(USER_STATUSES).optional(),
@@ -60,8 +84,9 @@ export const adminUserListQuerySchema = z.object({
     .enum(['1', '0'])
     .optional()
     .transform((v) => v === '1'),
+  ...dayRangeFields,
   page: pageParam,
-});
+}).refine(dayOrder, DAY_ORDER_ERROR);
 export type AdminUserListQuery = z.infer<typeof adminUserListQuerySchema>;
 
 /** Kullanıcı kimliği (URL'deki :id). Geçersiz biçim veritabanına hiç gitmez. */
@@ -111,6 +136,9 @@ export interface UserAuditEntry {
   target: AuditPerson;
   fromStatus: UserStatus | null;
   toStatus: UserStatus | null;
+  /** Karar #94 · rol değişikliğinde eski ve yeni rol; öteki işlemlerde null */
+  fromRole: Role | null;
+  toRole: Role | null;
   reason: string | null;
   createdAt: string;
 }

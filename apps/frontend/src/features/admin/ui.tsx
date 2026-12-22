@@ -113,10 +113,13 @@ export function CountUp({
   value,
   format = (n) => n.toLocaleString('tr-TR'),
   className,
+  highlight = true,
 }: {
   value: number
   format?: (n: number) => string
   className?: string
+  /** Değişince sarımsı vurgu: canlı veride açık, kullanıcının kendi seçimiyle değişen sayıda kapalı (Raporlar) */
+  highlight?: boolean
 }) {
   const [shown, setShown] = useState(0)
   const [flash, setFlash] = useState(false)
@@ -157,7 +160,7 @@ export function CountUp({
   }, [value])
 
   return (
-    <span className={cn('tabular-nums', flash && 'admin-flash', className)}>
+    <span className={cn('tabular-nums', flash && highlight && 'admin-flash', className)}>
       <span aria-hidden>{format(shown)}</span>
       <span className="sr-only">{format(value)}</span>
     </span>

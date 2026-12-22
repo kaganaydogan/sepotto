@@ -1,0 +1,90 @@
+/*
+ * Karar #94 · Raporlar'ın grafikleri. Tek seri marka renginde; önceki dönem nötr
+ * gri. Renkler değişkenden: koyu temada kendi tonları. Hareket `.admin-shell` içinde "hareketi azalt" ayarında kapanır (admin-motion.css).
+ */
+.stat-chart,
+.stat-mini {
+  --chart-main: var(--primary);
+  --chart-today: color-mix(in srgb, var(--chart-main) 45%, var(--card));
+  --chart-previous: oklch(0.72 0.014 192);
+  --chart-grid: oklch(0.93 0.007 190);
+}
+.dark :is(.stat-chart, .stat-mini) {
+  --chart-previous: oklch(0.56 0.004 260);
+  --chart-grid: oklch(0.33 0.003 260);
+}
+.stat-chart text {
+  font-size: 0.72rem;
+  fill: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.stat-chart .grid-line {
+  stroke: var(--chart-grid);
+}
+.stat-chart .base-line {
+  stroke: var(--input);
+}
+.stat-chart .bar {
+  fill: var(--chart-main);
+}
+/* Eksen basamakları ve gün adları değişince yumuşakça belirir */
+.stat-chart .stat-fade {
+  animation: stat-fade 0.35s ease-out;
+}
+.stat-chart .bar[data-today] {
+  fill: var(--chart-today);
+}
+.stat-chart .bar[data-previous] {
+  fill: var(--chart-previous);
+}
+.stat-chart .band {
+  fill: var(--foreground);
+  opacity: 0.055;
+}
+/* Sütundan sütuna geçince bant ve bilgi kutusu kayar (ilk görünüşte doğrudan yerinde) */
+.stat-chart .band[data-moving] {
+  transition: x 0.14s var(--admin-ease);
+}
+.stat-chart .stat-tip {
+  transition: opacity 0.14s;
+}
+.stat-chart .stat-tip[data-moving] {
+  transition:
+    opacity 0.14s,
+    left 0.14s var(--admin-ease);
+}
+.stat-mini rect {
+  fill: var(--chart-main);
+  transform-box: fill-box;
+  transform-origin: bottom;
+  animation: stat-grow 0.5s var(--admin-ease) backwards;
+}
+.stat-mini rect[data-today] {
+  fill: var(--chart-today);
+}
+/* Dağılım şeridi ve oran çubukları: aralık değişince eski boyundan yenisine geçer (ilk doluş `admin-fill`) */
+.stat-share {
+  transition:
+    width 0.5s var(--admin-ease),
+    flex-grow 0.5s var(--admin-ease);
+}
+@keyframes stat-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes stat-grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+/* Windows Yüksek Karşıtlık: SVG dolguları sistem rengine çevrilmez; sütunlar yazı renginde kalır */
+@media (forced-colors: active) {
+  .stat-chart,
+  .stat-mini {
+    --chart-main: CanvasText;
+    --chart-today: GrayText;
+    --chart-previous: GrayText;
+    --chart-grid: GrayText;
+  }
+}

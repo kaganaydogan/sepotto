@@ -366,7 +366,11 @@ async function main() {
 
   if (RESET) {
     const old = await prisma.listing.findMany({ where: { createKey: { in: keys } }, select: { id: true } });
-    await prisma.auditLog.deleteMany({ where: { targetType: 'listing', targetId: { in: old.map((l) => l.id) } } });
+    // İşlem geçmişi değişmez (karar #94): deneme verisinin kayıtları yalnız bu işlemde açılan bakım izniyle silinir
+    await prisma.$transaction([
+      prisma.$executeRaw`SELECT set_config('sepotto.audit_maintenance', 'on', true)`,
+      prisma.auditLog.deleteMany({ where: { targetType: 'listing', targetId: { in: old.map((l) => l.id) } } }),
+    ]);
     await prisma.listing.deleteMany({ where: { id: { in: old.map((l) => l.id) } } }); // fotoğraf ve geçmiş cascade
     for (const l of old) await rm(path.join(storage.root, 'listings', l.id), { recursive: true, force: true });
     console.log(`Eski deneme ilanları silindi: ${old.length}`);
@@ -477,9 +481,12 @@ async function main() {
     orderBy: { number: 'asc' },
   });
   for (const l of demoListings) {
-    await prisma.$executeRaw`
-      UPDATE "AuditLog" SET metadata = jsonb_set(metadata, '{listing,number}', to_jsonb(${l.number}::int))
-      WHERE "targetId" = ${l.id} AND metadata->>'demo' = 'true'`;
+    await prisma.$transaction([
+      prisma.$executeRaw`SELECT set_config('sepotto.audit_maintenance', 'on', true)`,
+      prisma.$executeRaw`
+        UPDATE "AuditLog" SET metadata = jsonb_set(metadata, '{listing,number}', to_jsonb(${l.number}::int))
+        WHERE "targetId" = ${l.id} AND metadata->>'demo' = 'true'`,
+    ]);
   }
 
   console.log(created > 0 ? `Deneme ilanı kuruldu: ${created}` : 'Deneme ilanları zaten kurulu (baştan kurmak için: pnpm db:demo --sifirla)');

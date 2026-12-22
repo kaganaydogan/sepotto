@@ -192,3 +192,25 @@ export function Kbd({ children }: { children: React.ReactNode }) {
     </kbd>
   )
 }
+
+/**
+ * Listede açık olan tarih süzgeci (karar #94: rapordaki sayıdan gelinir): "Kayıt: 23 Kasım – 22 Aralık 2026 ×". Arama satırının altında
+ * kendi satırında durur; basınca süzgeç kalkar.
+ */
+export function DayFilterRow({ label, days, clearHref }: { label: string; days: string | undefined; clearHref: string }) {
+  if (!days) return null
+  return (
+    <div className="admin-rise border-b px-3 py-2">
+      <Link
+        to={clearHref}
+        className="inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-md bg-accent py-1 pr-2 pl-2.5 text-[0.8125rem] font-medium text-accent-foreground transition-colors hover:bg-accent/80"
+      >
+        <span className="min-w-0 break-words">
+          {label}: {days}
+        </span>
+        <XIcon className="size-3.5 shrink-0" aria-hidden />
+        <span className="sr-only">Tarih süzgecini kaldır</span>
+      </Link>
+    </div>
+  )
+}

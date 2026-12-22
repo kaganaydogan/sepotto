@@ -218,7 +218,10 @@ test.describe('yatay taşma yok', () => {
       for (const path of [
         '/yonetim/kullanicilar',
         `/yonetim/kullanicilar/${ownerId}`,
-        '/yonetim/kullanicilar/islem-gecmisi',
+        '/yonetim/raporlar?onceki=1',
+        '/yonetim/raporlar?gorunum=tablo&olcu=tutar',
+        '/yonetim/islem-gecmisi',
+        '/yonetim/ayarlar',
         '/yonetim/kategoriler',
         `/yonetim/kategoriler/${category.children.telefon.id}`,
       ]) {

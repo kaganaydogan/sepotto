@@ -45,7 +45,11 @@ export const USER_AUDIT_LABELS: Record<string, string> = {
   'user.activate': 'Hesabı etkinleştirdi',
   'user.delete': 'Hesabı sildi (üyenin talebiyle)',
   'user.deletion-reject': 'Silme talebini reddetti',
+  'user.role': 'Rolünü değiştirdi',
 };
+
+/** Karar #94 · rol değişikliğinin işlem geçmişindeki adı */
+export const ROLE_AUDIT_ACTION = 'user.role';
 
 /** İşlemin neden yapılamadığı. `null` → yapılabilir. */
 export type UserActionBlock =

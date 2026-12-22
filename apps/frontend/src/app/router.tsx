@@ -1,4 +1,4 @@
-import { Navigate, Outlet, ScrollRestoration, createBrowserRouter } from 'react-router'
+import { Navigate, Outlet, ScrollRestoration, createBrowserRouter, useSearchParams } from 'react-router'
 import { AppLayout } from './layouts/app-layout'
 import { AuthLayout } from './layouts/auth-layout'
 import { AdminLayout } from './layouts/admin-layout'
@@ -309,9 +309,11 @@ export const router = createBrowserRouter([
                 path: 'kullanicilar',
                 lazy: () => import('@/features/admin-users/users-page').then((m) => ({ Component: m.AdminUsersPage })),
               },
+              // Karar #94 · eski adres yeni işlem geçmişine (hesap süzgeci "hedef" olarak taşınır)
+              { path: 'kullanicilar/islem-gecmisi', element: <LegacyHistoryRedirect /> },
               {
-                path: 'kullanicilar/islem-gecmisi',
-                lazy: () => import('@/features/admin-users/history-page').then((m) => ({ Component: m.AdminUserHistoryPage })),
+                path: 'islem-gecmisi',
+                lazy: () => import('@/features/admin-audit/audit-page').then((m) => ({ Component: m.AdminAuditPage })),
               },
               {
                 path: 'kullanicilar/:id',
@@ -325,6 +327,16 @@ export const router = createBrowserRouter([
               {
                 path: 'siparisler/:number',
                 lazy: () => import('@/features/admin-orders/order-page').then((m) => ({ Component: m.AdminOrderPage })),
+              },
+              // Karar #94 · Raporlar yalnız Sistem Yöneticisine açık (satış tutarları)
+              {
+                path: 'raporlar',
+                lazy: () => import('@/features/admin-statistics/statistics-page').then((m) => ({ Component: m.AdminStatisticsPage })),
+              },
+              // Karar #94 · Sistem ayarları yalnız Sistem Yöneticisine açık
+              {
+                path: 'ayarlar',
+                lazy: () => import('@/features/admin-settings/settings-page').then((m) => ({ Component: m.AdminSettingsPage })),
               },
               // Kategori yönetimi de yalnız Sistem Yöneticisine açık (karar #30)
               {
@@ -346,3 +358,10 @@ export const router = createBrowserRouter([
     ],
   },
 ])
+
+/** Karar #94 · /yonetim/kullanicilar/islem-gecmisi?kullanici=… → /yonetim/islem-gecmisi?hedef=… (eski yer imleri çalışsın) */
+function LegacyHistoryRedirect() {
+  const [params] = useSearchParams()
+  const id = params.get('kullanici')
+  return <Navigate to={id ? `/yonetim/islem-gecmisi?hedef=${encodeURIComponent(id)}` : '/yonetim/islem-gecmisi'} replace />
+}

@@ -23,6 +23,7 @@ import { NotificationsModule } from './notifications/notifications.module.js';
 import { CartModule } from './cart/cart.module.js';
 import { AddressesModule } from './addresses/addresses.module.js';
 import { OrdersModule } from './orders/orders.module.js';
+import { StatisticsModule } from './statistics/statistics.module.js';
 
 /**
  * Varsayılan istek sınırı: IP başına, uç başına dakikada 120 istek. Giriş gibi uçlarda @Throttle ile daraltılır,
@@ -52,6 +53,7 @@ export const DEFAULT_THROTTLE = { ttl: 60_000, limit: 120 };
     CartModule,
     AddressesModule,
     OrdersModule,
+    StatisticsModule,
   ],
   controllers: [HealthController],
   providers: [

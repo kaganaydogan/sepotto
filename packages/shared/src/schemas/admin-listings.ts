@@ -4,6 +4,7 @@ import type { ListingAction, ListingStatus } from '../listing-status.js';
 import type { UserStatus } from '../roles.js';
 import { reasonRequiredSchema } from './admin-users.js';
 import type { AttributeValue, Currency, ItemCondition, ListingPhotoView, ShippingPayer, WarrantyStatus } from './listings.js';
+import { DAY_ORDER_ERROR, dayOrder, dayRangeFields } from './day.js';
 
 /**
  * Yönetim › İlanlar ve İlan İnceleme — istek şemaları ve yanıt tipleri (karar #41–#44).
@@ -47,14 +48,16 @@ const pageParam = z.coerce.number({ error: 'Geçersiz sayfa' }).int('Geçersiz s
  * GET /admin/listings?q=&status=&categoryId=&ownerId=&page=
  * q: başlık/açıklama, ilan no veya ilan sahibinin adı/e-postası · categoryId: ana kategori (altındakiler dahil) veya alt kategori
  * ownerId: yalnız o hesabın ilanları (kullanıcı detayındaki "İlanları"; e-posta araması başka hesapları da bulurdu, karar #78)
+ * from / to: ilanın İLK kez onaya geldiği gün (Raporlar'daki "Yeni ilan", karar #94)
  */
 export const adminListingListQuerySchema = z.object({
   q: z.string().trim().max(100, 'Arama en fazla 100 karakter olabilir').optional(),
   status: z.enum(MODERATION_STATUSES).optional(),
   categoryId: z.uuid({ error: 'Geçersiz kategori' }).optional(),
   ownerId: z.uuid({ error: 'Geçersiz hesap' }).optional(),
+  ...dayRangeFields,
   page: pageParam,
-});
+}).refine(dayOrder, DAY_ORDER_ERROR);
 export type AdminListingListQuery = z.infer<typeof adminListingListQuerySchema>;
 
 /**

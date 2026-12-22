@@ -131,7 +131,9 @@ describe('checkListingForSubmit', () => {
 
   it('fotoğraf adedi: en az 1, en fazla ayar', () => {
     expect(checkListingForSubmit({ ...complete, photoCount: 0 }, fields, limits).photos).toEqual(['En az bir fotoğraf ekleyin']);
-    expect(checkListingForSubmit({ ...complete, photoCount: 9 }, fields, limits).photos).toEqual(['En fazla 8 fotoğraf eklenebilir']);
+    // Karar #94: ayardaki sınır yüklemede uygulanır; düşürülen sınırın altında kalmayan eski ilan gönderilebilir, mutlak sınır aşılamaz
+    expect(checkListingForSubmit({ ...complete, photoCount: 9 }, fields, limits).photos).toBeUndefined();
+    expect(checkListingForSubmit({ ...complete, photoCount: 31 }, fields, limits).photos).toEqual(['En fazla 30 fotoğraf olabilir']);
   });
 });
 

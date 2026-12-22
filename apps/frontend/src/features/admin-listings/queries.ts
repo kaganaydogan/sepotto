@@ -23,6 +23,9 @@ export interface ListingListParams {
   categoryId?: string
   /** Yalnız bu hesabın ilanları (kullanıcı detayındaki "İlanları") */
   ownerId?: string
+  /** İlk kez onaya geldiği gün aralığı (Raporlar'dan gelinir) */
+  from?: string
+  to?: string
   page: number
 }
 
@@ -32,6 +35,8 @@ export function useAdminListings(params: ListingListParams) {
   if (params.status) search.set('status', params.status)
   if (params.categoryId) search.set('categoryId', params.categoryId)
   if (params.ownerId) search.set('ownerId', params.ownerId)
+  if (params.from) search.set('from', params.from)
+  if (params.to) search.set('to', params.to)
   return useQuery({
     queryKey: [...KEY, 'list', params],
     queryFn: () => api<AdminListingListResponse>(`/admin/listings?${search}`, { expect: 'page' }),

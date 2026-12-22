@@ -233,6 +233,8 @@ export async function prepareTestTarget(): Promise<TestTarget> {
         if (!/42P04|already exists/.test(String(e))) throw e; // 42P04: aynı anda başka tur açtı
       }
     }
+    // Karar #94 · işlem geçmişi değişmez; testler kendi kayıtlarını temizleyebilsin diye YALNIZ test veritabanında bakım izni
+    await server.$executeRawUnsafe(`ALTER DATABASE "${t.databaseName}" SET sepotto.audit_maintenance = 'on'`);
   } finally {
     await server.$disconnect();
   }

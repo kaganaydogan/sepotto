@@ -19,6 +19,8 @@ export const LISTING_TITLE_MAX = 100;
 export const LISTING_DESCRIPTION_MIN = 20;
 /** Açıklamanın mutlak üst sınırı. Asıl sınır sistem ayarıdır (`maxDescriptionLength`); ayar bunu aşamaz. */
 export const LISTING_DESCRIPTION_HARD_MAX = 10_000;
+/** Bir ilandaki fotoğrafın mutlak üst sınırı (ayarın en büyük değeri, karar #94) */
+export const LISTING_PHOTOS_HARD_MAX = 30;
 /** Fiyat en az 1 TL (karar #69: sepetli satışta "Ücretsiz" yok) */
 export const LISTING_PRICE_MIN = 1;
 export const LISTING_PRICE_MAX = 99_999_999;
@@ -483,8 +485,10 @@ export function checkListingForSubmit(
   if (l.shippingPayer === 'BUYER' && l.shippingFee === null) errors.shippingFee = ['Kargo ücretini girin'];
   if (l.stock !== undefined && l.stock < 1) errors.stock = ['Satışa çıkacak ilanda stok en az 1 olmalı'];
 
+  // Fotoğraf sınırı yeni fotoğraf eklerken uygulanır (yükleme ucu). Sınır sonradan düşürülürse eski ilan, eski sınırla eklenmiş
+  // fotoğraflarıyla yeniden gönderilebilir (karar #94); yalnız mutlak üst sınır aşılamaz.
   if (l.photoCount < 1) errors.photos = ['En az bir fotoğraf ekleyin'];
-  else if (l.photoCount > limits.maxPhotos) errors.photos = [`En fazla ${limits.maxPhotos} fotoğraf eklenebilir`];
+  else if (l.photoCount > LISTING_PHOTOS_HARD_MAX) errors.photos = [`En fazla ${LISTING_PHOTOS_HARD_MAX} fotoğraf olabilir`];
 
   if (fields) Object.assign(errors, checkAttributes(fields, l.attributes, { requireAll: true }).errors);
   return errors;

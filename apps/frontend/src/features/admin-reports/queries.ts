@@ -18,6 +18,9 @@ export interface CaseListParams {
   status: ReportStatus
   type: ReportTarget | undefined
   q: string
+  /** Bu günlerde şikâyet gelen vakalar (Raporlar'dan gelinir) */
+  from?: string
+  to?: string
   page: number
 }
 
@@ -25,6 +28,8 @@ export function useReportCases(params: CaseListParams) {
   const search = new URLSearchParams({ status: params.status, page: String(params.page) })
   if (params.type) search.set('type', params.type)
   if (params.q) search.set('q', params.q)
+  if (params.from) search.set('from', params.from)
+  if (params.to) search.set('to', params.to)
   return useQuery({
     queryKey: [...KEY, 'list', params],
     queryFn: () => api<ReportCasesPage>(`/admin/reports?${search}`, { expect: 'page' }),

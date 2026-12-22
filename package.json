@@ -15,6 +15,7 @@
     "db:deploy": "pnpm --filter @sepotto/backend db:deploy",
     "db:seed": "pnpm --filter @sepotto/backend db:seed",
     "db:demo": "pnpm --filter @sepotto/backend db:demo",
+    "db:demo:history": "pnpm --filter @sepotto/backend db:demo:history",
     "db:reset": "pnpm --filter @sepotto/backend db:reset",
     "db:studio": "pnpm --filter @sepotto/backend db:studio"
   }

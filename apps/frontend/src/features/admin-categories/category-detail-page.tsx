@@ -28,6 +28,7 @@ import { CategoryStatusText, FieldTypeIcon, ReorderButtons } from './parts'
 import { reportActionError } from './actions'
 import { CategoryNameDialog, ConfirmDialog, MoveCategoryDialog, type ConfirmCopy, type NameDialogMode } from './dialogs'
 import { FieldDialog } from './field-dialog'
+import { InstallmentsButton } from './installments'
 import { categoryStatusCopy, fieldStatusCopy } from './status-copy'
 import { useCategoryDetail, useRefreshCategories, useReorderField, useSetCategoryActive, useSetFieldActive } from './queries'
 
@@ -133,6 +134,7 @@ function SubcategoryDetail({ category, parent }: { category: AdminCategoryDetail
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
+            <InstallmentsButton category={category} parentLimit={parent.maxInstallments} />
             <Button
               variant="outline"
               size="sm"

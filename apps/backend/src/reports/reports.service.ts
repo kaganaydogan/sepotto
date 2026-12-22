@@ -25,6 +25,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ApiException } from '../common/api-exception.js';
 import { escapeLike, searchTerms } from '../common/like.js';
+import { dayEnd, dayStart } from '../common/istanbul-day.js';
 import type { AuthUser } from '../auth/decorators.js';
 import { AdminUsersService } from '../admin-users/admin-users.service.js';
 import { ModerationService } from '../moderation/moderation.service.js';
@@ -220,6 +221,14 @@ export class ReportsService {
 
   // ───────────────────────── Yönetim ─────────────────────────
 
+  /** Tarih süzgeci (karar #94): bu günlerde gelen şikâyet */
+  private inRangeSql(q: ReportCasesQuery): Prisma.Sql {
+    const parts: Prisma.Sql[] = [];
+    if (q.from) parts.push(Prisma.sql`r."createdAt" >= ${dayStart(q.from)}`);
+    if (q.to) parts.push(Prisma.sql`r."createdAt" < ${dayEnd(q.to)}`);
+    return parts.length ? Prisma.join(parts, ' AND ') : Prisma.sql`TRUE`;
+  }
+
   /** Aramaya ve türe uyan şikâyetler (SQL parçası, "r" şikâyet, "l" ilan, "u" şikâyet edilen) */
   private filterSql(q: ReportCasesQuery): Prisma.Sql {
     const parts: Prisma.Sql[] = [];
@@ -239,6 +248,8 @@ export class ReportsService {
    */
   async list(q: ReportCasesQuery): Promise<ReportCasesPage> {
     const filter = this.filterSql(q);
+    // Tarih vakayı seçer, kısaltmaz: aralıkta en az bir şikâyeti olan vaka bütün şikâyetleriyle gösterilir
+    const inRange = this.inRangeSql(q);
     const from = Prisma.sql`FROM "Report" r JOIN "Listing" l ON l."id" = r."listingId" JOIN "User" u ON u."id" = r."reportedUserId"`;
     const order =
       q.status === 'OPEN'
@@ -257,13 +268,14 @@ export class ReportsService {
         ${from}
         WHERE r."status" = ${q.status}::"ReportStatus" ${filter}
         GROUP BY 1, 2, 3, r."reportedUserId"
+        HAVING bool_or(${inRange})
         ORDER BY ${order}
         LIMIT ${REPORT_CASES_PAGE_SIZE} OFFSET ${(q.page - 1) * REPORT_CASES_PAGE_SIZE}`,
       this.prisma.$queryRaw<{ status: ReportStatus; cases: number }[]>`
         SELECT r."status", count(DISTINCT (r."targetType", COALESCE(r."reviewId", r."conversationId", r."listingId"),
           COALESCE(r."resolvedAt", 'epoch'::timestamp), r."reportedUserId"))::int AS "cases"
         ${from}
-        WHERE true ${filter}
+        WHERE ${inRange} ${filter}
         GROUP BY 1`,
     ]);
 

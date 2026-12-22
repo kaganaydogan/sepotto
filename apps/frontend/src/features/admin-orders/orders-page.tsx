@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { Breadcrumb, EmptyState, Freshness, LoadError, PageHeader, Pager } from '@/features/admin/page-parts'
 import { ListSearch, StatusTabs } from '@/features/admin/list-parts'
+import { ORDER_STAGE_ROWS } from '@/features/admin/status-rows'
 import { useRowKeys } from '@/features/admin/use-row-keys'
 import { Flag, KpiStrip } from '@/features/admin/ui'
 import { useAdminUser } from '@/features/admin-users/queries'
@@ -27,13 +28,6 @@ const ATTENTION_LABELS: Record<AdminOrderAttention, string> = {
   gecikme: 'Kargo süresi geçen',
   itiraz: 'İade itirazı',
   askida: 'Satıcısı askıda',
-}
-const STAGE_LABELS: Record<AdminOrderStage, string> = {
-  'kargo-bekleyen': 'Kargo bekleyen',
-  kargoda: 'Kargoda',
-  teslim: 'Teslim edildi',
-  iade: 'İade',
-  iptal: 'İptal',
 }
 const SORT_LABELS: Record<AdminOrderSort, string> = { yeni: 'En yeni', eski: 'En eski', gecikme: 'En geç kalan' }
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/
@@ -165,12 +159,12 @@ export function AdminOrdersPage() {
             label="Siparişin aşaması"
             tabs={[
               { key: 'tumu', label: 'Tümü', href: hrefWith({ asama: null }), active: !asama, count: stages?.tumu },
-              ...(Object.keys(STAGE_LABELS) as AdminOrderStage[]).map((st) => ({
-                key: st,
-                label: STAGE_LABELS[st],
-                href: hrefWith({ asama: st }),
-                active: asama === st,
-                count: stages?.[st],
+              ...ORDER_STAGE_ROWS.map((r) => ({
+                key: r.key,
+                label: r.label,
+                href: hrefWith({ asama: r.slug }),
+                active: asama === r.key,
+                count: stages?.[r.key],
               })),
             ]}
           />

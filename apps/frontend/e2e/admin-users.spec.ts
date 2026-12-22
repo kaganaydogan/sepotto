@@ -76,9 +76,9 @@ test.describe('Yönetim › Kullanıcılar', () => {
     await confirm.getByRole('button', { name: 'Onayla', exact: true }).click()
     await expect(confirm).toBeHidden()
 
-    // Ekran güncel duruma geçer: rozet Aktif, artık yalnız Askıya Al yapılabilir
+    // Ekran güncel duruma geçer: rozet Aktif, artık Onayla / Reddet yok; rol değiştirilebilir (karar #94), askıya alınabilir
     await expect(header(page).getByText('Aktif', { exact: true })).toBeVisible()
-    await expect(header(page).getByRole('button')).toHaveText(['Askıya Al'])
+    await expect(header(page).getByRole('button')).toHaveText(['Rolü değiştir', 'Askıya Al'])
     await expect(historyPanel(page).getByRole('listitem')).toHaveCount(1)
     // Hesabın kendi akışı cümle biçiminde (karar #78): ne oldu, altında kim yaptı
     await expect(historyPanel(page).getByRole('listitem')).toContainText('Kayıt elle onaylandı')
@@ -129,15 +129,17 @@ test.describe('Yönetim › Kullanıcılar', () => {
     expect(await tryLogin(applicant)).toEqual({ status: 403, code: 'ACCOUNT_REJECTED' })
 
     // Genel işlem geçmişinde de: kim, hangi hesaba, ne yaptı, gerekçe
-    await page.goto(`/yonetim/kullanicilar/islem-gecmisi?kullanici=${id}`)
+    // Karar #94: kullanıcı sayfasındaki "Tümü" bütün işlemlerin geçmişini bu hesaba süzer
+    await page.goto(`/yonetim/islem-gecmisi?hedef=${id}`)
     const records = page.getByRole('region', { name: 'İşlem kayıtları' })
-    // Geniş ekranda günlere bölünmüş tablo: Saat | İşlem | Hesap | Yapan | Gerekçe
+    // Geniş ekranda günlere bölünmüş tablo: Saat | İşlem (ne değişti) | Konu | Yapan | Gerekçe
     const row = records.getByRole('row').filter({ has: page.getByRole('link', { name: fullName(applicant) }) })
     await expect(row).toHaveCount(1)
     const cells = row.getByRole('cell')
     await expect(cells.nth(0)).toHaveText(/^\d{2}:\d{2}$/)
-    await expect(cells.nth(1)).toHaveText('Kaydı reddetti')
-    await expect(cells.nth(2)).toContainText(applicant.email)
+    await expect(cells.nth(1)).toContainText('Kaydı reddetti')
+    await expect(cells.nth(1)).toContainText('Doğrulama bekliyor → Reddedildi')
+    await expect(cells.nth(2)).toHaveText(fullName(applicant))
     await expect(cells.nth(3)).toHaveText(fullName(accounts.admin))
     await expect(cells.nth(4)).toHaveText(REJECT_REASON)
     await expect(records.locator('th[scope=colgroup]').first()).toHaveText(/^Bugün · /)

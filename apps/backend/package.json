@@ -29,6 +29,7 @@
     "db:reset": "prisma migrate reset --force && prisma db seed",
     "db:seed": "prisma db seed",
     "db:demo": "tsx prisma/demo-listings.ts",
+    "db:demo:history": "tsx prisma/demo-history.ts",
     "db:studio": "prisma studio"
   },
   "dependencies": {

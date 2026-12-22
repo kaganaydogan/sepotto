@@ -32,3 +32,7 @@ export * from './schemas/reports.js';
 export * from './schemas/notifications.js';
 export * from './schemas/account.js';
 export * from './schemas/admin-orders.js';
+export * from './schemas/settings.js';
+export * from './schemas/audit.js';
+export * from './report-range.js';
+export * from './schemas/statistics.js';

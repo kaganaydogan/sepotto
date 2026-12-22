@@ -36,6 +36,7 @@ export const CATEGORY_AUDIT = {
   FIELD_REORDER: 'category.field.reorder',
   FIELD_DEACTIVATE: 'category.field.deactivate',
   FIELD_ACTIVATE: 'category.field.activate',
+  INSTALLMENTS: 'category.installments',
 } as const;
 
 /**
@@ -55,6 +56,7 @@ const NODE_FIELDS = {
   parentId: true,
   sortOrder: true,
   isActive: true,
+  maxInstallments: true,
   _count: { select: { listings: true } },
   // Listede alt kategorinin ne sorduğu görünsün: "Kilometre · Model yılı · Yakıt" (yalnız aktif alanlar, sırayla)
   fields: { where: { isActive: true }, orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }], select: { label: true } },
@@ -110,7 +112,7 @@ export class CategoriesService {
         ...NODE_FIELDS,
         createdAt: true,
         updatedAt: true,
-        parent: { select: { id: true, name: true, isActive: true } },
+        parent: { select: { id: true, name: true, isActive: true, maxInstallments: true } },
         children: { select: NODE_FIELDS, orderBy: SIBLING_ORDER },
         fields: { orderBy: FIELD_ORDER },
       },
@@ -211,6 +213,24 @@ export class CategoriesService {
         name,
         parent: category.parent?.name ?? null,
         changes: { name: { from: category.name, to: name } },
+      });
+    });
+    return this.detail(id);
+  }
+
+  /**
+   * Karar #94 · Taksit sınırı. Yalnız bundan sonraki gösterim ve siparişlere etki eder (verilmiş sipariş değişmez); değişiklik yoksa
+   * hiçbir şey yazılmaz.
+   */
+  async setInstallments(actor: AuthUser, id: string, maxInstallments: number | null): Promise<AdminCategoryDetail> {
+    await this.write(async (tx) => {
+      const category = await requireCategory(tx, id);
+      if (category.maxInstallments === maxInstallments) return;
+      await tx.category.update({ where: { id }, data: { maxInstallments } });
+      await audit(tx, actor, CATEGORY_AUDIT.INSTALLMENTS, id, {
+        name: category.name,
+        parent: category.parent?.name ?? null,
+        changes: { maxInstallments: { from: category.maxInstallments, to: maxInstallments } },
       });
     });
     return this.detail(id);
@@ -451,6 +471,7 @@ function toNode(
     activeFieldCount: activeLabels.length,
     fieldLabels: activeLabels,
     children,
+    maxInstallments: row.maxInstallments,
   };
 }
 
@@ -471,7 +492,7 @@ function toField(f: {
 async function requireCategory(tx: Tx, id: string) {
   const category = await tx.category.findUnique({
     where: { id },
-    select: { id: true, name: true, parentId: true, isActive: true, parent: { select: { name: true } } },
+    select: { id: true, name: true, parentId: true, isActive: true, maxInstallments: true, parent: { select: { name: true } } },
   });
   if (!category) throw categoryNotFound();
   return category;

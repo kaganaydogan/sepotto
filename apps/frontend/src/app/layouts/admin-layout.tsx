@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, Navigate, Outlet, useLocation, useNavigation } from 'react-router'
 import {
   ArrowLeftIcon,
+  ChartColumnIcon,
   ClipboardCheckIcon,
   FlagIcon,
   FolderTreeIcon,
@@ -11,6 +12,7 @@ import {
   MoonIcon,
   PackageIcon,
   SearchIcon,
+  SettingsIcon,
   SunIcon,
   UsersIcon,
   type LucideIcon,
@@ -50,7 +52,7 @@ interface NavItem {
 
 /**
  * Yönetim yan menüsü — role göre (Sol menü), işin sıklığına göre gruplu (karar #78).
- * Yeni ekranlar buraya eklenir: Raporlar/Ayarlar (21).
+ * Yeni ekranlar buraya eklenir.
  */
 const SECTIONS: { label?: string; items: NavItem[] }[] = [
   {
@@ -111,15 +113,29 @@ const SECTIONS: { label?: string; items: NavItem[] }[] = [
         roles: ['ADMIN'],
         // Doğrulama bekleyen kayıt yöneticinin işi değil (karar #62): yalnız açık hesap talebi sayılır
         count: 'openRequests',
-        isActive: (p) => p.startsWith('/yonetim/kullanicilar') && !p.startsWith('/yonetim/kullanicilar/islem-gecmisi'),
+        isActive: (p) => p.startsWith('/yonetim/kullanicilar'),
       },
+    ],
+  },
+  {
+    label: 'Sistem',
+    items: [
       {
-        to: '/yonetim/kullanicilar/islem-gecmisi',
+        to: '/yonetim/raporlar',
+        label: 'Raporlar',
+        icon: ChartColumnIcon,
+        roles: ['ADMIN'],
+        isActive: (p) => p.startsWith('/yonetim/raporlar'),
+      },
+      // Karar #94 · yalnız Sistem Yöneticisi; işlem geçmişi bütün alanların kaydı (hesaplardan buraya taşındı)
+      {
+        to: '/yonetim/islem-gecmisi',
         label: 'İşlem geçmişi',
         icon: HistoryIcon,
         roles: ['ADMIN'],
-        isActive: (p) => p.startsWith('/yonetim/kullanicilar/islem-gecmisi'),
+        isActive: (p) => p.startsWith('/yonetim/islem-gecmisi'),
       },
+      { to: '/yonetim/ayarlar', label: 'Ayarlar', icon: SettingsIcon, roles: ['ADMIN'], isActive: (p) => p.startsWith('/yonetim/ayarlar') },
     ],
   },
 ]

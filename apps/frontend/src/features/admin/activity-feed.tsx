@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
-import { CircleDotIcon } from 'lucide-react'
-import { USER_AUDIT_LABELS, type UserAction, type UserAuditEntry } from '@sepotto/shared'
+import { CircleDotIcon, ShieldIcon } from 'lucide-react'
+import { ROLE_LABELS, USER_AUDIT_LABELS, type UserAction, type UserAuditEntry } from '@sepotto/shared'
 import { ACTION_META, actionFromAudit } from '@/features/admin-users/action-meta'
 import { formatDateTime, formatRelative, formatTime } from '@/features/admin-users/format'
 import { cn } from '@/lib/utils'
@@ -11,6 +11,11 @@ const ACTION_SENTENCE: Record<UserAction, { afterTarget: string; alone: string }
   REJECT: { afterTarget: 'kaydı reddedildi', alone: 'Kayıt reddedildi' },
   SUSPEND: { afterTarget: 'hesabı askıya alındı', alone: 'Askıya alındı' },
   ACTIVATE: { afterTarget: 'hesabı yeniden etkinleştirildi', alone: 'Yeniden etkinleştirildi' },
+}
+
+/** Karar #94 · rol değişikliği cümlesi: "rolü değişti: Üye → Moderatör" */
+export function roleChangeText(e: UserAuditEntry): string | null {
+  return e.fromRole && e.toRole ? `${ROLE_LABELS[e.fromRole]} → ${ROLE_LABELS[e.toRole]}` : null
 }
 
 /**
@@ -35,9 +40,14 @@ export function ActivityFeed({
     <ul className="divide-y">
       {entries.map((e) => {
         const action = actionFromAudit(e.action)
-        const sentence = action ? ACTION_SENTENCE[action] : undefined
+        const roles = roleChangeText(e)
+        const sentence = action
+          ? ACTION_SENTENCE[action]
+          : roles
+            ? { afterTarget: `rolü değişti: ${roles}`, alone: `Rol değişti: ${roles}` }
+            : undefined
         const meta = action ? ACTION_META[action] : undefined
-        const Icon = meta?.icon ?? CircleDotIcon
+        const Icon = meta?.icon ?? (roles ? ShieldIcon : CircleDotIcon)
         return (
           <li key={e.id} className="grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-start gap-3 px-4 py-3 sm:px-5">
             <span className="mt-px grid size-7 place-items-center rounded-full bg-muted">

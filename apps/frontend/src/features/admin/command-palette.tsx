@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import {
+  ChartColumnIcon,
   ClipboardCheckIcon,
   CornerDownLeftIcon,
   FlagIcon,
@@ -11,6 +12,7 @@ import {
   LayoutDashboardIcon,
   PackageIcon,
   SearchIcon,
+  SettingsIcon,
   UserIcon,
   UsersIcon,
   type LucideIcon,
@@ -60,7 +62,15 @@ const PAGES: { title: string; to: string; icon: LucideIcon; roles: Role[]; words
   },
   { title: 'İade itirazları', to: '/yonetim/siparisler?dikkat=itiraz', icon: PackageIcon, roles: ['ADMIN'], words: 'itiraz' },
   { title: 'Kullanıcılar', to: '/yonetim/kullanicilar', icon: UsersIcon, roles: ['ADMIN'], words: 'hesap uye' },
-  { title: 'İşlem geçmişi', to: '/yonetim/kullanicilar/islem-gecmisi', icon: HistoryIcon, roles: ['ADMIN'], words: 'gecmis kayit' },
+  {
+    title: 'Raporlar',
+    to: '/yonetim/raporlar',
+    icon: ChartColumnIcon,
+    roles: ['ADMIN'],
+    words: 'rapor istatistik grafik satis uye ilan sayi csv',
+  },
+  { title: 'İşlem geçmişi', to: '/yonetim/islem-gecmisi', icon: HistoryIcon, roles: ['ADMIN'], words: 'gecmis kayit' },
+  { title: 'Ayarlar', to: '/yonetim/ayarlar', icon: SettingsIcon, roles: ['ADMIN'], words: 'ayar sinir fotograf aciklama' },
 ]
 
 const fold = (s: string) =>

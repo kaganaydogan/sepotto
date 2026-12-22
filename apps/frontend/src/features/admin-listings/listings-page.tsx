@@ -7,7 +7,8 @@ import { cn } from '@/lib/utils'
 import { useMe } from '@/features/auth/use-me'
 import { useCategoryOptions } from '@/features/catalog/queries'
 import { Breadcrumb, EmptyState, LoadError, PageHeader, Pager } from '@/features/admin/page-parts'
-import { ListSearch, StatusTabs } from '@/features/admin/list-parts'
+import { readDayRange } from '@/features/admin/days'
+import { DayFilterRow, ListSearch, StatusTabs } from '@/features/admin/list-parts'
 import { CondTag, Pill, SiteLink, type Tone } from '@/features/admin/ui'
 import { useRowKeys } from '@/features/admin/use-row-keys'
 import { formatDateTime, formatRelative } from '@/features/admin-users/format'
@@ -45,12 +46,13 @@ export function AdminListingsPage() {
   // Kullanıcı detayındaki "İlanları": yalnız o hesabın ilanları (?sahip=<hesap kimliği>)
   const rawOwner = params.get('sahip') ?? ''
   const ownerId = UUID.test(rawOwner) ? rawOwner : undefined
+  const days = readDayRange(params)
   const page = toPage(params.get('sayfa'))
 
-  const listings = useAdminListings({ q, status: tab.status, categoryId, ownerId, page })
+  const listings = useAdminListings({ q, status: tab.status, categoryId, ownerId, from: days.from, to: days.to, page })
   const counts = listings.data?.counts
   const ownerName = ownerId ? listings.data?.items.find((l) => l.owner.id === ownerId)?.owner.name : undefined
-  const filtered = !!q || !!categoryId || !!ownerId
+  const filtered = !!q || !!categoryId || !!ownerId || !!days.label
 
   const hrefWith = (changes: Record<string, string | null>) => {
     const next = new URLSearchParams(params)
@@ -109,12 +111,14 @@ export function AdminListingsPage() {
           )}
           {filtered && (
             <Button asChild variant="ghost" className="h-9 shrink-0 px-3 text-muted-foreground">
-              <Link to={hrefWith({ ara: null, kategori: null, sahip: null })}>
+              <Link to={hrefWith({ ara: null, kategori: null, sahip: null, bas: null, bit: null })}>
                 <FilterXIcon aria-hidden /> Temizle
               </Link>
             </Button>
           )}
         </div>
+
+        <DayFilterRow label="Onaya geliş" days={days.label} clearHref={hrefWith({ bas: null, bit: null })} />
 
         {listings.isPending ? (
           <ListSkeleton />
@@ -131,7 +135,7 @@ export function AdminListingsPage() {
             ) : filtered ? (
               <EmptyState icon={SearchXIcon} title="Sonuç bulunamadı">
                 <Button asChild variant="outline" size="sm">
-                  <Link to={hrefWith({ ara: null, kategori: null, sahip: null })}>Filtreleri temizle</Link>
+                  <Link to={hrefWith({ ara: null, kategori: null, sahip: null, bas: null, bit: null })}>Filtreleri temizle</Link>
                 </Button>
               </EmptyState>
             ) : (

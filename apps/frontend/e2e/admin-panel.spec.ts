@@ -362,9 +362,15 @@ test.describe('yönetici', () => {
   })
 
   test('konum yolu üst çubukta; telefonda yerine bir üst sayfaya geri bağlantısı', async ({ page }) => {
+    // Eski adres yeni işlem geçmişine gider (karar #94); konum yolu üç basamaklı bir sayfada denenir
     await page.goto('/yonetim/kullanicilar/islem-gecmisi')
+    await expect(page).toHaveURL('/yonetim/islem-gecmisi')
+    const { accounts } = runData()
+    const res = await page.request.get(`/api/v1/admin/users?q=${encodeURIComponent(accounts.owner.email)}`)
+    const ownerId = ((await res.json()) as { items: { id: string }[] }).items[0].id
+    await page.goto(`/yonetim/kullanicilar/${ownerId}`)
     const crumb = page.getByRole('banner').getByRole('navigation', { name: 'Konum' })
-    await expect(crumb).toHaveText('Yönetim/Kullanıcılar/İşlem geçmişi')
+    await expect(crumb).toHaveText(`Yönetim/Kullanıcılar/${fullName(accounts.owner)}`)
     await expect(page.locator('main').getByRole('navigation', { name: 'Konum' })).toHaveCount(0)
     await page.setViewportSize({ width: 390, height: 844 })
     await expect(crumb).toBeHidden()
@@ -470,7 +476,7 @@ test.describe('yönetici · araçlar (karar #93)', () => {
     await page.keyboard.press('Control+k')
     await palette.getByRole('combobox').fill('işlem geç')
     await page.keyboard.press('Enter')
-    await expect(page).toHaveURL('/yonetim/kullanicilar/islem-gecmisi')
+    await expect(page).toHaveURL('/yonetim/islem-gecmisi')
     await page.keyboard.press('Control+k')
     await page.keyboard.press('Escape')
     await expect(palette).toBeHidden()

@@ -5,7 +5,8 @@ import { REPORT_STATUS_LABELS, REPORT_TARGET_LABELS, type ReportCaseItem, type R
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { Breadcrumb, EmptyState, LoadError, PageHeader, Pager } from '@/features/admin/page-parts'
-import { ListSearch, StatusTabs } from '@/features/admin/list-parts'
+import { readDayRange } from '@/features/admin/days'
+import { DayFilterRow, ListSearch, StatusTabs } from '@/features/admin/list-parts'
 import { useRowKeys } from '@/features/admin/use-row-keys'
 import { formatDateTime } from '@/features/admin-users/format'
 import { CaseThumb, PriorityMark, ReasonChip } from './parts'
@@ -38,10 +39,11 @@ export function AdminReportsPage() {
   const tab = TABS.find((t) => t.slug === params.get('durum')) ?? TABS[0]
   const type = TYPES.find((t) => t.slug === params.get('tur'))?.type
   const q = params.get('ara')?.trim() ?? ''
+  const days = readDayRange(params)
   const page = toPage(params.get('sayfa'))
-  const cases = useReportCases({ status: tab.status, type, q, page })
+  const cases = useReportCases({ status: tab.status, type, q, from: days.from, to: days.to, page })
   const counts = cases.data?.counts
-  const filtered = !!q || !!type
+  const filtered = !!q || !!type || !!days.label
 
   const hrefWith = (changes: Record<string, string | null>) => {
     const next = new URLSearchParams(params)
@@ -104,12 +106,14 @@ export function AdminReportsPage() {
           />
           {filtered && (
             <Button asChild variant="ghost" className="h-9 shrink-0 px-3 text-muted-foreground">
-              <Link to={hrefWith({ ara: null, tur: null })}>
+              <Link to={hrefWith({ ara: null, tur: null, bas: null, bit: null })}>
                 <FilterXIcon aria-hidden /> Temizle
               </Link>
             </Button>
           )}
         </div>
+
+        <DayFilterRow label="Şikâyet" days={days.label} clearHref={hrefWith({ bas: null, bit: null })} />
 
         {cases.isPending ? (
           <ListSkeleton />
@@ -126,7 +130,7 @@ export function AdminReportsPage() {
             ) : filtered ? (
               <EmptyState icon={SearchXIcon} title="Sonuç bulunamadı">
                 <Button asChild variant="outline" size="sm">
-                  <Link to={hrefWith({ ara: null, tur: null })}>Filtreleri temizle</Link>
+                  <Link to={hrefWith({ ara: null, tur: null, bas: null, bit: null })}>Filtreleri temizle</Link>
                 </Button>
               </EmptyState>
             ) : (

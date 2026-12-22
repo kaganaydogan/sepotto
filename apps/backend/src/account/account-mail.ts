@@ -32,6 +32,20 @@ export function maskEmail(email: string): string {
  * bağlantısı yeni adrese gider.
  */
 export const accountMail = {
+  /** Karar #94 · yönetim rolü değiştirdi: yeni rol ve zaman; gerekçe yazılmaz (iç not) */
+  roleChanged: (to: string, firstName: string, fromLabel: string, toLabel: string, at: Date): Mail => ({
+    to,
+    subject: 'Hesabınızın rolü değişti',
+    text: [
+      `Merhaba ${firstName},`,
+      '',
+      `Sepotto hesabınızın rolü ${longDateTime(at)} tarihinde "${fromLabel}" iken "${toLabel}" olarak değiştirildi.`,
+      '',
+      'Bu değişiklikten haberiniz yoksa bize hemen yazın: destek.sepotto@gmail.com',
+      ...SIGN,
+    ].join('\n'),
+  }),
+
   passwordChanged: (to: string, firstName: string, at: Date, device: string): Mail => ({
     to,
     subject: 'Şifreniz değiştirildi',

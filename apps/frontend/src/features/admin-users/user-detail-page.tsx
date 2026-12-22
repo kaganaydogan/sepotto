@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
-import { InfoIcon, ListIcon, PackageIcon, StoreIcon, UserXIcon } from 'lucide-react'
+import { InfoIcon, ListIcon, PackageIcon, ShieldIcon, StoreIcon, UserXIcon } from 'lucide-react'
 import {
   ACCOUNT_REQUEST_LABELS,
   ROLE_LABELS,
   USER_ACTION_LABELS,
   availableUserActions,
+  roleChangeBlock,
   type AdminUserDetail,
   LISTING_STATUS_LABELS,
   formatPrice,
@@ -19,6 +20,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { ACTION_META } from './action-meta'
 import { DecisionDialog } from './decision-dialog'
+import { RoleDialog } from './role-dialog'
 import { formatDateTime } from './format'
 import { Breadcrumb, EmptyState, LoadError, Panel, PanelLink } from '@/features/admin/page-parts'
 import { ActivityFeed } from '@/features/admin/activity-feed'
@@ -77,6 +79,9 @@ function UserDetail({ user }: { user: AdminUserDetail }) {
   const [action, setAction] = useState<UserAction | null>(null)
   const isSelf = me?.id === user.id
   const actions = me ? availableUserActions(user, me.id) : []
+  // Karar #94 · rol: aktif, açık talebi olmayan, kendisi olmayan hesapta (sunucu ayrıca son yöneticiyi ve doğrulamayı denetler)
+  const canChangeRole = me?.role === 'ADMIN' && roleChangeBlock(user, me.id) === null
+  const [roleOpen, setRoleOpen] = useState(false)
   const fullName = `${user.firstName} ${user.lastName}`
   // Doğrulama bekleyen ve reddedilen kayıt ilan veremez; diğerlerinin ilanları İlanlar ekranında hesap kimliğiyle süzülür
   const hasListings = user.status === 'ACTIVE' || user.status === 'SUSPENDED'
@@ -112,7 +117,7 @@ function UserDetail({ user }: { user: AdminUserDetail }) {
             </div>
           </div>
 
-          {(hasListings || actions.length > 0) && (
+          {(hasListings || actions.length > 0 || canChangeRole) && (
             <div className="flex w-full flex-wrap gap-2 sm:w-auto">
               {hasListings && (
                 <Button asChild variant="outline" size="lg" className="h-9 flex-1 px-3.5 sm:flex-none">
@@ -134,6 +139,11 @@ function UserDetail({ user }: { user: AdminUserDetail }) {
                   <PackageIcon aria-hidden /> Siparişleri
                 </Link>
               </Button>
+              {canChangeRole && (
+                <Button variant="outline" size="lg" className="h-9 flex-1 px-3.5 sm:flex-none" onClick={() => setRoleOpen(true)}>
+                  <ShieldIcon aria-hidden /> Rolü değiştir
+                </Button>
+              )}
               {actions.map((a) => {
                 const Icon = ACTION_META[a].icon
                 const danger = a === 'REJECT' || a === 'SUSPEND'
@@ -238,7 +248,7 @@ function UserDetail({ user }: { user: AdminUserDetail }) {
           hint="bu hesap"
           action={
             user.history.length >= DETAIL_HISTORY_LIMIT && (
-              <PanelLink to={`/yonetim/kullanicilar/islem-gecmisi?kullanici=${user.id}`}>Tümü</PanelLink>
+              <PanelLink to={`/yonetim/islem-gecmisi?hedef=${user.id}`}>Tümü</PanelLink>
             )
           }
           footer={
@@ -256,6 +266,7 @@ function UserDetail({ user }: { user: AdminUserDetail }) {
       </div>
 
       <DecisionDialog user={user} action={action} onClose={() => setAction(null)} />
+      <RoleDialog user={user} open={roleOpen} onClose={() => setRoleOpen(false)} />
     </>
   )
 }

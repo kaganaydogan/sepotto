@@ -2,6 +2,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import {
   ACCOUNT_DELETION_DAYS,
   ADMIN_USERS_PAGE_SIZE,
+  ROLE_AUDIT_ACTION,
+  ROLE_LABELS,
   USER_AUDIT_ACTIONS,
   USER_STATUS_LABELS,
   USER_STATUSES,
@@ -13,6 +15,7 @@ import {
   type AdminUserListResponse,
   type AdminUserSummary,
   type Paginated,
+  type Role,
   type UserAction,
   type UserAuditEntry,
   type UserStatus,
@@ -21,6 +24,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ApiException } from '../common/api-exception.js';
 import { escapeLike, searchTerms } from '../common/like.js';
+import { betweenDays } from '../common/istanbul-day.js';
 import type { AuthUser } from '../auth/decorators.js';
 import { AUTO_RESOLUTIONS, resolveOpenReports } from '../reports/report-closing.js';
 import { BackgroundJobs } from '../common/background-jobs.js';
@@ -29,6 +33,7 @@ import { accountMail, maskEmail } from '../account/account-mail.js';
 import { openPackagesOf } from '../orders/open-packages.js';
 import { lockPackage, transition } from '../orders/package-workflow.js';
 import { sellerScorecard } from '../orders/seller-card.js';
+import { recordEvent } from '../account/device.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -62,8 +67,11 @@ const LIST_FIELDS = {
  * kişi sonradan adını değiştirse de geçmiş kaydı "o gün kim, kime" sorusuna doğru cevap verir.
  */
 interface UserAuditMetadata {
-  fromStatus: UserStatus;
-  toStatus: UserStatus;
+  fromStatus?: UserStatus;
+  toStatus?: UserStatus;
+  /** Karar #94 · rol değişikliği */
+  fromRole?: Role;
+  toRole?: Role;
   actor: { name: string; email: string };
   target: { name: string; email: string };
   /** Askıda kapatılan oturum sayısı (oturumun kendisi değil, yalnız sayı) */
@@ -171,6 +179,7 @@ export class AdminUsersService {
       AND: [
         searchWhere(query.q),
         query.openRequest ? { accountRequests: { some: { status: 'OPEN' } } } : {},
+        { createdAt: betweenDays(query.from, query.to) },
       ],
     };
     const where: Prisma.UserWhereInput = query.status ? { ...base, status: query.status } : base;
@@ -308,6 +317,69 @@ export class AdminUsersService {
       await this.decideTx(tx, actor, id, action, reason);
       if (action === 'SUSPEND' && opts?.cancelOpenSales) await this.cancelOpenSales(tx, actor, id);
     });
+    return this.detail(id);
+  }
+
+  /**
+   * Karar #94 · Rol değiştir. Tek işlemde; hedef, işlemi yapan ve bütün Sistem Yöneticisi satırları kimlik sırasıyla kilitlenir
+   * (`FOR UPDATE`): iki yönetici aynı anda birbirinin rolünü düşürmeye kalkarsa ikincisi beklerken ilkinin sonucunu görür ve yetkisi
+   * kalmadığı için reddedilir; sistem hiçbir zaman aktif yöneticisiz kalmaz. Rol bir sonraki istekte geçerli olur (oturum her istekte
+   * hesabı okur); bu kişinin oturumlarındaki şifre doğrulaması sıfırlanır. Üyeye hesap hareketi ve e-posta; gerekçe yalnız yönetimde.
+   */
+  async changeRole(actor: AuthUser, id: string, role: Role, reason: string): Promise<AdminUserDetail> {
+    const now = new Date();
+    const target = await this.prisma.$transaction(async (tx) => {
+      const rows = await tx.$queryRaw<
+        { id: string; role: Role; status: UserStatus; verified: boolean; email: string; firstName: string; lastName: string }[]
+      >`
+        SELECT id, role::text AS role, status::text AS status, ("emailVerifiedAt" IS NOT NULL) AS verified, email, "firstName", "lastName"
+        FROM "User"
+        WHERE id = ${id}::uuid OR id = ${actor.id}::uuid OR role = 'ADMIN'
+        ORDER BY id
+        FOR UPDATE`;
+      const me = rows.find((r) => r.id === actor.id);
+      if (!me || me.role !== 'ADMIN' || me.status !== 'ACTIVE') {
+        throw new ApiException(403, 'FORBIDDEN', 'Bu işlem için yetkiniz yok');
+      }
+      const t = rows.find((r) => r.id === id);
+      if (!t) throw userNotFound();
+      if (t.id === actor.id) throw new ApiException(403, 'SELF_ACTION', 'Kendi rolünüzü değiştiremezsiniz');
+      if (t.role === role) throw new ApiException(409, 'ROLE_UNCHANGED', 'Hesap zaten bu rolde');
+      if (t.status !== 'ACTIVE') throw new ApiException(409, 'ROLE_TARGET_NOT_ACTIVE', 'Yalnız aktif hesabın rolü değiştirilebilir');
+      if (role !== 'MEMBER' && !t.verified) {
+        throw new ApiException(409, 'ROLE_NEEDS_VERIFIED', 'E-postasını doğrulamamış hesaba yetki verilemez');
+      }
+      const open = await tx.accountRequest.count({ where: { userId: id, status: 'OPEN' } });
+      if (open > 0) throw new ApiException(409, 'ROLE_OPEN_REQUEST', 'Açık hesap talebi olan hesabın rolü değiştirilemez');
+      if (t.role === 'ADMIN') {
+        const others = rows.filter((r) => r.role === 'ADMIN' && r.status === 'ACTIVE' && r.id !== id).length;
+        if (others === 0) throw new ApiException(409, 'LAST_ADMIN', 'Son aktif Sistem Yöneticisinin rolü değiştirilemez');
+      }
+
+      await tx.user.update({ where: { id }, data: { role }, select: { id: true } });
+      await tx.session.updateMany({ where: { userId: id }, data: { reauthUntil: null } });
+      await recordEvent(tx, id, 'ROLE_CHANGED', null);
+      const metadata: UserAuditMetadata = {
+        fromRole: t.role,
+        toRole: role,
+        actor: { name: `${actor.firstName} ${actor.lastName}`, email: actor.email },
+        target: { name: `${t.firstName} ${t.lastName}`, email: t.email },
+      };
+      await tx.auditLog.create({
+        data: {
+          actorId: actor.id,
+          action: ROLE_AUDIT_ACTION,
+          targetType: AUDIT_TARGET,
+          targetId: id,
+          reason,
+          metadata: metadata as unknown as Prisma.InputJsonObject,
+          createdAt: now,
+        },
+      });
+      return t;
+    });
+    const mail = accountMail.roleChanged(target.email, target.firstName, ROLE_LABELS[target.role], ROLE_LABELS[role], now);
+    this.jobs.run(() => this.mailer.send(mail), 'Rol değişikliği e-postası gönderilemedi');
     return this.detail(id);
   }
 
@@ -458,6 +530,8 @@ function toAuditEntry(log: {
     target: { id: log.targetId, name: m.target?.name ?? '—', email: m.target?.email ?? '' },
     fromStatus: m.fromStatus ?? null,
     toStatus: m.toStatus ?? null,
+    fromRole: m.fromRole ?? null,
+    toRole: m.toRole ?? null,
     reason: log.reason,
     createdAt: log.createdAt.toISOString(),
   };

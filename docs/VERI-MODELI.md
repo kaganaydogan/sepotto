@@ -251,6 +251,11 @@ ilişkileri yoktur; kim ve hangi kayıt bilgisi kimlik olarak saklanır.
 | E-posta değişikliği bağlantısı tek kullanımlık, yalnız özeti saklanır; yeni adres hâlâ boşta olmalı (#91) | `EmailChangeToken.tokenHash` tekil, koşullu tüketim (`usedAt IS NULL`); `User.email` benzersizliği yarışı yakalar |
 | Bildirim tercihi yalnız farklı seçilen konu için satır; sitede kapalı konu sessiz satır, e-posta bir kez (#91) | `NotificationSetting (userId, topic)` birincil anahtar; `Notification.silent` listede yok; `emailPending` + `emailedAt` (`Notification_emailed_pending` CHECK), biriken satır ikinci e-posta göndermez |
 | Hareketler 90 gün; cihaz yalnız kısa adıyla, IP yok (#91) | `AccountEvent` (`AccountEvent_device_len` CHECK) altı saatte bir temizlenir; `KnownDevice (userId, deviceHash)` tekil, çerezin yalnız özeti |
+| İşlem geçmişi değiştirilemez ve silinemez (#94) | `AuditLog_immutable` tetikleyicisi (migration `islem_gecmisi`): `sepotto.audit_maintenance = 'on'` olmayan işlemde UPDATE / DELETE reddedilir (yalnız test veritabanı ve deneme verisi betikleri açar) |
+| İşlem geçmişi süzgeçleri hızlı (#94) | `AuditLog (actorId, createdAt)`, `(action, createdAt)` indeksleri |
+| Rol değişikliği hesap hareketlerinde (#94) | `AccountEvent` türü `ROLE_CHANGED` (migration `rol_degisikligi`) |
+| Son aktif yönetici kalkmaz; ayar kaydı ezilmez (#94) | Rol: bütün yönetici satırları kimlik sırasıyla `FOR UPDATE`. Ayar: `pg_advisory_xact_lock` altında sürüm (`SystemSetting.updatedAt`) karşılaştırılır |
+| Raporlar kayıtlardan anında sayılır, ayrı özet tablosu yok (#94) | `createdAt` indeksleri (`User`, `Order`, `Report`), `ListingStatusHistory (toStatus, createdAt)` ve `(fromStatus, createdAt)` (migration `rapor_indeksleri`); sayılar tek görüntüden (`RepeatableRead`) |
 | Pasif kategori silinmez, eski ilanlar korunur | `Category.isActive` |
 | Silinen ilan fiziksel olarak silinmez | `Listing.status = DELETED` |
 | Türkçe arama hızlı | `Listing.searchText` (başlık + marka + açıklama, `foldForSearch` ile katlanmış, #69) üzerinde `pg_trgm` GIN indeksi |

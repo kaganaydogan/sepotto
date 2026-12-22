@@ -93,7 +93,7 @@ describe('Yönetim › Kategoriler (e2e)', () => {
     expect(root).toMatchObject({ name: cat('Vasıta'), parentId: null, isActive: true, children: [] });
 
     const child = await createCategory('Otomobil', root.id);
-    expect(child.parent).toEqual({ id: root.id, name: cat('Vasıta'), isActive: true });
+    expect(child.parent).toEqual({ id: root.id, name: cat('Vasıta'), isActive: true, maxInstallments: null });
 
     // Liste yeniden çekildiğinde alt kategori doğru ana kategorinin altında
     const items = (await tree()).items;

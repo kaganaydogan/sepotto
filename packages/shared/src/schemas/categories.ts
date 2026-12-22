@@ -100,6 +100,28 @@ export type CreateCategoryInput = z.infer<typeof createCategorySchema>;
 export const renameCategorySchema = z.object({ name: categoryName });
 export type RenameCategoryInput = z.infer<typeof renameCategorySchema>;
 
+/**
+ * Karar #94 · PATCH /admin/categories/:id/installments — taksit sınırı: 0 (taksit yok) – 12; null = sınır yok (ana kategorininki ya da
+ * genel sınır 12 geçerli). Geçerli sınır alt ve ana kategorinin düşük olanıdır (`effectiveMaxInstallments`).
+ */
+export const categoryInstallmentsSchema = z.strictObject({
+  maxInstallments: z
+    .number({ error: 'Taksit sayısı girin' })
+    .int('Taksit sayısı tam sayı olmalı')
+    .min(0, 'Taksit sayısı en az 0 olabilir')
+    .max(12, 'Taksit sayısı en fazla 12 olabilir')
+    .nullable(),
+});
+export type CategoryInstallmentsInput = z.infer<typeof categoryInstallmentsSchema>;
+
+/** BDDK'nın bireysel kredi kartı taksit sınırları: kategori ekranında hazır seçenek */
+export const BDDK_INSTALLMENT_PRESETS: { label: string; value: number }[] = [
+  { label: 'Cep telefonu', value: 0 },
+  { label: 'Elektronik eşya', value: 4 },
+  { label: 'Tablet', value: 6 },
+  { label: 'Mobilya, elektrikli eşya', value: 9 },
+];
+
 /** POST /admin/categories/:id/move — alt kategoriyi başka bir ana kategoriye bağla */
 export const moveCategorySchema = z.object({ parentId: categoryIdSchema });
 export type MoveCategoryInput = z.infer<typeof moveCategorySchema>;
@@ -181,6 +203,8 @@ export interface AdminCategoryNode {
   fieldLabels: string[];
   /** Ana kategoride alt kategoriler (sıralı); alt kategoride boş */
   children: AdminCategoryNode[];
+  /** Karar #81, #94 · kategorinin taksit sınırı (BDDK); null = sınır girilmemiş (ana kategorininki ya da genel sınır) */
+  maxInstallments: number | null;
 }
 
 /** GET /admin/categories — bütün ağaç (pasifler dahil), sıralı. */
@@ -190,7 +214,7 @@ export interface AdminCategoryTree {
 
 /** GET /admin/categories/:id — ana kategoride `children` alt kategorileri, alt kategoride `fields` alanları içerir. */
 export interface AdminCategoryDetail extends AdminCategoryNode {
-  parent: { id: string; name: string; isActive: boolean } | null;
+  parent: { id: string; name: string; isActive: boolean; maxInstallments: number | null } | null;
   fields: AdminCategoryField[];
   createdAt: string;
   updatedAt: string;
