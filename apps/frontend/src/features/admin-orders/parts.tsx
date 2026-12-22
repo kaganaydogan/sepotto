@@ -1,24 +1,9 @@
 import { ImageIcon } from 'lucide-react'
 import { PACKAGE_ACTOR_LABELS, PACKAGE_STATUS_LABELS, formatPrice, type PackageActor, type PackageStatus } from '@sepotto/shared'
 import { cn } from '@/lib/utils'
-import { StatusText } from '@/features/admin/list-parts'
 import { Pill, type Tone } from '@/features/admin/ui'
 
 /** Karar #92 · paket durumunun yönetimdeki rengi: renk yalnız anlam taşıyınca (karar #75) */
-const DOT: Record<PackageStatus, string> = {
-  PLACED: 'bg-info',
-  PREPARING: 'bg-info',
-  SHIPPED: 'bg-primary',
-  DELIVERED: 'bg-success',
-  RETURN_REQUESTED: 'bg-warning',
-  RETURNED: 'bg-muted-foreground/60',
-  CANCELLED: 'bg-destructive',
-}
-
-export function PackageStatusText({ status, className }: { status: PackageStatus; className?: string }) {
-  return <StatusText dot={DOT[status]} label={PACKAGE_STATUS_LABELS[status]} className={cn('font-medium', className)} />
-}
-
 const PILL: Record<PackageStatus, Tone> = {
   PLACED: 'info',
   PREPARING: 'info',
@@ -69,20 +54,6 @@ export function ItemThumb({ url, className }: { url: string | null; className?: 
       ) : (
         <ImageIcon className="size-4 text-muted-foreground" aria-hidden />
       )}
-    </span>
-  )
-}
-
-/** Dikkat işareti: "3 gün gecikti", "İtiraz", "Satıcı askıda" */
-export function AttentionMark({ tone, children }: { tone: 'red' | 'amber'; children: React.ReactNode }) {
-  return (
-    <span
-      className={cn(
-        'inline-flex items-center rounded-sm px-1.5 py-0.5 text-[0.75rem] leading-none font-semibold whitespace-nowrap',
-        tone === 'red' ? 'bg-destructive/10 text-destructive-strong' : 'bg-warning-soft text-warning-strong',
-      )}
-    >
-      {children}
     </span>
   )
 }

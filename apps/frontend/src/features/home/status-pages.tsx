@@ -1,5 +1,5 @@
 import { Link } from 'react-router'
-import { CompassIcon, HammerIcon, HomeIcon, SearchIcon, type LucideIcon } from 'lucide-react'
+import { CompassIcon, HomeIcon, SearchIcon, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
 /** Ortak boş sayfa düzeni: simge + başlık + açıklama + düğmeler. */
@@ -53,26 +53,3 @@ export function NotFoundPage() {
     </StatusPage>
   )
 }
-
-/**
- * Henüz yapılmamış ekranların geçici sayfası. Menüdeki bağlantılar boşa çıkmasın diye var;
- * ilgili görev yapılınca rotası gerçek sayfaya bağlanır ve bu kullanım silinir.
- */
-export function ComingSoon({ title }: { title: string }) {
-  return (
-    <StatusPage
-      icon={HammerIcon}
-      eyebrow="Hazırlanıyor"
-      title={title}
-      text="Bu bölüm henüz yapım aşamasında. Çok yakında burada olacak."
-    >
-      <Button asChild variant="outline" size="lg" className="h-10 px-5">
-        <Link to="/">
-          <HomeIcon aria-hidden />
-          Ana sayfaya dön
-        </Link>
-      </Button>
-    </StatusPage>
-  )
-}
-

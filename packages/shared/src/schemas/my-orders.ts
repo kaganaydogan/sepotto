@@ -39,7 +39,6 @@ export const SELLER_CANCEL_REASONS = {
   BUYER_ASKED: 'Alıcı istedi',
   OTHER: 'Diğer',
 } as const;
-export type SellerCancelReason = keyof typeof SELLER_CANCEL_REASONS;
 
 /** İade gerekçeleri. CHANGED_MIND (cayma) yalnız paketteki bütün ürünler sıfırsa (`returnPolicyOf`). */
 export const RETURN_REASONS = {

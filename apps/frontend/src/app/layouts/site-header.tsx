@@ -26,7 +26,7 @@ const SEARCH_SLOT = 'hidden h-10 flex-1 md:block lg:mx-auto lg:h-8 lg:w-[22rem] 
  * Üst menü (karar #61). Geniş ekranda (64rem+, karar #76) sayfanın ortasında yüzen iki katlı kapsül: üst katta logo, arama,
  * simgeler, hesap ve İlan Ver; alt katta kategoriler (site-category-nav.tsx). Aşağı kayınca alt kat katlanır, yukarı kayınca açılır;
  * kapsülün rengi altındaki zemine göre değişir (menu-band.ts, site-header.css). Tablette ve telefonda tek satır: aşağı kayarken
- * gizlenir, yukarı kayınca gelir. Her hedefin tek yeri vardır: hesaba ait sayfalar (Profilim, İlanlarım, yönetim) yalnız hesap menüsünde,
+ * gizlenir, yukarı kayınca gelir. Her hedefin tek yeri vardır: hesaba ait sayfalar (Hesabım, İlanlarım, yönetim) yalnız hesap menüsünde,
  * kategoriler satırda (dar ekranda çekmecede). Aynı bağlantıyı ikinci bir yere koyma.
  * Telefonda (768 px altı, karar #68) hesap menüsü, İlan Ver ve kategoriler alt çubuktadır (`site-bottom-nav.tsx`); üstte logo,
  * arama, bildirim ve sepet kalır. `bottomNav` false ise (İlan Ver formu, yasal sayfalar) çubuk kurulmaz; o sayfalarda

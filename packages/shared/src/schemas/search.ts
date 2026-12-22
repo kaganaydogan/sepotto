@@ -73,8 +73,6 @@ const minNotAboveMax = (v: { minPrice?: number; maxPrice?: number }) =>
 const MIN_ABOVE_MAX = { path: ['maxPrice'], message: 'En yüksek fiyat, en düşük fiyattan küçük olamaz' };
 
 export const priceRangeSchema = z.object(priceRangeFields).refine(minNotAboveMax, MIN_ABOVE_MAX);
-export type PriceRangeInput = z.input<typeof priceRangeSchema>;
-export type PriceRange = z.output<typeof priceRangeSchema>;
 
 /**
  * Arama sayfasındaki fiyat kutuları (yazıldığı gibi metin). Türkçe yazımla okunur ("1.500" = 1500); süzgeç ve adres tam TL
@@ -162,7 +160,6 @@ export const listingSearchQuerySchema = z
   })
   .refine(minNotAboveMax, MIN_ABOVE_MAX);
 export type ListingSearchQuery = z.output<typeof listingSearchQuerySchema>;
-export type ListingSearchInput = z.input<typeof listingSearchQuerySchema>;
 
 /** Arama sonucundaki ilan kartı. İlan sahibinin bilgisi yer almaz (satıcı özeti İlan Detay'da). */
 export interface SearchListingItem {

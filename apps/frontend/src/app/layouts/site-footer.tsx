@@ -13,7 +13,7 @@ import './site-footer.css'
 /**
  * Alt bilgi (karar #76): koyu zemin; solda marka, kısa tanım ve "Başa dön"; dört sütun (Alışveriş,
  * Satış, Hesap, Yasal); altta telif ve iletişim notu; en altta sayfanın altından taşan büyük marka yazısı (yalnız süs, ekran
- * okuyucuya kapalı). Hesap sütunu misafirde Giriş Yap / Kayıt Ol, üyede Profilim. `wide`: ana sayfanın geniş alanıyla aynı hiza.
+ * okuyucuya kapalı). Hesap sütunu misafirde Giriş Yap / Kayıt Ol, üyede Hesabım. `wide`: ana sayfanın geniş alanıyla aynı hiza.
  * Dar ekranda iki sütun; sütun 7rem'den daralacaksa (tarayıcıda büyük yazı, ör. 320 px'de %200) tek sütuna iner, yana taşmaz.
  */
 export function SiteFooter({ wide = false }: { wide?: boolean }) {

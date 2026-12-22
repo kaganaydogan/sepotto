@@ -127,18 +127,6 @@
 
 /* ---------- İşlemler ---------- */
 
-/* Karar verilen öğe sağa kayarak çıkar */
-@keyframes admin-leave {
-  to {
-    opacity: 0;
-    transform: translateX(24px);
-  }
-}
-.admin-leave {
-  animation: admin-leave 0.3s var(--admin-ease) forwards;
-  pointer-events: none;
-}
-
 /* Akışa yeni eklenen satır (not, adım) yükselir ve kısa bir an sarımsı vurgulanır */
 @keyframes admin-new {
   from {
@@ -162,17 +150,6 @@
   transition:
     background-color 0.4s,
     color 0.4s;
-}
-
-/* Düğmede kısa "Kaydedildi" */
-@keyframes admin-done {
-  from {
-    opacity: 0;
-    transform: scale(0.92);
-  }
-}
-.admin-done {
-  animation: admin-done 0.25s var(--admin-ease);
 }
 
 /* ---------- Küçük dokunuşlar ---------- */

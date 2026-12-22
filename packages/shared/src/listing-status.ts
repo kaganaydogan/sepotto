@@ -64,9 +64,6 @@ export function canTransition(action: ListingAction, from: ListingStatus): boole
   return LISTING_TRANSITIONS[action].from.includes(from);
 }
 
-/** Herkese açık listelerde (ana sayfa, arama, detay) yalnız bu durum görünür. */
-export const PUBLIC_LISTING_STATUS: ListingStatus = 'PUBLISHED';
-
 /** Sahibinin İlanlarım ekranında göreceği sekmeler. */
 export const OWNER_TABS: readonly ListingStatus[] = [
   'DRAFT',

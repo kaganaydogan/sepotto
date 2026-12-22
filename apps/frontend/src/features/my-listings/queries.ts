@@ -36,7 +36,7 @@ export function useOwnerAction() {
     void queryClient.invalidateQueries({ queryKey: KEY })
     // İlan sahibi moderatörse yönetimdeki sayaçlar da güncellensin (onay kuyruğu değişmiş olabilir)
     void queryClient.invalidateQueries({ queryKey: ['admin-listings'] })
-    // Profilim'deki yayında / tamamlanan sayıları
+    // Hesabım'daki yayında / tamamlanan sayıları
     void queryClient.invalidateQueries({ queryKey: PROFILE_KEY })
     refreshPublicListings(queryClient)
   }

@@ -70,7 +70,6 @@ export const reasonOptionalFormSchema = z.object({ reason: optionalReason });
 /** Etkinleştirme isteği: gövde hiç gönderilmezse de geçerli, `{}` gibi doğrulanır. */
 export const reasonOptionalSchema = reasonOptionalFormSchema.prefault({});
 export type ReasonRequiredInput = z.infer<typeof reasonRequiredSchema>;
-export type ReasonOptionalInput = z.input<typeof reasonOptionalSchema>;
 
 /** Sorgu metnindeki sayfa numarası: "2" → 2. Bozuk değer 400 döner. */
 const pageParam = z.coerce.number({ error: 'Geçersiz sayfa' }).int('Geçersiz sayfa').min(1).max(10_000).default(1);

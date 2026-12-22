@@ -41,7 +41,7 @@ const HOVER_CLOSE = 260
 /**
  * Sitenin hesap menüsü. Düğme yalnız simgedir (ad menüde yazar) ve fareyle üzerine gelince de açılır.
  * Çıkış menünün içinde: yanlışlıkla tıklanma riski azalır, üst menü sade kalır.
- * Telefonda yeri alt çubuktur ("Hesabım", menü yukarı açılır). `active`: hesaba ait bir sayfadayız (Profilim, İlanlarım),
+ * Telefonda yeri alt çubuktur ("Hesabım", menü yukarı açılır). `active`: hesaba ait bir sayfadayız (Hesabım, İlanlarım),
  * çubukta seçili görünür. Yönetim alanının kendi menüsü var (`admin-account-menu.tsx`, karar #78).
  */
 export function AccountMenu({ me, placement = 'header', active = false }: { me: SessionUser; placement?: Placement; active?: boolean }) {

@@ -1,7 +1,7 @@
 import { cn } from '@/lib/utils'
 import { waitInfo, type WaitLevel } from './wait'
 
-/** İlan yönetimine özel küçük parçalar. Genel parçalar: features/admin/page-parts.tsx, durum rozeti: components/listing-status-badge.tsx */
+/** İlan yönetimine özel küçük parçalar. Genel parçalar: features/admin/page-parts.tsx */
 
 const WAIT_STYLES: Record<WaitLevel, string> = {
   fresh: 'text-muted-foreground',

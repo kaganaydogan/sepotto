@@ -68,7 +68,6 @@ export function canPackageTransition(action: PackageAction, from: PackageStatus,
 }
 
 export const packageTargetStatus = (action: PackageAction): PackageStatus => TRANSITIONS[action].to;
-export const packageSourceStatuses = (action: PackageAction): readonly PackageStatus[] => TRANSITIONS[action].from;
 
 /** Stoğun ilana geri döndüğü durumlar (iptal, onaylanan iade) */
 export const STOCK_RETURNING_STATUSES: readonly PackageStatus[] = ['CANCELLED', 'RETURNED'];

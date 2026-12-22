@@ -192,7 +192,6 @@ export const listingDraftSchema = z.object({
   stock: stockField.default(1),
   attributes: z.record(z.string().max(60), attributeValue, { error: 'Özel alanlar geçersiz' }).default({}),
 });
-export type ListingDraftInput = z.input<typeof listingDraftSchema>;
 export type ListingDraftData = z.output<typeof listingDraftSchema>;
 
 /**
