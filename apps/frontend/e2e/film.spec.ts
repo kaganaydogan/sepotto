@@ -149,6 +149,47 @@ test('film bitince "Alışverişe başla" siteye geçirir; logo menüdeki yerind
   await expect.poll(() => logo.locator('svg').first().evaluate((el) => getComputedStyle(el).opacity)).toBe('1')
 })
 
+test('yazı daha belirirken kaydırılsa da "Kaydırarak keşfet" kaybolur', async ({ page }) => {
+  await openFilm(page)
+  const hint = page.frameLocator('.intro-film iframe').getByText('Kaydırarak keşfet')
+  await page.mouse.move(600, 400)
+  await page.mouse.wheel(0, 120)
+  await expect(hint).toHaveCSS('visibility', 'hidden')
+})
+
+test('tuvalin kendi bulanıklaştırması olmayan tarayıcıda (Safari) kapanışın arka planı yine bulanıktır', async ({ page }) => {
+  test.setTimeout(90_000)
+  /** Son karede koltuğun olduğu yerde komşu piksellerin farkı: net görüntüde yüksek, bulanıkta sıfıra yakın */
+  const sharpness = async () => {
+    await page.keyboard.press('End')
+    await expect(slider(page)).toHaveAttribute('aria-valuenow', '100', { timeout: 20_000 })
+    return slider(page).evaluate((el) => {
+      const canvas = el as HTMLCanvasElement
+      const [w, h] = [Math.round(canvas.width * 0.2), Math.round(canvas.height * 0.25)]
+      const copy = document.createElement('canvas')
+      copy.width = w
+      copy.height = h
+      const c = copy.getContext('2d')!
+      c.drawImage(canvas, canvas.width * 0.7, canvas.height * 0.1, w, h, 0, 0, w, h)
+      const { data } = c.getImageData(0, 0, w, h)
+      let sum = 0
+      for (let i = 4; i < data.length; i += 4) sum += Math.abs(data[i] - data[i - 4])
+      return sum / (w * h)
+    })
+  }
+  await openFilm(page)
+  const own = await sharpness()
+  await page.keyboard.press('Escape')
+  await expectClosed(page)
+
+  await page.addInitScript(() => {
+    delete (CanvasRenderingContext2D.prototype as { filter?: string }).filter
+  })
+  await openFilm(page)
+  expect(await page.evaluate(() => 'filter' in CanvasRenderingContext2D.prototype)).toBe(false)
+  expect(await sharpness()).toBeLessThan(own + 0.5)
+})
+
 for (const [what, files] of [
   ['görselleri', SCENES],
   ['sayfası', /\/tanitim\.html$/],

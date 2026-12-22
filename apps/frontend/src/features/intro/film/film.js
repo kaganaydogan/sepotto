@@ -88,10 +88,41 @@ function mesh(r){oval(0,0,r,r,grad(0,0,r,['#473930','#191615','#0b0908']));for(l
  c.imageSmoothingQuality='medium';c.drawImage(woven,-rd,-rd,2*rd,2*rd)
  let shade=c.createRadialGradient(0,0,rd*.45,0,0,rd);shade.addColorStop(0,'#10090204');shade.addColorStop(.84,'#08040172');shade.addColorStop(1,'#000d');oval(0,0,rd,rd,shade);c.restore()
  for(let i=0;i<8;i++){c.rotate(pi/4);oval(0,r-13,5,5,'#100e0c');oval(0,r-13,3.7,3.7,grad(0,r-13,4,metal));oval(0,r-13,2,2,'#19130f')}}
+/** Safari'de tuvalin kendi bulanıklaştırması (`filter`) yok */
+const canFilter='filter' in CanvasRenderingContext2D.prototype,hazes={}
+function haze(name,w,h){
+ const el=hazes[name]??=document.createElement('canvas')
+ if(el.width!==w||el.height!==h){el.width=w;el.height=h}
+ const g=el.getContext('2d');g.imageSmoothingQuality='high'
+ return g
+}
+/**
+ * `source`u bulanık çizer. `radius` yüzey pikseliyle; `size`: çizilenin yüzeydeki eni. `filter` yoksa görsel yarıya yarıya küçültülür,
+ * küçük yüzeyde iki yönde yayılıp geri büyütülür.
+ */
+function blurred(d,source,x,y,w,h,radius,size=w){
+ if(canFilter){d.filter='blur('+radius+'px)';d.drawImage(source,x,y,w,h);d.filter='none';return}
+ const steps=Math.max(0,Math.floor(Math.log2(Math.max(1,radius)))),gap=radius/2**steps*.8
+ let from=source,sw=0,sh=0
+ for(let n=Math.min(1,steps);n<=steps;n++){
+  sw=Math.max(1,Math.ceil(size/2**n));sh=Math.max(1,Math.ceil(size*h/w/2**n))
+  const g=haze('half'+n,sw,sh)
+  g.globalCompositeOperation='copy';g.drawImage(from,0,0,sw,sh);from=g.canvas
+ }
+ // Ağırlıkların toplamı 1: üst üste eklenince renk ve saydamlık korunur
+ const taps=[-3,-2,-1,0,1,2,3].map(i=>[i*gap,Math.exp(-((i*.8)**2)/2)]),sum=taps.reduce((a,[,v])=>a+v,0)
+ for(const across of [1,0]){
+  const g=haze('spread'+across,sw,sh)
+  g.globalCompositeOperation='source-over';g.globalAlpha=1;g.clearRect(0,0,sw,sh);g.globalCompositeOperation='lighter'
+  for(const [at,weight] of taps){g.globalAlpha=weight/sum;g.drawImage(from,across?at:0,across?0:at)}
+  from=g.canvas
+ }
+ d.drawImage(from,x,y,w,h)
+}
 let src,bg,unit,ready=false,softRoom
 function soft(){
  let s=document.createElement('canvas');s.width=1672;s.height=941
- let g=s.getContext('2d');g.filter='blur(12px)';g.drawImage(bg,-16,-9,1704,959);return s
+ blurred(s.getContext('2d'),bg,-16,-9,1704,959,12);return s
 }
 const edges=[$('#edge-left'),$('#edge-right')]
 let portrait=false,frameH=941,frameW=innerWidth,leaf,quality=1
@@ -116,12 +147,15 @@ function layout(){
 addEventListener('resize',layout)
 function leaves(){
  const a=document.createElement('canvas');a.width=850;a.height=500
- const d=a.getContext('2d');d.filter='blur(7px)';d.fillStyle='#190e03'
+ const d=a.getContext('2d');if(canFilter)d.filter='blur(7px)';d.fillStyle='#190e03'
  for(let i=0;i<62;i++){
  let x=(i*113)%850,y=90+126*Math.sin(x/110)+83*Math.cos(i*3.6)
  d.beginPath();d.ellipse(x,y,12+i%22,7+i%6,-.85+Math.sin(i*1.22),0,2*pi);d.fill()
  }
- return a
+ if(canFilter)return a
+ const b=document.createElement('canvas');b.width=850;b.height=500
+ blurred(b.getContext('2d'),a,0,0,850,500,7)
+ return b
 }
 function shadePart(shape,x,y,w,h,a){c.save();c.clip(shape);shadow(x,y,w,h,a);c.restore()}
 /** Dikey ekranda üstte, tek satırda ortalı */
@@ -303,7 +337,7 @@ function hideStrap(z){
  let d=a.getContext('2d'),prev=c;c=d
  try{c.translate(-807,-25);strap()}finally{c=prev}
  let b=document.createElement('canvas');b.width=a.width;b.height=a.height
- let e=b.getContext('2d');e.filter='blur('+j*.82+'px)';e.drawImage(a,0,0);strapCache[j]=b
+ blurred(b.getContext('2d'),a,0,0,a.width,a.height,j*.82);strapCache[j]=b
  }
  c.drawImage(strapCache[j],807,25)
 }
@@ -786,16 +820,16 @@ function lensShot(render,opacity,blur){
  c.setTransform(plane.width/logical,0,0,plane.height/frameH,0,0)
  c.clearRect(0,0,logical,frameH)
  try{render()}finally{c=prev}
- const radius='blur('+blur*plane.width/logical+'px)'
+ const radius=blur*plane.width/logical
  if(divisor>1){
   const soft=surface('soft'),d=soft.getContext('2d')
   d.clearRect(0,0,soft.width,soft.height)
-  d.filter=radius;d.drawImage(plane,0,0);d.filter='none'
+  blurred(d,plane,0,0,plane.width,plane.height,radius)
   plane=soft
  }
  c.save();c.setTransform(1,0,0,1,0,0);c.globalAlpha=opacity
- if(divisor===1&&blur>.5)c.filter=radius
- c.drawImage(plane,0,0,cv.width,cv.height)
+ if(divisor===1&&blur>.5)blurred(c,plane,0,0,cv.width,cv.height,radius)
+ else c.drawImage(plane,0,0,cv.width,cv.height)
  c.restore()
 }
 function handover(sec,p,t){
@@ -1317,10 +1351,10 @@ function stitched(sec){
  const shot=atelier.lace(sec,cv.width,cv.height,ww,hh,dx,dy,d)
  c.save();c.globalAlpha=T(8.753,8.844)
  const fuzz=(1.4+T(8.836,8.991)*10.6+T(9.024,9.155)*3.4)*cv.width/ww
- if(fuzz>.5)c.filter='blur('+fuzz+'px)'
 
  if(arrival){let soft=T(8.99,9.117)*(1-T(9.15,9.24));c.shadowBlur=soft*cv.width*.004;c.shadowColor='#200b02bd';c.shadowOffsetY=soft*cv.width*.005}
- c.drawImage(shot,0,0,ww,hh);c.restore()
+ if(fuzz>.5)blurred(c,shot,0,0,ww,hh,fuzz,cv.width);else c.drawImage(shot,0,0,ww,hh)
+ c.restore()
  }
  c.restore()
 }
@@ -1331,7 +1365,7 @@ function soften(r){
  const w=Math.ceil(cv.width/2),h=Math.ceil(cv.height/2)
  if(frost.width!==w||frost.height!==h){frost.width=w;frost.height=h}
  frost.getContext('2d').drawImage(cv,0,0,w,h)
- c.save();c.setTransform(1,0,0,1,0,0);c.filter='blur('+r*cv.width/(portrait?1000:1672)+'px)';c.drawImage(frost,-2,-2,cv.width+4,cv.height+4);c.restore()
+ c.save();c.setTransform(1,0,0,1,0,0);blurred(c,frost,-2,-2,cv.width+4,cv.height+4,r*cv.width/(portrait?1000:1672));c.restore()
 }
 function cornerText(opacity){
  c.save();c.globalAlpha=opacity;c.fillStyle='#fff8ea'
@@ -1381,8 +1415,7 @@ function signature(sec,preview){
  g.drawImage(cv,0,0)
  }
  c.save();c.setTransform(1,0,0,1,0,0)
- c.filter='blur('+Math.max(.01,w*(portrait?.020:.0105)*focus)+'px)'
- c.drawImage(rackPlate,-pad,-pad)
+ blurred(c,rackPlate,-pad,-pad,rackPlate.width,rackPlate.height,Math.max(.01,w*(portrait?.020:.0105)*focus))
  c.restore()
  c.fillStyle='#24150c';c.globalAlpha=.18*focus;c.fillRect(0,0,W,H)
  }

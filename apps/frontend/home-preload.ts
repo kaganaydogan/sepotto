@@ -31,7 +31,8 @@ export function homePreload(): Plugin {
             imageSizes: '(min-width: 48rem) 70vw, 125vw',
           },
           ...[page.fileName, ...page.imports].map((f) => ({ rel: 'modulepreload', href: `/${f}` })),
-          ...[...(page.viteMetadata?.importedCss ?? [])].map((f) => ({ rel: 'preload', as: 'style', href: `/${f}` })),
+          // crossOrigin: Vite stil dosyasını böyle ister; tutmazsa tarayıcı ikinci kez indirir
+          ...[...(page.viteMetadata?.importedCss ?? [])].map((f) => ({ rel: 'preload', as: 'style', crossOrigin: '', href: `/${f}` })),
         ]
         return [
           ...['latin', 'latin-ext'].map((set) => ({

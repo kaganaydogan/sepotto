@@ -118,6 +118,17 @@ test.describe('vitrin ve bölümler', () => {
     expect(await slid()).toEqual([])
   })
 
+  test('önden istenen dosyalar ikinci kez inmez', async ({ page }) => {
+    const asked: string[] = []
+    page.on('request', (r) => asked.push(new URL(r.url()).pathname))
+    await page.goto('/')
+    await expect(hero(page).locator('.home-hero-photos')).toHaveAttribute('data-loaded')
+    await page.waitForLoadState('networkidle')
+    const assets = asked.filter((p) => p.startsWith('/assets/'))
+    expect(assets.some((p) => /home-page-.*\.css$/.test(p))).toBe(true)
+    expect(assets.filter((p, i) => assets.indexOf(p) !== i)).toEqual([])
+  })
+
   test('fotoğraf yüklenemese de vitrin yazısı ve bağlantıları çalışır', async ({ page }) => {
     await page.route(/vitrin-oda.*\.webp$/, (route) => route.abort())
     await page.goto('/')
