@@ -74,6 +74,7 @@ erDiagram
         uuid categoryId
         enum status "DRAFT ... PUBLISHED ... DELETED"
         decimal price "yalnız TL, en az 1 (#69)"
+        decimal publishedPrice "son onaylanan fiyat; fiyat düşüşü buna göre (#90)"
         enum condition "NEW | USED (#69)"
         string brand "isteğe bağlı; brandKey süzgeç anahtarı"
         string city "81 ilden biri"
@@ -223,6 +224,23 @@ erDiagram
 Diyagramda olmayan iki tablo: `AuditLog` (yönetim işlemleri geçmişi) ve `SystemSetting` (sistem ayarları). Başka tabloya
 ilişkileri yoktur; kim ve hangi kayıt bilgisi kimlik olarak saklanır.
 
+Diyagramda yalnız ilişkisi çizilen tabloların öne çıkan sütunları (tamamı şemada):
+
+| Tablo | Sütunlar |
+|---|---|
+| `Session` | `tokenHash` (çerezin yalnız özeti), `userAgent`, `expiresAt`, `lastSeenAt`, `reauthUntil` (yönetimde şifre doğrulaması, #93) |
+| `PasswordResetToken`, `EmailVerificationToken` | `tokenHash`, `expiresAt`, `usedAt` |
+| `EmailChangeToken` (#91) | `newEmail`, `tokenHash`, `sessionId` (isteği yapan oturum), `expiresAt`, `usedAt` |
+| `AccountRequest` | `type` (FREEZE, DELETE; #91'den beri yalnız DELETE açılır), `status`, `note` (ret gerekçesi), `resolvedById`, `resolvedAt` |
+| `AccountEvent`, `KnownDevice` (#91) | hareketin `type`'ı, `device` (kısa ad), `count`; cihazın `deviceHash`'i ve `lastSeenAt`'i |
+| `NotificationSetting` (#91) | `topic`, `inApp`, `email` |
+| `Notification` (#90, #91, #96) | `type`, `subject`, `targetId`, `count`, `readAt`, `silent`, `emailPending`, `emailedAt`, `emailAttempts` |
+| `CategoryField` | `key` (değişmez), `label`, `type` (TEXT, NUMBER, SELECT, BOOLEAN), `required`, `options`, `sortOrder`, `isActive` |
+| `ListingStatusHistory` | `fromStatus`, `toStatus`, `actorId`, `reason` |
+| `Conversation`, `Message`, `Block` (#88) | `buyerId`, `sellerId`, `lastMessageAt`, `buyerClearedAt`, `sellerClearedAt`; `body`, `clientMessageId`, `readAt`; `blockerId`, `blockedId` |
+| `Report` (#89) | `targetType` ve hedefin kimliği, `reporterId`, `reportedUserId`, `reason`, `description`, `status`, `resolution`, `resolvedById` |
+| `ReviewPhoto` (#87) | `storageKey`, `thumbKey`, `sortOrder` |
+
 ## Önemli kurallar (veritabanı düzeyinde)
 
 | Kural | Nasıl sağlanıyor |
@@ -250,7 +268,7 @@ ilişkileri yoktur; kim ve hangi kayıt bilgisi kimlik olarak saklanır.
 | Silinen hesapta kişisel veri kalmaz, sipariş kayıtları yasal süre durur (#91) | `applyDeletion` tek işlemde: ad / e-posta / telefon / şifre özeti anonimleşir, adres, favori, sepet, oturum, bağlantı, cihaz, hareket, bildirim, tercih ve engeller silinir; `Order` ve `OrderPackage` kalır |
 | Şifre değişince e-posta değişikliği de düşer; aynı adrese dakikada bir (#95) | `EmailChangeToken` satırı silinir; vazgeçilen bağlantının süresi bitirilir, satırı sıklık denetimi için bir gün durur |
 | E-posta değişikliği bağlantısı tek kullanımlık, yalnız özeti saklanır; yeni adres hâlâ boşta olmalı (#91) | `EmailChangeToken.tokenHash` tekil, koşullu tüketim (`usedAt IS NULL`); `User.email` benzersizliği yarışı yakalar |
-| Bildirim tercihi yalnız farklı seçilen konu için satır; sitede kapalı konu sessiz satır, e-posta bir kez (#91) | `NotificationSetting (userId, topic)` birincil anahtar; `Notification.silent` listede yok; `emailPending` + `emailedAt` (`Notification_emailed_pending` CHECK), biriken satır ikinci e-posta göndermez |
+| Bildirim tercihi yalnız farklı seçilen konu için satır; sitede kapalı konu sessiz satır, giden e-posta bir kez (#91) | `NotificationSetting (userId, topic)` birincil anahtar; `Notification.silent` listede yok; `emailPending` + `emailedAt` (`Notification_emailed_pending` CHECK), biriken satır ikinci e-posta göndermez. Gönderilemeyen yeniden denenir (aşağıdaki #96 satırı) |
 | Hareketler 90 gün; cihaz yalnız kısa adıyla, IP yok (#91) | `AccountEvent` (`AccountEvent_device_len` CHECK) altı saatte bir temizlenir; `KnownDevice (userId, deviceHash)` tekil, çerezin yalnız özeti |
 | İşlem geçmişi değiştirilemez ve silinemez (#94) | `AuditLog_immutable` tetikleyicisi (migration `islem_gecmisi`): `sepotto.audit_maintenance = 'on'` olmayan işlemde UPDATE / DELETE reddedilir. Açanlar: test veritabanı, deneme verisi betikleri ve silinen üyenin adını / e-postasını kayıtlardan çıkaran `applyDeletion` (yalnız kendi işleminde, #95; izni dar: aşağıdaki #96 satırı) |
 | İşlem geçmişi süzgeçleri hızlı (#94) | `AuditLog (actorId, createdAt)`, `(action, createdAt)` indeksleri |
@@ -265,6 +283,7 @@ ilişkileri yoktur; kim ve hangi kayıt bilgisi kimlik olarak saklanır.
 | Silinen ilan fiziksel olarak silinmez | `Listing.status = DELETED` |
 | Türkçe arama hızlı | `Listing.searchText` (başlık + marka + açıklama, `foldForSearch` ile katlanmış, #69) üzerinde `pg_trgm` GIN indeksi |
 | Stok eksiye düşmez, 999'u aşmaz (#69) | `Listing_stock_range` CHECK kısıtı (migration `urun_bilgisi`; Prisma CHECK'i yönetmez, şemada yorumla yazılı) |
+| Kategorinin taksit sınırı 0–12 ya da boş (#81) | `Category_max_installments` CHECK (migration `kategori_taksit_siniri`) |
 | Marka ve şehir süzgeci hızlı (#69) | `(status, brandKey)` ve `(status, city)` indeksleri |
 | Kargo ücreti yalnız alıcı öderken ve 1–2.000 TL (#81) | `Listing_shipping_fee` CHECK kısıtı (migration `ilan_kargo_fatura_garanti`) |
 | Soru metni ve cevap tutarlı (#82): cevaplanan soruda cevap ve tarihi dolu, kaldırılanda tarihi dolu, uzunluk üst sınırları | `ListingQuestion_text_length`, `_answer_length`, `_answer_pair`, `_answered`, `_removed` CHECK kısıtları (migration `soru_cevap`) |

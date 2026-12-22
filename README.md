@@ -1,6 +1,9 @@
 # Sepotto
 
-Üyelerin ürün sattığı, ilanların moderasyondan geçtiği, herkesin giriş yapmadan gezebildiği pazaryeri.
+Üyelerin ürün sattığı, ilanların moderasyondan geçtiği, herkesin giriş yapmadan gezebildiği pazaryeri: ilan verme ve arama,
+favoriler, soru ve cevap, sepet, test kartıyla sipariş, kargo ve iade takibi, değerlendirme, mesajlaşma, bildirimler, hesap
+yönetimi ve yönetim paneli (moderasyon, siparişler, şikâyetler, raporlar, ayarlar). Gerçek ödeme alınmaz (karar #84).
+
 
 ## Gereksinimler
 
@@ -38,7 +41,8 @@
    ```
    pnpm db:deploy
    pnpm db:seed
-   pnpm db:demo      # isteğe bağlı: her durumda deneme ilanları (fotoğraflı)
+   pnpm db:demo           # isteğe bağlı: her durumda deneme ilanları (fotoğraflı)
+   pnpm db:demo:history   # isteğe bağlı: geçmişe yayılmış örnek kayıtlar (Yönetim › Raporlar)
    ```
 
 5. **Çalıştır**
@@ -50,9 +54,10 @@
    Tarayıcıda http://localhost:5173 adresini aç; ana sayfa gelmeli ve deneme hesabıyla giriş yapılabilmeli.
    API ve veritabanı kontrolü: http://localhost:3000/api/v1/health
 
-   **E-postalar (geliştirme):** `.env`'de `SMTP_*` doluysa gerçek e-posta gider (karar #65); boşsa gönderilmez. Kayıt doğrulama ve Şifremi Unuttum bağlantıları ile sipariş e-postası `pnpm dev`
-   çalışan terminale `[Mail]` başlığıyla yazdırılır; bağlantıyı oradan kopyalayıp tarayıcıda aç. Bu yalnız
-   `.env` → `WEB_URL` yerel adresken (`localhost`) olur; sunucuda e-posta içeriği güvenlik gereği log'a yazılmaz.
+   **E-postalar (geliştirme):** `.env`'de `SMTP_*` doluysa gerçek e-posta gider (karar #65); boşsa gönderilmez. Bütün
+   e-postalar (kayıt doğrulama, Şifremi Unuttum, sipariş, bildirim, hesap uyarıları) o zaman `pnpm dev` çalışan
+   terminale `[Mail]` başlığıyla yazdırılır; bağlantıyı oradan kopyalayıp tarayıcıda aç. Bu yalnız `.env` → `WEB_URL`
+   yerel adresken (`localhost`) olur; sunucuda e-posta içeriği güvenlik gereği log'a yazılmaz.
 
 ## Deneme hesapları
 
@@ -93,7 +98,8 @@ sitede yoktur). Bu hesaplar ve şifre yalnız yerel denemeler içindir, canlıda
 ```
 Tarayıcı → Frontend (React, :5173) → /api/v1 → Backend (NestJS, :3000) → PostgreSQL
                                                                      → storage/ (fotoğraflar)
-packages/shared: frontend ve backend'in ortak kullandığı doğrulama şemaları, roller, ilan durum makinesi
+packages/shared: frontend ve backend'in ortak kullandığı doğrulama şemaları, roller, ilan / hesap / sipariş paketi durum makineleri
 ```
 
 Ayrıntılar ve kodlama kuralları: [docs/GELISTIRME-KURALLARI.md](docs/GELISTIRME-KURALLARI.md)
+· İş kuralları: [docs/KARAR-TABLOSU.md](docs/KARAR-TABLOSU.md) · Veri modeli: [docs/VERI-MODELI.md](docs/VERI-MODELI.md)
