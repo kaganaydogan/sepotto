@@ -66,6 +66,8 @@ export class EmailVerificationService {
 
     await this.prisma.$transaction(async (tx) => {
       const now = new Date();
+      // Önce hesap satırı, sonra bağlantı (hesap işlemlerinin ortak kilit sırası, karar #96): iki işlem birbirini kilitlemez
+      await tx.$queryRaw`SELECT 1 FROM "User" WHERE id = ${user.id}::uuid FOR UPDATE`;
       // Aynı bağlantıyla iki istek aynı anda gelirse yalnız biri bu koşulu geçer (tek kullanımlık)
       const consumed = await tx.emailVerificationToken.updateMany({
         where: { id: link.id, usedAt: null, expiresAt: { gt: now } },

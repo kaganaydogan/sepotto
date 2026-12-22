@@ -32,9 +32,11 @@ export const queryClient: QueryClient = new QueryClient({
  * veri silinir: önceki kullanıcının ilanları, taslakları, "Sizin ilanınız" etiketi ve satıcı telefonları sonrakine
  * görünmez (ortak bilgisayar). Misafirken yüklenen sayfalar da girişten sonra yeni kullanıcıya göre yeniden istenir
  * (karar #63). Açık sayfanın verisi hemen yeniden istenir; oturum isteyen sayfalar kapandığı için istenmez.
+ * Aynı kişinin rolü değişince de silinir: rolü düşürülen yöneticide kişi ve sipariş verisi kalmaz (karar #96).
  * `undefined`: oturum henüz bilinmiyor (sayfa yeni açıldı); ilk bilgi "değişiklik" sayılmaz.
  */
 let currentUserId: string | null | undefined
+let currentRole: string | undefined
 const isPrivate = (query: { queryKey: readonly unknown[] }) => query.queryKey[0] !== ME_QUERY_KEY[0]
 
 queryClient.getQueryCache().subscribe((event) => {
@@ -42,9 +44,11 @@ queryClient.getQueryCache().subscribe((event) => {
   const me = event.query.state.data as SessionUser | null | undefined
   if (me === undefined) return // henüz bilinmiyor (yükleniyor ya da sunucuya ulaşılamadı): kullanıcı değişti sayılmaz
   const previous = currentUserId
+  const previousRole = currentRole
   currentUserId = me?.id ?? null
-  if (previous === undefined || previous === currentUserId) return
+  currentRole = me?.role
+  if (previous === undefined || (previous === currentUserId && previousRole === currentRole)) return
   void queryClient.resetQueries({ predicate: isPrivate })
   // Önceki kullanıcının ödeme onayı da gider; onay zaten kullanıcıya bağlı, bu ikinci kilit
-  clearCheckoutConsent()
+  if (previous !== currentUserId) clearCheckoutConsent()
 })

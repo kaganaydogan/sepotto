@@ -15,6 +15,7 @@
  *   8. Sipariş yalnız alıcısına açılır; başkasına ve olmayan numaraya aynı 404. Başka hesabın adresiyle sipariş verilemez.
  *   9. Sipariş e-postası yalnız yeni siparişte gider (tekrar istekte gitmez).
  *  10. Toplam aynı kalsa da sepet içeriği değiştiyse (başka sekmede ürün değişti) sipariş açılmaz; stok ve sepet değişmez.
+ *  11. Karar #96: sipariş beklerken hesap dondurulursa sipariş olmaz; gönderilemeyen satıcı e-postası kısa bildirim e-postasıyla yeniden denenir.
  */
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -28,6 +29,7 @@ import { PrismaService } from '../src/prisma/prisma.service.js';
 import { hashPassword } from '../src/auth/password.js';
 import { SESSION_COOKIE } from '../src/auth/session.js';
 import { Mailer, type Mail } from '../src/mail/mailer-base.js';
+import { NotificationMailer } from '../src/notifications/notification-mailer.service.js';
 import { OrdersService } from '../src/orders/orders.service.js';
 import type { Prisma } from '../src/generated/prisma/client.js';
 
@@ -50,7 +52,10 @@ function sidFrom(res: request.Response): string {
 /** E-postaları yakalayan postacı: siparişin e-postası denetlenir, gerçek gönderim olmaz */
 class CapturingMailer extends Mailer {
   readonly sent: Mail[] = [];
+  /** Doğruysa her gönderim hata verir (posta sunucusu kapalı) */
+  failing = false;
   send(mail: Mail): Promise<void> {
+    if (this.failing) return Promise.reject(new Error('posta sunucusu kapalı'));
     this.sent.push(mail);
     return Promise.resolve();
   }
@@ -94,7 +99,7 @@ describe('Karar #84 · Adres ve sipariş (e2e)', () => {
     prisma = app.get(PrismaService);
     orders = app.get(OrdersService);
     const passwordHash = await hashPassword(PASSWORD);
-    for (const name of ['satici', 'satici2', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8', 'a9', 'yaris1', 'yaris2', 'baska', 'd1', 'd5', 'd6']) {
+    for (const name of ['satici', 'satici2', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8', 'a9', 'yaris1', 'yaris2', 'baska', 'd1', 'd5', 'd6', 'donan', 'postali']) {
       const u = await prisma.user.create({
         data: { email: testEmail(name), passwordHash, firstName: 'Test', lastName: name, role: 'MEMBER', status: 'ACTIVE' },
         select: { id: true },
@@ -466,5 +471,48 @@ describe('Karar #84 · Adres ve sipariş (e2e)', () => {
       const res = await Promise.all([as('d5').post('/api/v1/my/orders', bodies[0]), as('d6').post('/api/v1/my/orders', bodies[1])]);
       expect(res.map((r) => r.status)).toEqual([201, 201]);
     }
+  });
+
+  it('13. sipariş hesabı beklerken hesap dondurulursa sipariş olmaz; stok ve sepet değişmez', async () => {
+    const a = await addAddress('donan');
+    const l = await listing({ stock: 2 });
+    await addToCart('donan', l.number);
+    const body = await orderBody('donan', a.id, 100);
+    let placing!: Promise<{ status: number; body: { code?: string } }>;
+    await prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT 1 AS locked FROM "User" WHERE id = ${userId.donan}::uuid FOR UPDATE`;
+        placing = as('donan').post('/api/v1/my/orders', body).then((r) => r);
+        await new Promise((r) => setTimeout(r, 1500)); // istek oturum denetimini geçti, hesap satırında bekliyor
+        await tx.user.update({ where: { id: userId.donan }, data: { status: 'FROZEN', frozenAt: new Date() } });
+      },
+      { timeout: 15_000 },
+    );
+    const res = await placing;
+    expect([res.status, res.body.code]).toEqual([401, 'UNAUTHENTICATED']);
+    expect(await prisma.order.count({ where: { buyerId: userId.donan } })).toBe(0);
+    expect((await prisma.listing.findUniqueOrThrow({ where: { id: l.id }, select: { stock: true } })).stock).toBe(2);
+    expect(await prisma.cartItem.count({ where: { userId: userId.donan } })).toBe(1);
+  });
+
+  it('14. satıcıya giden sipariş e-postası gönderilemezse kısa bildirim e-postasıyla yeniden denenir', async () => {
+    const a = await addAddress('postali');
+    await addToCart('postali', (await listing({ ownerId: userId.satici2 })).number);
+    const body = await orderBody('postali', a.id, 100);
+    mailer.failing = true;
+    let number = '';
+    try {
+      number = (await as('postali').post('/api/v1/my/orders', body).expect(201)).body.number as string;
+      await orders.whenIdle();
+    } finally {
+      mailer.failing = false;
+    }
+    const pkg = await prisma.orderPackage.findFirstOrThrow({ where: { order: { number } }, select: { id: true } });
+    const row = () => prisma.notification.findFirstOrThrow({ where: { type: 'ORDER_RECEIVED', targetId: pkg.id } });
+    expect(await row()).toMatchObject({ emailedAt: null, emailPending: true, emailAttempts: 1 });
+    const before = mailer.sent.length;
+    await app.get(NotificationMailer).sendDue(new Date(Date.now() + 6 * 60_000));
+    expect(mailer.sent.slice(before).filter((m) => m.to === testEmail('satici2')).map((m) => m.subject)).toContain('Yeni sipariş aldınız');
+    expect((await row()).emailedAt).not.toBeNull();
   });
 });

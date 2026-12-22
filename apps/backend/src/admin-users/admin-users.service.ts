@@ -32,7 +32,7 @@ import { BackgroundJobs } from '../common/background-jobs.js';
 import { Mailer } from '../mail/mailer.js';
 import { accountMail, maskEmail } from '../account/account-mail.js';
 import { openPackagesOf } from '../orders/open-packages.js';
-import { lockPackage, transition } from '../orders/package-workflow.js';
+import { isOrderParty, lockPackage, transition } from '../orders/package-workflow.js';
 import { sellerScorecard } from '../orders/seller-card.js';
 import { recordEvent } from '../account/device.js';
 
@@ -155,20 +155,21 @@ export class AdminUsersService {
   }
 
   /**
-   * Silinen üyenin adı ve e-postası işlem geçmişinde de kalmaz: ona yapılan işlemler, ilanları, değerlendirmeleri ve hakkındaki şikâyet
-   * kararları. Kaydın kendisi (ne yapıldı, kim yaptı, gerekçe, zaman) durur. Kayıtlar değiştirilemez olduğundan bakım izni yalnız bu
-   * iki güncelleme için, yalnız bu işlemde açılır ve hemen kapatılır.
+   * Silinen üyenin adı ve e-postası işlem geçmişinde de kalmaz: ona yapılan işlemler, ilanları, değerlendirmeleri, hakkındaki şikâyet
+   * kararları ve eskiden yetkiliyse kendi yaptığı işlemler (karar #96). Kaydın kendisi (ne yapıldı, yapanın kimliği, gerekçe, zaman) durur.
+   * Kayıtlar değiştirilemez: 'anonymize' izni yalnız `metadata`yı açar, yalnız bu işlemde, ve hemen kapatılır.
    */
   private async anonymizeAudit(tx: Prisma.TransactionClient, id: string, maskedEmail: string): Promise<void> {
     const who = JSON.stringify({ name: 'Silinmiş üye', email: maskedEmail });
-    await tx.$queryRaw`SELECT set_config('sepotto.audit_maintenance', 'on', true)`;
+    await tx.$queryRaw`SELECT set_config('sepotto.audit_maintenance', 'anonymize', true)`;
     await tx.$executeRaw`
       UPDATE "AuditLog" SET "metadata" = "metadata"
         || CASE WHEN "targetType" = ${AUDIT_TARGET} AND "targetId" = ${id} AND "metadata" ? 'target'
              THEN jsonb_build_object('target', ("metadata"->'target') || ${who}::jsonb) ELSE '{}'::jsonb END
         || CASE WHEN "metadata"->'person'->>'id' = ${id} THEN jsonb_build_object('person', ("metadata"->'person') || ${who}::jsonb) ELSE '{}'::jsonb END
         || CASE WHEN "metadata"->'owner'->>'id' = ${id} THEN jsonb_build_object('owner', ("metadata"->'owner') || ${who}::jsonb) ELSE '{}'::jsonb END
-      WHERE ("targetType" = ${AUDIT_TARGET} AND "targetId" = ${id}) OR "metadata"->'person'->>'id' = ${id} OR "metadata"->'owner'->>'id' = ${id}`;
+        || CASE WHEN "actorId" = ${id}::uuid AND "metadata" ? 'actor' THEN jsonb_build_object('actor', ("metadata"->'actor') || ${who}::jsonb) ELSE '{}'::jsonb END
+      WHERE "actorId" = ${id}::uuid OR ("targetType" = ${AUDIT_TARGET} AND "targetId" = ${id}) OR "metadata"->'person'->>'id' = ${id} OR "metadata"->'owner'->>'id' = ${id}`;
     await tx.$executeRaw`
       UPDATE "AuditLog" SET "metadata" = "metadata" || '{"author":"Silinmiş üye"}'::jsonb
       WHERE "action" = 'review.remove' AND "targetId" IN (SELECT "id"::text FROM "Review" WHERE "authorId" = ${id}::uuid)`;
@@ -428,7 +429,7 @@ export class AdminUsersService {
     for (const { id } of open) {
       const p = await lockPackage(tx, id);
       if (!p || (p.status !== 'PLACED' && p.status !== 'PREPARING')) continue;
-      if (p.order.buyerId === actor.id) continue; // yönetici taraf olduğu siparişe dokunmaz
+      if (isOrderParty(p, actor.id)) continue; // yönetici taraf olduğu siparişe dokunmaz
       const now = new Date();
       await transition(tx, p, {
         action: 'CANCEL',

@@ -1,5 +1,5 @@
 import { expect, test } from './support/fixtures.ts'
-import { sessionFile } from './support/run-data.ts'
+import { runData, sessionFile } from './support/run-data.ts'
 
 /**
  * Erişim sınırları (karar #19, #30, #41): her rol yalnız kendi alanını görür. Her sayfa için iki katman denetlenir:
@@ -113,5 +113,32 @@ test.describe('moderatör', () => {
     for (const path of ['/api/v1/admin/listings', '/api/v1/admin/listings/summary']) {
       expect((await mod.get(path)).status(), path).toBe(200)
     }
+  })
+})
+
+test.describe('rol düşürülünce (karar #96)', () => {
+  test.use({ storageState: sessionFile('admin') })
+
+  test('yönetimde görülmüş kişi verisi bellekte kalmaz', async ({ page }) => {
+    const { email } = runData().accounts.other
+    const focus = () => page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+    await page.goto(`/yonetim/kullanicilar?durum=tumu&ara=${encodeURIComponent(email)}`)
+    const row = page.getByRole('main').getByText(email)
+    await expect(row.first()).toBeVisible()
+
+    // Sunucu artık üye diyor: sayfa kapanır
+    await page.route('**/api/v1/auth/me', async (route) => {
+      const res = await route.fetch()
+      await route.fulfill({ response: res, json: { ...(await res.json()), role: 'MEMBER' } })
+    })
+    await focus()
+    await expect(page.getByRole('heading', { name: 'Bu sayfaya erişim yetkiniz yok' })).toBeVisible()
+
+    // Sayfa yeniden açılsa da eski liste bellekten gelmez (sunucunun yanıtı bekletilir)
+    await page.route('**/api/v1/admin/users?**', () => new Promise(() => {}))
+    await page.unroute('**/api/v1/auth/me')
+    await focus()
+    await expect(page.getByRole('heading', { level: 1, name: 'Kullanıcılar' })).toBeVisible()
+    await expect(row).toHaveCount(0)
   })
 })

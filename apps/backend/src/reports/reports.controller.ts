@@ -52,8 +52,8 @@ export class AdminReportsController {
   /** GET /admin/reports?status=OPEN&type=&q=&page= */
   @Header('Cache-Control', 'private, no-store')
   @Get()
-  list(@Query({ schema: reportCasesQuerySchema }) query: ReportCasesQuery): Promise<ReportCasesPage> {
-    return this.reports.list(query);
+  list(@CurrentUser() user: AuthUser, @Query({ schema: reportCasesQuerySchema }) query: ReportCasesQuery): Promise<ReportCasesPage> {
+    return this.reports.list(user, query);
   }
 
   /** GET /admin/reports/ilan|degerlendirme|mesaj/:id (konuşmada ?kisi=<şikâyet edilen>) */

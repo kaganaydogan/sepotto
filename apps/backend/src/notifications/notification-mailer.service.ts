@@ -10,6 +10,9 @@ const MINUTE = 60_000;
 const BATCH = 100;
 /** Bundan eski, gitmemiş e-posta gönderilmez (sunucu uzun süre kapalı kaldıysa eski haber yağmasın) */
 const MAX_AGE_MS = 48 * 60 * MINUTE;
+/** Gönderilemeyen e-posta, olaydan bu kadar dakika sonra yeniden denenir (2.–5. deneme); beşincisi de olmazsa bırakılır */
+const RETRY_AFTER_MINUTES = [5, 30, 120, 720];
+const MAX_ATTEMPTS = RETRY_AFTER_MINUTES.length + 1;
 
 /** E-postanın konusu ve gideceği sayfa. Özel içerik (mesaj metni, gerekçe) yok; yalnız ilan / ürün adı. */
 const MAIL: Record<NotificationType, { subject: (count: number) => string; path: string }> = {
@@ -41,6 +44,8 @@ const MAIL: Record<NotificationType, { subject: (count: number) => string; path:
 };
 
 interface DueRow {
+  id: string;
+  attempts: number;
   type: NotificationType;
   subject: string;
   email: string;
@@ -50,7 +55,9 @@ interface DueRow {
 
 /**
  * Karar #91 · Bildirim e-postaları. Bildirim satırı olayın işleminde "e-postası gidecek" diye yazılır (tercih o anki hâliyle); bu iş
- * dakikada bir işlenmiş (commit edilmiş) satırları alır, önce "gitti" diye işaretler (en çok bir kez), sonra gönderir. Kuyruk yok
+ * dakikada bir işlenmiş (commit edilmiş) satırları alır, önce "gitti" diye işaretler (iki tur aynısını göndermesin), sonra gönderir.
+ * Gönderilemezse işaret geri alınır ve artan aralıklarla yeniden denenir (karar #96). Sunucu tam gönderim anında kapanırsa e-posta
+ * yeniden gönderilmez: bildirim sitede durur, aynı e-posta iki kez gitmez. Kuyruk yok
  * (sipariş taramasındaki gibi sunucu içinde zamanlayıcı). Etkin olmayan hesaba gitmez; bu arada sitede okunan bildirimin e-postası da
  * gitmez. Yalnız e-postayla istenen fiyat düşüşü sitede hiç okunamaz: gönderilince okundu sayılır ki sonraki düşüş yeni e-posta olsun
  * (mesajda konuşma açılınca okunur).
@@ -84,18 +91,24 @@ export class NotificationMailer implements OnModuleInit, OnModuleDestroy {
   }
 
   private async run(now: Date): Promise<number> {
+    const [r1, r2, r3, r4] = RETRY_AFTER_MINUTES.map((minutes) => new Date(now.getTime() - minutes * MINUTE));
     const rows = await this.prisma.$queryRaw<DueRow[]>`
-      UPDATE "Notification" n SET "emailedAt" = ${now},
+      UPDATE "Notification" n SET "emailedAt" = ${now}, "emailAttempts" = n."emailAttempts" + 1,
         "readAt" = CASE WHEN n."silent" AND n."type" = 'PRICE_DROPPED' THEN ${now} ELSE n."readAt" END
       FROM "User" u
       WHERE u."id" = n."userId" AND n."id" IN (
         SELECT "id" FROM "Notification"
         WHERE "emailPending" AND "emailedAt" IS NULL AND "readAt" IS NULL AND "createdAt" > ${new Date(now.getTime() - MAX_AGE_MS)}
+          AND CASE "emailAttempts" WHEN 0 THEN TRUE WHEN 1 THEN "createdAt" <= ${r1} WHEN 2 THEN "createdAt" <= ${r2}
+            WHEN 3 THEN "createdAt" <= ${r3} WHEN 4 THEN "createdAt" <= ${r4} ELSE FALSE END
         ORDER BY "createdAt" LIMIT ${BATCH} FOR UPDATE SKIP LOCKED)
-      RETURNING n."type"::text AS type, n."subject", u."email", u."firstName", u."status"::text AS status`;
+      RETURNING n."id", n."emailAttempts" AS attempts, n."type"::text AS type, n."subject", u."email", u."firstName", u."status"::text AS status`;
     let sent = 0;
     for (const r of rows) {
-      if (r.status !== 'ACTIVE') continue;
+      if (r.status !== 'ACTIVE') {
+        await this.notSent(r, false);
+        continue;
+      }
       const m = MAIL[r.type];
       try {
         await this.mailer.send({
@@ -115,9 +128,27 @@ export class NotificationMailer implements OnModuleInit, OnModuleDestroy {
         });
         sent++;
       } catch (e) {
-        this.logger.error(`Bildirim e-postası gönderilemedi: ${errorText(e)}`);
+        this.logger.error(`Bildirim e-postası gönderilemedi (${r.attempts}. deneme): ${errorText(e)}`);
+        await this.notSent(r, r.attempts < MAX_ATTEMPTS);
       }
     }
     return sent;
+  }
+
+  /**
+   * E-posta gitmedi: "gitti" işareti geri alınır; `retry` yoksa bir daha denenmez. Gönderilirken okundu sayılan fiyat düşüşü yeniden
+   * okunmamış olur (arada yeni düşüş geldiyse onun satırı geçerlidir).
+   */
+  private async notSent(r: DueRow, retry: boolean): Promise<void> {
+    try {
+      await this.prisma.$executeRaw`
+        UPDATE "Notification" n SET "emailedAt" = NULL, "emailPending" = n."emailPending" AND ${retry},
+          "readAt" = CASE WHEN n."silent" AND n."type" = 'PRICE_DROPPED' AND NOT EXISTS (
+            SELECT 1 FROM "Notification" o WHERE o."userId" = n."userId" AND o."type" = n."type" AND o."targetId" = n."targetId"
+              AND o."readAt" IS NULL AND o."id" <> n."id") THEN NULL ELSE n."readAt" END
+        WHERE n."id" = ${r.id}::uuid`;
+    } catch (e) {
+      this.logger.error(`Bildirim e-postasının durumu yazılamadı: ${errorText(e)}`);
+    }
   }
 }

@@ -19,7 +19,6 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { CsvButton } from '@/features/admin/csv-button'
 import { dayRangeLabel } from '@/features/admin/days'
 import { Breadcrumb, LoadError, PageHeader, PanelLink } from '@/features/admin/page-parts'
-import { CASE_ROWS } from '@/features/admin/status-rows'
 import { CountUp } from '@/features/admin/ui'
 import { cn } from '@/lib/utils'
 import { DistributionBoxes } from './boxes'
@@ -110,9 +109,9 @@ export function AdminStatisticsPage() {
 
           <section aria-label="Grafik" className="min-w-0 admin-box">
             <header className="flex min-h-12 flex-wrap items-center gap-x-3.5 gap-y-2 border-b px-4 py-2">
-              <h2 className="min-w-0 flex-1 text-[0.9375rem] font-semibold whitespace-nowrap">{title}</h2>
+              <h2 className="flex-1 text-[0.9375rem] font-semibold whitespace-nowrap">{title}</h2>
               <div className="order-1 @xl:order-3">
-                <PanelLink to={metricHref(data, metric)}>Listede aç</PanelLink>
+                <PanelLink to={metricHref(data, metric)}>{`Listede aç${listUnit(data, metric)}`}</PanelLink>
               </div>
               <div className="order-2 flex basis-full items-center justify-between gap-3.5 @xl:basis-auto">
                 <label
@@ -171,11 +170,16 @@ export function AdminStatisticsPage() {
   )
 }
 
-/** Ölçünün listesi. Şikâyetler listesinde "Tümü" sekmesi yok: kaydı olan ilk sekme açılır. */
-function metricHref(data: Statistics, metric: StatisticsMetric, range: DayRange = data.range): string {
+/** Ölçünün listesi, aynı günlerle */
+const metricHref = (data: Statistics, metric: StatisticsMetric, range: DayRange = data.range) =>
+  listHref(METRIC_LIST[metric], range.from, range.to)
+
+/** Listenin satırı grafiğin saydığından farklıysa açılacak listenin sayısı: sipariş → paket, şikâyet → vaka (karar #96) */
+function listUnit(data: Statistics, metric: StatisticsMetric): string {
+  const total = (counts: Record<string, number>) => number(Object.values(counts).reduce((a, b) => a + b, 0))
   const list = METRIC_LIST[metric]
-  const firstCase = list === 'reports' ? CASE_ROWS.find((r) => data.cases[r.key] > 0) : undefined
-  return listHref(list, range.from, range.to, firstCase ? { durum: firstCase.slug } : {})
+  if (list === 'orders') return ` · ${total(data.packages)} paket`
+  return list === 'reports' ? ` · ${total(data.cases)} vaka` : ''
 }
 
 /** Adresteki özel aralık (`bas` + `bit`); bozuksa yok sayılır */

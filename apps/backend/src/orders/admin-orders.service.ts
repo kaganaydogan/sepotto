@@ -35,6 +35,7 @@ import { OrderSweeper } from './order-sweeper.service.js';
 import {
   catchUpPackage,
   isDisputeOpen,
+  isOrderParty,
   lockPackage,
   notifyParty,
   packageNotFound,
@@ -233,7 +234,7 @@ export class AdminOrdersService {
       // Paketin bildirim kaydı (karar #93): tür, kime, ne zaman, e-posta gitti mi. Konu ve içerik değil.
       this.prisma.notification.findMany({
         where: { targetId: { in: packageIds }, userId: { in: [o.buyer.id, ...sellerIds] } },
-        select: { targetId: true, userId: true, type: true, createdAt: true, emailedAt: true, emailPending: true, readAt: true },
+        select: { targetId: true, userId: true, type: true, createdAt: true, emailedAt: true, emailPending: true, emailAttempts: true, readAt: true },
         orderBy: { createdAt: 'asc' },
         take: 200,
       }),
@@ -298,6 +299,7 @@ export class AdminOrdersService {
                 type: n.type as PackageNoticeLog['type'],
                 emailedAt: n.emailedAt?.toISOString() ?? null,
                 emailPending: n.emailPending,
+                emailFailed: n.emailedAt === null && !n.emailPending && n.emailAttempts > 0,
                 read: n.readAt !== null,
               }),
             ),
@@ -390,7 +392,7 @@ export class AdminOrdersService {
     await this.prisma.$transaction(async (tx) => {
       const p = await lockPackage(tx, id);
       if (!p) throw packageNotFound();
-      if (p.order.buyerId === viewer.id || p.sellerId === viewer.id) throw conflict();
+      if (isOrderParty(p, viewer.id)) throw conflict();
       const now = new Date();
       const done = await work(tx, p, now);
       await tx.auditLog.create({

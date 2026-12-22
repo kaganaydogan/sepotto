@@ -658,7 +658,13 @@ function entriesOf(o: AdminOrderDetail): Entry[] {
         at: n.at,
         text: `${tag}${NOTICE_TO[n.to]} bildirim: ${notificationTitle(n.type)}`,
         sub: [
-          n.emailedAt ? 'e-posta gitti' : n.emailPending ? 'e-posta sırada' : 'e-posta tercihi kapalı',
+          n.emailedAt
+            ? 'e-posta gitti'
+            : n.emailPending
+              ? 'e-posta sırada'
+              : n.emailFailed
+                ? 'e-posta gönderilemedi'
+                : 'e-posta tercihi kapalı',
           n.read ? 'okundu' : 'okunmadı',
         ].join(' · '),
         kind: 'mail',

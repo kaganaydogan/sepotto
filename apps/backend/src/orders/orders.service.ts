@@ -103,8 +103,11 @@ export class OrdersService {
       const sellers = await cartSellers(tx, user.id);
       const locked = new Set([user.id, ...sellers]);
       for (const id of [...locked].sort()) {
-        if (id === user.id) await tx.$queryRaw`SELECT 1 FROM "User" WHERE "id" = ${id}::uuid FOR UPDATE`;
-        else await tx.$queryRaw`SELECT 1 FROM "User" WHERE "id" = ${id}::uuid FOR SHARE`;
+        if (id === user.id) {
+          const [me] = await tx.$queryRaw<{ status: string }[]>`SELECT "status"::text AS status FROM "User" WHERE "id" = ${id}::uuid FOR UPDATE`;
+          // Oturum denetiminden sonra hesap donduruldu ya da askıya alındıysa sipariş olmaz (karar #96)
+          if (me?.status !== 'ACTIVE') throw new ApiException(401, 'UNAUTHENTICATED', 'Oturum açmanız gerekiyor');
+        } else await tx.$queryRaw`SELECT 1 FROM "User" WHERE "id" = ${id}::uuid FOR SHARE`;
       }
 
       // Çift tıklama / yeniden deneme: aynı anahtarla verilmiş sipariş varsa o döner
@@ -262,7 +265,9 @@ export class OrdersService {
       // Karar #91: satıcı "Satışlarım" e-postalarını kapattıysa ayrıntılı sipariş e-postası da gitmez (bildirim yine düşer)
       const sellerMails = [];
       for (const pkg of order.packages) {
-        if ((await preferenceOf(tx, pkg.sellerId, 'ORDER_RECEIVED')).email) sellerMails.push(sellerOrderMail(pkg.seller, order.number, pkg.items));
+        if ((await preferenceOf(tx, pkg.sellerId, 'ORDER_RECEIVED')).email) {
+          sellerMails.push({ packageId: pkg.id, mail: sellerOrderMail(pkg.seller, order.number, pkg.items) });
+        }
       }
 
       // Satın alınan satırlar sepetten çıkar; satın alınamayanlar (tükenen, kapanan) yerinde kalır
@@ -288,10 +293,23 @@ export class OrdersService {
       const mail = placed.mail;
       this.jobs.run(() => this.mailer.send(mail), 'Sipariş e-postası gönderilemedi');
     }
-    for (const mail of placed.sellerMails) {
-      this.jobs.run(() => this.mailer.send(mail), 'Satıcıya sipariş e-postası gönderilemedi');
+    for (const { packageId, mail } of placed.sellerMails) {
+      this.jobs.run(() => this.sendSellerMail(packageId, mail), 'Satıcıya sipariş e-postası gönderilemedi');
     }
     return { number: placed.number };
+  }
+
+  /** Gönderilemezse bildirimin "gitti" işareti geri alınır: `NotificationMailer` kısa e-postayla yeniden dener (karar #96) */
+  private async sendSellerMail(packageId: string, mail: Parameters<Mailer['send']>[0]): Promise<void> {
+    try {
+      await this.mailer.send(mail);
+    } catch (e) {
+      await this.prisma.notification.updateMany({
+        where: { type: 'ORDER_RECEIVED', targetId: packageId },
+        data: { emailedAt: null, emailAttempts: 1 },
+      });
+      throw e;
+    }
   }
 
   /** Yalnız alıcısı görür; başkasının siparişi ve olmayan numara aynı 404 */

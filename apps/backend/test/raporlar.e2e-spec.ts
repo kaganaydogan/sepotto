@@ -308,6 +308,10 @@ describe('Karar #94 · Raporlar (e2e)', () => {
     for (const [stage, count] of Object.entries(s.packages)) expect(orders.stages[stage]).toBe(count);
     const cases = await list('reports');
     for (const [status, count] of Object.entries(s.cases)) expect(cases.counts[status]).toBe(count);
+    // "Tümü" bütün vakaları açar: rapordaki toplamla aynı (karar #96)
+    const all = (await get('yonetici', `reports?status=ALL&${RANGE}`).expect(200)).body as { total: number; items: unknown[] };
+    expect([all.total, all.items.length]).toEqual([1, 1]);
+    expect(all.total).toBe(Object.values(s.cases).reduce((a, b) => a + b, 0));
     // Listelerin gün süzgeci de bozuk değeri reddeder
     for (const path of ['listings', 'users', 'reports']) await get('yonetici', `${path}?from=2019-02-30&to=2019-03-01`).expect(400);
   });

@@ -41,7 +41,7 @@ export const LOCKED_PACKAGE_SELECT = {
   returnRejectedAt: true,
   disputedAt: true,
   disputeResolvedAt: true,
-  order: { select: { id: true, buyerId: true, number: true } },
+  order: { select: { id: true, buyerId: true, number: true, packages: { select: { sellerId: true } } } },
   items: { select: { listingId: true, quantity: true, condition: true, title: true }, orderBy: { id: 'asc' } },
 } satisfies Prisma.OrderPackageSelect;
 
@@ -52,6 +52,10 @@ export async function lockPackage(tx: Prisma.TransactionClient, id: string): Pro
   if (!rows.length) return null;
   return tx.orderPackage.findUnique({ where: { id }, select: LOCKED_PACKAGE_SELECT });
 }
+
+/** Siparişin alıcısı ya da HERHANGİ bir paketinin satıcısı: yönetici böyle siparişin hiçbir paketine dokunmaz (karar #92, #96) */
+export const isOrderParty = (p: Pick<LockedPackage, 'order'>, userId: string) =>
+  p.order.buyerId === userId || p.order.packages.some((x) => x.sellerId === userId);
 
 export const packageNotFound = () => new ApiException(404, 'PACKAGE_NOT_FOUND', 'Sipariş bulunamadı.');
 

@@ -49,6 +49,7 @@ export function StatusTabs({ label, tabs }: { label: string; tabs: StatusTab[] }
 
   // Seçili hap: ilk çizimde yerinde, sekme değişince kayarak; genişlik değişirse (yazı tipi, sayı) yeniden ölçülür
   const placed = useRef(false)
+  const shownSpot = useRef('')
   useLayoutEffect(() => {
     const list = listRef.current
     const pill = pillRef.current
@@ -69,6 +70,16 @@ export function StatusTabs({ label, tabs }: { label: string; tabs: StatusTab[] }
         void pill.offsetWidth
         pill.style.transition = ''
         placed.current = true
+      }
+      // Dar ekranda seçili sekme kesik kalmasın: sekme ya da yeri (sayılar gelince) değişince görünür yere kayar (kişinin kendi kaydırması bozulmaz)
+      const nav = navRef.current
+      const spot = `${activeKey}:${on.offsetLeft}:${on.offsetWidth}`
+      if (nav && (!animate || shownSpot.current !== spot)) {
+        shownSpot.current = spot
+        const left = on.offsetLeft - 16
+        const right = on.offsetLeft + on.offsetWidth + 16 - nav.clientWidth
+        if (nav.scrollLeft > left) nav.scrollLeft = left
+        else if (nav.scrollLeft < right) nav.scrollLeft = right
       }
     }
     place(true)

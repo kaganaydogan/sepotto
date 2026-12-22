@@ -926,9 +926,10 @@ model Notification {
   createdAt    DateTime         @default(now()) // son olayın anı: birikince ileri alınır
   // Karar #91 · Sitede gösterilmeyen (üye o konuyu sitede kapattı, yalnız e-posta istiyor) satır: listede ve sayılarda yok
   silent       Boolean          @default(false)
-  // E-postası gidecek mi (yazıldığı andaki tercih) ve gittiği an. Biriken satır yeniden e-posta göndermez.
+  // E-postası gidecek mi, gittiği an ve kaç kez denendiği (karar #96). Biriken satır yeniden e-posta göndermez.
   emailPending Boolean          @default(false)
   emailedAt    DateTime?
+  emailAttempts Int             @default(0) @db.SmallInt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -948,7 +949,7 @@ model SystemSetting {
 }
 
 /// İşlem geçmişi: her yönetim işlemi buraya yazılır. DEĞİŞMEZ (karar #94): veritabanı tetikleyicisi düzenlemeyi ve silmeyi reddeder;
-/// yalnız bakımda `sepotto.audit_maintenance = 'on'` (test veritabanı, deneme verisi betiği)
+/// yalnız bakımda `sepotto.audit_maintenance = 'on'` (test veritabanı, deneme verisi betiği); hesap silmede 'anonymize' (yalnız metadata)
 model AuditLog {
   id         String   @id @default(uuid(7)) @db.Uuid
   actorId    String   @db.Uuid

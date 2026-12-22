@@ -30,8 +30,6 @@ export function DistributionBoxes({ data }: { data: Statistics }) {
   const shown = data.categories.slice(0, CATEGORY_LIMIT)
   const rest = data.categories.slice(CATEGORY_LIMIT).reduce((sum, c) => sum + c.count, 0)
   const most = Math.max(rest, ...shown.map((c) => c.count))
-  // Şikâyetler listesinde "Tümü" sekmesi yok: "Tümü" kaydı olan ilk sekmeyi açar
-  const firstCase = CASE_ROWS.find((r) => data.cases[r.key] > 0)
 
   return (
     <div className="grid grid-cols-1 gap-4 @2xl:grid-cols-2 @5xl:grid-cols-3">
@@ -84,7 +82,7 @@ export function DistributionBoxes({ data }: { data: Statistics }) {
       <Panel
         title="Şikâyetler"
         hint={`${number(reports)} şikâyet · ${number(cases)} vaka`}
-        action={firstCase && <PanelLink to={listHref('reports', from, to, { durum: firstCase.slug })}>Tümü</PanelLink>}
+        action={cases > 0 && <PanelLink to={listHref('reports', from, to)}>Tümü</PanelLink>}
       >
         <StatusRows
           label="Vakaların sonucu"

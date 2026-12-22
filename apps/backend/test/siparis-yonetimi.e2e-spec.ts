@@ -16,6 +16,8 @@
  *   8. Aynı pakete aynı anda alıcı iptali ve yönetici iptali: yalnız biri olur, stok bir kez döner.
  *   9. Karar #93: aşama sayıları, e-postayla arama, özetin alt bilgileri, detayda alıcı / satıcı bilgisi ve paketin bildirim kaydı;
  *      kendiliğinden iptal günü gelen pakette satıcıya bir kez uyarı (kargoya verilmişse gitmez).
+ *  10. Karar #96: yönetici, satıcılarından biri olduğu siparişin öbür paketine de dokunamaz; uyarı taraması, günü gelmemiş paketler çok olsa da
+ *      günü gelenleri atlamaz.
  */
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -587,5 +589,61 @@ describe('Karar #92 · Yönetim › Siparişler ve iade itirazı (e2e)', () => {
     ]);
     expect([x.status, y.status].sort()).toEqual([204, 409]);
     expect(await stockOf(l.id)).toBe(2);
+  });
+
+  it('11. iki satıcılı sipariş: satıcılardan biri olan yönetici öbür paketi iptal edemez, askıyla da iptal olmaz', async () => {
+    const theirs = await listing({ stock: 4 });
+    const mine = await listing({ ownerId: userId.yonetici });
+    await as('alici').post(`/api/v1/my/cart/items/${mine.number}`, { quantity: 1 }).expect(200);
+    const { number } = await order(theirs.number);
+    const pkg = await prisma.orderPackage.findFirstOrThrow({ where: { order: { number }, sellerId: userId.satici }, select: { id: true } });
+    const res = await as('yonetici').post(`/api/v1/admin/orders/packages/${pkg.id}/cancel`, CANCEL).expect(403);
+    expect(res.body.code).toBe('ORDER_CONFLICT');
+
+    const plain = await order(theirs.number); // yöneticinin taraf olmadığı sipariş: askıyla iptal olur
+    await as('yonetici')
+      .post(`/api/v1/admin/users/${userId.satici}/suspend`, { reason: 'Sahte ilan şüphesi inceleniyor.', cancelOpenSales: true })
+      .expect(200);
+    const statusOf = async (id: string) => (await prisma.orderPackage.findUniqueOrThrow({ where: { id }, select: { status: true } })).status;
+    expect([await statusOf(pkg.id), await statusOf(plain.id)]).toEqual(['PLACED', 'CANCELLED']);
+    expect(await stockOf(theirs.id)).toBe(3);
+    await prisma.user.update({ where: { id: userId.satici }, data: { status: 'ACTIVE', statusReason: null } });
+  });
+
+  it('12. iptal uyarısı: günü gelmemiş 200’den çok gecikmiş paket, günü gelen paketin uyarısını engellemez', async () => {
+    const { autoCancelDay } = await import('@sepotto/shared');
+    // Sabit gün: 16 Aralık 2026 çarşamba, 12.00 TSİ (resmî tatil yok)
+    const now = new Date('2026-12-16T09:00:00Z');
+    const cancelDay = (d: Date) => {
+      const c = autoCancelDay({ year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() });
+      return Date.UTC(c.year, c.month - 1, c.day);
+    };
+    const today = Date.UTC(2026, 11, 16);
+    const back = Array.from({ length: 7 }, (_, i) => new Date(today - (i + 2) * DAY));
+    const dueDay = back.find((d) => cancelDay(d) === today)!;
+    const laterDay = back.find((d) => cancelDay(d) > today)!;
+    expect([dueDay, laterDay].every(Boolean)).toBe(true);
+
+    const l = await listing({ stock: 3 });
+    const template = await order(l.number);
+    const { id: _id, number: _number, idempotencyKey: _key, ...base } = await prisma.order.findUniqueOrThrow({ where: { number: template.number } });
+    const fillers = Array.from({ length: 205 }, (_, i) => ({ id: randomUUID(), number: `SP-${runId.slice(0, 4)}${1000 + i}` }));
+    await prisma.order.createMany({
+      data: fillers.map((f) => ({
+        ...base,
+        ...f,
+        idempotencyKey: randomUUID(),
+        shippingAddress: base.shippingAddress as Prisma.InputJsonValue,
+        billingAddress: base.billingAddress as Prisma.InputJsonValue,
+      })) as Prisma.OrderCreateManyInput[],
+    });
+    await prisma.orderPackage.createMany({
+      data: fillers.map((f) => ({ orderId: f.id, sellerId: userId.satici, itemsTotal: 100, shippingFee: 0, shipBy: laterDay })),
+    });
+    const target = await order(l.number);
+    await prisma.orderPackage.update({ where: { id: target.id }, data: { shipBy: dueDay } });
+    await sweeper.sweep(now);
+    expect((await prisma.orderPackage.findUniqueOrThrow({ where: { id: target.id }, select: { lateWarnedAt: true } })).lateWarnedAt).not.toBeNull();
+    expect(await prisma.orderPackage.count({ where: { orderId: { in: fillers.map((f) => f.id) }, lateWarnedAt: { not: null } } })).toBe(0);
   });
 });

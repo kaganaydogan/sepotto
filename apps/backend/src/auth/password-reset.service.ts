@@ -70,6 +70,8 @@ export class PasswordResetService {
     const passwordHash = await hashPassword(input.password);
 
     await this.prisma.$transaction(async (tx) => {
+      // Önce hesap satırı, sonra bağlantı (hesap işlemlerinin ortak kilit sırası, karar #96): iki işlem birbirini kilitlemez
+      await tx.$queryRaw`SELECT 1 FROM "User" WHERE id = ${link.userId}::uuid FOR UPDATE`;
       // Aynı bağlantıyla iki istek aynı anda gelirse yalnız biri bu koşulu geçer (tek kullanımlık)
       const consumed = await tx.passwordResetToken.updateMany({
         where: { id: link.id, usedAt: null, expiresAt: { gt: new Date() } },
@@ -118,7 +120,10 @@ export class PasswordResetService {
     const created = await this.prisma.$transaction(async (tx) => {
       // Satır kilidi: aynı hesaba aynı anda gelen istekler sıraya girer. Kilit olmasa ikisi birden
       // "son 60 saniyede bağlantı yok" görüp iki geçerli bağlantı üretebilirdi.
-      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${user.id}::uuid FOR UPDATE`;
+      const [current] = await tx.$queryRaw<{ email: string; status: UserStatus }[]>`
+        SELECT email, status::text AS status FROM "User" WHERE id = ${user.id}::uuid FOR UPDATE`;
+      // Arada e-posta değiştiyse bağlantı eski adrese gitmez (karar #96)
+      if (current?.email !== user.email || !ELIGIBLE.includes(current.status)) return false;
 
       const now = new Date();
       const recent = await tx.passwordResetToken.findFirst({

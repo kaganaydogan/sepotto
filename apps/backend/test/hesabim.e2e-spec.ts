@@ -7,6 +7,7 @@
  *   3. Dondurma / silme talebi: süren siparişte olmaz; dondurulan hesap girişte "dondurulmuş" der, şifreyle açılır; silme talebi yönetimde görünür,
  *      reddedilince hesap açılır, uygulanınca kişisel veriler silinir.
  *   4. E-posta değişikliği: başkasının adresi ekranda fark yaratmaz; bağlantı açılınca e-posta değişir, eski adrese haber gider.
+ *   6. Karar #96: gönderilemeyen bildirim e-postası yeniden denenir; yarışlar (eski bilgiyle bağlantı çıkmaz, kilit sırası, saatte bir indirme).
  *   5. Oturumlar, hareketler, yeni cihaz e-postası; sıkı şemalar; verilerim saatte bir; özet.
  */
 import { INestApplication } from '@nestjs/common';
@@ -40,7 +41,10 @@ const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebK
 
 class CapturingMailer extends Mailer {
   readonly sent: Mail[] = [];
+  /** Doğruysa her gönderim hata verir (posta sunucusu kapalı) */
+  failing = false;
   send(mail: Mail): Promise<void> {
+    if (this.failing) return Promise.reject(new Error('posta sunucusu kapalı'));
     this.sent.push(mail);
     return Promise.resolve();
   }
@@ -85,6 +89,11 @@ describe('Karar #91 · Hesabım (e2e)', () => {
       ['askili', 'MEMBER'],
       ['izsiz', 'MEMBER'],
       ['haber', 'MEMBER'],
+      ['posta', 'MEMBER'],
+      ['yaris', 'MEMBER'],
+      ['tasinan', 'MEMBER'],
+      ['kilit', 'MEMBER'],
+      ['indiren', 'MEMBER'],
       ['moderator', 'MODERATOR'],
       ['yonetici', 'ADMIN'],
     ] as const) {
@@ -437,6 +446,16 @@ describe('Karar #91 · Hesabım (e2e)', () => {
     ] as const) {
       await prisma.auditLog.create({ data: { actorId: userId.yonetici, action, targetType, targetId: randomUUID(), reason: 'Deneme', metadata } });
     }
+    // Eskiden moderatördü: kendi yaptığı işlemde de adı kalmaz, işlemi yapanın kimliği durur (karar #96)
+    const own = await prisma.auditLog.create({
+      data: {
+        actorId: userId.izsiz,
+        action: 'listing.approve',
+        targetType: 'listing',
+        targetId: randomUUID(),
+        metadata: { actor: { name: person.name, email: person.email }, listing: { number: 2, title: 'Masa' } },
+      },
+    });
     const pc = browser();
     await pc.login('izsiz');
     expect((await pc.post('/my/account/delete-request', { password: PASSWORD, confirm: true })).status).toBe(204);
@@ -453,6 +472,11 @@ describe('Karar #91 · Hesabım (e2e)', () => {
     );
     expect(mine.find((l) => l.action === 'listing.remove')?.metadata).toMatchObject({ owner: { id: userId.izsiz, name: 'Silinmiş üye' }, listing: { title: 'Lamba' } });
     expect((await admin.get(`/admin/audit?q=${encodeURIComponent(testEmail('izsiz'))}`)).body.total).toBe(0);
+    const { metadata: ownMeta, ...ownRest } = await prisma.auditLog.findUniqueOrThrow({ where: { id: own.id } });
+    expect(ownMeta).toMatchObject({ actor: { name: 'Silinmiş üye' }, listing: { title: 'Masa' } });
+    expect(JSON.stringify(ownMeta)).not.toContain(testEmail('izsiz'));
+    const { metadata: _before, ...before } = own;
+    expect(ownRest).toEqual(before);
   });
 
   it('12 · bildirim e-postası: yalnız e-postayla istenen her fiyat düşüşü gider; sitede okunan mesaja gitmez; tercih değişince satır görünür', async () => {
@@ -481,6 +505,168 @@ describe('Karar #91 · Hesabım (e2e)', () => {
     await prisma.notification.updateMany({ where: { userId: userId.haber, type: 'NEW_MESSAGE' }, data: { readAt: new Date() } });
     await app.get(NotificationMailer).sendDue();
     expect(mails()).toBe(3);
+  });
+
+  it('13 · gönderilemeyen bildirim e-postası artan aralıkla yeniden denenir, beşincide bırakılır; e-posta kapatılınca bekleyen gitmez', async () => {
+    const service = app.get(NotificationMailer);
+    const start = new Date();
+    const after = (minutes: number) => new Date(start.getTime() + minutes * 60_000);
+    const add = async (type: 'QUESTION_RECEIVED' | 'PRICE_DROPPED' | 'NEW_MESSAGE', subject: string) => {
+      const targetId = randomUUID();
+      await prisma.$transaction((tx) => notify(tx, { userId: userId.posta, type, subject, targetId, at: start }, null));
+      return () => prisma.notification.findFirstOrThrow({ where: { userId: userId.posta, targetId } });
+    };
+    const mails = (subject: string) => mailer.to(testEmail('posta')).filter((m) => m.text.includes(subject)).length;
+    const pc = browser();
+    await pc.login('posta');
+    await pc.patch('/my/notification-settings', {
+      QUESTIONS: { inApp: true, email: true },
+      PRICE_DROPS: { inApp: false, email: true },
+      MESSAGES: { inApp: true, email: true },
+    });
+    try {
+      const row = await add('QUESTION_RECEIVED', 'Sehpa');
+      const silent = await add('PRICE_DROPPED', 'Halı');
+      mailer.failing = true;
+      await service.sendDue(after(0));
+      expect(await row()).toMatchObject({ emailedAt: null, emailPending: true, emailAttempts: 1 });
+      expect(await silent()).toMatchObject({ emailedAt: null, emailPending: true, readAt: null });
+      mailer.failing = false;
+      await service.sendDue(after(4)); // henüz erken
+      expect(mails('Sehpa')).toBe(0);
+      await service.sendDue(after(6));
+      await service.sendDue(after(7));
+      expect([mails('Sehpa'), mails('Halı')]).toEqual([1, 1]);
+      expect(await row()).toMatchObject({ emailAttempts: 2 });
+      expect((await row()).emailedAt).not.toBeNull();
+      expect((await silent()).readAt).not.toBeNull();
+
+      const lost = await add('QUESTION_RECEIVED', 'Dolap');
+      mailer.failing = true;
+      for (const minutes of [0, 6, 31, 121, 721]) await service.sendDue(after(minutes));
+      expect(await lost()).toMatchObject({ emailedAt: null, emailPending: false, emailAttempts: 5 });
+      mailer.failing = false;
+      await service.sendDue(after(1000));
+      expect(mails('Dolap')).toBe(0);
+    } finally {
+      mailer.failing = false;
+    }
+
+    // Tercih kapatılınca sırada bekleyen gitmez; öteki konuya dokunmaz
+    await add('QUESTION_RECEIVED', 'Kitaplık');
+    await add('NEW_MESSAGE', 'Abajur');
+    await pc.patch('/my/notification-settings', { QUESTIONS: { inApp: true, email: false } });
+    await pc.patch('/my/notification-settings', { QUESTIONS: { inApp: true, email: true } });
+    await service.sendDue(after(1));
+    expect([mails('Kitaplık'), mails('Abajur')]).toEqual([0, 1]);
+  });
+
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  type Tx = Parameters<Parameters<PrismaService['$transaction']>[0]>[0];
+  /** İstek hesap satırında bekletilir (denetimlerini geçmiş, yazamamış); bu arada `change` olur, sonra istek sürer */
+  async function meanwhile<T>(who: string, send: () => Promise<T>, change: (tx: Tx) => Promise<unknown>): Promise<T> {
+    let pending!: Promise<T>;
+    await prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT 1 AS locked FROM "User" WHERE id = ${userId[who]}::uuid FOR UPDATE`;
+        pending = send();
+        await wait(1500);
+        await change(tx);
+      },
+      { timeout: 15_000 },
+    );
+    return pending;
+  }
+
+  it('14 · istek sürerken şifre ya da e-posta değişirse, bekleyen değişiklikten vazgeçilirse yeni bağlantı çıkmaz', async () => {
+    const pc = browser();
+    await pc.login('yaris');
+    const first = testEmail('yaris-yeni');
+    const tokens = () => prisma.emailChangeToken.count({ where: { userId: userId.yaris, usedAt: null, expiresAt: { gt: new Date() } } });
+
+    const passwordHash = await hashPassword(NEW_PASSWORD);
+    const res = await meanwhile(
+      'yaris',
+      () => pc.post('/my/account/email', { newEmail: first, password: PASSWORD }),
+      (tx) => tx.user.update({ where: { id: userId.yaris }, data: { passwordHash } }),
+    );
+    expect([res.status, res.body.code]).toEqual([409, 'ACCOUNT_STATE_CHANGED']);
+    expect(await tokens()).toBe(0);
+
+    expect((await pc.post('/my/account/email', { newEmail: first, password: NEW_PASSWORD })).status).toBe(204);
+    await prisma.emailChangeToken.updateMany({ where: { userId: userId.yaris }, data: { createdAt: new Date(Date.now() - 5 * 60_000) } });
+    const resend = await meanwhile(
+      'yaris',
+      () => pc.post('/my/account/email/resend'),
+      (tx) => tx.emailChangeToken.updateMany({ where: { userId: userId.yaris }, data: { expiresAt: new Date(Date.now() - 1000) } }),
+    );
+    expect([resend.status, resend.body.code]).toEqual([404, 'NO_PENDING_EMAIL']);
+    expect(await tokens()).toBe(0);
+    await app.get(AccountService).whenIdle();
+    expect(mailer.to(first)).toHaveLength(1);
+
+    // Şifremi Unuttum: e-posta bu arada değiştiyse bağlantı eski adrese gitmez
+    await meanwhile(
+      'tasinan',
+      () => browser().post('/auth/forgot-password', { email: testEmail('tasinan') }),
+      (tx) => tx.user.update({ where: { id: userId.tasinan }, data: { email: testEmail('tasindi') } }),
+    );
+    await app.get(PasswordResetService).whenIdle();
+    expect(mailer.to(testEmail('tasinan'))).toHaveLength(0);
+    expect(await prisma.passwordResetToken.count({ where: { userId: userId.tasinan } })).toBe(0);
+  });
+
+  it('15 · kilit sırası: bağlantılar hesap satırından sonra kilitlenir (şifre değişikliğiyle karşılıklı kilitlenme olmaz)', async () => {
+    const pc = browser();
+    await pc.login('kilit');
+    const newEmail = testEmail('kilit-yeni');
+    await pc.post('/my/account/email', { newEmail, password: PASSWORD });
+    await browser().post('/auth/forgot-password', { email: testEmail('kilit') });
+    await app.get(AccountService).whenIdle();
+    await app.get(PasswordResetService).whenIdle();
+    const link = /eposta-degistir#([A-Za-z0-9_-]+)/.exec(mailer.to(newEmail)[0].text)![1];
+    const reset = /yeni-sifre#([A-Za-z0-9_-]+)/.exec(mailer.to(testEmail('kilit')).at(-1)!.text)![1];
+
+    let free: unknown[] = [];
+    const confirmed = await meanwhile(
+      'kilit',
+      () => browser().post('/auth/email-change/confirm', { token: link }),
+      async (tx) => (free = await tx.$queryRaw`SELECT 1 AS ok FROM "EmailChangeToken" WHERE "userId" = ${userId.kilit}::uuid FOR UPDATE SKIP LOCKED`),
+    );
+    expect(free).toHaveLength(1); // istek hesabı beklerken bağlantıyı tutmuyor
+    expect(confirmed.status).toBe(200);
+
+    // E-posta değişince şifre bağlantısı düşer: yeniden istenir
+    await prisma.passwordResetToken.deleteMany({ where: { userId: userId.kilit } });
+    await prisma.user.update({ where: { id: userId.kilit }, data: { email: testEmail('kilit') } });
+    await browser().post('/auth/forgot-password', { email: testEmail('kilit') });
+    await app.get(PasswordResetService).whenIdle();
+    const fresh = /yeni-sifre#([A-Za-z0-9_-]+)/.exec(mailer.to(testEmail('kilit')).filter((m) => m.text.includes('/yeni-sifre#')).at(-1)!.text)![1];
+    expect(fresh).not.toBe(reset);
+    const done = await meanwhile(
+      'kilit',
+      () => browser().post('/auth/reset-password', { token: fresh, password: NEW_PASSWORD, passwordConfirm: NEW_PASSWORD }),
+      async (tx) => (free = await tx.$queryRaw`SELECT 1 AS ok FROM "PasswordResetToken" WHERE "userId" = ${userId.kilit}::uuid FOR UPDATE SKIP LOCKED`),
+    );
+    expect(free).toHaveLength(1);
+    expect(done.status).toBeLessThan(300);
+    await app.get(PasswordResetService).whenIdle();
+  });
+
+  it('16 · verilerim: aynı anda iki istekten yalnız biri indirir; hazırlanamazsa hak geri verilir', async () => {
+    const pc = browser();
+    await pc.login('indiren');
+    const service = app.get(AccountService) as unknown as { collectData: (id: string) => Promise<Record<string, unknown>> };
+    const spy = vi.spyOn(service, 'collectData').mockRejectedValueOnce(new Error('okunamadı'));
+    expect((await pc.get('/my/account/export')).status).toBe(500);
+    spy.mockRestore();
+    const both = await meanwhile(
+      'indiren',
+      () => Promise.all([pc.get('/my/account/export'), pc.get('/my/account/export')]),
+      () => Promise.resolve(),
+    );
+    expect(both.map((r) => r.status).sort()).toEqual([200, 429]);
+    expect(await prisma.accountEvent.count({ where: { userId: userId.indiren, type: 'DATA_EXPORTED' } })).toBe(1);
   });
 
   /** Şifremi Unuttum: e-postadaki bağlantıyla yeni şifre */

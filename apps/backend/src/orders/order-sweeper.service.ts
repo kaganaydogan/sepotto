@@ -124,24 +124,28 @@ export class OrderSweeper implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Kendiliğinden iptalden bir gün önce satıcıya uyarı (bir kez, `lateWarnedAt`). Ön süzgeç: son günü 2–8 takvim günü önce geçmiş,
-   * uyarılmamış, kargoya verilmemiş paketler; kesin kural (iptal günü bugün, Türkiye günüyle) kilitten sonra. Kilit, aynı anda gelen
+   * Kendiliğinden iptalden bir gün önce satıcıya uyarı (bir kez, `lateWarnedAt`). İptal günü bugün olan son günler baştan hesaplanır ve
+   * yalnız o paketler okunur: henüz günü gelmeyenler taramanın sınırını doldurup uyarıyı geciktirmez (karar #96). Kilit, aynı anda gelen
    * "kargoya verdim" ile çakışmayı önler: kargoya verilmişse uyarı gitmez.
    */
   private async warnSellers(now: Date): Promise<number> {
     const today = isoDay(istanbulDay(now));
+    // Son günle iptal günü arasında 3 iş günü var: hafta sonuyla en çok 5 takvim günü, 8 fazlasıyla yeter
+    const midnight = new Date(`${today}T00:00:00Z`).getTime();
+    const days = Array.from({ length: 8 }, (_, i) => new Date(midnight - (i + 1) * DAY)).filter((d) => isoDay(autoCancelDay(dbDay(d))) === today);
+    if (!days.length) return 0;
     const due = await this.prisma.orderPackage.findMany({
       where: {
         status: { in: ['PLACED', 'PREPARING'] },
         lateWarnedAt: null,
-        shipBy: { lte: new Date(now.getTime() - 2 * DAY), gte: new Date(now.getTime() - 8 * DAY) },
+        shipBy: { in: days },
       },
-      select: { id: true, shipBy: true },
+      select: { id: true },
+      orderBy: { createdAt: 'asc' },
       take: BATCH,
     });
     let warned = 0;
-    for (const { id, shipBy } of due) {
-      if (isoDay(autoCancelDay(dbDay(shipBy))) !== today) continue;
+    for (const { id } of due) {
       const done = await this.prisma.$transaction(async (tx) => {
         const p = await lockPackage(tx, id);
         if (!p || (p.status !== 'PLACED' && p.status !== 'PREPARING')) return false;

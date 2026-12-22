@@ -16,7 +16,7 @@ import { refreshPublicListings } from '@/features/search/queries'
 const KEY = ['admin-reports'] as const
 
 export interface CaseListParams {
-  status: ReportStatus
+  status: ReportStatus | 'ALL'
   type: ReportTarget | undefined
   q: string
   /** Bu günlerde şikâyet gelen vakalar (Raporlar'dan gelinir) */

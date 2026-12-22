@@ -152,9 +152,10 @@ export interface PackageNoticeLog {
   at: string;
   to: 'BUYER' | 'SELLER';
   type: NotificationType;
-  /** E-posta gönderildiyse anı; `emailPending`: sırada (dakikada bir gönderilir); ikisi de yoksa tercihi kapalı */
+  /** E-posta gönderildiyse anı; `emailPending`: sırada (dakikada bir gönderilir); `emailFailed`: gönderilemedi; hiçbiri yoksa tercihi kapalı */
   emailedAt: string | null;
   emailPending: boolean;
+  emailFailed: boolean;
   read: boolean;
 }
 

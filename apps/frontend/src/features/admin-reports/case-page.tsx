@@ -99,7 +99,8 @@ function caseTitle(c: ReportCaseDetail): string {
 function Case({ c }: { c: ReportCaseDetail }) {
   const isAdmin = useMe().data?.role === 'ADMIN'
   const [sheetOpen, setSheetOpen] = useState(false)
-  const reporters = new Set(c.open.map((r) => r.reporter.id)).size
+  // Aynı kişinin aynı hedefe tek açık şikâyeti olur: açık şikâyet sayısı = kişi sayısı
+  const reporters = c.open.length
   const canDecide = c.upTo !== null && c.canDecide
   const first = c.open[0]
 
@@ -231,8 +232,14 @@ function ReportList({ entries }: { entries: ReportEntry[] }) {
         <li key={r.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1.5 px-4 py-3">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <ReasonChip reason={r.reason} />
-            <span className="truncate text-sm font-medium">{r.reporter.name}</span>
-            <span className="truncate text-xs text-muted-foreground">{r.reporter.email}</span>
+            {r.reporter ? (
+              <>
+                <span className="truncate text-sm font-medium">{r.reporter.name}</span>
+                <span className="truncate text-xs text-muted-foreground">{r.reporter.email}</span>
+              </>
+            ) : (
+              <span className="text-sm text-muted-foreground">Şikâyet eden gizli</span>
+            )}
           </div>
           <time dateTime={r.createdAt} title={formatDateTime(r.createdAt)} className="text-xs text-muted-foreground tabular-nums">
             <Ago iso={r.createdAt} />

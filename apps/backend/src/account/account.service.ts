@@ -7,6 +7,7 @@ import {
   EMAIL_CHANGE_TTL_HOURS,
   NOTIFICATION_DEFAULTS,
   NOTIFICATION_TOPICS,
+  TOPIC_OF,
   resolveNotificationSettings,
   type AccountEventsPage,
   type AccountOverview,
@@ -19,6 +20,7 @@ import {
   type FreezeAccountInput,
   type NotificationSettings,
   type NotificationTopic,
+  type NotificationType,
   type OngoingWork,
   type UpdateNotificationSettingsInput,
   REAUTH_MINUTES,
@@ -143,18 +145,18 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
    * Yalnız son istek geçerlidir.
    */
   async requestEmailChange(user: AuthUser, input: ChangeEmailInput): Promise<void> {
-    await this.checkPassword(user, input.password, 'password');
+    const passwordHash = await this.checkPassword(user, input.password, 'password');
     if (input.newEmail === user.email) {
       throw new ApiException(400, 'SAME_EMAIL', 'Bu zaten e-postanız', { newEmail: ['Bu zaten e-postanız'] });
     }
-    await this.issueEmailChange(user, input.newEmail);
+    await this.issueEmailChange(user, input.newEmail, { passwordHash });
   }
 
   /** Bağlantıyı yeniden gönder (dakikada bir) */
   async resendEmailChange(user: AuthUser): Promise<void> {
     const pending = await this.pendingEmailChange(user.id);
-    if (!pending) throw new ApiException(404, 'NO_PENDING_EMAIL', 'Bekleyen bir e-posta değişikliği yok');
-    await this.issueEmailChange(user, pending.newEmail);
+    if (!pending) throw noPendingEmail();
+    await this.issueEmailChange(user, pending.newEmail, { resend: true });
   }
 
   async cancelEmailChange(user: AuthUser): Promise<void> {
@@ -179,14 +181,15 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
     let old: { email: string; firstName: string };
     try {
       old = await this.prisma.$transaction(async (tx) => {
+        // Önce hesap satırı, sonra bağlantı (hesap işlemlerinin ortak kilit sırası, karar #96)
+        const [u] = await tx.$queryRaw<{ email: string; firstName: string; status: string }[]>`
+          SELECT email, "firstName", status::text AS status FROM "User" WHERE id = ${link.userId}::uuid FOR UPDATE`;
+        if (!u || u.status !== 'ACTIVE') throw emailLinkInvalid();
         const consumed = await tx.emailChangeToken.updateMany({
           where: { id: link.id, usedAt: null, expiresAt: { gt: now } },
           data: { usedAt: now },
         });
         if (consumed.count === 0) throw emailLinkInvalid();
-        const [u] = await tx.$queryRaw<{ email: string; firstName: string; status: string }[]>`
-          SELECT email, "firstName", status::text AS status FROM "User" WHERE id = ${link.userId}::uuid FOR UPDATE`;
-        if (!u || u.status !== 'ACTIVE') throw emailLinkInvalid();
         await tx.user.update({ where: { id: link.userId }, data: { email: link.newEmail, emailVerifiedAt: now }, select: { id: true } });
         await tx.session.deleteMany({ where: { userId: link.userId, ...(link.sessionId ? { id: { not: link.sessionId } } : {}) } });
         await tx.passwordResetToken.deleteMany({ where: { userId: link.userId } });
@@ -292,6 +295,11 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
             update: next,
           });
         }
+        // E-postası kapatılan konunun sırada bekleyen e-postaları da gitmez (karar #96)
+        if (!next.email) {
+          const types = (Object.keys(TOPIC_OF) as NotificationType[]).filter((t) => TOPIC_OF[t] === topic);
+          await tx.notification.updateMany({ where: { userId, type: { in: types }, emailPending: true, emailedAt: null }, data: { emailPending: false } });
+        }
       }
     });
     return this.notificationSettings(userId);
@@ -363,18 +371,26 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
 
   /**
    * KVKK md. 11 · kişinin kendi verisinin bir örneği (JSON). Saatte bir; indirme hesap hareketlerine yazılır. Başka kişilerin kişisel
-   * verisi konmaz: karşı tarafın adı yalnız kısa biçimiyle, mesajlardan yalnız kişinin kendi yazdıkları.
+   * verisi konmaz: karşı tarafın adı yalnız kısa biçimiyle, mesajlardan yalnız kişinin kendi yazdıkları (hepsi). Hak, hesap
+   * satırı kilitliyken baştan yazılır: aynı anda gelen iki istekten yalnız biri indirir; hazırlanamazsa hak geri verilir (karar #96).
    */
   async exportData(user: AuthUser, userAgent: string | undefined): Promise<Record<string, unknown>> {
-    const last = await this.prisma.accountEvent.findFirst({
-      where: { userId: user.id, type: 'DATA_EXPORTED', createdAt: { gt: new Date(Date.now() - DATA_EXPORT_COOLDOWN_MINUTES * MINUTE) } },
-      select: { createdAt: true },
+    const claim = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM "User" WHERE id = ${user.id}::uuid FOR UPDATE`;
+      await assertExportAllowed(tx, user.id);
+      return tx.accountEvent.create({
+        data: { userId: user.id, type: 'DATA_EXPORTED', device: deviceLabel(userAgent).slice(0, 60) },
+        select: { id: true },
+      });
     });
-    if (last) {
-      const minutes = Math.max(1, Math.ceil((last.createdAt.getTime() + DATA_EXPORT_COOLDOWN_MINUTES * MINUTE - Date.now()) / MINUTE));
-      throw new ApiException(429, 'EXPORT_TOO_SOON', `Verilerinizi az önce indirdiniz. ${minutes} dakika sonra yeniden indirebilirsiniz.`);
+    try {
+      return await this.collectData(user.id);
+    } catch (e) {
+      await this.prisma.accountEvent.deleteMany({ where: { id: claim.id } });
+      throw e;
     }
-    const id = user.id;
+  }
+  private async collectData(id: string): Promise<Record<string, unknown>> {
     const [profile, addresses, listings, orders, sales, reviews, questions, messages, favorites, settings, events] = await Promise.all([
       this.prisma.user.findUniqueOrThrow({
         where: { id },
@@ -401,12 +417,11 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
       }),
       this.prisma.review.findMany({ where: { authorId: id }, select: { itemTitle: true, rating: true, comment: true, status: true, createdAt: true }, orderBy: { createdAt: 'desc' } }),
       this.prisma.listingQuestion.findMany({ where: { askerId: id }, select: { text: true, status: true, answer: true, createdAt: true, listing: { select: { number: true, title: true } } }, orderBy: { createdAt: 'desc' } }),
-      this.prisma.message.findMany({ where: { senderId: id }, select: { body: true, createdAt: true, conversation: { select: { listing: { select: { number: true, title: true } } } } }, orderBy: { createdAt: 'desc' }, take: 5000 }),
+      this.prisma.message.findMany({ where: { senderId: id }, select: { body: true, createdAt: true, conversation: { select: { listing: { select: { number: true, title: true } } } } }, orderBy: { createdAt: 'desc' } }),
       this.prisma.favorite.findMany({ where: { userId: id }, select: { createdAt: true, listing: { select: { number: true, title: true } } } }),
       this.notificationSettings(id),
       this.prisma.accountEvent.findMany({ where: { userId: id }, select: { type: true, device: true, createdAt: true }, orderBy: { createdAt: 'desc' } }),
     ]);
-    await recordEvent(this.prisma, id, 'DATA_EXPORTED', deviceLabel(userAgent));
     return {
       exportedAt: new Date().toISOString(),
       profile,
@@ -533,13 +548,21 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
   /**
    * Bağlantıyı yazar ve gönderir. Hesap satırı kilitliyken aynı adrese son bir dakikada gönderilmiş mi bakılır: başkasının posta kutusu
    * art arda isteklerle doldurulamaz. Eski bağlantılar silinmez, süresi bitirilir (süre denetimi onlara bakar); temizlik sonra siler.
+   * İsteğin dayandığı bilgi kilit altında yeniden denetlenir (karar #96): arada şifre değiştiyse, oturum kapandıysa ya da bekleyen
+   * değişiklikten vazgeçildiyse yeni bağlantı çıkmaz.
    */
-  private async issueEmailChange(user: AuthUser, newEmail: string): Promise<void> {
+  private async issueEmailChange(user: AuthUser, newEmail: string, basis: { passwordHash: string } | { resend: true }): Promise<void> {
     const token = newToken();
     const taken = (await this.prisma.user.count({ where: { email: newEmail } })) > 0;
     await this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT 1 FROM "User" WHERE id = ${user.id}::uuid FOR UPDATE`;
+      const [u] = await tx.$queryRaw<{ status: string; passwordHash: string }[]>`
+        SELECT status::text AS status, "passwordHash" FROM "User" WHERE id = ${user.id}::uuid FOR UPDATE`;
+      if (u?.status !== 'ACTIVE' || (await tx.session.count({ where: { id: user.sessionId, userId: user.id } })) === 0) throw stateChanged();
+      if ('passwordHash' in basis && u.passwordHash !== basis.passwordHash) throw stateChanged();
       const now = new Date();
+      if ('resend' in basis && (await tx.emailChangeToken.count({ where: { userId: user.id, newEmail, usedAt: null, expiresAt: { gt: now } } })) === 0) {
+        throw noPendingEmail();
+      }
       const recent = await tx.emailChangeToken.count({
         where: { userId: user.id, newEmail, createdAt: { gt: new Date(now.getTime() - EMAIL_RESEND_COOLDOWN_MS) } },
       });
@@ -569,6 +592,7 @@ function expireEmailChanges(db: Pick<Tx, 'emailChangeToken'>, userId: string, no
   return db.emailChangeToken.updateMany({ where: { userId, usedAt: null, expiresAt: { gt: now } }, data: { expiresAt: now } });
 }
 
+const noPendingEmail = () => new ApiException(404, 'NO_PENDING_EMAIL', 'Bekleyen bir e-posta değişikliği yok');
 const emailLinkInvalid = () => new ApiException(400, 'EMAIL_LINK_INVALID', 'Bu bağlantı geçerli değil. Yalnız en son istediğiniz bağlantı geçerlidir.');
 
 
@@ -598,4 +622,16 @@ function toOngoing(p: Prisma.OrderPackageGetPayload<{ select: typeof ONGOING_SEL
     carrier: p.carrier,
     trackingNo: p.trackingNo,
   };
+}
+
+/** Verilerim saatte bir: son indirme yakınsa 429 */
+async function assertExportAllowed(tx: Tx, userId: string): Promise<void> {
+  const last = await tx.accountEvent.findFirst({
+    where: { userId, type: 'DATA_EXPORTED', createdAt: { gt: new Date(Date.now() - DATA_EXPORT_COOLDOWN_MINUTES * MINUTE) } },
+    select: { createdAt: true },
+  });
+  if (last) {
+    const minutes = Math.max(1, Math.ceil((last.createdAt.getTime() + DATA_EXPORT_COOLDOWN_MINUTES * MINUTE - Date.now()) / MINUTE));
+    throw new ApiException(429, 'EXPORT_TOO_SOON', `Verilerinizi az önce indirdiniz. ${minutes} dakika sonra yeniden indirebilirsiniz.`);
+  }
 }

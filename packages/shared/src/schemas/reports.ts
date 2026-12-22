@@ -171,7 +171,8 @@ const pageParam = z.coerce.number({ error: 'Geçersiz sayfa' }).int('Geçersiz s
  * from / to: bu günlerde en az bir şikâyet gelen vakalar (karar #94)
  */
 export const reportCasesQuerySchema = z.object({
-  status: z.enum(REPORT_STATUSES).default('OPEN'),
+  /** ALL: bütün vakalar, açıklar önce (karar #96; Raporlar buraya açar) */
+  status: z.enum([...REPORT_STATUSES, 'ALL']).default('OPEN'),
   type: z.enum(REPORT_TARGETS).optional(),
   q: z.string().trim().max(100, 'Arama en fazla 100 karakter olabilir').optional(),
   ...dayRangeFields,
@@ -256,7 +257,8 @@ export interface ReportEntry {
   id: string;
   reason: ReportReason;
   description: string | null;
-  reporter: ReportPerson;
+  /** Bakan yetkili şikâyet edilenin kendisiyse boş, açıklama da gelmez (karar #89: kimin şikâyet ettiğini görmez) */
+  reporter: ReportPerson | null;
   createdAt: string;
 }
 

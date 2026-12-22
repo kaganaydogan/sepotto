@@ -81,6 +81,7 @@ function bodyWhere(body: CreateReportBody): Prisma.ReportWhereInput {
 }
 
 interface CaseRow {
+  status: ReportStatus;
   type: ReportTarget;
   targetId: string;
   resolvedAt: Date | null;
@@ -232,8 +233,9 @@ export class ReportsService {
   }
 
   /** Aramaya ve türe uyan şikâyetler (SQL parçası, "r" şikâyet, "l" ilan, "u" şikâyet edilen) */
-  private filterSql(q: ReportCasesQuery): Prisma.Sql {
-    const parts: Prisma.Sql[] = [];
+  private filterSql(viewer: AuthUser, q: ReportCasesQuery): Prisma.Sql {
+    // Konuşmada şikâyet eden karşı taraftır: vakanın varlığı onu ele verir, bu yüzden şikâyet edilen yetkiliye hiç gösterilmez (karar #96)
+    const parts: Prisma.Sql[] = [Prisma.sql`NOT (r."targetType" = 'CONVERSATION' AND r."reportedUserId" = ${viewer.id}::uuid)`];
     if (q.type) parts.push(Prisma.sql`r."targetType" = ${q.type}::"ReportTarget"`);
     for (const term of searchTerms(q.q)) {
       const like = `%${escapeLike(term)}%`;
@@ -241,22 +243,24 @@ export class ReportsService {
       parts.push(Prisma.sql`(l."title" ILIKE ${like} OR u."firstName" ILIKE ${like} OR u."lastName" ILIKE ${like}
         OR u."email" ILIKE ${like}${number !== null ? Prisma.sql` OR l."number" = ${number}` : Prisma.empty})`);
     }
-    return parts.length ? Prisma.sql`AND ${Prisma.join(parts, ' AND ')}` : Prisma.empty;
+    return Prisma.sql`AND ${Prisma.join(parts, ' AND ')}`;
   }
 
   /**
    * Kuyruk: şikâyetler hedef hedef toplanır. Açık vakada `REPORT_PRIORITY_REPORTERS` ve üstü farklı kişinin şikâyet ettiği önce,
    * sonra en eski şikâyet önce. Kapanan vakalar (bir kararla birlikte kapanan şikâyetler) en yeni karar önce.
    */
-  async list(q: ReportCasesQuery): Promise<ReportCasesPage> {
-    const filter = this.filterSql(q);
+  async list(viewer: AuthUser, q: ReportCasesQuery): Promise<ReportCasesPage> {
+    const filter = this.filterSql(viewer, q);
     // Tarih vakayı seçer, kısaltmaz: aralıkta en az bir şikâyeti olan vaka bütün şikâyetleriyle gösterilir
     const inRange = this.inRangeSql(q);
     const from = Prisma.sql`FROM "Report" r JOIN "Listing" l ON l."id" = r."listingId" JOIN "User" u ON u."id" = r."reportedUserId"`;
     const order =
       q.status === 'OPEN'
         ? Prisma.sql`(count(DISTINCT r."reporterId") >= ${REPORT_PRIORITY_REPORTERS}) DESC, min(r."createdAt") ASC, 2`
-        : Prisma.sql`r."resolvedAt" DESC, 2`;
+        : q.status === 'ALL'
+          ? Prisma.sql`(r."status" = 'OPEN') DESC, max(r."createdAt") DESC, 2, r."reportedUserId"`
+          : Prisma.sql`r."resolvedAt" DESC, 2`;
 
     const [rows, countRows] = await Promise.all([
       this.prisma.$queryRaw<CaseRow[]>`
@@ -264,12 +268,12 @@ export class ReportsService {
           count(*)::int AS "reports", count(DISTINCT r."reporterId")::int AS "reporters",
           min(r."createdAt") AS "firstAt", max(r."createdAt") AS "lastAt",
           (array_agg(r."resolvedById"))[1] AS "resolvedById", (array_agg(r."resolution"))[1] AS "resolution",
-          r."reportedUserId" AS "personId",
+          r."reportedUserId" AS "personId", r."status"::text AS "status",
           (array_agg(r."listingId"))[1] AS "listingId",
           array_agg(r."reason"::text ORDER BY r."createdAt") AS "reasons"
         ${from}
-        WHERE r."status" = ${q.status}::"ReportStatus" ${filter}
-        GROUP BY 1, 2, 3, r."reportedUserId"
+        WHERE ${q.status === 'ALL' ? Prisma.sql`TRUE` : Prisma.sql`r."status" = ${q.status}::"ReportStatus"`} ${filter}
+        GROUP BY 1, 2, 3, r."reportedUserId", r."status"
         HAVING bool_or(${inRange})
         ORDER BY ${order}
         LIMIT ${REPORT_CASES_PAGE_SIZE} OFFSET ${(q.page - 1) * REPORT_CASES_PAGE_SIZE}`,
@@ -307,10 +311,10 @@ export class ReportsService {
       return {
         type: r.type,
         targetId: r.targetId,
-        status: q.status,
+        status: r.status,
         reports: r.reports,
         reporters: r.reporters,
-        priority: q.status === 'OPEN' && r.reporters >= REPORT_PRIORITY_REPORTERS,
+        priority: r.status === 'OPEN' && r.reporters >= REPORT_PRIORITY_REPORTERS,
         reasons: countReasons(r.reasons),
         firstAt: r.firstAt.toISOString(),
         lastAt: r.lastAt.toISOString(),
@@ -328,10 +332,12 @@ export class ReportsService {
       };
     });
 
-    return { items, total: counts[q.status], page: q.page, pageSize: REPORT_CASES_PAGE_SIZE, counts };
+    const total = q.status === 'ALL' ? Object.values(counts).reduce((a, b) => a + b, 0) : counts[q.status];
+    return { items, total, page: q.page, pageSize: REPORT_CASES_PAGE_SIZE, counts };
   }
 
   async detail(viewer: AuthUser, type: ReportTarget, targetId: string, personParam?: string): Promise<ReportCaseDetail> {
+    if (type === 'CONVERSATION' && personParam === viewer.id) throw caseNotFound(); // listede de yok (filterSql)
     const reports = await this.prisma.report.findMany({
       where: targetWhere(type, targetId, personParam),
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -399,11 +405,13 @@ export class ReportsService {
     ]);
     if (type === 'REVIEW' && !review) throw caseNotFound();
 
+    // Şikâyet edilen, kimin şikâyet ettiğini görmez; açıklama da onu ele verebilir (karar #96)
+    const aboutViewer = personId === viewer.id;
     const entry = (r: (typeof reports)[number]): ReportEntry => ({
       id: r.id,
       reason: r.reason,
-      description: r.description,
-      reporter: personView(r.reporter),
+      description: aboutViewer ? null : r.description,
+      reporter: aboutViewer ? null : personView(r.reporter),
       createdAt: r.createdAt.toISOString(),
     });
     const open = reports.filter((r) => r.status === 'OPEN');
@@ -521,6 +529,7 @@ export class ReportsService {
     input: ReportDecisionInput,
     personParam?: string,
   ): Promise<ReportCaseDetail> {
+    if (type === 'CONVERSATION' && personParam === viewer.id) throw caseNotFound();
     await this.prisma.$transaction(async (tx) => {
       const where = targetWhere(type, targetId, personParam);
       const lockCol =

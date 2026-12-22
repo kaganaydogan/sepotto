@@ -15,7 +15,7 @@ export function listHref(list: 'users' | 'listings' | 'orders' | 'reports', from
     users: ['/yonetim/kullanicilar', { durum: 'tumu' }],
     listings: ['/yonetim/ilanlar', { durum: 'tumu' }],
     orders: ['/yonetim/siparisler', {}],
-    reports: ['/yonetim/sikayetler', {}],
+    reports: ['/yonetim/sikayetler', { durum: 'tumu' }],
   } as const
   const [path, defaults] = base[list]
   return `${path}?${new URLSearchParams({ ...defaults, ...extra, bas: from, bit: to })}`

@@ -87,6 +87,24 @@ test('rapordaki satır süzülmüş listeyi açar; tarih süzgeci listeden kald�
   }
 })
 
+test('şikâyet ve sipariş: "Listede aç" açılacak listenin sayısını söyler; şikâyetlerde Tümü sekmesi açılır (karar #96)', async ({
+  page,
+}) => {
+  await page.goto('/yonetim/raporlar?olcu=siparis&bas=2020-01-01&bit=2020-01-10')
+  await expect(chart(page).getByRole('link', { name: 'Listede aç · 0 paket' })).toBeVisible()
+  await page.goto('/yonetim/raporlar?olcu=sikayet&bas=2020-01-01&bit=2020-01-10')
+  await chart(page).getByRole('link', { name: 'Listede aç · 0 vaka' }).click()
+  await expect(page).toHaveURL(/\/yonetim\/sikayetler\?.*durum=tumu/)
+  await expect(page.getByRole('link', { name: /^Tümü/ })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByText('Sonuç bulunamadı')).toBeVisible()
+  await expectNoHorizontalOverflow(page, 'Şikâyetler')
+
+  // Dar telefonda seçili (son) sekme kesik kalmaz
+  await page.setViewportSize({ width: 320, height: 700 })
+  await page.reload()
+  await expect(page.getByRole('link', { name: /^Tümü/ })).toBeInViewport({ ratio: 1 })
+})
+
 test('grafik klavyeyle gezilir, Enter o günün listesini açar', async ({ page, createListing }) => {
   await createListing({ title: `Rapor ilanı ${uniq()}`, to: 'PUBLISHED' })
   const today = await todayOf(page)

@@ -359,6 +359,20 @@ describe('Karar #94 · Rol değiştirme (e2e)', () => {
         }),
       ).rejects.toThrow(/İşlem geçmişi değiştirilemez/);
     }
+    // Hesap silmenin izni yalnız kişi bilgisini (metadata) açar: gerekçe değişmez, kayıt silinmez (karar #96)
+    const anonymize = (sql: string) =>
+      prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT set_config('sepotto.audit_maintenance', 'anonymize', true)`;
+        await tx.$executeRawUnsafe(sql, any.id);
+      });
+    await anonymize('UPDATE "AuditLog" SET metadata = metadata WHERE id = $1::uuid');
+    for (const sql of [
+      'UPDATE "AuditLog" SET metadata = metadata, reason = \'değişti\' WHERE id = $1::uuid',
+      'UPDATE "AuditLog" SET "actorId" = NULL WHERE id = $1::uuid',
+      'DELETE FROM "AuditLog" WHERE id = $1::uuid',
+    ]) {
+      await expect(anonymize(sql)).rejects.toThrow(/İşlem geçmişi değiştirilemez/);
+    }
     expect(await prisma.auditLog.count({ where: { id: any.id } })).toBe(1);
   });
 

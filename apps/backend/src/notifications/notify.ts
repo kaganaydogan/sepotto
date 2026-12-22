@@ -21,11 +21,12 @@ export interface NotifyInput {
 
 /** Okunmamış satır varken yeni olay: sayı artar, satır öne çıkar, kişinin ŞİMDİKİ tercihine uyar (sitede açıldıysa görünür olur) */
 const MERGE = Prisma.sql`DO UPDATE SET "count" = "Notification"."count" + 1, "subject" = EXCLUDED."subject", "createdAt" = EXCLUDED."createdAt",
-  "silent" = EXCLUDED."silent", "emailPending" = "Notification"."emailPending" OR EXCLUDED."emailPending"`;
+  "silent" = EXCLUDED."silent",
+  "emailAttempts" = CASE WHEN "Notification"."emailPending" THEN "Notification"."emailAttempts" ELSE 0 END, "emailPending" = "Notification"."emailPending" OR EXCLUDED."emailPending"`;
 
 /**
  * Satıcıya yeni sipariş e-postasını sipariş işlemi kendisi (ayrıntılı) gönderir; bildirim e-postası ayrıca gitmez. Satır "gitti" diye
- * yazılır: yönetim sipariş geçmişinde satıcıya e-posta gittiğini görür.
+ * yazılır; gönderilemezse sipariş servisi işareti geri alır, `NotificationMailer` kısa bildirim e-postasıyla yeniden dener (karar #96).
  */
 const OWN_MAIL = new Set<NotificationType>(['ORDER_RECEIVED']);
 

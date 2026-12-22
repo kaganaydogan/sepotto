@@ -272,7 +272,7 @@ describe('Karar #89 · Şikâyetler (e2e)', () => {
 
     const after = (await decide('moderator', 'ilan', l.id, seen, 'CLOSE', 'İlan kurallara uygun.').expect(200)).body as ReportCaseDetail;
     expect(after.open).toHaveLength(1); // görülmeyen kaldı
-    expect(after.open[0]!.reporter.id).toBe(userId.alici2);
+    expect(after.open[0]!.reporter?.id).toBe(userId.alici2);
     expect(after.history).toHaveLength(1);
     expect(after.history[0]).toMatchObject({ status: 'CLOSED', resolution: 'İlan kurallara uygun.', resolvedBy: 'Test Kişi moderator' });
 
@@ -337,8 +337,12 @@ describe('Karar #89 · Şikâyetler (e2e)', () => {
 
     // Moderatörün kendi ilanına gelen şikâyete kendisi karar veremez; yönetici verir
     const own = await listing('moderator');
-    await reportListing('alici', own.number).expect(200);
+    await reportListing('alici', own.number, 'FRAUD', 'Dün satın aldığım kişi bu.').expect(200);
     const ownCase = await detail('moderator', 'ilan', own.id);
+    // Şikâyet edilen yetkili, kimin şikâyet ettiğini görmez; başka yetkili görür (karar #96)
+    expect(ownCase.open).toEqual([expect.objectContaining({ reason: 'FRAUD', reporter: null, description: null })]);
+    expect(JSON.stringify(ownCase)).not.toContain(testEmail('alici'));
+    expect((await detail('yonetici', 'ilan', own.id)).open[0]!.reporter?.id).toBe(userId.alici);
     expect(ownCase).toMatchObject({ canDecide: false, actionBlock: 'OWN' });
     await decide('moderator', 'ilan', own.id, ownCase, 'CLOSE')
       .expect(403)
@@ -447,16 +451,23 @@ describe('Karar #89 · Şikâyetler (e2e)', () => {
     expect(mine.map((c) => c.subject.person.id).sort()).toEqual([userId.alici2, userId.moderator].sort());
     for (const c of mine) expect(c.reports).toBe(1);
 
-    // Moderatör ne kendi hakkındakine ne de kendi şikâyet ettiğine karar verebilir (tarafı olduğu konuşma)
-    for (const person of [userId.moderator, userId.alici2]) {
-      const c = await detail('moderator', 'mesaj', conv, person);
-      expect(c.person.id).toBe(person);
-      expect(c.canDecide).toBe(false);
-      expect(c.actionBlock).toBe('OWN');
-      await decide('moderator', 'mesaj', conv, c, 'CLOSE')
-        .expect(403)
-        .expect((r) => expect(r.body.code).toBe('OWN_REPORT'));
-    }
+    // Moderatör kendi şikâyet ettiğine karar veremez (tarafı olduğu konuşma)
+    const own = await detail('moderator', 'mesaj', conv, userId.alici2);
+    expect(own).toMatchObject({ canDecide: false, actionBlock: 'OWN' });
+    expect(own.person.id).toBe(userId.alici2);
+    await decide('moderator', 'mesaj', conv, own, 'CLOSE')
+      .expect(403)
+      .expect((r) => expect(r.body.code).toBe('OWN_REPORT'));
+    // Kendi hakkındaki konuşma vakasını hiç görmez: karşı taraf zaten şikâyet edendir (karar #96)
+    const seen = await cases('moderator', '?type=CONVERSATION');
+    expect(seen.items.filter((c) => c.targetId === conv).map((c) => c.subject.person.id)).toEqual([userId.alici2]);
+    await as('moderator').get(`/api/v1/admin/reports/mesaj/${conv}?kisi=${userId.moderator}`).expect(404);
+    const aboutModerator = await detail('yonetici', 'mesaj', conv, userId.moderator);
+    await decide('moderator', 'mesaj', conv, aboutModerator, 'CLOSE').expect(404);
+    const bell = (await as('moderator').get('/api/v1/admin/inbox').expect(200)).body as StaffInbox;
+    expect(bell.reports.open).toBe((await cases('moderator')).counts.OPEN);
+    const adminBell = (await as('yonetici').get('/api/v1/admin/inbox').expect(200)).body as StaffInbox;
+    expect(adminBell.reports.open).toBe(bell.reports.open + 1);
     // Yönetici yalnız alıcı hakkındaki vakayı kapatır; moderatör hakkındaki açık kalır
     const aboutBuyer = await detail('yonetici', 'mesaj', conv, userId.alici2);
     await decide('yonetici', 'mesaj', conv, aboutBuyer, 'CLOSE').expect(200);

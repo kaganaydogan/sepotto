@@ -13,11 +13,21 @@ import { CaseThumb, PriorityMark, ReasonChip } from './parts'
 import { caseHref, useReportCases } from './queries'
 import { Ago } from '@/features/admin/ui'
 
-const TABS: { slug: string; status: ReportStatus }[] = [
+type TabStatus = ReportStatus | 'ALL'
+const TABS: { slug: string; status: TabStatus }[] = [
   { slug: 'acik', status: 'OPEN' },
   { slug: 'kapatilan', status: 'CLOSED' },
   { slug: 'islem-yapilan', status: 'ACTIONED' },
+  { slug: 'tumu', status: 'ALL' },
 ]
+const tabLabel = (status: TabStatus) => (status === 'ALL' ? 'Tümü' : REPORT_STATUS_LABELS[status])
+const EMPTY_TITLE: Record<TabStatus, string> = {
+  OPEN: 'Açık şikâyet yok',
+  CLOSED: `${REPORT_STATUS_LABELS.CLOSED} şikâyet yok`,
+  ACTIONED: `${REPORT_STATUS_LABELS.ACTIONED} şikâyet yok`,
+  ALL: 'Şikâyet yok',
+}
+const TIME_LABEL: Record<TabStatus, string> = { OPEN: 'İlk şikâyet', CLOSED: 'Karar', ACTIONED: 'Karar', ALL: 'Durum' }
 const TYPES: { slug: string; type: ReportTarget }[] = [
   { slug: 'ilan', type: 'LISTING' },
   { slug: 'degerlendirme', type: 'REVIEW' },
@@ -83,10 +93,10 @@ export function AdminReportsPage() {
             label="Şikâyet durumu"
             tabs={TABS.map((t) => ({
               key: t.slug,
-              label: REPORT_STATUS_LABELS[t.status],
+              label: tabLabel(t.status),
               href: hrefWith({ durum: t === TABS[0] ? null : t.slug }),
               active: t === tab,
-              count: counts?.[t.status],
+              count: counts && (t.status === 'ALL' ? counts.OPEN + counts.CLOSED + counts.ACTIONED : counts[t.status]),
               attention: t.status === 'OPEN',
             }))}
           />
@@ -134,15 +144,12 @@ export function AdminReportsPage() {
                 </Button>
               </EmptyState>
             ) : (
-              <EmptyState
-                icon={FlagIcon}
-                title={tab.status === 'OPEN' ? 'Açık şikâyet yok' : `${REPORT_STATUS_LABELS[tab.status]} şikâyet yok`}
-              />
+              <EmptyState icon={FlagIcon} title={EMPTY_TITLE[tab.status]} />
             )}
           </div>
         ) : (
           <div className={cn('transition-opacity', cases.isPlaceholderData && 'opacity-60')}>
-            <CaseList items={cases.data.items} listSearch={location.search} />
+            <CaseList items={cases.data.items} tab={tab.status} listSearch={location.search} />
             <Pager
               page={page}
               pageSize={cases.data.pageSize}
@@ -195,7 +202,7 @@ function subjectLine(c: ReportCaseItem): string {
   return `İlan · No ${c.subject.listingNumber}`
 }
 
-function CaseList({ items, listSearch }: { items: ReportCaseItem[]; listSearch: string }) {
+function CaseList({ items, tab, listSearch }: { items: ReportCaseItem[]; tab: TabStatus; listSearch: string }) {
   const state: CaseListState = { listSearch }
   const list = useRef<HTMLUListElement>(null)
   useRowKeys(list)
@@ -211,7 +218,7 @@ function CaseList({ items, listSearch }: { items: ReportCaseItem[]; listSearch: 
             <span>Neden</span>
             <span>Şikâyet eden</span>
             <span>Şikâyet edilen</span>
-            <span>{items[0]?.status === 'OPEN' ? 'İlk şikâyet' : 'Karar'}</span>
+            <span>{TIME_LABEL[tab]}</span>
           </div>
           <span className="size-4" />
         </div>
@@ -220,7 +227,7 @@ function CaseList({ items, listSearch }: { items: ReportCaseItem[]; listSearch: 
             const open = c.status === 'OPEN'
             const title = c.type === 'CONVERSATION' ? c.subject.person.name : c.subject.title
             return (
-              <li key={`${c.type}:${c.targetId}:${c.resolvedAt ?? ''}`}>
+              <li key={`${c.type}:${c.targetId}:${c.subject.person.id}:${c.resolvedAt ?? ''}`}>
                 <Link
                   to={caseHref(c.type, c.targetId, c.subject.person.id)}
                   state={state}
@@ -277,10 +284,15 @@ function CaseList({ items, listSearch }: { items: ReportCaseItem[]; listSearch: 
                     <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2 pl-[3.875rem] @5xl:mt-0 @5xl:block @5xl:pl-0">
                       {open ? (
                         <>
-                          <time dateTime={c.firstAt} title={formatDateTime(c.firstAt)} className="text-sm tabular-nums">
+                          {tab === 'ALL' && <span className="text-sm font-medium text-warning-strong">{REPORT_STATUS_LABELS.OPEN}</span>}
+                          <time
+                            dateTime={c.firstAt}
+                            title={formatDateTime(c.firstAt)}
+                            className={tab === 'ALL' ? 'block truncate text-xs text-muted-foreground' : 'text-sm tabular-nums'}
+                          >
                             <Ago iso={c.firstAt} />
                           </time>
-                          {c.reports > 1 && (
+                          {tab !== 'ALL' && c.reports > 1 && (
                             <span className="block text-xs text-muted-foreground">
                               son{' '}
                               <time dateTime={c.lastAt}>

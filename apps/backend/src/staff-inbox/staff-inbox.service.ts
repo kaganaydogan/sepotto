@@ -40,7 +40,7 @@ export class StaffInboxService {
       SELECT count(DISTINCT ("targetType", COALESCE("reviewId", "conversationId", "listingId"), "reportedUserId"))::int AS "open",
         count(DISTINCT ("targetType", COALESCE("reviewId", "conversationId", "listingId"), "reportedUserId"))
           FILTER (WHERE "reportedUserId" <> ${viewer.id}::uuid AND (${seenAt}::timestamp IS NULL OR "createdAt" > ${seenAt}::timestamp))::int AS "new"
-      FROM "Report" WHERE "status" = 'OPEN'`;
+      FROM "Report" WHERE "status" = 'OPEN' AND NOT ("targetType" = 'CONVERSATION' AND "reportedUserId" = ${viewer.id}::uuid)`;
     // Karar #92 · dikkat isteyen paketler (yalnız yönetici). Gecikme Türkiye günüyle: son gün bitince (ertesi gün 00:00 TSİ) başlar.
     const ordersQuery = this.prisma.$queryRaw<{ attention: number; new: number }[]>`
       WITH t AS (
