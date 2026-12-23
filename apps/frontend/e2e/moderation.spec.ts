@@ -191,6 +191,7 @@ test('yayındaki ilan gerekçeyle kaldırılır; gerekçe ve karar veren saklan�
 
   // Moderatör: yayındaki ilanda yalnız "Yayından Kaldır" vardır; sıradakini açma seçeneği yok (kuyrukta değil)
   await page.goto(reviewUrl(l.id))
+  await expect(option(page, 'Yayından Kaldır')).toBeVisible()
   await expect(option(page, 'Onayla')).toHaveCount(0)
   await expect(option(page, 'Reddet')).toHaveCount(0)
   await expect(panel(page).getByRole('checkbox')).toHaveCount(0)

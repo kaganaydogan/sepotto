@@ -244,7 +244,9 @@ test('stok İlanlarım\'dan değişir: yayındaki ilan onaya düşmez; 0 olunca 
   const guestCtx = await browser.newContext({ baseURL, storageState: NO_SESSION })
   const guest = await guestCtx.newPage()
   await guest.goto(`/ilanlar?q=${encodeURIComponent(l.title)}`)
-  await expect(guest.getByRole('heading', { name: l.title })).toHaveCount(0)
+  // Önce sonuç beklenir: sayfa boşken "yok" demek bir şey kanıtlamaz. Sayfa başlığı aranan adı yazar, ilan kartının başlığı 3. düzeydedir
+  await expect(guest.getByText('Aramanıza uygun ilan bulunamadı')).toBeVisible()
+  await expect(guest.getByRole('heading', { name: l.title, level: 3 })).toHaveCount(0)
   await guest.goto(`/ilan/${l.number}`)
   await expect(guest.getByRole('heading', { level: 1 })).toHaveText(l.title)
   await guestCtx.close()
