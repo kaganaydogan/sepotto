@@ -16,11 +16,6 @@ concurrency:
   group: kontrol-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  # Testler bunun `_test` ekli olanını açar ve yalnız ona yazar (apps/backend/test/test-target.ts)
-  DATABASE_URL: postgresql://postgres@localhost:5432/sepotto
-  WEB_URL: http://localhost:5173
-
 jobs:
   kod:
     name: Kod (tip, lint, birim testleri, derleme)
@@ -52,6 +47,11 @@ jobs:
     name: Sunucu testleri
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    # `.env` burada yok. Testler DATABASE_URL'in `_test` ekli olanını sıfırdan açar ve yalnız ona yazar (apps/backend/test/test-target.ts):
+    # bütün migration'ların boş veritabanında çalıştığı da böylece denenir (karar #103).
+    env: &ortam
+      DATABASE_URL: postgresql://postgres@localhost:5432/sepotto
+      WEB_URL: http://localhost:5173
     services: &postgres
       postgres:
         image: postgres:18
@@ -70,6 +70,7 @@ jobs:
     name: Arayüz testleri
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    env: *ortam
     services: *postgres
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
