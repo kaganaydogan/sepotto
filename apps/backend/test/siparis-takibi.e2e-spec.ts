@@ -15,10 +15,13 @@
  *   8. Aynı pakete aynı anda alıcı iptali ve satıcı kargosu: yalnız biri olur, stok bir kez döner.
  *   9. Süre kullanıcı işleminde de geçerli: tarama gelmeden süresi dolan iade reddedilemez (kendiliğinden onaylanır,
  *      stok bir kez döner); kargodan 14 gün sonra basılan "Teslim aldım" teslim anını ileri taşımaz.
+ *  10. Hiç siparişi olmayan üye ile seçili dönemde siparişi olmayan üye ayırt edilir (`hasOrders`).
+ *  11. Kapanan ilanın fotoğrafı (karar #101): alıcı yalnız kendi siparişindeki kapağın küçük boyunu görür.
  */
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
+import sharp from 'sharp';
 import { randomUUID } from 'node:crypto';
 import { LEGAL_VERSION, type MyOrdersPage, type MySalesPage, type OrderDetail } from '@sepotto/shared';
 import { loadEnv } from '../src/env.js';
@@ -28,6 +31,7 @@ import { PrismaService } from '../src/prisma/prisma.service.js';
 import { hashPassword } from '../src/auth/password.js';
 import { SESSION_COOKIE } from '../src/auth/session.js';
 import { Mailer, type Mail } from '../src/mail/mailer-base.js';
+import { PhotoStorage } from '../src/listings/photo-storage.js';
 import { OrderSweeper } from '../src/orders/order-sweeper.service.js';
 import type { Prisma } from '../src/generated/prisma/client.js';
 
@@ -413,5 +417,59 @@ describe('Karar #86 · Siparişlerim ve Satışlarım (e2e)', () => {
     expect(p2).toMatchObject({ status: 'DELIVERED', deliveredAt: new Date(shippedAt.getTime() + 14 * DAY).toISOString() });
     // (kargo anı testte geriye alındı: olay sırasına değil olayın kendisine bakılır)
     expect(p2.events.find((e) => e.status === 'DELIVERED')).toMatchObject({ actor: 'SYSTEM' });
+  });
+
+  it('10. hiç siparişi olmayan üye ile seçili dönemde siparişi olmayan üye ayırt edilir', async () => {
+    const page = async (who: string, query = '') => (await as(who).get(`/api/v1/my/orders${query}`).expect(200)).body as MyOrdersPage;
+    expect(await page('baska')).toMatchObject({ total: 0, hasOrders: false });
+
+    const l = await listing();
+    await order([{ number: l.number }]);
+    expect((await page('alici')).hasOrders).toBe(true);
+    // Bütün siparişleri bir yıl öncesine alınır: son 3 ayda yok, ama üyenin siparişi var
+    const orders = await prisma.order.findMany({ where: { buyerId: userId.alici }, select: { id: true, createdAt: true } });
+    await prisma.order.updateMany({ where: { buyerId: userId.alici }, data: { createdAt: new Date(Date.now() - 365 * DAY) } });
+    try {
+      const recent = await page('alici');
+      expect(recent).toMatchObject({ total: 0, hasOrders: true });
+      expect(recent.counts.tumu).toBe(0);
+      expect((await page('alici', '?donem=tumu')).total).toBe(orders.length);
+    } finally {
+      await prisma.$transaction(orders.map((o) => prisma.order.update({ where: { id: o.id }, data: { createdAt: o.createdAt } })));
+    }
+  });
+
+  it('11. ilan kapanınca alıcı kendi siparişindeki fotoğrafı görür; başka kimse ve başka fotoğraf açılmaz', async () => {
+    const l = await listing();
+    const image = await sharp({ create: { width: 40, height: 30, channels: 3, background: '#3b8686' } }).webp().toBuffer();
+    const files: string[] = [];
+    const storage = app.get(PhotoStorage);
+    for (const isCover of [true, false]) {
+      const id = randomUUID();
+      const keys = { lg: storage.key(l.id, id, 'lg'), sm: storage.key(l.id, id, 'sm') };
+      await storage.savePhoto(keys, { lg: image, sm: image, width: 40, height: 30 });
+      files.push(keys.lg, keys.sm);
+      await prisma.listingPhoto.create({
+        data: { id, listingId: l.id, storageKey: keys.lg, thumbKey: keys.sm, width: 40, height: 30, sortOrder: isCover ? 0 : 1, isCover },
+      });
+    }
+    try {
+      const [cover, second] = await prisma.listingPhoto.findMany({ where: { listingId: l.id }, orderBy: { sortOrder: 'asc' }, select: { id: true } });
+      const url = (id: string, size: 'sm' | 'lg') => `/api/v1/listing-photos/${id}/${size}`;
+      const o = await order([{ number: l.number }]);
+      expect((await detail(o.number)).packages[0].items[0].coverThumbUrl).toBe(url(cover.id, 'sm'));
+      await request(app.getHttpServer()).get(url(cover.id, 'sm')).expect(200);
+
+      for (const status of ['INACTIVE', 'REMOVED', 'DELETED'] as const) {
+        await prisma.listing.update({ where: { id: l.id }, data: { status } });
+        await as('alici').get(url(cover.id, 'sm')).expect(200);
+        await as('alici').get(url(cover.id, 'lg')).expect(404); // sipariş ekranları yalnız küçük boyu gösterir
+        await as('alici').get(url(second.id, 'sm')).expect(404); // siparişe yazılmayan fotoğraf
+        await as('baska').get(url(cover.id, 'sm')).expect(404);
+        await request(app.getHttpServer()).get(url(cover.id, 'sm')).expect(404);
+      }
+    } finally {
+      await storage.remove(files);
+    }
   });
 });

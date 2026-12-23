@@ -1,13 +1,14 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { test as base, expect, request, type APIRequestContext, type APIResponse } from '@playwright/test'
+import { test as base, expect, request, type APIRequestContext, type APIResponse, type Page } from '@playwright/test'
 import type { MyListing } from '@sepotto/shared'
-import { photoFile, runData, sessionFile, type CategoryKey, type Who } from './run-data.ts'
+import { NO_SESSION, photoFile, runData, sessionFile, type CategoryKey, type Who } from './run-data.ts'
 
 /**
  * Testlerin ortak parçaları:
  *  - `api(who)`: o rolün oturumuyla API istemcisi (deneme verisini arayüze girmeden, gerçek uçlardan kurmak için)
  *  - `createListing(...)`: ilanı istenen duruma getirir (taslak → foto → onaya gönder → moderatör kararı)
+ *  - `openPage(who?)`: aynı testte ikinci bir kişi, kendi tarayıcısıyla (rol verilmezse oturumsuz)
  *  - Her testte otomatik: API'den 5xx veya 429 dönerse test başarısız olur (arayüz hatayı yutsa bile görülsün)
  */
 
@@ -51,6 +52,11 @@ interface Fixtures {
   }) => Promise<CreatedListing>
   /** İlanın sunucudaki hâli (sahibinin gözünden): ekranda görünenin gerçekten kaydedildiğini doğrulamak için */
   myListing: (id: string, who?: Who) => Promise<MyListing>
+  /**
+   * Ayrı bir kişinin tarayıcısı: kendi çerezleriyle yeni sayfa, testin oturumunu devralmaz. `who` verilmezse oturumsuz (misafir ya da
+   * formdan kayıt olacak kişi). Bekçi bu sayfada da çalışır; test bitince kapanır.
+   */
+  openPage: (who?: Who) => Promise<Page>
   /**
    * Testin `page.route` ile BİLEREK ürettiği 5xx yanıtların API yolları (ör. `['/api/v1/listings']`): bekçi bunları hata
    * saymaz. Yalnız sahte yanıtla hata ekranını deneyen testte `test.use({ expectedApiErrors: [...] })`.
@@ -136,23 +142,24 @@ export const test = base.extend<Fixtures>({
     })
   },
 
+  openPage: async ({ browser, baseURL, expectedApiErrors }, provide) => {
+    const opened: { page: Page; problems: string[] }[] = []
+    await provide(async (who) => {
+      const context = await browser.newContext({ baseURL, storageState: who ? sessionFile(who) : NO_SESSION })
+      const page = await context.newPage()
+      opened.push({ page, problems: await watchApi(page, expectedApiErrors) })
+      return page
+    })
+    for (const { page } of opened) await page.context().close()
+    expect(opened.flatMap((o) => o.problems), API_PROBLEM).toEqual([])
+  },
+
   expectedApiErrors: [[], { option: true }],
   apiErrorGuard: [
     async ({ page, expectedApiErrors }, provide) => {
-      // Veritabanındaki deneme ilanlarının fotoğrafları istenmez: kaç deneme ilanı olursa olsun tur, fotoğraf istek
-      // sınırına (karar #51) takılmasın. `page.route` değil CDP: tarayıcının önbelleği açık kalır.
-      const cdp = await page.context().newCDPSession(page)
-      await cdp.send('Network.enable')
-      await cdp.send('Network.setBlockedURLs', { urls: runData().otherPhotos.map((id) => `*/listing-photos/${id}/*`) })
-      const problems: string[] = []
-      page.on('response', (res) => {
-        const expected = expectedApiErrors.includes(new URL(res.url()).pathname)
-        if (res.url().includes('/api/') && !expected && (res.status() >= 500 || res.status() === 429)) {
-          problems.push(`${res.status()} ${res.request().method()} ${new URL(res.url()).pathname}`)
-        }
-      })
+      const problems = await watchApi(page, expectedApiErrors)
       await provide()
-      expect(problems, 'Test sırasında sunucu hatası veya istek sınırı yanıtı geldi').toEqual([])
+      expect(problems, API_PROBLEM).toEqual([])
     },
     { auto: true },
   ],
@@ -164,4 +171,23 @@ export { expect }
 async function ok(res: APIResponse, what: string): Promise<Record<string, unknown>> {
   if (!res.ok()) throw new Error(`Test verisi kurulamadı (${what}): ${res.status()} ${await res.text()}`)
   return res.status() === 204 ? {} : ((await res.json()) as Record<string, unknown>)
+}
+
+const API_PROBLEM = 'Test sırasında sunucu hatası veya istek sınırı yanıtı geldi'
+
+/** Sayfanın API yanıtlarını izler: 5xx ve 429 dönen dizide birikir (test sonunda boş olmalı) */
+async function watchApi(page: Page, expected: string[]): Promise<string[]> {
+  // Veritabanındaki deneme ilanlarının fotoğrafları istenmez: kaç deneme ilanı olursa olsun tur, fotoğraf istek
+  // sınırına (karar #51) takılmasın. `page.route` değil CDP: tarayıcının önbelleği açık kalır.
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Network.enable')
+  await cdp.send('Network.setBlockedURLs', { urls: runData().otherPhotos.map((id) => `*/listing-photos/${id}/*`) })
+  const problems: string[] = []
+  page.on('response', (res) => {
+    const { pathname } = new URL(res.url())
+    if (res.url().includes('/api/') && !expected.includes(pathname) && (res.status() >= 500 || res.status() === 429)) {
+      problems.push(`${res.status()} ${res.request().method()} ${pathname}`)
+    }
+  })
+  return problems
 }

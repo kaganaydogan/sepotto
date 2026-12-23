@@ -56,7 +56,7 @@ export function MyOrdersPage() {
     )
 
   const data = list.data
-  const nothingAtAll = data && data.counts.tumu === 0 && period === 'tumu' && !q
+  const nothingAtAll = data && !data.hasOrders
   const sub =
     data && data.counts.tumu > 0 ? (
       <>

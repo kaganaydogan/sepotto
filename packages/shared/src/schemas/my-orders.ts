@@ -293,6 +293,8 @@ export interface MyOrderListItem {
 export interface MyOrdersPage extends Paginated<MyOrderListItem> {
   /** Dönem ve aramaya uyan sipariş sayısı, sekme sekme */
   counts: Record<MyOrderTab, number>;
+  /** Dönemden bağımsız: üyenin hiç siparişi var mı (yoksa süzgeçler yerine boş ekran gösterilir) */
+  hasOrders: boolean;
 }
 
 export interface SaleListItem extends PackageCoreView {

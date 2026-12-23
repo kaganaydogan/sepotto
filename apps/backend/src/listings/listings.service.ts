@@ -369,6 +369,7 @@ export class ListingsService {
     const photo = await this.prisma.listingPhoto.findUnique({
       where: { id: photoId },
       select: {
+        listingId: true,
         storageKey: true,
         thumbKey: true,
         listing: { select: { ownerId: true, ...PUBLIC_VISIBILITY_SELECT } },
@@ -380,8 +381,22 @@ export class ListingsService {
       !!l &&
       l.status !== 'DELETED' &&
       (l.ownerId === viewer?.id || (!!viewer && isStaff(viewer.role) && l.status !== 'DRAFT') || isPubliclyVisible(l));
-    if (!photo || !allowed) throw new ApiException(404, 'PHOTO_NOT_FOUND', 'Fotoğraf bulunamadı');
+    if (!photo || (!allowed && !(size === 'sm' && viewer && (await this.boughtWithCover(viewer.id, photo.listingId, photoId))))) {
+      throw new ApiException(404, 'PHOTO_NOT_FOUND', 'Fotoğraf bulunamadı');
+    }
     return this.storage.absolute(size === 'lg' ? photo.storageKey : photo.thumbKey);
+  }
+
+  /**
+   * Alıcı, ilan sonradan kapansa da kendi siparişindeki ürünün fotoğrafını görür (karar #101): yalnız sipariş anındaki kapak, yalnız
+   * sipariş ekranlarının kullandığı küçük boy. İlanın öteki fotoğrafları ona da kapanır.
+   */
+  private async boughtWithCover(buyerId: string, listingId: string, photoId: string): Promise<boolean> {
+    const item = await this.prisma.orderItem.findFirst({
+      where: { listingId, coverPhotoId: photoId, package: { order: { buyerId } } },
+      select: { id: true },
+    });
+    return item !== null;
   }
 
   // ───────────────────────── Yardımcılar ─────────────────────────

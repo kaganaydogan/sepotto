@@ -22,7 +22,8 @@ export const PHOTO_THROTTLE = { ttl: 60_000, limit: 600 };
 
 /**
  * İlan fotoğrafları. Dosyalar doğrudan (statik klasör olarak) sunulmaz: her istekte erişim izni denetlenir
- * (karar #40). Yayındaki ilanın fotoğrafı herkese açıktır (karar #63); ötekiler yalnız sahibine ve yetkiliye.
+ * (karar #40). Yayındaki ilanın fotoğrafı herkese açıktır (karar #63); ötekiler yalnız sahibine ve yetkiliye, satılan ürünün
+ * kapağı bir de onu satın alana (karar #101).
  *
  * Önbellek (karar #53): `private, no-cache` + ETag. Tarayıcı fotoğrafı saklar ama her gösterimden önce sunucuya
  * sorar; izin hâlâ varsa sunucu dosyayı yeniden göndermeden 304 döner (birkaç yüz bayt). İzin kalktıysa (ilan

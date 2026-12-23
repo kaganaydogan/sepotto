@@ -165,6 +165,7 @@ export class MyOrdersService {
       page: query.page,
       pageSize: MY_ORDERS_PAGE_SIZE,
       counts,
+      hasOrders: counts.tumu > 0 || (await this.prisma.order.findFirst({ where: { buyerId: user.id }, select: { id: true } })) !== null,
     };
   }
 

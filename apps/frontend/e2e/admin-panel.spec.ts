@@ -142,6 +142,33 @@ test.describe('yönetici', () => {
     await expect(page).toHaveURL('/yonetim/kullanicilar?durum=askida')
   })
 
+  test('ilan onaylanınca Genel bakış yenilenince bekleyen bir azalır, yayındaki bir artar', async ({ page, createListing }) => {
+    const l = await createListing({ title: `Onay sayısı ${uniq()}`, to: 'PENDING_REVIEW' })
+    /** Genel bakış › İlanlar'daki "Yayında" sayısı (satır, süzülmüş listeye giden bağlantıdır) */
+    const publishedCount = async () => {
+      const text = await page.getByRole('main').locator('a[href="/yonetim/ilanlar?durum=yayinda"] .tabular-nums').last().innerText()
+      return Number(text.replaceAll('.', ''))
+    }
+    await page.goto('/yonetim')
+    const before = { pending: (await inbox(page)).listings.pending, published: await publishedCount() }
+
+    await page.goto(`/yonetim/ilanlar/${l.id}`)
+    const decision = page.getByRole('form', { name: 'Karar' })
+    await decision.getByRole('radio', { name: /^Onayla/ }).check()
+    await decision.getByRole('checkbox', { name: 'Karardan sonra sıradaki ilanı aç' }).uncheck()
+    await decision.getByRole('button', { name: /^Onayla( ve sıradakine geç)?$/ }).click()
+    await expect(page.getByText('İlan onaylandı ve yayına alındı.')).toBeVisible()
+
+    await page.goto('/yonetim')
+    await expect.poll(publishedCount).toBe(before.published + 1)
+    expect((await inbox(page)).listings.pending).toBe(before.pending - 1)
+    // Başlıkta sayı 0 iken yazılmaz
+    const left = before.pending - 1
+    await expect(page.getByRole('region', { name: 'Onay bekleyen ilanlar' }).getByRole('heading', { level: 2 })).toHaveText(
+      `Onay bekleyen ilanlar${left > 0 ? left : ''}`,
+    )
+  })
+
   test('yan menü: ☰ ile daralır (içerik genişler), üzerine gelince içeriğin üstüne açılır; tercih hatırlanır', async ({ page }) => {
     await page.setViewportSize({ width: 1366, height: 768 })
     await page.goto('/yonetim')

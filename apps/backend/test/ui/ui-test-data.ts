@@ -255,9 +255,9 @@ async function setup(dir: string, ownerPid: number) {
     },
     favorer: { email: email('favori'), firstName: 'Deniz', lastName: 'Akın' },
   };
-  // Kayıt testleri bu adresleri formdan açar (auth.spec.ts: kayıt + "şifreler uyuşmuyor"); temizlik onları da tam adresle bulur
+  // Kayıt testleri bu adresleri formdan açar (auth.spec.ts: kayıt + "şifreler uyuşmuyor"; ana-senaryo.spec.ts: satıcı ve alıcı); temizlik onları da tam adresle bulur
   const registerEmail = email('kayit');
-  const formEmails = [registerEmail, email('uyusmaz'), email('eski-surum')];
+  const formEmails = [registerEmail, email('uyusmaz'), email('eski-surum'), email('ana-satici'), email('ana-alici')];
 
   const manifest: Manifest = {
     runId,
