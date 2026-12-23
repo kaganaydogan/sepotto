@@ -93,8 +93,8 @@ sitede yoktur). Bu hesaplar ve şifre yalnız yerel denemeler içindir, canlıda
 | `pnpm db:reset` | Veritabanını siler, yeniden kurar ve seed çalıştırır |
 | `pnpm db:studio` | Tabloları tarayıcıda gösterir |
 
-GitHub'a her gönderimde tip, lint, birim, sunucu ve arayüz testleri, derleme ve paket açığı taraması kendiliğinden çalışır
-(`.github/workflows/kontrol.yml`; sonuç deponun Actions sekmesinde).
+GitHub'a her gönderimde tip, lint, birim ve sunucu testleri, derleme ve paket açığı taraması kendiliğinden çalışır; arayüz testleri
+`main`'e girerken dört makineye bölünerek koşar (`.github/workflows/kontrol.yml`; sonuç deponun Actions sekmesinde).
 
 ## Mimari
 

@@ -1,4 +1,5 @@
 # Otomatik kontrol (karar #102): GitHub'a her gönderimde çalışır, bir şey bozulursa commit'in yanında kırmızı görünür.
+# Hızlı işler (kod, paketler, sunucu) her gönderimde; uzun süren arayüz testleri yalnız main'e girerken ya da elle başlatılınca.
 # Yetki yalnız okuma; gizli değer (secret) kullanılmaz: veritabanı yalnız bu iş için açılan, parolasız ve geçici bir PostgreSQL'dir.
 # Eylemler sürüm etiketiyle değil tam commit kimliğiyle sabitlenir (etiket sonradan başka koda çevrilebilir).
 # Makinenin saati UTC'dir (bilerek değiştirilmedi): Türkiye saatine bağlı gizli bir hata burada ortaya çıkar.
@@ -69,9 +70,16 @@ jobs:
       - run: pnpm test:e2e
 
   arayuz:
-    name: Arayüz testleri
+    name: Arayüz testleri (${{ matrix.parca }}/4)
+    # Dalda çalışırken beklenmez: ilgili testler geliştirici makinesinde koşar, tamamı burada main'de bir kez
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 30
+    # Testler tek makinede sırayla koşar (workers: 1); dört makineye bölününce süre kısalır, her birinin veritabanı ayrıdır
+    strategy:
+      fail-fast: false # bir parça kırılınca ötekiler yarıda kalmaz: bütün kırıklar tek turda görünür
+      matrix:
+        parca: [1, 2, 3, 4]
     env: *ortam
     services: *postgres
     steps:
@@ -80,12 +88,13 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/kurulum
       - run: google-chrome --version # makinede kurulu gelir; ayrıca tarayıcı indirilmez
-      - run: pnpm test:ui
+      - run: pnpm --filter @sepotto/shared build
+      - run: pnpm --filter @sepotto/frontend exec playwright test --shard=${{ matrix.parca }}/4
       # Yalnız kırılınca: ekran görüntüsü ve adım kaydı (içinde yalnız o turun deneme hesapları var, tur sonunda silinirler)
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: arayuz-raporu
+          name: arayuz-raporu-${{ matrix.parca }}
           path: apps/frontend/playwright-report/
           retention-days: 5
           if-no-files-found: ignore
