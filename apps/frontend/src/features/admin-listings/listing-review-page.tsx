@@ -1,28 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router'
-import {
-  ArrowRightIcon,
-  CheckIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  CircleCheckIcon,
-  FileSearchIcon,
-  HistoryIcon,
-  ImageIcon,
-  InfoIcon,
-  ListIcon,
-  ShieldAlertIcon,
-  TriangleAlertIcon,
-  UserIcon,
-  XIcon,
-  type LucideIcon,
-} from 'lucide-react'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
+import { CheckIcon, ExternalLinkIcon, ImageIcon, LockIcon, TriangleAlertIcon, XIcon, type LucideIcon } from 'lucide-react'
 import {
   ITEM_CONDITION_LABELS,
   LISTING_STATUS_LABELS,
-  USER_STATUS_LABELS,
-  cityByName,
   WARRANTY_LABELS,
+  cityByName,
   findContactInfo,
   formatPrice,
   formatShipping,
@@ -30,26 +13,26 @@ import {
   type AdminListingDetail,
   type AttributeValue,
   type ListingHistoryEntry,
-  type ModerationAction,
-  can,
 } from '@sepotto/shared'
-import { ApiRequestError } from '@/lib/api'
-import { useMe } from '@/features/auth/use-me'
 import { PhotoViewer } from '@/components/listing-gallery'
-import { Button } from '@/components/ui/button'
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
-import { cn } from '@/lib/utils'
-import { Breadcrumb, EmptyState, LoadError } from '@/features/admin/page-parts'
-import { formatDate, formatDateTime } from '@/features/admin-users/format'
-import { DecisionPanel } from './decision-panel'
-import { DECISION_META } from './decision-meta'
-import { WaitBadge } from './parts'
-import { fetchNextPending, useAdminListing, useListingSitePreview } from './queries'
-import { Ago, Card as AdminCard, CondTag, Pill, SiteFrame, SiteLink, type Tone } from '@/features/admin/ui'
+import { useCan } from '@/features/admin/can'
+import { useAutoNext } from '@/features/admin/decide'
+import { DeskButton } from '@/features/admin/desk'
+import { Band, DetailState, DoneBar, FactGrid, PersonPanel, QueuePane, QueueStep, type Fact } from '@/features/admin/desk-detail'
+import { DeskTabs } from '@/features/admin/desk-list'
+import { Breadcrumb, LoadError } from '@/features/admin/page-parts'
+import { SiteFrame } from '@/features/admin/ui'
+import { formatDateTime } from '@/features/admin-users/format'
 import { ListingSitePreview } from '@/features/listing-detail/listing-detail-page'
-import type { ListingListState } from './listings-page'
+import { listingHref } from '@/features/search/search-params'
+import { DecisionPanel } from './decision-panel'
+import { ListingStatusPill, ListingThumb, WAIT_CLASS, type ListingListState } from './listings-page'
+import { fetchNextPending, useAdminListing, useListingSitePreview, usePendingQueue } from './queries'
+import { waitInfo } from './wait'
 
-/** İlan İnceleme: fotoğraflar, metin, kategori, sahip, durum geçmişi ve karar. */
+const reviewHref = (id: string) => `/yonetim/ilanlar/${id}`
+
+/** Karar #75, #105 · İlan inceleme: solda kuyruk, ortada ilan, sağda karar ve satıcı */
 export function AdminListingReviewPage() {
   const { id = '' } = useParams()
   const listSearch = (useLocation().state as ListingListState | null)?.listSearch
@@ -57,73 +40,46 @@ export function AdminListingReviewPage() {
   const safeSearch = typeof listSearch === 'string' && listSearch.startsWith('?') ? listSearch : ''
   const listHref = `/yonetim/ilanlar${safeSearch}`
   const listing = useAdminListing(id)
-
-  const crumbs = [
-    { label: 'Yönetim', to: '/yonetim' },
-    { label: 'İlanlar', to: listHref },
-    { label: listing.data ? `İlan no ${listing.data.number}` : 'İlan' },
-  ]
-
-  const queue = listing.data?.queue
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Breadcrumb items={crumbs} />
-        {queue && <QueueNav queue={queue} state={{ listSearch: safeSearch }} />}
-      </div>
-      {listing.isPending ? (
-        <DetailSkeleton />
-      ) : listing.isError ? (
-        <div className="admin-box">
-          {isMissing(listing.error) ? (
-            <EmptyState icon={FileSearchIcon} title="İlan bulunamadı">
-              <Button asChild variant="outline" size="sm">
-                <Link to={listHref}>İlan listesine dön</Link>
-              </Button>
-            </EmptyState>
-          ) : (
-            <LoadError message={listing.error.message} onRetry={() => void listing.refetch()} />
-          )}
-        </div>
-      ) : (
-        // Başka bir ilana geçince sayfanın iç durumu (açık pencere, seçili fotoğraf) sıfırlansın
+    <>
+      <Breadcrumb
+        items={[
+          { label: 'Yönetim', to: '/yonetim' },
+          { label: 'İlanlar', to: listHref },
+          { label: listing.data ? `No ${listing.data.number}` : 'İlan' },
+        ]}
+      />
+      {listing.data ? (
+        // Başka bir ilana geçince sayfanın iç durumu (seçili fotoğraf, yazılan gerekçe) sıfırlansın
         <Review key={listing.data.id} listing={listing.data} listHref={listHref} listSearch={safeSearch} />
+      ) : (
+        <DetailState
+          error={listing.error}
+          retry={() => void listing.refetch()}
+          missing="İlan bulunamadı"
+          backHref={listHref}
+          backLabel="İlan listesine dön"
+        />
       )}
-    </div>
+    </>
   )
 }
 
-/**
- * İnceleme düzeni (kurumsal görünüm, karar #75). Geniş ekranda solda başlık, bütün fotoğraflar (ızgara),
- * otomatik denetim, ilan bilgileri ve durum geçmişi; sağda kayarken yerinde kalan karar paneli, satıcı ve kurallar.
- * Telefonda sıra aynı; karar alttaki çubuktan açılan panelde ("Karar ver"), "Atla" kuyrukta sonrakine geçer.
- */
+type View = 'site' | 'gecmis'
+
 function Review({ listing, listHref, listSearch }: { listing: AdminListingDetail; listHref: string; listSearch: string }) {
-  const { data: me } = useMe()
+  const may = useCan()
   const navigate = useNavigate()
+  const [params] = useSearchParams()
   const navState: ListingListState = { listSearch }
-  // Karardan sonra sıradakini aç (varsayılan açık: kuyruk hızlı ilerlesin). Sekme içinde, sayfalar arasında korunur.
-  const [autoNext, setAutoNext] = useState(() => readAutoNext())
-  const [sheetOpen, setSheetOpen] = useState(false)
+  const [autoNext, setAutoNext] = useAutoNext('yonetim-ilan-sonraki')
   /**
    * Karardan sonra (sıradakine geçilmediyse) kuyruğa bakışın sonucu: `id` bulundu, `null` kuyruk boş; `error` bakılamadı (karar yine
-   * kaydedildi); `checking` bakılıyor. Bakılmadıysa undefined. "Kuyruk boş" ile "bakılamadı" karıştırılmaz: moderatör işi bitti sanmasın.
+   * kaydedildi); `checking` bakılıyor. "Kuyruk boş" ile "bakılamadı" karıştırılmaz: yetkili işi bitti sanmasın.
    */
   const [next, setNext] = useState<{ id: string | null } | 'error' | 'checking' | undefined>(undefined)
 
-  const changeAutoNext = (v: boolean) => {
-    setAutoNext(v)
-    try {
-      sessionStorage.setItem(AUTO_NEXT_KEY, v ? '1' : '0')
-    } catch {
-      // Tarayıcı depolamayı kapatmışsa tercih yalnız bu sayfada kalır
-    }
-  }
-
-  // Karar onay kuyruğundaki ilana verildiyse sıradakine geçilir (yayındaki ilanı kaldırmak kuyruk işi değildir: kalınır)
-  const fromQueue = listing.status === 'PENDING_REVIEW'
-  // Yanıt geldiğinde moderatör hâlâ bu ilanda mı? Bu arada başka yere geçtiyse (Listeye dön, yan menü, başka ilan) geç gelen
-  // yanıt onu geri çekmez
+  // Yanıt geldiğinde hâlâ bu ilanda mı? Bu arada başka yere geçildiyse geç gelen yanıt geri çekmez
   const shownId = useRef(listing.id)
   useEffect(() => {
     shownId.current = listing.id
@@ -139,455 +95,228 @@ function Review({ listing, listHref, listSearch }: { listing: AdminListingDetail
     fetchNextPending(from).then(
       (id) => {
         if (shownId.current !== from) return
-        if (autoNext && id) navigate(`/yonetim/ilanlar/${id}`, { state: navState })
+        if (autoNext && id) navigate(reviewHref(id), { state: navState })
         else setNext({ id })
       },
       () => shownId.current === from && setNext('error'),
     )
   }
-  const onDecided = (_action: ModerationAction) => {
-    setSheetOpen(false)
-    if (fromQueue) findNext()
-  }
 
-  const categoryPath = listing.category ? [listing.category.parentName, listing.category.name].filter(Boolean).join(' › ') : 'Kategori yok'
   const pending = listing.status === 'PENDING_REVIEW'
-  const product = [listing.brand, listing.city].filter(Boolean)
-  const canDecide = listing.allowedActions.length > 0
+  const { queue } = listing
+  const picked = params.get('gorunum')
+  const view: View | null = picked === 'site' || picked === 'gecmis' ? picked : null
+  const body = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    body.current?.scrollTo({ top: 0 })
+  }, [view])
 
-  const panel = (shortcuts: boolean) => (
-    <DecisionPanel listing={listing} autoNext={autoNext} onAutoNextChange={changeAutoNext} onDecided={onDecided} shortcuts={shortcuts} />
+  const context = (
+    <>
+      <LastDecision listing={listing} />
+      <PersonPanel
+        title="Satıcı"
+        person={listing.owner}
+        href={may('user.view') ? `/yonetim/kullanicilar/${listing.owner.id}` : undefined}
+        stats={[
+          { label: 'Yayında', value: listing.owner.listingCounts.PUBLISHED },
+          { label: 'Bekleyen', value: listing.owner.listingCounts.PENDING_REVIEW },
+          { label: 'Ret', value: listing.owner.listingCounts.REJECTED, bad: true },
+          { label: 'Kaldırılan', value: listing.owner.listingCounts.REMOVED, bad: true },
+        ]}
+        links={[
+          { label: 'Tüm ilanları', to: `/yonetim/ilanlar?durum=tumu&sahip=${listing.owner.id}` },
+          { label: 'Satıcı sayfası', to: `/satici/${listing.owner.handle}`, site: true },
+        ]}
+      />
+      {pending && (
+        <Band title="Yasaklı ilanlar">
+          <ul className="dk-rules">
+            {['İlaç ve tıbbi malzeme', 'Silah', 'Kişisel ya da gizli bilgi', 'Başkasına ait ürün'].map((r) => (
+              <li key={r}>{r}</li>
+            ))}
+          </ul>
+        </Band>
+      )}
+    </>
   )
+  const facts = [listing.condition && ITEM_CONDITION_LABELS[listing.condition].toLocaleLowerCase('tr'), listing.city].filter(Boolean)
+  const wait = pending ? waitInfo(listing.updatedAt) : null
 
   return (
-    <>
-      {next === 'error' ? (
-        // Karar kaydedildi ama sıradaki ilana bakılamadı: "kuyruk boş" DENMEZ; yeniden deneme yalnız kuyruğa bakar
-        <div
-          role="status"
-          className="flex flex-col gap-3 rounded-md border border-warning/25 bg-warning-soft px-4 py-3 sm:flex-row sm:items-center"
-        >
-          <p className="flex flex-1 items-center gap-2 text-sm font-medium text-warning-strong">
-            <TriangleAlertIcon className="size-4.5 shrink-0 text-warning" aria-hidden />
-            Karar kaydedildi; sıradaki ilan kontrol edilemedi.
-          </p>
-          <div className="flex gap-2">
-            <Button size="sm" onClick={findNext}>
-              Yeniden dene
-            </Button>
-            <Button asChild size="sm" variant="outline">
-              <Link to={listHref}>Listeye dön</Link>
-            </Button>
-          </div>
-        </div>
-      ) : (
-        next !== undefined && (
-          <div
-            role="status"
-            aria-busy={next === 'checking' || undefined}
-            className="flex flex-col gap-3 rounded-md border border-success/25 bg-success-soft px-4 py-3 sm:flex-row sm:items-center"
-          >
-            <p className="flex flex-1 items-center gap-2 text-sm font-medium text-success-strong">
-              <CircleCheckIcon className="size-4.5 shrink-0 text-success" aria-hidden />
-              Karar kaydedildi.{' '}
-              {next === 'checking'
-                ? 'Sıradaki ilana bakılıyor…'
-                : next.id
-                  ? 'Kuyrukta sırada bekleyen ilan var.'
-                  : 'Kuyrukta bekleyen başka ilan yok.'}
-            </p>
-            {next !== 'checking' &&
-              (next.id ? (
-                <Button asChild size="sm">
-                  <Link to={`/yonetim/ilanlar/${next.id}`} state={navState}>
-                    Sıradaki ilanı incele <ArrowRightIcon aria-hidden />
-                  </Link>
-                </Button>
-              ) : (
-                <Button asChild size="sm" variant="outline">
-                  <Link to={listHref}>Listeye dön</Link>
-                </Button>
-              ))}
-          </div>
-        )
-      )}
-
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_21rem] xl:grid-cols-[minmax(0,1fr)_23rem]">
-        <div className="min-w-0 space-y-5">
-          {/* Başlık: durum, bekleme, ad, fiyat ve ürün bilgisi */}
-          <header className="space-y-1.5">
-            <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <StatusText status={listing.status} />
-              {pending && <WaitBadge since={listing.updatedAt} />}
-            </p>
-            <h1 className="text-[1.75rem] leading-[1.1] font-bold tracking-[-0.035em] break-words text-brand-deep dark:text-foreground">
-              <Highlighted text={listing.title} />
+    <div className={queue ? 'dk dk-three' : 'dk dk-main-side'} data-detail>
+      {queue && <Queue id={listing.id} state={navState} />}
+      <section className="dk-main" aria-label="İlan">
+        <header className="dk-head">
+          <div>
+            <h1>
+              <Highlighted text={listing.title || 'Başlıksız ilan'} />
             </h1>
-            <p className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-muted-foreground">
-              <span className="text-lg font-semibold text-foreground tabular-nums">{formatPrice(listing.price, listing.currency)}</span>
-              <CondTag condition={listing.condition} />
-              {product.length > 0 && <span>{product.join(' · ')}</span>}
-              <span className="tabular-nums">İlan no {listing.number}</span>
-              <span>
-                {pending ? 'Gönderildi' : 'Son değişiklik'}{' '}
-                <time dateTime={listing.updatedAt} title={formatDateTime(listing.updatedAt)}>
-                  <Ago iso={listing.updatedAt} />
-                </time>
-              </span>
+            <p>
+              <b>{formatPrice(listing.price, listing.currency)}</b>
+              {facts.length > 0 && `, ${facts.join(', ')}`}
+              {wait && (
+                <>
+                  , <b className={WAIT_CLASS[wait.level]}>{wait.label === 'az önce' ? 'az önce geldi' : `${wait.label} bekliyor`}</b>
+                </>
+              )}
             </p>
-          </header>
-
-          <ListingCard listing={listing} />
-          <AutoChecks listing={listing} categoryPath={categoryPath} />
-          <InfoCard listing={listing} categoryPath={categoryPath} />
-          <Card title="Durum geçmişi" icon={HistoryIcon}>
-            <div className="p-4">
-              {listing.history.length === 0 ? (
-                <p className="text-sm text-muted-foreground">Kayıt yok.</p>
-              ) : (
-                <HistoryTimeline entries={listing.history} />
-              )}
-            </div>
-          </Card>
-        </div>
-
-        <aside
-          aria-label="Karar ve satıcı"
-          className="min-w-0 space-y-4 lg:sticky lg:top-19 lg:-m-1 lg:max-h-[calc(100svh-5.5rem)] lg:overflow-y-auto lg:overscroll-contain lg:p-1 [scrollbar-width:thin]"
-        >
-          {/* Geniş ekranda sütun kendi içinde kayar; kaydırma alanı kutuların dışa çizilen 1 px kenarını kırpmasın diye 4 px iç
-              boşluk, aynı kadar dışa taşma (yerleşim değişmez). */}
-          {/* Karar paneli geniş ekranda burada, telefonda alttaki "Karar ver" çubuğundan açılır. Karar verilemiyorsa
-              (kendi ilanı, sonuçlanmış ilan) son karar her ekranda burada görünür. */}
-          {canDecide ? (
-            <Card title="Karar" className="max-lg:hidden">
-              {panel(true)}
-            </Card>
-          ) : (
-            <Card title="Son karar">
-              <div className="p-4">
-                <FinalState listing={listing} lastDecision={listing.history.find((h) => h.actor.role === 'STAFF')} />
-              </div>
-            </Card>
-          )}
-          <OwnerCard listing={listing} canOpenUser={can(me, 'user.view')} />
-          <RulesCard open={pending} />
-        </aside>
-      </div>
-
-      {/* Telefon: karar alttaki çubuktan açılır (uzun açıklamayı okurken de ulaşılır) */}
-      {canDecide && (
-        <>
-          <div aria-hidden className="h-16 lg:hidden" />
-          <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-card/95 px-4 py-2.5 backdrop-blur lg:hidden">
-            <div className="mx-auto flex max-w-xl gap-2">
-              {listing.queue?.nextId && (
-                <Button asChild variant="outline" size="lg" className="h-11 flex-1">
-                  <Link to={`/yonetim/ilanlar/${listing.queue.nextId}`} state={navState}>
-                    Atla
-                  </Link>
-                </Button>
-              )}
-              <Button size="lg" className="h-11 flex-[2]" onClick={() => setSheetOpen(true)}>
-                Karar ver
-              </Button>
-            </div>
           </div>
-          <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-            <SheetContent side="bottom" className="max-h-[90svh] overflow-y-auto bg-background p-0 lg:hidden">
-              <SheetTitle className="border-b px-4 py-3.5 text-base">Karar ver</SheetTitle>
-              <SheetDescription className="sr-only">{listing.title} için karar seçin; ret ve kaldırmada gerekçe yazın.</SheetDescription>
-              {panel(false)}
-            </SheetContent>
-          </Sheet>
-        </>
+          {!pending && <ListingStatusPill status={listing.status} />}
+          {listing.status === 'PUBLISHED' && (
+            <a className="dk-btn" href={listingHref(listing.number)} target="_blank" rel="noopener noreferrer">
+              Sitede aç
+              <ExternalLinkIcon aria-hidden />
+              <span className="sr-only"> (yeni sekmede)</span>
+            </a>
+          )}
+          {queue && (
+            <QueueStep
+              what="ilan"
+              position={queue.position}
+              total={queue.total}
+              prev={queue.prevId && reviewHref(queue.prevId)}
+              next={queue.nextId && reviewHref(queue.nextId)}
+              state={navState}
+            />
+          )}
+        </header>
+        <div className="dk-tabline">
+          <DeskTabs
+            label="Görünüm"
+            state={navState}
+            replace
+            tabs={[
+              { key: 'bilgi', label: 'Bilgiler', href: '?', active: view === null },
+              { key: 'site', label: pending ? 'Sitede görünümü' : 'Sitedeki hâli', href: '?gorunum=site', active: view === 'site' },
+              { key: 'gecmis', label: 'Geçmiş', href: '?gorunum=gecmis', active: view === 'gecmis', count: listing.history.length },
+            ]}
+          />
+        </div>
+        {next === 'error' ? (
+          <DoneBar tone="warn" text="Karar kaydedildi; sıradaki ilan kontrol edilemedi.">
+            <DeskButton size="sm" onClick={findNext}>
+              Yeniden dene
+            </DeskButton>
+            <Link to={listHref} className="dk-btn" data-size="sm">
+              Listeye dön
+            </Link>
+          </DoneBar>
+        ) : next === 'checking' ? (
+          <DoneBar tone="ok" busy text="Karar kaydedildi. Sıradaki ilana bakılıyor…" />
+        ) : (
+          next && (
+            <DoneBar
+              tone="ok"
+              text={next.id ? 'Karar kaydedildi. Kuyrukta sırada bekleyen ilan var.' : 'Karar kaydedildi. Kuyrukta bekleyen başka ilan yok.'}
+            >
+              {next.id ? (
+                <Link to={reviewHref(next.id)} state={navState} className="dk-btn" data-size="sm">
+                  Sıradaki ilanı incele
+                </Link>
+              ) : (
+                <Link to={listHref} className="dk-btn" data-size="sm">
+                  Listeye dön
+                </Link>
+              )}
+            </DoneBar>
+          )
+        )}
+        <div ref={body} className="dk-body" key={view ?? 'bilgi'}>
+          {view === 'site' ? <SiteView listing={listing} /> : view === 'gecmis' ? <History entries={listing.history} /> : <Info listing={listing} />}
+          <div className="dk-narrow dk-context">{context}</div>
+        </div>
+      </section>
+      {listing.allowedActions.length > 0 ? (
+        <DecisionPanel
+          listing={listing}
+          autoNext={autoNext}
+          onAutoNext={setAutoNext}
+          // Karar kuyruktaki ilana verildiyse sıradakine geçilir (yayındaki ilanı kaldırmak kuyruk işi değildir: kalınır)
+          onDecided={() => pending && findNext()}
+          skip={queue?.nextId ? { to: reviewHref(queue.nextId), state: navState } : undefined}
+          context={context}
+        />
+      ) : (
+        <aside className="dk-side dk-wide-only" aria-label="Karar ve satıcı">
+          <div className="dk-side-body">{context}</div>
+        </aside>
+      )}
+    </div>
+  )
+}
+
+function Queue({ id, state }: { id: string; state: ListingListState }) {
+  const queue = usePendingQueue()
+  return (
+    <QueuePane
+      title="Kuyruk"
+      count={queue.data?.total ?? 0}
+      allHref="/yonetim/ilanlar"
+      state={state}
+      items={(queue.data?.items ?? []).map((l) => {
+        const wait = waitInfo(l.updatedAt)
+        return {
+          key: l.id,
+          href: reviewHref(l.id),
+          thumb: <ListingThumb url={l.coverThumbUrl} />,
+          title: l.title || 'Başlıksız ilan',
+          note: (
+            <>
+              {formatPrice(l.price, l.currency)}, <span className={WAIT_CLASS[wait.level]}>{wait.label}</span>
+            </>
+          ),
+          active: l.id === id,
+        }
+      })}
+    />
+  )
+}
+
+/** Karar verilemiyorsa nedeni; verilmiş karar varsa kim, ne zaman, neden */
+function LastDecision({ listing }: { listing: AdminListingDetail }) {
+  const last = listing.history.find((h) => h.actor.role === 'STAFF')
+  const locked = listing.isOwnListing
+    ? 'Kendi ilanınız hakkında karar veremezsiniz'
+    : listing.status === 'PENDING_REVIEW' && listing.allowedActions.length === 0
+      ? 'Karar verme yetkiniz yok'
+      : null
+  return (
+    <>
+      {locked && (
+        <p className="dk-lock px-4 py-3">
+          <LockIcon aria-hidden />
+          {locked}
+        </p>
+      )}
+      {last && (
+        <Band title={listing.status === 'PENDING_REVIEW' ? 'Önceki karar' : 'Son karar'}>
+          <div className="dk-verdict">
+            <b data-bad={last.toStatus !== 'PUBLISHED' || undefined}>{DECISION[last.toStatus] ?? LISTING_STATUS_LABELS[last.toStatus]}</b>
+            {last.reason && <p>{last.reason}</p>}
+            <small>
+              {last.actor.name}, {formatDateTime(last.createdAt)}
+            </small>
+          </div>
+        </Band>
       )}
     </>
   )
 }
-
-const AUTO_NEXT_KEY = 'yonetim-ilan-sonraki'
-function readAutoNext(): boolean {
-  try {
-    return sessionStorage.getItem(AUTO_NEXT_KEY) !== '0'
-  } catch {
-    return true
-  }
+const DECISION: Partial<Record<ListingHistoryEntry['toStatus'], string>> = {
+  PUBLISHED: 'Onaylandı',
+  REJECTED: 'Düzeltme istendi',
+  REMOVED: 'Yayından kaldırıldı',
 }
 
-/** Durum: renkli nokta + düz yazı (renk yalnız anlam taşıyınca) */
-function StatusText({ status }: { status: AdminListingDetail['status'] }) {
-  const tone: Tone =
-    status === 'PUBLISHED'
-      ? 'success'
-      : status === 'PENDING_REVIEW'
-        ? 'warning'
-        : status === 'REJECTED' || status === 'REMOVED'
-          ? 'danger'
-          : status === 'COMPLETED'
-            ? 'info'
-            : 'muted'
-  return <Pill tone={tone}>{LISTING_STATUS_LABELS[status]}</Pill>
-}
+// ───────────── Bilgiler ─────────────
 
-/**
- * Karar #93 · ilan kartı: "Bilgiler" (fotoğraflar) ya da "Sitede nasıl görünecek" (sitenin ilan sayfası parçalarıyla, onaylanırsa
- * alıcıların göreceği hâl; basılamaz).
- */
-function ListingCard({ listing }: { listing: AdminListingDetail }) {
-  const [site, setSite] = useState(false)
-  const preview = useListingSitePreview(listing.id, site)
-  const published = listing.status === 'PUBLISHED'
-  return (
-    <AdminCard
-      title="İlan"
-      aside={
-        <div role="tablist" aria-label="Görünüm" className="flex rounded-full bg-muted p-0.75">
-          {[
-            { on: !site, label: 'Bilgiler', set: false },
-            { on: site, label: published ? 'Sitedeki hâli' : 'Sitede nasıl görünecek', set: true },
-          ].map((t) => (
-            <button
-              key={t.label}
-              type="button"
-              role="tab"
-              aria-selected={t.on}
-              onClick={() => setSite(t.set)}
-              className={cn(
-                'h-7 rounded-full px-2.5 text-xs font-semibold whitespace-nowrap transition-all',
-                t.on ? 'bg-card text-foreground shadow-[var(--admin-pill-shadow)]' : 'text-foreground/65 hover:text-foreground',
-              )}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-      }
-    >
-      {!site ? (
-        <div className="admin-rise p-3">
-          <PhotoGrid listing={listing} />
-        </div>
-      ) : preview.isPending ? (
-        <div className="h-96 animate-pulse bg-muted/60" aria-busy="true" aria-label="Yükleniyor" />
-      ) : preview.isError ? (
-        <LoadError message={preview.error.message} onRetry={() => void preview.refetch()} />
-      ) : (
-        <SiteFrame
-          caption={published ? 'Alıcılar ilanı sitede böyle görüyor' : 'Onaylanırsa alıcılar ilanı sitede böyle görecek'}
-          address={`${location.host}/ilan/${listing.number}`}
-          width={1180}
-        >
-          <ListingSitePreview listing={preview.data} />
-        </SiteFrame>
-      )}
-    </AdminCard>
-  )
-}
-
-/**
- * Bütün fotoğraflar tek bakışta (ızgara; ilki kapak, büyük). Fotoğraf kesilmez (moderatör her köşeyi görmeli:
- * yasaklı içerik, ürünün üstündeki etiket). Tıklayınca tam ekran, ok tuşlarıyla geçilir.
- */
-function PhotoGrid({ listing }: { listing: AdminListingDetail }) {
-  const [viewer, setViewer] = useState<number | null>(null)
-  const photos = listing.photos
-  if (photos.length === 0) {
-    return (
-      <section
-        aria-label="Fotoğraflar"
-        className="grid aspect-[3/1] place-items-center rounded-md border bg-muted/40 text-sm text-muted-foreground"
-      >
-        <span className="flex items-center gap-2">
-          <ImageIcon className="size-4" aria-hidden /> Bu ilanda fotoğraf yok
-        </span>
-      </section>
-    )
-  }
-  return (
-    <section aria-label="Fotoğraflar">
-      {/* 1 fotoğraf tek, 2 fotoğraf yan yana eşit; 3 ve üstünde kapak büyük (2×2), diğerleri yanında */}
-      <ul
-        className={cn(
-          'grid gap-2',
-          photos.length === 1 ? 'grid-cols-1' : photos.length === 2 ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-3',
-        )}
-      >
-        {photos.map((p, n) => (
-          <li key={p.id} className={cn(n === 0 && photos.length > 2 && 'col-span-2 row-span-2')}>
-            <button
-              type="button"
-              onClick={() => setViewer(n)}
-              aria-label={`${n + 1}. fotoğrafı tam ekran aç`}
-              className="group relative block aspect-[4/3] w-full cursor-zoom-in overflow-hidden rounded-md border bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none"
-            >
-              <img
-                src={n === 0 || photos.length < 3 ? p.url : p.thumbUrl}
-                alt={`${listing.title} — ${n + 1}. fotoğraf`}
-                loading={n < 3 ? 'eager' : 'lazy'}
-                decoding="async"
-                className="size-full object-contain"
-              />
-              <span className="absolute bottom-1.5 left-1.5 rounded-sm bg-foreground/75 px-1.5 text-[0.6875rem] leading-5 font-semibold text-background tabular-nums">
-                {n + 1}
-                {n === 0 && ' · Kapak'}
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-      <PhotoViewer
-        photos={photos}
-        title={listing.title}
-        index={viewer ?? 0}
-        onIndexChange={setViewer}
-        open={viewer !== null}
-        onOpenChange={(o) => !o && setViewer(null)}
-      />
-    </section>
-  )
-}
-
-type Check = { tone: 'ok' | 'warn' | 'bad'; title: string; detail: string }
-
-/**
- * Otomatik denetim: kuralları moderatörün önüne koyar, KARAR VERMEZ (yanlış pozitif olabilir). İletişim bilgisi
- * `findContactInfo` (shared) ile her serbest yazı alanında AYRI aranır (`contactFields`) ve bulunduğu yerde işaretlenir; kapalı
- * kategori ve askıdaki hesap sunucudan gelir; satıcının geçmişi `owner.past` (durum geçmişinden: düzeltilip yeniden gönderilen
- * ya da silinen ilanın eski reddi de sayılır). Yayındaki ilan düzenlenip yeniden onaya düştüyse değişenler de burada.
- */
-function AutoChecks({ listing, categoryPath }: { listing: AdminListingDetail; categoryPath: string }) {
-  const contacts = contactFields(listing).flatMap((f) =>
-    findContactInfo(f.text).map((m) => `${f.label}: ${m.kind === 'phone' ? 'telefon' : 'e-posta'}`),
-  )
-  const c = listing.owner.past
-  const last = listing.history[0]
-  const checks: Check[] = []
-  const pending = listing.status === 'PENDING_REVIEW'
-
-  if (pending && last && isPublishedEdit(last)) {
-    checks.push({
-      tone: 'warn',
-      title: 'Yayındaki ilan düzenlendi',
-      detail: `${last.reason ? `Değişenler: ${last.reason}. ` : ''}Onaylanana kadar listelerde görünmüyor.`,
-    })
-  }
-  checks.push(
-    listing.photos.length > 0
-      ? { tone: 'ok', title: `Fotoğraf: ${listing.photos.length} adet`, detail: 'Ürünün kendisi mi, ilanla uyuşuyor mu bakın.' }
-      : { tone: 'bad', title: 'Fotoğraf yok', detail: 'İlanda ürünün fotoğrafı olmalı.' },
-  )
-  checks.push(
-    contacts.length > 0
-      ? {
-          tone: 'warn',
-          title: 'İlan metninde iletişim bilgisi olabilir',
-          detail: `${[...new Set(contacts)].join(', ')} biçiminde metin işaretlendi. Kurala aykırıysa reddedin.`,
-        }
-      : { tone: 'ok', title: 'İletişim bilgisi yok', detail: 'Telefon ve e-posta biçiminde metin bulunmadı.' },
-  )
-  if (listing.category && !listing.category.isActive) {
-    checks.push({
-      tone: pending ? 'bad' : 'warn',
-      title: 'Kategori kapalı',
-      detail: pending
-        ? `${categoryPath} şu an kapalı; ilan onaylanamaz. Reddedin, sahibi yeni kategori seçip yeniden göndersin.`
-        : `${categoryPath} şu an kapalı; ilan kimseye görünmüyor.`,
-    })
-  } else if (listing.category) {
-    checks.push({ tone: 'ok', title: 'Kategori açık', detail: `${categoryPath}: onaylanırsa ilan görünür.` })
-  }
-  // Satış koşulu (karar #69): sunucu bu ilanda "Onayla"yı sunmaz; nedeni burada yazar
-  if (pending && (listing.currency !== 'TRY' || !listing.city || !cityByName(listing.city))) {
-    checks.push({
-      tone: 'bad',
-      title: 'Satış koşulu eksik',
-      detail: 'Fiyat TL ve şehir listeden olmalı; ilan onaylanamaz. Reddedin, sahibi düzeltip yeniden göndersin.',
-    })
-  }
-  if (listing.owner.status === 'SUSPENDED') {
-    checks.push({
-      tone: 'warn',
-      title: 'Satıcının hesabı askıda',
-      detail: 'İlanları, hesap yeniden etkinleşene kadar listelerde görünmez.',
-    })
-  }
-  checks.push(
-    c.removed > 0
-      ? {
-          tone: 'warn',
-          title: `Satıcının ${c.removed} ilanı kaldırılmış`,
-          detail: 'Tekrarlayan ihlal olabilir; satıcının ilanlarına bakın.',
-        }
-      : c.rejected > 0
-        ? { tone: 'ok', title: `Satıcının ${c.rejected} ilanı reddedilmiş`, detail: 'Kaldırılmış ilanı yok.' }
-        : { tone: 'ok', title: 'Satıcının geçmişinde ret veya kaldırma yok', detail: 'Önceki kararlarda sorun görünmüyor.' },
-  )
-
-  const ICON: Record<Check['tone'], { icon: LucideIcon; className: string }> = {
-    ok: { icon: CheckIcon, className: 'text-success' },
-    warn: { icon: TriangleAlertIcon, className: 'text-warning' },
-    bad: { icon: XIcon, className: 'text-destructive' },
-  }
-  return (
-    <Card title="Otomatik denetim">
-      <ul className="divide-y">
-        {checks.map((ch) => {
-          const { icon: Icon, className } = ICON[ch.tone]
-          return (
-            <li key={ch.title} className="flex gap-3 px-4 py-2.5">
-              <Icon className={cn('mt-0.5 size-4 shrink-0', className)} aria-hidden />
-              <p className="min-w-0 text-sm">
-                <span className="sr-only">{ch.tone === 'ok' ? 'Sorun yok: ' : ch.tone === 'warn' ? 'Dikkat: ' : 'Engel: '}</span>
-                <span className="font-medium">{ch.title}</span>
-                <span className="block text-[0.8125rem] break-words text-muted-foreground">{ch.detail}</span>
-              </p>
-            </li>
-          )
-        })}
-      </ul>
-    </Card>
-  )
-}
-
-/** İletişim bilgisi aranan serbest yazı alanları; her biri ayrı taranır (bir alanın sonu ötekinin başıyla birleşmesin) */
-function contactFields(l: AdminListingDetail): { label: string; text: string }[] {
-  return [
-    { label: 'Başlık', text: l.title },
-    { label: 'Marka', text: l.brand ?? '' },
-    ...l.attributes.flatMap((a) => (typeof a.value === 'string' ? [{ label: a.label, text: a.value }] : [])),
-    { label: 'Açıklama', text: l.description },
-  ]
-}
-
-/** Metinde iletişim bilgisi gibi görünen parçaları işaretler (sarı zemin; ekran okuyucuya "işaretli" diye okunur) */
-function Highlighted({ text }: { text: string }) {
-  const parts: React.ReactNode[] = []
-  let at = 0
-  for (const m of findContactInfo(text)) {
-    if (m.start > at) parts.push(text.slice(at, m.start))
-    parts.push(
-      <mark key={m.start} className="rounded-sm bg-warning-soft px-0.5 text-warning-strong ring-1 ring-warning/30">
-        {m.value}
-      </mark>,
-    )
-    at = m.end
-  }
-  parts.push(text.slice(at))
-  return <>{parts}</>
-}
-
-/** İlan bilgileri: kategori, ürün bilgisi, fiyat, stok, fotoğraf, tarih ve kategoriye özel alanlar; altında açıklama */
-function InfoCard({ listing, categoryPath }: { listing: AdminListingDetail; categoryPath: string }) {
-  const rows: { label: string; value: React.ReactNode }[] = [
+function Info({ listing }: { listing: AdminListingDetail }) {
+  const categoryPath = listing.category ? [listing.category.parentName, listing.category.name].filter(Boolean).join(' › ') : 'Kategori yok'
+  const facts: Fact[] = [
     {
       label: 'Kategori',
-      value: (
-        <>
-          {categoryPath}
-          {listing.category && !listing.category.isActive && <span className="text-muted-foreground"> (kapalı)</span>}
-        </>
-      ),
+      value: `${categoryPath}${listing.category && !listing.category.isActive ? ' (kapalı)' : ''}`,
     },
     { label: 'Durum', value: listing.condition ? ITEM_CONDITION_LABELS[listing.condition] : '—' },
     { label: 'Marka', value: listing.brand ? <Highlighted text={listing.brand} /> : '—' },
@@ -602,321 +331,164 @@ function InfoCard({ listing, categoryPath }: { listing: AdminListingDetail; cate
       label: a.label,
       value: typeof a.value === 'string' ? <Highlighted text={a.value} /> : formatValue(a.value),
     })),
-    { label: 'Fotoğraf', value: `${listing.photos.length} adet` },
     { label: 'Oluşturulma', value: formatDateTime(listing.createdAt) },
   ]
   return (
-    <Card title="İlan bilgileri">
-      {/* İki sütun, ekrana değil kartın genişliğine göre (yan menü ve karar sütunu açıkken kart daralabilir) */}
-      <div className="@container">
-        <dl className="grid grid-cols-1 @md:grid-cols-2">
-          {rows.map((r) => (
-            // Etiket solda, değer sağda; sığmazsa değer alt satıra iner (dar sütunda harf harf bölünmez)
-            <div
-              key={r.label}
-              className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 border-b px-4 py-2 text-sm @md:odd:border-r"
-            >
-              <dt className="min-w-0 break-words text-muted-foreground">{r.label}</dt>
-              <dd className="ml-auto min-w-0 text-right font-medium break-words">{r.value}</dd>
-            </div>
-          ))}
-        </dl>
+    <>
+      <div className="dk-review">
+        <Photos listing={listing} />
+        <Checks listing={listing} categoryPath={categoryPath} />
       </div>
-      <h3 className="px-4 pt-3 text-sm font-semibold">Açıklama</h3>
-      <p className="px-4 pt-1 pb-4 text-sm leading-relaxed break-words whitespace-pre-line text-foreground/90">
-        <Highlighted text={listing.description} />
-      </p>
-    </Card>
-  )
-}
-
-/** Satıcı: ad, e-posta, hesap durumu, üyelik ve ilan sayıları (tekrarlayan ihlal bir bakışta) */
-function OwnerCard({ listing, canOpenUser }: { listing: AdminListingDetail; canOpenUser: boolean }) {
-  const { owner } = listing
-  const c = owner.listingCounts
-  const initials = owner.name
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((w) => w[0]?.toLocaleUpperCase('tr'))
-    .slice(0, 2)
-    .join('')
-  const stats = [
-    { label: 'Yayında', value: c.PUBLISHED, bad: false },
-    { label: 'Bekleyen', value: c.PENDING_REVIEW, bad: false },
-    { label: 'Reddedilen', value: c.REJECTED, bad: c.REJECTED > 0 },
-    { label: 'Kaldırılan', value: c.REMOVED, bad: c.REMOVED > 0 },
-  ]
-  return (
-    <Card title="Satıcı">
-      <div className="space-y-3 p-4">
-        <div className="flex items-center gap-3">
-          <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-md border bg-muted/50 text-xs font-semibold">
-            {initials}
-          </span>
-          <div className="min-w-0 text-sm">
-            <p className="truncate font-semibold">
-              <SiteLink to={`/satici/${owner.handle}`} title="Satıcı sayfasını sitede aç">
-                {owner.name}
-              </SiteLink>
-            </p>
-            <p className="truncate text-muted-foreground">{owner.email}</p>
-          </div>
-        </div>
-        <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
-          <UserIcon className="size-3.5" aria-hidden />
-          <span className={cn(owner.status === 'SUSPENDED' && 'font-semibold text-destructive-strong')}>
-            {USER_STATUS_LABELS[owner.status]}
-          </span>
-          · {formatDate(owner.memberSince)} tarihinden beri üye
+      <Band title="Açıklama">
+        <p className="dk-prose">
+          {listing.description ? <Highlighted text={listing.description} /> : 'Açıklama yok'}
         </p>
-        <dl className="grid grid-cols-4 divide-x rounded-md border text-center">
-          {stats.map((s) => (
-            <div key={s.label} className="px-1 py-1.5">
-              <dt className="text-[0.6875rem] text-muted-foreground">{s.label}</dt>
-              <dd className={cn('text-sm font-semibold tabular-nums', s.bad && 'text-destructive-strong')}>{s.value}</dd>
-            </div>
-          ))}
-        </dl>
-        <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-          <Link
-            to={`/yonetim/ilanlar?durum=tumu&sahip=${owner.id}`}
-            className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
-          >
-            <ListIcon className="size-3.5" aria-hidden /> Tüm ilanları
-          </Link>
-          {canOpenUser && (
-            <Link
-              to={`/yonetim/kullanicilar/${owner.id}`}
-              className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
-            >
-              <UserIcon className="size-3.5" aria-hidden /> Kullanıcı kaydı
-            </Link>
-          )}
-        </div>
-      </div>
-    </Card>
+      </Band>
+      <Band title="İlan bilgileri">
+        <FactGrid facts={facts} />
+      </Band>
+    </>
   )
 }
 
-/** Yasaklı ilanlar (karar #4): onay bekleyende açık gelir */
-function RulesCard({ open }: { open: boolean }) {
+/** Fotoğraf kesilmez (yasaklı içerik, ürünün üstündeki etiket: her köşesi görülmeli). Tıklayınca tam ekran, ok tuşlarıyla geçilir. */
+function Photos({ listing }: { listing: AdminListingDetail }) {
+  const { photos } = listing
+  const [at, setAt] = useState(0)
+  const [open, setOpen] = useState(false)
+  const shown = photos[Math.min(at, photos.length - 1)]
+  if (!shown) {
+    return (
+      <section aria-label="Fotoğraflar" className="dk-photos">
+        <p className="dk-nophoto">
+          <ImageIcon aria-hidden /> Fotoğraf yok
+        </p>
+      </section>
+    )
+  }
   return (
-    <details open={open} className="group admin-box">
-      <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-semibold select-none [&::-webkit-details-marker]:hidden">
-        <ShieldAlertIcon className="size-4 text-muted-foreground" aria-hidden /> Yasaklı ilanlar
-        <ChevronRightIcon className="ml-auto size-4 text-muted-foreground transition-transform group-open:rotate-90" aria-hidden />
-      </summary>
-      <div className="space-y-2 border-t px-4 py-3 text-sm">
-        <ul className="grid grid-cols-2 gap-x-3 gap-y-1 text-foreground/85">
-          {['İlaç ve tıbbi malzeme', 'Silah', 'Kişisel / gizli bilgi', 'Başkasına ait ürün'].map((r) => (
-            <li key={r} className="flex items-center gap-1.5">
-              <span className="size-1 rounded-full bg-muted-foreground" aria-hidden />
-              {r}
+    <section aria-label="Fotoğraflar" className="dk-photos">
+      <button type="button" onClick={() => setOpen(true)} aria-label={`${at + 1}. fotoğrafı tam ekran aç`}>
+        <img key={shown.id} src={shown.url} alt={`${listing.title}, ${at + 1}. fotoğraf`} decoding="async" />
+      </button>
+      {photos.length > 1 && (
+        <ul>
+          {photos.map((p, n) => (
+            <li key={p.id}>
+              <button type="button" aria-label={`${n + 1}. fotoğraf`} aria-pressed={n === at} onClick={() => setAt(n)}>
+                <img src={p.thumbUrl} alt="" loading="lazy" decoding="async" />
+              </button>
             </li>
           ))}
         </ul>
-      </div>
-    </details>
-  )
-}
-
-/** Karar verilemeyen durumlarda kartta görünen açıklama: kendi ilanı veya son karar + gerekçe. */
-function FinalState({ listing, lastDecision }: { listing: AdminListingDetail; lastDecision: ListingHistoryEntry | undefined }) {
-  if (listing.isOwnListing) {
-    return (
-      <p className="flex gap-2 rounded-lg bg-muted/60 px-3 py-2.5 text-sm text-muted-foreground">
-        <InfoIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
-        Kendi ilanınız hakkında karar veremezsiniz.
-      </p>
-    )
-  }
-  const removed = listing.status === 'REMOVED'
-  const rejected = listing.status === 'REJECTED'
-  return (
-    <div className="space-y-2">
-      <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Son karar</p>
-      <p className="text-sm">
-        <span className="font-medium">{LISTING_STATUS_LABELS[listing.status]}</span>
-        {lastDecision && (
-          <span className="text-muted-foreground">
-            {' '}
-            · {lastDecision.actor.name}, <Ago iso={lastDecision.createdAt} />
-          </span>
-        )}
-      </p>
-      {listing.statusReason && (removed || rejected) && (
-        <blockquote
-          className={cn(
-            'rounded-lg px-3 py-2 text-sm break-words whitespace-pre-line ring-1',
-            // Renk değişkenleri (karar #36): kaldırma nötr, ret hata tonunda
-            removed ? 'bg-muted ring-border' : 'bg-destructive-soft ring-destructive/20',
-          )}
-        >
-          <span className="mb-0.5 block text-xs font-medium text-muted-foreground">Gerekçe</span>
-          {listing.statusReason}
-        </blockquote>
       )}
-      <p className="text-xs text-muted-foreground">
-        {rejected
-          ? 'Sahibi ilanı düzeltip yeniden gönderdiğinde onay kuyruğuna döner.'
-          : removed
-            ? 'Kaldırma kesindir; ilan yeniden onaya gönderilemez.'
-            : 'Bu durumda yapılabilecek bir yönetim işlemi yok.'}
-      </p>
-    </div>
+      <PhotoViewer photos={photos} title={listing.title} index={at} onIndexChange={setAt} open={open} onOpenChange={setOpen} />
+    </section>
   )
 }
 
-/** Kuyrukta sırayla ilerleme: "Kuyrukta 2 / 5 · Önceki ilan · Sonraki ilan" (yalnız onay bekleyen ilanda). */
-function QueueNav({ queue, state }: { queue: NonNullable<AdminListingDetail['queue']>; state: ListingListState }) {
-  return (
-    <nav aria-label="Onay kuyruğu" className="flex items-center gap-2">
-      <span className="text-sm text-muted-foreground tabular-nums">
-        Kuyrukta <span className="font-semibold text-foreground">{queue.position}</span> / {queue.total}
-      </span>
-      <span aria-hidden className="hidden h-1 w-24 overflow-hidden rounded-full bg-border sm:block">
-        <span
-          className="block h-full rounded-full bg-primary transition-[width] duration-500"
-          style={{ width: `${(queue.position / Math.max(1, queue.total)) * 100}%` }}
-        />
-      </span>
-      <QueueLink id={queue.prevId} state={state} side="prev" />
-      <QueueLink id={queue.nextId} state={state} side="next" />
-    </nav>
-  )
+type CheckRow = { tone: 'ok' | 'warn' | 'bad'; title: string; detail: string }
+const CHECK_ICON: Record<CheckRow['tone'], { icon: LucideIcon; say: string }> = {
+  ok: { icon: CheckIcon, say: 'Sorun yok: ' },
+  warn: { icon: TriangleAlertIcon, say: 'Dikkat: ' },
+  bad: { icon: XIcon, say: 'Engel: ' },
 }
 
-function QueueLink({ id, state, side }: { id: string | null; state: ListingListState; side: 'prev' | 'next' }) {
-  const content =
-    side === 'prev' ? (
-      <>
-        <ChevronLeftIcon aria-hidden />
-        <span className="max-sm:sr-only">Önceki</span>
-      </>
-    ) : (
-      <>
-        <span className="max-sm:sr-only">Sonraki</span>
-        <ChevronRightIcon aria-hidden />
-      </>
-    )
-  const label = side === 'prev' ? 'Kuyrukta önceki ilan' : 'Kuyrukta sonraki ilan'
-  if (!id) {
-    return (
-      <Button variant="outline" size="sm" disabled aria-label={label}>
-        {content}
-      </Button>
+/**
+ * Otomatik denetim: kuralları yetkilinin önüne koyar, KARAR VERMEZ (yanlış pozitif olabilir). İletişim bilgisi her serbest yazı alanında AYRI
+ * aranır; kapalı kategori ve askıdaki hesap sunucudan gelir; satıcının geçmişi durum geçmişinden (silinen ilanın eski reddi de sayılır).
+ * Sorunlu olan üstte.
+ */
+function Checks({ listing, categoryPath }: { listing: AdminListingDetail; categoryPath: string }) {
+  const contacts = contactFields(listing).flatMap((f) =>
+    findContactInfo(f.text).map((m) => `${f.label}: ${m.kind === 'phone' ? 'telefon' : 'e-posta'}`),
+  )
+  const { past } = listing.owner
+  const last = listing.history[0]
+  const pending = listing.status === 'PENDING_REVIEW'
+  const rows: CheckRow[] = []
+
+  // Satış koşulu (karar #69): sunucu bu ilanda "Onayla"yı sunmaz; nedeni burada yazar
+  if (pending && (listing.currency !== 'TRY' || !listing.city || !cityByName(listing.city))) {
+    rows.push({ tone: 'bad', title: 'Satış koşulu eksik', detail: 'Fiyat TL ve şehir listeden olmalı; onaylanamaz' })
+  }
+  if (listing.category && !listing.category.isActive) {
+    rows.push({
+      tone: pending ? 'bad' : 'warn',
+      title: 'Kategori kapalı',
+      detail: pending ? `${categoryPath}; onaylanamaz` : `${categoryPath}; ilan kimseye görünmüyor`,
+    })
+  }
+  if (listing.photos.length === 0) rows.push({ tone: 'bad', title: 'Fotoğraf yok', detail: 'Ürünün fotoğrafı olmalı' })
+  if (contacts.length > 0) {
+    rows.push({ tone: 'warn', title: 'İletişim bilgisi olabilir', detail: `${[...new Set(contacts)].join(', ')} işaretlendi` })
+  }
+  if (pending && last && isPublishedEdit(last)) {
+    rows.push({
+      tone: 'warn',
+      title: 'Yayındaki ilan düzenlendi',
+      detail: last.reason ? `Değişenler: ${last.reason}` : 'Onaylanana kadar listelerde görünmüyor',
+    })
+  }
+  if (listing.owner.status === 'SUSPENDED') {
+    rows.push({ tone: 'warn', title: 'Satıcının hesabı askıda', detail: 'Hesap açılana kadar ilanları görünmez' })
+  }
+  if (past.removed > 0) {
+    rows.push({ tone: 'warn', title: `Satıcının ${past.removed} ilanı kaldırılmış`, detail: 'Tekrarlayan ihlal olabilir' })
+  }
+  if (listing.photos.length > 0) rows.push({ tone: 'ok', title: `${listing.photos.length} fotoğraf`, detail: 'Ürünle uyuşuyor mu bakın' })
+  if (contacts.length === 0) rows.push({ tone: 'ok', title: 'İletişim bilgisi yok', detail: 'Yazı alanlarının hepsi tarandı' })
+  if (listing.category?.isActive) rows.push({ tone: 'ok', title: 'Kategori açık', detail: categoryPath })
+  if (past.removed === 0) {
+    rows.push(
+      past.rejected > 0
+        ? { tone: 'ok', title: `Satıcının ${past.rejected} ilanı reddedilmiş`, detail: 'Kaldırılmış ilanı yok' }
+        : { tone: 'ok', title: 'Satıcının geçmişi temiz', detail: 'Ret ya da kaldırma yok' },
     )
   }
+
   return (
-    <Button asChild variant="outline" size="sm">
-      <Link to={`/yonetim/ilanlar/${id}`} state={state} aria-label={label}>
-        {content}
-      </Link>
-    </Button>
+    <section aria-label="Otomatik denetim" className="dk-checks">
+      <ul>
+        {rows.map((r) => {
+          const { icon: Icon, say } = CHECK_ICON[r.tone]
+          return (
+            <li key={r.title} data-tone={r.tone}>
+              <Icon aria-hidden />
+              <span>
+                <span className="sr-only">{say}</span>
+                <b>{r.title}</b>
+                <small>{r.detail}</small>
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
   )
 }
 
-/** Durum geçmişi: en yeni üstte. Kim (sahip / yönetim), ne yaptı, eski → yeni durum, gerekçe, zaman. */
-function HistoryTimeline({ entries }: { entries: ListingHistoryEntry[] }) {
-  return (
-    <ol>
-      {entries.map((e, i) => {
-        const meta = decisionOf(e)
-        const Icon = meta?.icon ?? HistoryIcon
-        const last = i === entries.length - 1
-        return (
-          <li key={e.id} className="relative flex gap-3 pb-5 last:pb-0">
-            {!last && <span aria-hidden className="absolute top-9 bottom-1 left-[15px] w-px bg-border" />}
-            <span
-              aria-hidden
-              className={cn(
-                'relative flex size-8 shrink-0 items-center justify-center rounded-full ring-1',
-                meta?.tone ?? 'bg-muted text-muted-foreground ring-border',
-              )}
-            >
-              <Icon className="size-4" />
-            </span>
-            <div className="min-w-0 flex-1 space-y-1.5 pt-1">
-              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-                <p className="text-sm leading-snug">
-                  <span className="font-medium">{e.actor.name}</span>{' '}
-                  <span
-                    className={cn(
-                      'rounded px-1 py-px text-[11px] font-medium',
-                      e.actor.role === 'OWNER' ? 'bg-muted text-muted-foreground' : 'bg-primary/10 text-primary',
-                    )}
-                  >
-                    {e.actor.role === 'OWNER' ? 'İlan sahibi' : 'Yönetim'}
-                  </span>{' '}
-                  <span className="text-muted-foreground">{historyVerb(e)}</span>
-                </p>
-                <time
-                  dateTime={e.createdAt}
-                  title={formatDateTime(e.createdAt)}
-                  className="text-xs whitespace-nowrap text-muted-foreground tabular-nums"
-                >
-                  {formatDateTime(e.createdAt)}
-                </time>
-              </div>
-              <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                {e.fromStatus && (
-                  <>
-                    <span className="rounded bg-muted px-1.5 py-0.5">{LISTING_STATUS_LABELS[e.fromStatus]}</span>
-                    <ArrowRightIcon className="size-3" aria-label="durumundan" />
-                  </>
-                )}
-                <span className="rounded bg-muted px-1.5 py-0.5 font-medium text-foreground">{LISTING_STATUS_LABELS[e.toStatus]}</span>
-              </p>
-              {e.reason && (
-                <blockquote className="rounded-lg border bg-muted/40 px-3 py-2 text-sm break-words whitespace-pre-line">
-                  <span className="mb-0.5 block text-xs font-medium text-muted-foreground">
-                    {isPublishedEdit(e) ? 'Değişenler' : 'Gerekçe'}
-                  </span>
-                  {e.reason}
-                </blockquote>
-              )}
-            </div>
-          </li>
-        )
-      })}
-    </ol>
-  )
+/** İletişim bilgisi aranan serbest yazı alanları; her biri ayrı taranır (bir alanın sonu ötekinin başıyla birleşmesin) */
+function contactFields(l: AdminListingDetail): { label: string; text: string }[] {
+  return [
+    { label: 'Başlık', text: l.title },
+    { label: 'Marka', text: l.brand ?? '' },
+    ...l.attributes.flatMap((a) => (typeof a.value === 'string' ? [{ label: a.label, text: a.value }] : [])),
+    { label: 'Açıklama', text: l.description },
+  ]
 }
 
-/** Geçmiş satırının simgesi: yönetim kararları kendi renginde, sahibin işlemleri nötr. */
-function decisionOf(e: ListingHistoryEntry) {
-  if (e.actor.role !== 'STAFF') return undefined
-  if (e.toStatus === 'PUBLISHED') return DECISION_META.APPROVE
-  if (e.toStatus === 'REJECTED') return DECISION_META.REJECT
-  if (e.toStatus === 'REMOVED') return DECISION_META.REMOVE
-  return undefined
-}
-
-/** Sahibin yayındaki ilanı düzenlemesi: bu satırda gerekçe yerine "neler değişti" yazılır. */
-function isPublishedEdit(e: ListingHistoryEntry): boolean {
-  return e.actor.role === 'OWNER' && e.fromStatus === 'PUBLISHED' && e.toStatus === 'PENDING_REVIEW'
-}
-
-function historyVerb(e: ListingHistoryEntry): string {
-  switch (e.toStatus) {
-    case 'DRAFT':
-      return 'taslağı oluşturdu'
-    case 'PENDING_REVIEW':
-      if (e.fromStatus === 'PUBLISHED') return 'yayındaki ilanı düzenledi, yeniden onaya düştü'
-      return e.fromStatus === 'DRAFT' ? 'onaya gönderdi' : 'yeniden onaya gönderdi'
-    case 'PUBLISHED':
-      return 'onayladı'
-    case 'REJECTED':
-      return 'reddetti'
-    case 'REMOVED':
-      return 'yayından kaldırdı'
-    case 'INACTIVE':
-      return 'pasife aldı'
-    case 'COMPLETED':
-      return 'tamamlandı olarak işaretledi'
-    case 'DELETED':
-      return 'sildi'
+/** Metinde iletişim bilgisi gibi görünen parçaları işaretler */
+function Highlighted({ text }: { text: string }) {
+  const parts: React.ReactNode[] = []
+  let at = 0
+  for (const m of findContactInfo(text)) {
+    if (m.start > at) parts.push(text.slice(at, m.start))
+    parts.push(<mark key={m.start}>{m.value}</mark>)
+    at = m.end
   }
+  parts.push(text.slice(at))
+  return <>{parts}</>
 }
 
 function formatValue(v: AttributeValue): string {
@@ -925,47 +497,67 @@ function formatValue(v: AttributeValue): string {
   return v
 }
 
-/** Çerçeveli bölüm: başlık satırı (+ sağda kısa not) ve içerik; gölge ve büyük köşe yok (kurumsal görünüm) */
-function Card({
-  title,
-  icon: Icon,
-  aside,
-  className,
-  children,
-}: {
-  title: string
-  icon?: LucideIcon
-  aside?: string
-  className?: string
-  children: React.ReactNode
-}) {
+// ───────────── Sitede görünümü ─────────────
+
+/** Karar #93 · ilan sitede nasıl görünüyor / onaylanırsa nasıl görünecek (sitenin kendi parçalarıyla, basılamaz) */
+function SiteView({ listing }: { listing: AdminListingDetail }) {
+  const preview = useListingSitePreview(listing.id, true)
+  if (preview.isPending) return <div className="dk-sitewait" aria-busy="true" aria-label="Yükleniyor" />
+  if (preview.isError) return <LoadError message={preview.error.message} onRetry={() => void preview.refetch()} />
   return (
-    <section aria-label={title} className={cn('overflow-hidden admin-box', className)}>
-      <header className="flex flex-wrap items-center gap-x-2 gap-y-0.5 border-b bg-muted/30 px-4 py-2.5">
-        {Icon && <Icon className="size-4 text-muted-foreground" aria-hidden />}
-        <h2 className="text-[0.9375rem] font-semibold">{title}</h2>
-        {aside && <span className="ml-auto text-xs text-muted-foreground">{aside}</span>}
-      </header>
-      {children}
-    </section>
+    <SiteFrame
+      caption={listing.status === 'PUBLISHED' ? 'Alıcılar ilanı böyle görüyor' : 'Onaylanırsa alıcılar böyle görecek'}
+      address={`${location.host}/ilan/${listing.number}`}
+      width={1180}
+    >
+      <ListingSitePreview listing={preview.data} />
+    </SiteFrame>
   )
 }
 
-function DetailSkeleton() {
+// ───────────── Geçmiş ─────────────
+
+/** En yeni üstte: ne oldu, gerekçe, kim, ne zaman */
+function History({ entries }: { entries: ListingHistoryEntry[] }) {
+  if (entries.length === 0) return <p className="dk-empty">Kayıt yok</p>
   return (
-    <div className="space-y-5" aria-busy="true" aria-label="Yükleniyor">
-      <div className="space-y-3 admin-box p-6">
-        <span className="block h-5 w-40 animate-pulse rounded-full bg-muted" />
-        <span className="block h-7 w-96 max-w-full animate-pulse rounded bg-muted" />
-        <span className="block h-7 w-32 animate-pulse rounded bg-muted/70" />
-      </div>
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="aspect-[4/3] animate-pulse admin-box" />
-        <div className="h-96 animate-pulse admin-box" />
-      </div>
-    </div>
+    <ol className="dk-timeline" aria-label="Durum geçmişi">
+      {entries.map((e) => (
+        <li key={e.id} data-staff={e.actor.role === 'STAFF' || undefined}>
+          <b data-bad={(e.actor.role === 'STAFF' && e.toStatus !== 'PUBLISHED') || undefined}>{historyLabel(e)}</b>
+          {e.reason && <p>{isPublishedEdit(e) ? `Değişenler: ${e.reason}` : e.reason}</p>}
+          <small>
+            {e.actor.name}, {e.actor.role === 'OWNER' ? 'satıcı' : 'yönetim'}, {formatDateTime(e.createdAt)}
+          </small>
+        </li>
+      ))}
+    </ol>
   )
 }
 
-/** Bozuk kimlik (400) veya olmayan/görünmeyen ilan (404): ikisi de "bulunamadı". */
-const isMissing = (e: Error) => e instanceof ApiRequestError && (e.status === 404 || e.status === 400)
+/** Sahibin yayındaki ilanı düzenlemesi: bu satırda gerekçe yerine "neler değişti" yazılır. */
+function isPublishedEdit(e: ListingHistoryEntry): boolean {
+  return e.actor.role === 'OWNER' && e.fromStatus === 'PUBLISHED' && e.toStatus === 'PENDING_REVIEW'
+}
+
+function historyLabel(e: ListingHistoryEntry): string {
+  switch (e.toStatus) {
+    case 'DRAFT':
+      return 'Taslağı oluşturdu'
+    case 'PENDING_REVIEW':
+      if (e.fromStatus === 'PUBLISHED') return 'Yayındaki ilanı düzenledi, yeniden onaya düştü'
+      return e.fromStatus === 'DRAFT' ? 'Onaya gönderdi' : 'Yeniden onaya gönderdi'
+    case 'PUBLISHED':
+      return e.actor.role === 'STAFF' ? 'Onayladı' : 'Yeniden yayına aldı'
+    case 'REJECTED':
+      return 'Düzeltme istedi'
+    case 'REMOVED':
+      return 'Yayından kaldırdı'
+    case 'INACTIVE':
+      return 'Pasife aldı'
+    case 'COMPLETED':
+      return 'Tamamlandı'
+    case 'DELETED':
+      return 'Sildi'
+  }
+}

@@ -397,6 +397,16 @@ describe('Yönetim › İlanlar ve İlan İnceleme (e2e)', () => {
     expect(pending.total).toBe(all.counts.PENDING_REVIEW);
     expect(pending.items.every((i) => i.status === 'PENDING_REVIEW')).toBe(true);
 
+    // Fiyat sıralaması: fiyatı yazılmamış ilan iki yönde de sonda
+    const prices = async (sirala: string) =>
+      ((await mod.get(`${ADMIN}?q=${runId}&sirala=${sirala}`).expect(200)).body as AdminListingListResponse).items.map((i) => i.price);
+    const written = (list: (number | null)[]) => list.filter((p) => p !== null);
+    for (const [sirala, sign] of [['ucuz', 1], ['pahali', -1]] as const) {
+      const list = await prices(sirala);
+      expect(list.slice(0, written(list).length)).toEqual(written(list).toSorted((a, b) => sign * (a - b)));
+    }
+    await mod.get(`${ADMIN}?sirala=rastgele`).expect(400);
+
     // Sayaç ucu liste ile aynı veriden
     const summary = (await mod.get(`${ADMIN}/summary`).expect(200)).body as AdminListingSummary;
     expect(summary.pending).toBe(await prisma.listing.count({ where: { status: 'PENDING_REVIEW' } }));

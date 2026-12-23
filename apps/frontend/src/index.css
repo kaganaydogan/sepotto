@@ -156,11 +156,8 @@
     --sidebar-accent-foreground: oklch(0.285 0.037 192.5);
     --sidebar-border: oklch(0.908 0.011 189.8);
     --sidebar-ring: oklch(0.62 0.1 193);
-    /* Yönetim görünümü C (karar #80): yan menünün zemini (açık temada vitrinin açık nanesi, karar #97), üzerine gelince, kutu ve hap gölgesi, dar menünün açılınca gölgesi.
+    /* Yönetim: menüde seçili öğenin hapı ve dar menünün açılınca gölgesi.
        Hapın 1 px kenarı seçili olanın kalıcı işaretidir: zemine karşı en az 3:1 (WCAG 1.4.11; ölçüm açıkta 3,58, koyuda 3,57). */
-    --admin-canvas: var(--showcase-from);
-    --admin-hover: oklch(0.922 0.026 172.4);
-    --admin-box-shadow: 0 1px 2px oklch(0.2 0.03 192 / 0.04), 0 0 0 1px oklch(0.915 0.009 190);
     --admin-pill-shadow: 0 1px 2px oklch(0.2 0.03 192 / 0.1), 0 0 0 1px oklch(0.6 0.012 192);
     --admin-rail-shadow: 6px 0 28px -8px oklch(0.2 0.03 192 / 0.28);
 }
@@ -222,10 +219,7 @@
     --sidebar-accent-foreground: oklch(0.94 0.003 260);
     --sidebar-border: oklch(0.32 0.003 260);
     --sidebar-ring: oklch(0.72 0.09 188);
-    /* Görünüm C (#80): zemin #78'in nötr grisi, kutular zeminden bir ton açık (--card); gölge yerine ince halka */
-    --admin-canvas: oklch(0.235 0.003 260);
-    --admin-hover: oklch(0.29 0.003 260);
-    --admin-box-shadow: 0 0 0 1px oklch(0.34 0.003 260);
+    /* Gölge yerine ince halka */
     --admin-pill-shadow: 0 0 0 1px oklch(0.56 0.004 260);
     --admin-rail-shadow: 6px 0 28px -8px oklch(0.2 0.03 192 / 0.28);
 }
@@ -242,24 +236,18 @@
 }
 
 /*
- * Yönetim görünümü C (karar #80): ekranın üst düzey kutusu ve seçili menü öğesi / durum sekmesi hapı. Bileşen katmanındadır:
+ * Yönetim menüsünde seçili öğenin hapı (karar #80). Bileşen katmanındadır:
  * aynı öğedeki yardımcı sınıflar (odak halkası focus-visible:ring-2, bg-*, rounded-*) bunları ezebilir. Bileşenin kendi CSS
  * dosyasına yazılınca (katmansız ya da paket sırası yüzünden en alt katmanda) hap gölgesi klavye odak halkasını gizliyordu.
  */
 @layer components {
-    .admin-box {
-        border-radius: 0.75rem;
-        background: var(--card);
-        box-shadow: var(--admin-box-shadow);
-    }
     .admin-pill {
         border-radius: 0.5rem;
         background: var(--card);
         box-shadow: var(--admin-pill-shadow);
     }
-    /* Windows Yüksek Karşıtlık (forced colors) gölgeleri siler: kutu ve hap kenarı orada gerçek çizgiyle kalır */
+    /* Windows Yüksek Karşıtlık (forced colors) gölgeleri siler: hap kenarı orada gerçek çizgiyle kalır */
     @media (forced-colors: active) {
-        .admin-box,
         .admin-pill {
             outline: 1px solid CanvasText;
         }

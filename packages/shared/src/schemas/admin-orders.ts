@@ -117,6 +117,9 @@ export interface AdminPackageRow {
   itemCount: number;
   paidTotal: number;
   shipBy: string;
+  /** Kargo firmasının adı ve takip numarası; kargoya verilmediyse null */
+  carrier: string | null;
+  trackingNo: string | null;
   /** Kargolama son günü geçtiyse kaç gün geçti (kargoya verilmemiş pakette) */
   lateDays: number | null;
   /** İtiraz: açık ya da karara bağlanmış */

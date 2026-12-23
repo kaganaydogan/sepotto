@@ -17,6 +17,8 @@ export const shortMonth = format({ month: 'short' })
 /** "Aralık 2026" */
 export const longMonth = format({ month: 'long', year: 'numeric' })
 const fullDay = format({ day: 'numeric', month: 'long', year: 'numeric' })
+/** "22 Ara 2026" */
+export const formatDay = format({ day: 'numeric', month: 'short', year: 'numeric' })
 
 /** "23 Kasım – 22 Aralık 2026" (yıl farklıysa iki yanda da) */
 export function dayRangeLabel(from: string, to: string): string {

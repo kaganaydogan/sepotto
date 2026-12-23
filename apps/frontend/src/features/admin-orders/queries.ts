@@ -29,7 +29,7 @@ export interface OrderListParams {
   page: number
 }
 
-export function useAdminOrders(params: OrderListParams) {
+export function useAdminOrders(params: OrderListParams, enabled = true) {
   const search = new URLSearchParams({ page: String(params.page) })
   for (const k of ['q', 'asama', 'sirala', 'dikkat', 'kullanici', 'from', 'to'] as const) {
     const v = params[k]
@@ -38,6 +38,7 @@ export function useAdminOrders(params: OrderListParams) {
   return useQuery({
     queryKey: [...KEY, 'list', params],
     queryFn: () => api<AdminOrdersPage>(`/admin/orders?${search}`, { expect: 'page' }),
+    enabled,
     placeholderData: keepPreviousData,
     refetchInterval: 60_000,
   })

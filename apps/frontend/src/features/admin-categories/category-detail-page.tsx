@@ -1,395 +1,253 @@
-import { useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router'
-import {
-  ChevronRightIcon,
-  EllipsisVerticalIcon,
-  EyeIcon,
-  EyeOffIcon,
-  FolderInputIcon,
-  FolderSearchIcon,
-  ListChecksIcon,
-  MonitorSmartphoneIcon,
-  PencilIcon,
-  PlusIcon,
-} from 'lucide-react'
+import { ChevronDownIcon, ListChecksIcon, PencilIcon, PlusIcon } from 'lucide-react'
 import { CATEGORY_FIELDS_MAX, FIELD_TYPE_LABELS, type AdminCategoryDetail, type AdminCategoryField } from '@sepotto/shared'
-import { ApiRequestError } from '@/lib/api'
-import { Breadcrumb, EmptyState, LoadError } from '@/features/admin/page-parts'
-import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
-import { cn } from '@/lib/utils'
-import { CategoryStatusText, FieldTypeIcon, ReorderButtons } from './parts'
-import { reportActionError } from './actions'
-import { CategoryNameDialog, ConfirmDialog, MoveCategoryDialog, type ConfirmCopy, type NameDialogMode } from './dialogs'
+import { useCan } from '@/features/admin/can'
+import { DeskButton, useDeskDialogs } from '@/features/admin/desk'
+import { DetailState } from '@/features/admin/desk-detail'
+import { Breadcrumb, EmptyState } from '@/features/admin/page-parts'
+import { Pill } from '@/features/admin/ui'
+import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
+import { useReportError } from './actions'
+import { CategoryMenu } from './category-menu'
+import { ConfirmDialog, installmentPhrase } from './dialogs'
 import { FieldDialog } from './field-dialog'
-import { InstallmentsButton } from './installments'
-import { categoryStatusCopy, fieldStatusCopy } from './status-copy'
-import { useCategoryDetail, useRefreshCategories, useReorderField, useSetCategoryActive, useSetFieldActive } from './queries'
+import { CategoryPill, MoreMenu, OrderButtons, ToggleItem } from './parts'
+import { useCategoryDetail, useCategoryTree, useReorderField, useSetFieldActive } from './queries'
+import { fieldStatusCopy } from './status-copy'
 
+const ROOT = '/yonetim/kategoriler'
 /** Ana kategori seçili olarak liste adresi */
-const listHref = (rootId: string) => `/yonetim/kategoriler?ana=${encodeURIComponent(rootId)}`
+const listHref = (rootId: string) => `${ROOT}?ana=${encodeURIComponent(rootId)}`
 
 /**
- * Alt kategori sayfası: ③ özel alanlar + ilan formunda önizleme.
- * Ana kategoriler kendi sayfası yerine listede (sağ sütun) yönetilir: buraya gelinirse oraya yönlendirilir.
+ * Karar #105 · Alt kategori: solda kardeşleri, ortada özel alanları, sağda ilan formundaki görünüşü. Ana kategoriler kendi
+ * sayfası yerine listede yönetilir: buraya gelinirse oraya yönlendirilir.
  */
 export function AdminCategoryDetailPage() {
   const { id = '' } = useParams()
-  const category = useCategoryDetail(id)
-
-  if (category.isPending) return <DetailSkeleton />
-  if (category.isError) {
-    const notFound = category.error instanceof ApiRequestError && (category.error.status === 404 || category.error.status === 400)
-    return (
-      <div className="space-y-6">
-        <Breadcrumb
-          items={[
-            { label: 'Yönetim', to: '/yonetim' },
-            { label: 'Kategoriler', to: '/yonetim/kategoriler' },
-          ]}
+  const { data, error, refetch } = useCategoryDetail(id)
+  if (data?.parent === null) return <Navigate to={listHref(data.id)} replace />
+  return (
+    <>
+      <Breadcrumb
+        items={[
+          { label: 'Yönetim', to: '/yonetim' },
+          { label: 'Kategoriler', to: ROOT },
+          ...(data ? [{ label: data.parent.name, to: listHref(data.parent.id) }, { label: data.name }] : []),
+        ]}
+      />
+      {data ? (
+        <CategoryDesk category={data} parent={data.parent} />
+      ) : (
+        <DetailState
+          error={error}
+          retry={() => void refetch()}
+          missing="Kategori bulunamadı"
+          backHref={ROOT}
+          backLabel="Kategorilere dön"
         />
-        <section className="admin-box">
-          {notFound ? (
-            <EmptyState icon={FolderSearchIcon} title="Kategori bulunamadı">
-              <Button asChild variant="outline" size="sm">
-                <Link to="/yonetim/kategoriler">Kategorilere dön</Link>
-              </Button>
-            </EmptyState>
-          ) : (
-            <LoadError message={category.error.message} onRetry={() => void category.refetch()} />
-          )}
-        </section>
-      </div>
-    )
-  }
-  if (category.data.parent === null) return <Navigate to={listHref(category.data.id)} replace />
-  return <SubcategoryDetail category={category.data} parent={category.data.parent} />
+      )}
+    </>
+  )
 }
 
-function SubcategoryDetail({ category, parent }: { category: AdminCategoryDetail; parent: NonNullable<AdminCategoryDetail['parent']> }) {
-  const setActive = useSetCategoryActive()
-  const setFieldActive = useSetFieldActive(category.id)
-
-  const [nameDialog, setNameDialog] = useState<NameDialogMode | null>(null)
-  const [moving, setMoving] = useState(false)
-  const [confirm, setConfirm] = useState<{ copy: ConfirmCopy; run: () => Promise<unknown> } | null>(null)
-  const [fieldDialog, setFieldDialog] = useState<{ field: AdminCategoryField | null } | null>(null)
-
-  const askCategoryStatus = () =>
-    setConfirm({
-      copy: categoryStatusCopy({
-        id: category.id,
-        name: category.name,
-        isActive: category.isActive,
-        parentId: category.parentId,
-        parentActive: parent.isActive,
-        listingCount: category.listingCount,
-        publishedCount: category.publishedCount,
-        childCount: 0,
-      }),
-      run: () => setActive.mutateAsync({ id: category.id, active: !category.isActive }),
-    })
-
-  const askFieldStatus = (field: AdminCategoryField) =>
-    setConfirm({
-      copy: fieldStatusCopy(field),
-      run: () => setFieldActive.mutateAsync({ fieldId: field.id, active: !field.isActive }),
-    })
+function CategoryDesk({ category, parent }: { category: AdminCategoryDetail; parent: NonNullable<AdminCategoryDetail['parent']> }) {
+  const may = useCan()
+  const dialogs = useDeskDialogs()
+  const siblings = useCategoryTree().data?.items.find((r) => r.id === parent.id)?.children ?? []
+  const full = category.fields.length >= CATEGORY_FIELDS_MAX
+  const edit = (field: AdminCategoryField | null) =>
+    dialogs.show((close) => <FieldDialog categoryId={category.id} field={field} onClose={close} />)
+  const preview = <FormPreview fields={category.fields.filter((f) => f.isActive)} />
 
   return (
-    <div className="space-y-5">
-      <div className="space-y-4">
-        <Breadcrumb
-          items={[
-            { label: 'Yönetim', to: '/yonetim' },
-            { label: 'Kategoriler', to: '/yonetim/kategoriler' },
-            { label: parent.name, to: listHref(parent.id) },
-            { label: category.name },
-          ]}
-        />
-
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0">
-            {/* Hiyerarşi: hangi ana kategorinin alt kategorisi (üst şeritteki konum satırı geniş ekranda da var) */}
+    <div className="dk dk-three" data-detail>
+      <nav className="dk-list" aria-label={`${parent.name} alt kategorileri`}>
+        <header>
+          <h2>{parent.name}</h2>
+          <Link to={listHref(parent.id)} className="dk-btn" data-size="sm">
+            Tümü
+          </Link>
+        </header>
+        <div className="dk-items">
+          {siblings.map((c) => (
             <Link
-              to={listHref(parent.id)}
-              className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground hover:underline hover:underline-offset-3"
+              key={c.id}
+              to={`${ROOT}/${c.id}`}
+              data-off={!c.isActive || undefined}
+              aria-current={c.id === category.id ? 'page' : undefined}
             >
-              Ana kategori: <span className="font-medium">{parent.name}</span>
+              <b>{c.name}</b>
+              <small>{c.activeFieldCount} özel alan</small>
+              <span>{c.isActive ? `${c.listingCount.toLocaleString('tr-TR')} ilan` : 'Pasif'}</span>
             </Link>
-            <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1">
-              <h1 className="text-[1.75rem] leading-[1.1] font-bold tracking-[-0.04em] text-brand-deep dark:text-foreground break-words">
-                {category.name}
-              </h1>
-              <CategoryStatusText isActive={category.isActive} parentActive={parent.isActive} />
-            </div>
-            <p className="mt-1 text-sm text-muted-foreground tabular-nums">
-              Alt kategori · {category.activeFieldCount} özel alan · {category.listingCount} ilan, {category.publishedCount} yayında
+          ))}
+        </div>
+      </nav>
+      <section className="dk-main" aria-labelledby="alt-kategori">
+        <header className="dk-head">
+          <div>
+            <h1 id="alt-kategori">{category.name}</h1>
+            <p>
+              {category.listingCount} ilan, {category.publishedCount} yayında,{' '}
+              {installmentPhrase(category.maxInstallments, parent.maxInstallments)}
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <InstallmentsButton category={category} parentLimit={parent.maxInstallments} />
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setNameDialog({ kind: 'rename', category: { id: category.id, name: category.name } })}
+          <CategoryPill isActive={category.isActive} parentActive={parent.isActive} />
+          <CategoryMenu category={category} parent={parent} dialogs={dialogs} />
+          {may('category.edit') && (
+            <DeskButton
+              kind="main"
+              disabled={full}
+              title={full ? `En çok ${CATEGORY_FIELDS_MAX} özel alan olabilir` : undefined}
+              onClick={() => edit(null)}
             >
-              <PencilIcon aria-hidden /> Yeniden adlandır
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => setMoving(true)}>
-              <FolderInputIcon aria-hidden /> Taşı
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={askCategoryStatus}
-              className={cn(
-                category.isActive &&
-                  'border-destructive/40 text-destructive-strong hover:bg-destructive-soft hover:text-destructive-strong',
-              )}
-            >
-              {category.isActive ? <EyeOffIcon aria-hidden /> : <EyeIcon aria-hidden />}
-              {category.isActive ? 'Pasife al' : 'Aktifleştir'}
-            </Button>
+              <PlusIcon aria-hidden />
+              Özel alan
+            </DeskButton>
+          )}
+        </header>
+        <div className="dk-body">
+          {category.fields.length === 0 ? (
+            <EmptyState icon={ListChecksIcon} title="Henüz özel alan yok" />
+          ) : (
+            <Fields category={category} dialogs={dialogs} onEdit={edit} />
+          )}
+          <div className="dk-narrow dk-context">
+            <h3 className="dk-band">İlan formunda</h3>
+            {preview}
           </div>
         </div>
-
-        {!parent.isActive && category.isActive && (
-          <p className="rounded-md bg-warning-soft px-3 py-2 text-sm text-warning-strong">
-            Ana kategori ({parent.name}) pasif olduğu için bu alt kategori yeni ilanlarda seçilemez.
-          </p>
-        )}
-      </div>
-
-      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
-        <FieldsPanel
-          category={category}
-          onAdd={() => setFieldDialog({ field: null })}
-          onEdit={(field) => setFieldDialog({ field })}
-          onToggle={askFieldStatus}
-        />
-        <FormPreview category={category} parentName={parent.name} />
-      </div>
-
-      <CategoryNameDialog mode={nameDialog} onClose={() => setNameDialog(null)} />
-      <MoveCategoryDialog
-        category={moving ? { id: category.id, name: category.name, parentId: category.parentId } : null}
-        onClose={() => setMoving(false)}
-      />
-      <FieldDialog categoryId={category.id} state={fieldDialog} onClose={() => setFieldDialog(null)} />
-      <ConfirmDialog
-        copy={confirm?.copy ?? null}
-        onClose={() => setConfirm(null)}
-        onConfirm={async () => {
-          await confirm?.run()
-        }}
-      />
+      </section>
+      <aside className="dk-side dk-wide-only" aria-label="İlan formunda">
+        <header>
+          <h2>İlan formunda</h2>
+        </header>
+        <div className="dk-side-body dk-flush">{preview}</div>
+      </aside>
+      {dialogs.host}
     </div>
   )
 }
 
-// ───────────── ③ Özel alanlar ─────────────
-
-function FieldsPanel({
+function Fields({
   category,
-  onAdd,
+  dialogs,
   onEdit,
-  onToggle,
 }: {
   category: AdminCategoryDetail
-  onAdd: () => void
+  dialogs: ReturnType<typeof useDeskDialogs>
   onEdit: (field: AdminCategoryField) => void
-  onToggle: (field: AdminCategoryField) => void
 }) {
+  const may = useCan()
+  const canEdit = may('category.edit')
+  const canToggle = may('category.toggle')
   const reorder = useReorderField(category.id)
-  const refresh = useRefreshCategories()
-  const full = category.fields.length >= CATEGORY_FIELDS_MAX
-
+  const setActive = useSetFieldActive(category.id)
+  const report = useReportError()
   return (
-    <section aria-labelledby="ozel-alanlar" className="overflow-hidden admin-box">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 sm:px-5">
-        <div className="min-w-48 flex-1 space-y-0.5">
-          <h2 id="ozel-alanlar" className="text-[0.9375rem] font-semibold">
-            Özel alanlar <span className="ml-1 text-muted-foreground tabular-nums">{category.fields.length}</span>
-          </h2>
-        </div>
-        <Button size="sm" onClick={onAdd} disabled={full} title={full ? `En fazla ${CATEGORY_FIELDS_MAX} alan` : undefined}>
-          <PlusIcon aria-hidden /> Alan ekle
-        </Button>
-      </div>
-
-      {category.fields.length === 0 ? (
-        <EmptyState icon={ListChecksIcon} title="Henüz özel alan yok">
-          <Button size="sm" variant="outline" onClick={onAdd}>
-            <PlusIcon aria-hidden /> İlk alanı ekle
-          </Button>
-        </EmptyState>
-      ) : (
-        <ul className={cn('divide-y transition-opacity', reorder.isPending && 'opacity-70')}>
-          {category.fields.map((field, i) => (
-            <li key={field.id} className={cn('flex items-start gap-3 px-4 py-3.5 sm:px-5', !field.isActive && 'bg-muted/30')}>
-              <FieldTypeIcon type={field.type} className={cn(!field.isActive && 'opacity-50')} />
-              <div className="min-w-0 flex-1 space-y-1.5">
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className={cn('font-medium', !field.isActive && 'text-muted-foreground')}>{field.label}</span>
-                  {field.required ? (
-                    <span className="rounded-sm bg-accent px-1.5 py-0.5 text-xs font-medium text-accent-foreground">Zorunlu</span>
-                  ) : (
-                    <span className="text-xs text-muted-foreground">İsteğe bağlı</span>
-                  )}
-                  {!field.isActive && <CategoryStatusText isActive={false} className="text-xs" />}
-                </div>
-                <p className="text-sm text-muted-foreground">{FIELD_TYPE_LABELS[field.type]}</p>
-                {field.options.length > 0 && (
-                  <ul className="flex flex-wrap gap-1.5" aria-label={`${field.label} seçenekleri`}>
-                    {field.options.map((o) => (
-                      <li key={o} className="rounded-md border bg-background px-2 py-0.5 text-xs">
-                        {o}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-              <ReorderButtons
-                label={`${field.label} alanını`}
-                isFirst={i === 0}
-                isLast={i === category.fields.length - 1}
-                busy={reorder.isPending}
-                onMove={(direction) =>
-                  reorder.mutate({ fieldId: field.id, direction }, { onError: (e) => reportActionError(e, () => void refresh()) })
-                }
-              />
-              <DropdownMenu modal={false}>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon" className="size-8 shrink-0" aria-label={`${field.label} için işlemler`}>
-                    <EllipsisVerticalIcon />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-48">
-                  <DropdownMenuItem onSelect={() => onEdit(field)}>
-                    <PencilIcon aria-hidden /> Düzenle
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  {field.isActive ? (
-                    <DropdownMenuItem onSelect={() => onToggle(field)} className="text-destructive-strong focus:text-destructive-strong">
-                      <EyeOffIcon aria-hidden /> Pasife al
-                    </DropdownMenuItem>
-                  ) : (
-                    <DropdownMenuItem onSelect={() => onToggle(field)}>
-                      <EyeIcon aria-hidden /> Aktifleştir
+    <table className="dk-table dk-cats" aria-busy={reorder.isPending}>
+      <thead>
+        <tr>
+          {canEdit && <th>Sıra</th>}
+          <th>Özel alan</th>
+          <th>Tür</th>
+          <th>Doldurma</th>
+          <th>
+            <span className="sr-only">İşlem</span>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {category.fields.map((f, i) => (
+          <tr key={f.id} className={canEdit ? 'dk-row' : undefined} data-off={!f.isActive || undefined}>
+            {canEdit && (
+              <td className="dk-ord">
+                <OrderButtons
+                  label={`${f.label} alanını`}
+                  isFirst={i === 0}
+                  isLast={i === category.fields.length - 1}
+                  busy={reorder.isPending}
+                  onMove={(direction) => reorder.mutate({ fieldId: f.id, direction }, { onError: report })}
+                />
+              </td>
+            )}
+            <td className="dk-name dk-wrap">
+              {canEdit ? (
+                <button type="button" data-row aria-label={`${f.label} alanını düzenle`} onClick={() => onEdit(f)}>
+                  <b>{f.label}</b>
+                </button>
+              ) : (
+                <b>{f.label}</b>
+              )}
+              {f.options.length > 0 && <small>{f.options.join(', ')}</small>}
+            </td>
+            <td>{FIELD_TYPE_LABELS[f.type]}</td>
+            <td>
+              {!f.isActive ? (
+                <Pill tone="muted">Pasif</Pill>
+              ) : f.required ? (
+                <Pill tone="success">Zorunlu</Pill>
+              ) : (
+                <span className="dk-zero">İsteğe bağlı</span>
+              )}
+            </td>
+            <td className="dk-menu">
+              {(canEdit || canToggle) && (
+                <MoreMenu label={f.label} plain>
+                  {canEdit && (
+                    <DropdownMenuItem onSelect={() => onEdit(f)}>
+                      <PencilIcon aria-hidden /> Düzenle
                     </DropdownMenuItem>
                   )}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </li>
-          ))}
-        </ul>
-      )}
-      {full && (
-        <p className="border-t px-4 py-2.5 text-xs text-muted-foreground sm:px-5">
-          Bir alt kategoride en fazla {CATEGORY_FIELDS_MAX} alan olabilir (pasifler dahil).
-        </p>
-      )}
-    </section>
+                  {canEdit && canToggle && <DropdownMenuSeparator />}
+                  {canToggle && (
+                    <ToggleItem
+                      isActive={f.isActive}
+                      onSelect={() =>
+                        dialogs.show((close) => (
+                          <ConfirmDialog
+                            copy={fieldStatusCopy(f)}
+                            run={() => setActive.mutateAsync({ fieldId: f.id, active: !f.isActive })}
+                            onClose={close}
+                          />
+                        ))
+                      }
+                    />
+                  )}
+                </MoreMenu>
+              )}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   )
 }
 
-// ───────────── İlan formunda önizleme ─────────────
-
-/**
- * Üyenin ilan verirken göreceği formun bu alt kategoriye özel kısmı (yalnız aktif alanlar, sırayla).
- * Yalnız gösterim içindir: kutular devre dışıdır, hiçbir şey kaydedilmez.
- */
-function FormPreview({ category, parentName }: { category: AdminCategoryDetail; parentName: string }) {
-  const active = category.fields.filter((f) => f.isActive)
+/** Üyenin ilan verirken göreceği alanlar (yalnız aktifler, sırayla). Yalnız gösterim: hiçbir şey yazılmaz, kaydedilmez. */
+function FormPreview({ fields }: { fields: AdminCategoryField[] }) {
+  if (fields.length === 0) return <p className="dk-empty">Bu kategoriye özel alan sorulmaz</p>
   return (
-    <aside aria-labelledby="onizleme" className="admin-box xl:sticky xl:top-20">
-      <div className="flex items-start gap-3 border-b px-4 py-3">
-        <MonitorSmartphoneIcon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
-        <div className="space-y-0.5">
-          <h2 id="onizleme" className="text-[0.9375rem] font-semibold">
-            İlan formunda önizleme
-          </h2>
-          <p className="text-xs text-muted-foreground">Üye ilan verirken bu alanları böyle görür.</p>
-        </div>
-      </div>
-
-      <div className="space-y-4 p-4" inert>
-        <div className="space-y-1.5">
-          <PreviewLabel label="Kategori" required />
-          <div className="flex h-9 items-center rounded-lg border bg-muted/40 px-3 text-sm">
-            {parentName} › {category.name}
-          </div>
-        </div>
-        <p className="border-t border-dashed pt-3 text-xs text-muted-foreground">Bu alt kategoriye özel alanlar:</p>
-        {active.length === 0 ? (
-          <p className="rounded-lg border border-dashed px-3 py-6 text-center text-sm text-muted-foreground">
-            Özel alan eklendiğinde burada görünür.
-          </p>
-        ) : (
-          active.map((f) => <PreviewField key={f.id} field={f} />)
-        )}
-      </div>
-    </aside>
-  )
-}
-
-function PreviewLabel({ label, required }: { label: string; required: boolean }) {
-  return (
-    <p className="text-sm font-medium">
-      {label}
-      {required ? (
-        <span className="ml-0.5 text-destructive" aria-hidden>
-          *
-        </span>
-      ) : (
-        <span className="ml-1.5 text-xs font-normal text-muted-foreground">(isteğe bağlı)</span>
-      )}
-    </p>
-  )
-}
-
-function PreviewField({ field }: { field: AdminCategoryField }) {
-  const box = 'flex h-9 items-center rounded-lg border bg-background px-3 text-sm text-muted-foreground'
-  return (
-    <div className="space-y-1.5">
-      <PreviewLabel label={field.label} required={field.required} />
-      {field.type === 'NUMBER' && <div className={box}>Sayı girin</div>}
-      {field.type === 'TEXT' && <div className={box}>Yazın…</div>}
-      {field.type === 'SELECT' && (
-        <div className={cn(box, 'justify-between')}>
-          <span>Seçin ({field.options.length} seçenek)</span>
-          <ChevronRightIcon className="size-4 rotate-90" aria-hidden />
-        </div>
-      )}
-      {field.type === 'BOOLEAN' && (
-        <div className="flex gap-2">
-          {['Evet', 'Hayır'].map((v) => (
-            <span key={v} className="flex h-9 flex-1 items-center justify-center rounded-lg border bg-background text-sm">
-              {v}
+    <div className="dk-formview" inert>
+      {fields.map((f) => (
+        <div key={f.id} className="dk-field">
+          <span>
+            {f.label} {!f.required && <small>isteğe bağlı</small>}
+          </span>
+          {f.type === 'BOOLEAN' ? (
+            <div className="dk-seg">
+              <button type="button">Evet</button>
+              <button type="button">Hayır</button>
+            </div>
+          ) : (
+            <span className="dk-input">
+              {f.type === 'NUMBER' ? 'Sayı girin' : f.type === 'TEXT' ? 'Yazın' : `Seçin (${f.options.length} seçenek)`}
+              {f.type === 'SELECT' && <ChevronDownIcon aria-hidden />}
             </span>
-          ))}
+          )}
         </div>
-      )}
-    </div>
-  )
-}
-
-function DetailSkeleton() {
-  return (
-    <div className="space-y-6" aria-hidden>
-      <div className="h-4 w-56 animate-pulse rounded bg-muted" />
-      <div className="h-8 w-72 animate-pulse rounded bg-muted" />
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1fr_22rem]">
-        <div className="h-64 animate-pulse rounded-md bg-muted" />
-        <div className="h-64 animate-pulse rounded-md bg-muted max-xl:hidden" />
-      </div>
+      ))}
     </div>
   )
 }

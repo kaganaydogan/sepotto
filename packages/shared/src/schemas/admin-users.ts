@@ -67,6 +67,10 @@ export function roleChangeBlock(
   return null;
 }
 
+/** Karar #105 · Oturum kapat: `sessionId` verilirse yalnız o cihaz, verilmezse bütün oturumlar */
+export const closeUserSessionsSchema = z.object({ sessionId: z.uuid({ error: 'Geçersiz oturum' }).optional() }).prefault({});
+export type CloseUserSessionsInput = z.infer<typeof closeUserSessionsSchema>;
+
 /** Etkinleştirme penceresindeki form (gerekçe isteğe bağlı). */
 export const reasonOptionalFormSchema = z.object({ reason: optionalReason });
 /** Etkinleştirme isteği: gövde hiç gönderilmezse de geçerli, `{}` gibi doğrulanır. */
@@ -76,7 +80,12 @@ export type ReasonRequiredInput = z.infer<typeof reasonRequiredSchema>;
 /** Sorgu metnindeki sayfa numarası: "2" → 2. Bozuk değer 400 döner. */
 const pageParam = z.coerce.number({ error: 'Geçersiz sayfa' }).int('Geçersiz sayfa').min(1).max(10_000).default(1);
 
-/** GET /admin/users?q=&status=&openRequest=1&from=&to=&page= · from / to: kayıt günü (karar #94) */
+/** Seçilmezse doğrulama bekleyende en eski, ötekilerde en yeni kayıt üstte */
+export const ADMIN_USER_SORTS = ['yeni', 'eski', 'ad'] as const;
+export type AdminUserSort = (typeof ADMIN_USER_SORTS)[number];
+export const defaultUserSort = (status: UserStatus | undefined): AdminUserSort => (status === 'PENDING' ? 'eski' : 'yeni');
+
+/** GET /admin/users?q=&status=&staff=1&openRequest=1&sirala=&from=&to=&page= · from / to: kayıt günü (karar #94) */
 export const adminUserListQuerySchema = z.object({
   q: z.string().trim().max(100, 'Arama en fazla 100 karakter olabilir').optional(),
   status: z.enum(USER_STATUSES).optional(),
@@ -85,6 +94,12 @@ export const adminUserListQuerySchema = z.object({
     .enum(['1', '0'])
     .optional()
     .transform((v) => v === '1'),
+  /** "1" → yalnız yönetim ekibi (durum süzgeciyle birlikte kullanılmaz) */
+  staff: z
+    .enum(['1', '0'])
+    .optional()
+    .transform((v) => v === '1'),
+  sirala: z.enum(ADMIN_USER_SORTS, { error: 'Geçersiz sıralama' }).optional(),
   ...dayRangeFields,
   page: pageParam,
 }).refine(dayOrder, DAY_ORDER_ERROR);
@@ -116,13 +131,25 @@ export interface AdminUserListItem {
   createdAt: string;
   /** Açık hesap talebi varsa türü (karar #25), yoksa null */
   openRequest: AccountRequestKind | null;
+  /** Açık talebin gönderildiği an */
+  openRequestAt: string | null;
   /** Karar #104 · ekip rolünün adı; üyede ve Sistem Yöneticisinde null */
   staffRole: string | null;
 }
 
-export interface AdminUserListResponse extends Paginated<AdminUserListItem> {
+/** Listenin satırı: kişinin sitedeki etkinliği. Sipariş sayıları yalnız siparişleri görebilene gider (`order.view`), yoksa null. */
+export interface AdminUserListRow extends AdminUserListItem {
+  /** Taslak ve silinmiş dışındaki ilanları */
+  listings: number;
+  sales: number | null;
+  orders: number | null;
+}
+
+export interface AdminUserListResponse extends Paginated<AdminUserListRow> {
   /** Aramaya uyan hesapların duruma göre sayısı (sekmelerdeki rakamlar) */
   counts: Record<UserStatus, number>;
+  /** Aramaya uyan ekip üyeleri ("Ekip" sekmesi) */
+  staffCount: number;
 }
 
 export interface AuditPerson {
@@ -164,7 +191,7 @@ export interface AdminUserSummary {
   recent: UserAuditEntry[];
 }
 
-export interface AdminUserDetail extends Omit<AdminUserListItem, 'openRequest'> {
+export interface AdminUserDetail extends Omit<AdminUserListItem, 'openRequest' | 'openRequestAt'> {
   phone: string | null;
   /** Son ret/askı gerekçesi — yalnız yönetimde görünür (karar #22) */
   statusReason: string | null;
@@ -180,5 +207,9 @@ export interface AdminUserDetail extends Omit<AdminUserListItem, 'openRequest'> 
   sellerHandle: string;
   /** Karar #93: son giriş (an ve cihaz) */
   lastLogin: { at: string; device: string | null } | null;
+  /** Karar #105 · sitedeki etkinliği; o alanı göremeyene null */
+  activity: { listings: number; published: number; sales: number | null; orders: number | null; reports: number | null };
+  /** Açık oturumları (en son kullanılan üstte); hesabın güvenlik işlemlerini yapamayana null */
+  sessions: { id: string; device: string; lastSeenAt: string; createdAt: string }[] | null;
   history: UserAuditEntry[];
 }

@@ -51,6 +51,7 @@ describe('Yönetim › Kullanıcılar (e2e)', () => {
     ['aktif', 'MEMBER', 'ACTIVE'],
     ['aktif2', 'MEMBER', 'ACTIVE'],
     ['askida', 'MEMBER', 'SUSPENDED'],
+    ['oturumlu', 'MEMBER', 'ACTIVE'],
   ];
 
   beforeAll(async () => {
@@ -295,7 +296,95 @@ describe('Yönetim › Kullanıcılar (e2e)', () => {
     expect(sum).toBe(accounts.length);
   });
 
-  it('hiçbir yanıtta parola özeti veya oturum bilgisi yok (karar #24)', async () => {
+  it('Ekip sekmesi yalnız yönetim ekibini verir; ada göre sıralanır', async () => {
+    const res = await as('yonetici').get(`?q=${runId}&staff=1&sirala=ad`).expect(200);
+    const items = res.body.items as { id: string; role: Role; lastName: string }[];
+    expect(items.map((u) => u.id).toSorted()).toEqual([ids.yonetici, ids.yonetici2, ids.moderator].toSorted());
+    expect(items.map((u) => u.lastName)).toEqual(['moderator', 'yonetici', 'yonetici2']);
+    expect(res.body.staffCount).toBe(3);
+    expect(res.body.total).toBe(3);
+    await as('yonetici').get('?sirala=rastgele').expect(400);
+  });
+
+  it('satırdaki sipariş sayıları yalnız siparişleri görebilene gider (karar #104)', async () => {
+    const mine = await as('yonetici').get(`?q=${runId}`).expect(200);
+    for (const u of mine.body.items) expect(u).toMatchObject({ listings: 0, sales: 0, orders: 0 });
+    const extra = await prisma.userPermission.create({
+      data: { userId: ids.moderator, permission: 'user.view', reason: 'e2e denemesi', grantedById: ids.yonetici },
+    });
+    const limited = await as('moderator').get(`?q=${runId}`).expect(200);
+    await prisma.userPermission.delete({ where: { id: extra.id } });
+    for (const u of limited.body.items) expect(u).toMatchObject({ listings: 0, sales: null, orders: null });
+  });
+
+  it('detaydaki etkinlik ve oturumlar yalnız o alanı görebilene gider (karar #105)', async () => {
+    const full = await as('yonetici').get(`/${ids.oturumlu}`).expect(200);
+    expect(full.body.activity).toEqual({ listings: 0, published: 0, sales: 0, orders: 0, reports: 0 });
+    expect(full.body.sessions).toEqual([]);
+    // Kendi oturumları burada listelenmez (Hesabım'dan yönetilir)
+    expect((await as('yonetici').get(`/${ids.yonetici}`).expect(200)).body.sessions).toBeNull();
+
+    const extra = await prisma.userPermission.create({
+      data: { userId: ids.moderator, permission: 'user.view', reason: 'e2e denemesi', grantedById: ids.yonetici },
+    });
+    const limited = await as('moderator').get(`/${ids.oturumlu}`).expect(200);
+    await as('moderator').post(`/${ids.oturumlu}/sessions/close`).expect(403);
+    await as('moderator').post(`/${ids.oturumlu}/password-link`).expect(403);
+    await prisma.userPermission.delete({ where: { id: extra.id } });
+    expect(limited.body.activity).toMatchObject({ sales: null, orders: null });
+    expect(limited.body.sessions).toBeNull();
+  });
+
+  it('oturum kapatma: tek cihaz, sonra hepsi; kişi 401 alır, işlem kaydına yazılır (karar #105)', async () => {
+    const first = sidFrom(await login('oturumlu').expect(200));
+    const second = sidFrom(await login('oturumlu').expect(200));
+    const me = (sidValue: string) => http().get('/api/v1/auth/me').set('Cookie', `sid=${sidValue}`);
+    const open = (await as('yonetici').get(`/${ids.oturumlu}`).expect(200)).body.sessions;
+    expect(open).toHaveLength(2);
+    expect(Object.keys(open[0]).sort()).toEqual(['createdAt', 'device', 'id', 'lastSeenAt']);
+
+    const { id: sessionId } = await prisma.session.findFirstOrThrow({ where: { userId: ids.oturumlu }, orderBy: { createdAt: 'asc' } });
+    const after = await as('yonetici').post(`/${ids.oturumlu}/sessions/close`, { sessionId }).expect(200);
+    expect(after.body.sessions).toHaveLength(1);
+    await me(first).expect(401);
+    await me(second).expect(200);
+    // Aynı oturum yeniden ya da başka hesabın kimliğiyle kapatılamaz
+    expect((await as('yonetici').post(`/${ids.oturumlu}/sessions/close`, { sessionId }).expect(409)).body.code).toBe('SESSION_ALREADY_CLOSED');
+    const foreign = await prisma.session.findFirstOrThrow({ where: { userId: ids.uye } });
+    await as('yonetici').post(`/${ids.oturumlu}/sessions/close`, { sessionId: foreign.id }).expect(409);
+    await me(sid.uye).expect(200);
+
+    await as('yonetici').post(`/${ids.oturumlu}/sessions/close`).expect(200);
+    await me(second).expect(401);
+    const log = (await auditOf('oturumlu')).filter((l) => l.action === 'user.sessions-close');
+    expect(log).toHaveLength(2);
+    expect(log[1]!.metadata).toMatchObject({ sessionsClosed: 1 });
+  });
+
+  it('güvenlik işlemleri: şifre doğrulaması ister, kendi hesabına ve yetkisize kapalı (karar #105)', async () => {
+    const stale = sidFrom(await login('yonetici').expect(200));
+    for (const path of ['sessions/close', 'password-link']) {
+      const res = await http().post(`${API}/${ids.oturumlu}/${path}`).set('Cookie', `sid=${stale}`).send({}).expect(403);
+      expect(res.body.code).toBe('REAUTH_REQUIRED');
+      expect((await as('yonetici').post(`/${ids.yonetici}/${path}`).expect(403)).body.code).toBe('SELF_ACTION');
+      await as('uye').post(`/${ids.oturumlu}/${path}`).expect(403);
+    }
+  });
+
+  it('şifre bağlantısı: kaydı yazılır, token hiçbir yerde görünmez, bir dakika içinde yinelenmez (karar #105)', async () => {
+    const res = await as('yonetici').post(`/${ids.oturumlu}/password-link`).expect(200);
+    const link = await prisma.passwordResetToken.findFirstOrThrow({ where: { userId: ids.oturumlu, usedAt: null } });
+    expect(JSON.stringify(res.body)).not.toContain(link.tokenHash);
+    const log = (await auditOf('oturumlu')).filter((l) => l.action === 'user.password-link');
+    expect(log).toHaveLength(1);
+    expect(JSON.stringify(log[0]!.metadata)).not.toContain('yeni-sifre');
+    expect((await as('yonetici').post(`/${ids.oturumlu}/password-link`).expect(409)).body.code).toBe('PASSWORD_LINK_RECENT');
+    expect((await auditOf('oturumlu')).filter((l) => l.action === 'user.password-link')).toHaveLength(1);
+    // Reddedilmiş hesaba gönderilmez
+    await as('yonetici').post(`/${ids.bekleyen2}/password-link`).expect(409);
+  });
+
+  it('hiçbir yanıtta parola özeti veya oturum anahtarı yok (karar #24)', async () => {
     const hash = (await prisma.user.findUniqueOrThrow({ where: { id: ids.aktif2 } })).passwordHash;
     const responses = [
       await as('yonetici').get(`?q=${runId}`).expect(200),
@@ -304,7 +393,7 @@ describe('Yönetim › Kullanıcılar (e2e)', () => {
     ];
     for (const res of responses) {
       const text = JSON.stringify(res.body);
-      for (const forbidden of ['passwordHash', 'tokenHash', 'sessions', 'session', hash, sid.yonetici]) {
+      for (const forbidden of ['passwordHash', 'tokenHash', 'userAgent', 'reauthUntil', hash, sid.yonetici]) {
         expect(text).not.toContain(forbidden);
       }
     }

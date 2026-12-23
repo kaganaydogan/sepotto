@@ -67,6 +67,8 @@ export const ACTIVITY_VERBS: Record<string, string> = {
   'user.activate': 'hesabını etkinleştirdi',
   'user.delete': 'hesabını sildi',
   'user.deletion-reject': 'silme talebini reddetti',
+  'user.sessions-close': 'hesabının oturumunu kapattı',
+  'user.password-link': 'hesabına şifre bağlantısı gönderdi',
   'user.role': 'rolünü değiştirdi',
   'role.create': 'rolünü oluşturdu',
   'role.update': 'rolünün adını değiştirdi',

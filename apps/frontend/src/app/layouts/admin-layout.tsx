@@ -14,6 +14,7 @@ import {
   PackageIcon,
   SearchIcon,
   SettingsIcon,
+  ShieldCheckIcon,
   SunIcon,
   UsersIcon,
   type LucideIcon,
@@ -35,7 +36,8 @@ import { AdminAccountMenu } from './admin-account-menu'
 import { AppFrame } from './app-layout'
 import { ReauthHost } from '@/features/admin/reauth'
 import { CommandPalette, ShortcutsDialog } from '@/features/admin/command-palette'
-import { Kbd } from '@/features/admin/list-parts'
+import { Kbd } from '@/features/admin/ui'
+import '@/features/admin/desk.css'
 import './admin-layout.css'
 import './admin-motion.css'
 
@@ -45,10 +47,12 @@ interface NavItem {
   icon: LucideIcon
   /** Bağlantıyı görmek için gereken yetki (yoksa bütün ekip görür). Sunucu her isteği ayrıca doğrular; bu yalnız menüdür. */
   permission?: Permission
+  /** Yalnız Sistem Yöneticisi (rol ve yetki dağıtmak devredilmez) */
+  adminOnly?: boolean
   /** Bulunulan sayfa bu bağlantıya mı ait? */
   isActive: (path: string) => boolean
   /** Yanında gösterilen bekleyen iş: onay bekleyen ilan, açık hesap talebi (karar #78) */
-  count?: 'pendingListings' | 'openReports' | 'openRequests' | 'orderAttention'
+  count?: 'pendingListings' | 'openReports' | 'openRequests' | 'orderAttention' | 'permissionRequests'
 }
 
 /**
@@ -113,6 +117,14 @@ const SECTIONS: { label?: string; items: NavItem[] }[] = [
         count: 'openRequests',
         isActive: (p) => p.startsWith('/yonetim/kullanicilar'),
       },
+      {
+        to: '/yonetim/roller',
+        label: 'Roller ve yetkiler',
+        icon: ShieldCheckIcon,
+        adminOnly: true,
+        count: 'permissionRequests',
+        isActive: (p) => p.startsWith('/yonetim/roller'),
+      },
     ],
   },
   {
@@ -143,6 +155,7 @@ const COUNT_LABELS = {
   openReports: 'açık şikâyet',
   openRequests: 'açık hesap talebi',
   orderAttention: 'dikkat isteyen sipariş',
+  permissionRequests: 'bekleyen yetki isteği',
 } as const
 
 /**
@@ -224,7 +237,6 @@ function AdminShell({ me }: { me: SessionUser }) {
           >
             <Sidebar
               me={me}
-              dark={theme.dark}
               account={<AdminAccountMenu me={me} placement="sidebar" theme={theme.pref} onTheme={theme.setPref} />}
             />
           </aside>
@@ -235,7 +247,7 @@ function AdminShell({ me }: { me: SessionUser }) {
           <SheetContent side="left" className="admin-sheet w-72 text-sidebar-foreground">
             <SheetTitle className="sr-only">Yönetim menüsü</SheetTitle>
             <SheetDescription className="sr-only">Yönetim bölümleri arasında geçiş yapın.</SheetDescription>
-            <Sidebar me={me} dark={theme.dark} onNavigate={() => setMobileOpen(false)} />
+            <Sidebar me={me} onNavigate={() => setMobileOpen(false)} />
           </SheetContent>
         </Sheet>
 
@@ -276,7 +288,7 @@ function AdminShell({ me }: { me: SessionUser }) {
                 <button
                   type="button"
                   onClick={() => setPaletteOpen(true)}
-                  className="mr-1 hidden h-8 w-56 items-center gap-2 rounded-md border bg-muted/40 px-2.5 text-[0.8125rem] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:flex xl:w-72"
+                  className="mr-1 hidden h-8 w-56 items-center gap-2 rounded-md border bg-muted/40 px-2.5 text-[0.8125rem] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground lg:flex xl:w-72"
                 >
                   <SearchIcon className="size-3.5" aria-hidden />
                   <span className="flex-1 text-left">Ara…</span>
@@ -285,7 +297,7 @@ function AdminShell({ me }: { me: SessionUser }) {
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="text-muted-foreground md:hidden"
+                  className="text-muted-foreground lg:hidden"
                   aria-label="Ara"
                   onClick={() => setPaletteOpen(true)}
                 >
@@ -327,12 +339,10 @@ function AdminShell({ me }: { me: SessionUser }) {
 /** Yan menünün içeriği (geniş ekranda sabit menü, telefonda çekmece). Sayılar zilin isteğinden gelir (tek istek). */
 function Sidebar({
   me,
-  dark,
   account,
   onNavigate,
 }: {
   me: SessionUser
-  dark: boolean
   account?: React.ReactNode
   onNavigate?: () => void
 }) {
@@ -343,13 +353,14 @@ function Sidebar({
     openReports: inbox?.reports?.open ?? 0,
     openRequests: inbox?.requests?.open ?? 0,
     orderAttention: inbox?.orders?.attention ?? 0,
+    permissionRequests: inbox?.permissionRequests?.open ?? 0,
   }
 
-  const sections = SECTIONS.map((s) => ({ ...s, items: s.items.filter((i) => !i.permission || can(me, i.permission)) })).filter(
+  const sections = SECTIONS.map((s) => ({ ...s, items: s.items.filter((i) => (!i.permission || can(me, i.permission)) && (!i.adminOnly || me.role === 'ADMIN')) })).filter(
     (s) => s.items.length > 0,
   )
 
-  // Karar #93: seçili satırın beyaz kutusu yeni sayfaya kayar. Kutu nav'ın içinde mutlak konumlu; ilk çizimde yerinde durur.
+  // Karar #93: seçili satırın zemini yeni sayfaya kayar. Kutu nav'ın içinde mutlak konumlu; ilk çizimde yerinde durur.
   const navRef = useRef<HTMLElement>(null)
   const gliderRef = useRef<HTMLSpanElement>(null)
   const placed = useRef(false)
@@ -398,8 +409,8 @@ function Sidebar({
           aria-label="Yönetim paneli"
           className="rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
-          <BrandLogo className="admin-brand-full h-8" tone={dark ? 'inverse' : 'default'} />
-          <BrandLogo variant="mark" className="admin-brand-mark hidden h-8" tone={dark ? 'inverse' : 'default'} />
+          <BrandLogo className="admin-brand-full h-8" tone="inverse" />
+          <BrandLogo variant="mark" className="admin-brand-mark hidden h-8" tone="inverse" />
         </Link>
         <span className="admin-brand-tag border-l pl-2.5 text-xs leading-5 font-semibold text-muted-foreground">Yönetim</span>
       </div>
@@ -432,16 +443,16 @@ function Sidebar({
                         'admin-nav-link relative flex h-9 items-center gap-3 rounded-md px-3 text-sm whitespace-nowrap transition-colors',
                         'focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
                         active
-                          ? 'admin-pill font-semibold text-foreground'
+                          ? 'admin-pill font-semibold text-white'
                           : 'font-medium text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-foreground',
                       )}
                     >
-                      <Icon className={cn('size-4 shrink-0', active ? 'text-primary' : 'text-muted-foreground')} aria-hidden />
+                      <Icon className={cn('size-4 shrink-0', active ? 'text-white' : 'text-muted-foreground')} aria-hidden />
                       <span data-label className="flex-1 truncate">
                         {label}
                       </span>
                       {n > 0 && (
-                        <span className="admin-nav-count text-xs font-semibold text-primary tabular-nums">
+                        <span className="admin-nav-count min-w-5.5 rounded-full bg-white/13 px-1.5 text-center text-xs leading-5.5 font-semibold text-white tabular-nums">
                           <span className="sr-only">, </span>
                           {/* key: sayı değişince küçük "pop" */}
                           <span key={n} className="admin-pop inline-block">
@@ -465,7 +476,7 @@ function Sidebar({
           to="/"
           onClick={onNavigate}
           title="Siteye dön"
-          className="flex h-9 items-center gap-3 rounded-md px-3 text-sm whitespace-nowrap text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          className="flex h-9 items-center gap-3 rounded-md px-3 text-sm whitespace-nowrap text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
           <ArrowLeftIcon className="size-4 shrink-0" aria-hidden />
           <span data-label>Siteye dön</span>

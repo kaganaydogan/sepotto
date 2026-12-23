@@ -25,7 +25,7 @@ export interface CaseListParams {
   page: number
 }
 
-export function useReportCases(params: CaseListParams) {
+export function useReportCases(params: CaseListParams, enabled = true) {
   const search = new URLSearchParams({ status: params.status, page: String(params.page) })
   if (params.type) search.set('type', params.type)
   if (params.q) search.set('q', params.q)
@@ -34,6 +34,7 @@ export function useReportCases(params: CaseListParams) {
   return useQuery({
     queryKey: [...KEY, 'list', params],
     queryFn: () => api<ReportCasesPage>(`/admin/reports?${search}`, { expect: 'page' }),
+    enabled,
     placeholderData: keepPreviousData,
     refetchInterval: 30_000,
   })

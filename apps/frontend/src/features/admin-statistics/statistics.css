@@ -1,28 +1,26 @@
 /*
- * Karar #94 · Raporlar'ın grafikleri. Tek seri marka renginde; önceki dönem nötr
- * gri. Renkler değişkenden: koyu temada kendi tonları. Hareket `.admin-shell` içinde "hareketi azalt" ayarında kapanır (admin-motion.css).
+ * Karar #94, #105 · Raporlar'ın grafiği. Tek seri panelin petrolünde; önceki dönem nötr gri. Renkler değişkenden: koyu temada kendi
+ * tonları.
  */
-.stat-chart,
-.stat-mini {
-  --chart-main: var(--primary);
-  --chart-today: color-mix(in srgb, var(--chart-main) 45%, var(--card));
+.stat-chart {
+  --chart-main: var(--dk-petrol);
+  --chart-today: color-mix(in srgb, var(--dk-petrol) 45%, var(--dk-pane));
   --chart-previous: oklch(0.72 0.014 192);
-  --chart-grid: oklch(0.93 0.007 190);
+  --chart-grid: var(--dk-line);
 }
-.dark :is(.stat-chart, .stat-mini) {
+.dark .stat-chart {
   --chart-previous: oklch(0.56 0.004 260);
-  --chart-grid: oklch(0.33 0.003 260);
 }
 .stat-chart text {
-  font-size: 0.72rem;
-  fill: var(--muted-foreground);
+  font-size: 0.75rem;
+  fill: var(--dk-soft);
   font-variant-numeric: tabular-nums;
 }
 .stat-chart .grid-line {
   stroke: var(--chart-grid);
 }
 .stat-chart .base-line {
-  stroke: var(--input);
+  stroke: var(--dk-line-strong);
 }
 .stat-chart .bar {
   fill: var(--chart-main);
@@ -38,50 +36,74 @@
   fill: var(--chart-previous);
 }
 .stat-chart .band {
-  fill: var(--foreground);
+  fill: var(--dk-ink);
   opacity: 0.055;
 }
 /* Sütundan sütuna geçince bant ve bilgi kutusu kayar (ilk görünüşte doğrudan yerinde) */
 .stat-chart .band[data-moving] {
-  transition: x 0.14s var(--admin-ease);
+  transition: x 0.14s var(--dk-ease);
 }
-.stat-chart .stat-tip {
+.stat-tip {
+  position: absolute;
+  top: 0;
+  z-index: 10;
+  min-width: 9rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 7px;
+  background: var(--dk-pane);
+  box-shadow: var(--dk-lift);
+  font-size: 0.78rem;
+  color: var(--dk-soft);
+  white-space: nowrap;
+  pointer-events: none;
   transition: opacity 0.14s;
 }
-.stat-chart .stat-tip[data-moving] {
+.stat-tip[data-moving] {
   transition:
     opacity 0.14s,
-    left 0.14s var(--admin-ease);
+    left 0.14s var(--dk-ease);
 }
-.stat-mini rect {
-  fill: var(--chart-main);
-  transform-box: fill-box;
-  transform-origin: bottom;
-  animation: stat-grow 0.5s var(--admin-ease) backwards;
+.stat-tip p + p {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.15rem;
 }
-.stat-mini rect[data-today] {
-  fill: var(--chart-today);
+.stat-tip b {
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
 }
-/* Dağılım şeridi ve oran çubukları: aralık değişince eski boyundan yenisine geçer (ilk doluş `admin-fill`) */
-.stat-share {
-  transition:
-    width 0.5s var(--admin-ease),
-    flex-grow 0.5s var(--admin-ease);
+.stat-tip i,
+.stat-legend i {
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 2px;
+  background: var(--chart-main);
+}
+:is(.stat-tip, .stat-legend) i[data-previous] {
+  background: var(--chart-previous);
+}
+.stat-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1.1rem;
+  padding: 0.6rem 0 0.2rem;
+  font-size: 0.78rem;
+  color: var(--dk-soft);
+}
+.stat-legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
 }
 @keyframes stat-fade {
   from {
     opacity: 0;
   }
 }
-@keyframes stat-grow {
-  from {
-    transform: scaleY(0);
-  }
-}
 /* Windows Yüksek Karşıtlık: SVG dolguları sistem rengine çevrilmez; sütunlar yazı renginde kalır */
 @media (forced-colors: active) {
-  .stat-chart,
-  .stat-mini {
+  .stat-chart {
     --chart-main: CanvasText;
     --chart-today: GrayText;
     --chart-previous: GrayText;

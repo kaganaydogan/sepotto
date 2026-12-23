@@ -125,7 +125,7 @@ export function StatisticsChart({
   return (
     <div ref={ref} className="stat-chart relative">
       {width === 0 ? (
-        <div className="h-66" />
+        <div className="h-59" />
       ) : empty ? (
         <EmptyState icon={ChartColumnIcon} title="Bu aralıkta kayıt yok" />
       ) : asTable ? (
@@ -181,7 +181,7 @@ function Bars({
     if (tip.current) setTipWidth(tip.current.offsetWidth)
   }, [active])
 
-  const height = width < 640 ? 210 : 264
+  const height = width < 640 ? 210 : 236
   const base = height - AXIS_HEIGHT
   const slot = (width - axisWidth) / columns.length
   const { top, step } = axis(Math.max(...columns.map((c) => Math.max(c.value, showPrevious ? c.previous : 0))))
@@ -307,26 +307,23 @@ function Bars({
         role="status"
         data-moving={pointed.moving ? '' : undefined}
         style={{ left: tipLeft }}
-        className={cn(
-          'stat-tip pointer-events-none absolute top-0 z-10 min-w-37 rounded-lg bg-popover px-3 py-2 text-xs shadow-lg ring-1 ring-border',
-          !current && 'opacity-0',
-        )}
+        className={cn('stat-tip', !current && 'opacity-0')}
       >
         {current && (
           <>
-            <p className="whitespace-nowrap text-muted-foreground">
+            <p>
               {columnLabel(current, unit)}
-              {current.isToday && ' · sürüyor'}
+              {current.isToday && ', sürüyor'}
             </p>
-            <p className="mt-1 flex items-center gap-2 whitespace-nowrap">
-              <i aria-hidden className="h-0.75 w-3 rounded-full bg-(--chart-main)" />
-              <b className="text-sm font-bold tabular-nums">{metricValue(metric, current.value)}</b>
+            <p>
+              <i aria-hidden />
+              <b>{metricValue(metric, current.value)}</b>
             </p>
             {showPrevious && current.previousDays && (
-              <p className="flex items-center gap-2 whitespace-nowrap">
-                <i aria-hidden className="h-0.75 w-3 rounded-full bg-(--chart-previous)" />
-                <b className="font-semibold tabular-nums">{metricValue(metric, current.previous)}</b>
-                <span className="text-muted-foreground">{daysLabel(current.previousDays)}</span>
+              <p>
+                <i aria-hidden data-previous="" />
+                <b>{metricValue(metric, current.previous)}</b>
+                <span>{daysLabel(current.previousDays)}</span>
               </p>
             )}
           </>
@@ -349,46 +346,34 @@ function ChartTable({
   compare: boolean
 }) {
   return (
-    <div
-      // Kaydırılan bölge klavyeyle de kaydırılabilsin
-      tabIndex={0}
-      role="region"
-      aria-label="Tablo"
-      className="admin-rise -mx-3 -mt-4 -mb-3 max-h-80 overflow-auto outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:-mx-4"
-    >
-      <table className="w-full text-sm">
-        <thead className="sticky top-0 bg-surface text-xs text-muted-foreground shadow-[inset_0_-1px_var(--border)]">
-          <tr>
-            <th scope="col" className="px-4 py-2 text-left font-medium">
-              {unit === 'day' ? 'Gün' : 'Dönem'}
+    <table className="dk-table stat-table">
+      <thead>
+        <tr>
+          <th scope="col">{unit === 'day' ? 'Gün' : 'Dönem'}</th>
+          <th scope="col" className="dk-num">
+            {STATISTICS_METRIC_LABELS[metric]}
+          </th>
+          {compare && (
+            <th scope="col" className="dk-num">
+              Önceki dönem
             </th>
-            <th scope="col" className="px-4 py-2 text-right font-medium">
-              {STATISTICS_METRIC_LABELS[metric]}
-            </th>
-            {compare && (
-              <th scope="col" className="px-4 py-2 text-right font-medium">
-                Önceki dönem
-              </th>
-            )}
+          )}
+        </tr>
+      </thead>
+      <tbody>
+        {columns.toReversed().map((c) => (
+          <tr key={c.from}>
+            <td>
+              {columnLabel(c, unit)}
+              {c.isToday && ', bugün'}
+            </td>
+            <td className="dk-num">
+              <b>{metricValue(metric, c.value)}</b>
+            </td>
+            {compare && <td className="dk-num">{c.previousDays ? metricValue(metric, c.previous) : '—'}</td>}
           </tr>
-        </thead>
-        <tbody className="divide-y">
-          {columns.toReversed().map((c) => (
-            <tr key={c.from} className="admin-row hover:bg-muted/45">
-              <td className="px-4 py-2">
-                {columnLabel(c, unit)}
-                {c.isToday && ' · bugün'}
-              </td>
-              <td className="px-4 py-2 text-right font-semibold whitespace-nowrap tabular-nums">{metricValue(metric, c.value)}</td>
-              {compare && (
-                <td className="px-4 py-2 text-right whitespace-nowrap tabular-nums">
-                  {c.previousDays ? metricValue(metric, c.previous) : '—'}
-                </td>
-              )}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+        ))}
+      </tbody>
+    </table>
   )
 }

@@ -30,8 +30,8 @@ export type ModerationAction = (typeof MODERATION_ACTIONS)[number];
 
 export const MODERATION_ACTION_LABELS: Record<ModerationAction, string> = {
   APPROVE: 'Onayla',
-  REJECT: 'Reddet',
-  REMOVE: 'Yayından Kaldır',
+  REJECT: 'Düzeltme iste',
+  REMOVE: 'Yayından kaldır',
 };
 
 /** İşlem geçmişine yazılan işlem adları (AuditLog.action). */
@@ -44,8 +44,13 @@ export const LISTING_AUDIT_ACTIONS: Record<ModerationAction, string> = {
 /** Sorgu metnindeki sayfa numarası: "2" → 2. Bozuk değer 400 döner. */
 const pageParam = z.coerce.number({ error: 'Geçersiz sayfa' }).int('Geçersiz sayfa').min(1).max(10_000).default(1);
 
+/** Seçilmezse onay bekleyende en eski, ötekilerde en yeni üstte */
+export const ADMIN_LISTING_SORTS = ['yeni', 'eski', 'ucuz', 'pahali'] as const;
+export type AdminListingSort = (typeof ADMIN_LISTING_SORTS)[number];
+export const defaultListingSort = (status: ModerationStatus | undefined): AdminListingSort => (status === 'PENDING_REVIEW' ? 'eski' : 'yeni');
+
 /**
- * GET /admin/listings?q=&status=&categoryId=&ownerId=&page=
+ * GET /admin/listings?q=&status=&categoryId=&ownerId=&sirala=&page=
  * q: başlık/açıklama, ilan no veya ilan sahibinin adı/e-postası · categoryId: ana kategori (altındakiler dahil) veya alt kategori
  * ownerId: yalnız o hesabın ilanları (kullanıcı detayındaki "İlanları"; e-posta araması başka hesapları da bulurdu, karar #78)
  * from / to: ilanın İLK kez onaya geldiği gün (Raporlar'daki "Yeni ilan", karar #94)
@@ -55,6 +60,7 @@ export const adminListingListQuerySchema = z.object({
   status: z.enum(MODERATION_STATUSES).optional(),
   categoryId: z.uuid({ error: 'Geçersiz kategori' }).optional(),
   ownerId: z.uuid({ error: 'Geçersiz hesap' }).optional(),
+  sirala: z.enum(ADMIN_LISTING_SORTS, { error: 'Geçersiz sıralama' }).optional(),
   ...dayRangeFields,
   page: pageParam,
 }).refine(dayOrder, DAY_ORDER_ERROR);

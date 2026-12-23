@@ -33,6 +33,8 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'user.activate': 'Hesabı etkinleştirdi',
   'user.delete': 'Hesabı sildi (üyenin talebiyle)',
   'user.deletion-reject': 'Silme talebini reddetti',
+  'user.sessions-close': 'Oturumunu kapattı',
+  'user.password-link': 'Şifre bağlantısı gönderdi',
   'user.role': 'Rolü değiştirdi',
   'role.create': 'Rol oluşturdu',
   'role.update': 'Rolün adını değiştirdi',

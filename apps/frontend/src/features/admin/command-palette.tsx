@@ -1,10 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import {
   ChartColumnIcon,
   ClipboardCheckIcon,
-  CornerDownLeftIcon,
   FlagIcon,
   FolderTreeIcon,
   HistoryIcon,
@@ -13,6 +12,7 @@ import {
   PackageIcon,
   SearchIcon,
   SettingsIcon,
+  ShieldCheckIcon,
   UserIcon,
   UsersIcon,
   type LucideIcon,
@@ -32,7 +32,7 @@ import {
 import { api } from '@/lib/api'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
-import { Kbd } from './list-parts'
+import { Kbd } from './ui'
 
 /*
  * Karar #93 · yönetimde her yerden arama (Ctrl + K) ve kısayollar penceresi (?). Sayfalar istemcide süzülür; sipariş, ilan ve kişi
@@ -49,7 +49,7 @@ interface Item {
   to: string
 }
 
-const PAGES: { title: string; to: string; icon: LucideIcon; permission?: Permission; words: string }[] = [
+const PAGES: { title: string; to: string; icon: LucideIcon; permission?: Permission; adminOnly?: boolean; words: string }[] = [
   { title: 'Genel bakış', to: '/yonetim', icon: LayoutDashboardIcon, words: 'ana panel özet' },
   { title: 'İlanlar', to: '/yonetim/ilanlar', icon: ClipboardCheckIcon, permission: 'listing.view', words: 'onay kuyruk' },
   { title: 'Şikâyetler', to: '/yonetim/sikayetler', icon: FlagIcon, permission: 'report.view', words: 'sikayet bildirim' },
@@ -64,6 +64,14 @@ const PAGES: { title: string; to: string; icon: LucideIcon; permission?: Permiss
   },
   { title: 'İade itirazları', to: '/yonetim/siparisler?dikkat=itiraz', icon: PackageIcon, permission: 'order.view', words: 'itiraz' },
   { title: 'Kullanıcılar', to: '/yonetim/kullanicilar', icon: UsersIcon, permission: 'user.view', words: 'hesap uye' },
+  { title: 'Roller ve yetkiler', to: '/yonetim/roller', icon: ShieldCheckIcon, adminOnly: true, words: 'rol yetki izin moderator' },
+  {
+    title: 'Yetki istekleri',
+    to: '/yonetim/roller?gorunum=istekler',
+    icon: ShieldCheckIcon,
+    adminOnly: true,
+    words: 'yetki istek ozel',
+  },
   {
     title: 'Raporlar',
     to: '/yonetim/raporlar',
@@ -111,7 +119,7 @@ export function CommandPalette({ me, open, onOpenChange }: { me: SessionUser; op
 function Palette({ me, onClose }: { me: SessionUser; onClose: () => void }) {
   const navigate = useNavigate()
   const [q, setQ] = useState('')
-  const [active, setActive] = useState(0)
+  const [picked, setActive] = useState(0)
   const term = useDebounced(q.trim(), 180)
   const remote = useQuery({
     queryKey: ['admin-search', term],
@@ -122,7 +130,8 @@ function Palette({ me, onClose }: { me: SessionUser; onClose: () => void }) {
 
   const items = useMemo<Item[]>(() => {
     const f = fold(q.trim())
-    const pages = PAGES.filter((p) => (!p.permission || can(me, p.permission)) && (!f || fold(`${p.title} ${p.words}`).includes(f))).map((p) => ({
+    const allowed = PAGES.filter((p) => (!p.permission || can(me, p.permission)) && (!p.adminOnly || me.role === 'ADMIN'))
+    const pages = allowed.filter((p) => !f || fold(`${p.title} ${p.words}`).includes(f)).map((p) => ({
       key: `p:${p.to}`,
       group: 'Sayfalar',
       icon: p.icon,
@@ -135,7 +144,7 @@ function Palette({ me, onClose }: { me: SessionUser; onClose: () => void }) {
       group: 'Siparişler',
       icon: PackageIcon,
       title: o.number,
-      sub: `${o.title} · ${o.buyer} → ${o.seller} · ${PACKAGE_STATUS_LABELS[o.status as PackageStatus] ?? ''}`,
+      sub: `${o.title}, ${o.buyer} → ${o.seller}, ${PACKAGE_STATUS_LABELS[o.status as PackageStatus] ?? ''}`,
       to: `/yonetim/siparisler/${o.number}`,
     }))
     const listings: Item[] = (r?.listings ?? []).map((l) => ({
@@ -144,7 +153,7 @@ function Palette({ me, onClose }: { me: SessionUser; onClose: () => void }) {
       icon: ImageIcon,
       thumb: l.thumbUrl,
       title: l.title,
-      sub: `No ${l.number} · ${LISTING_STATUS_LABELS[l.status as ListingStatus] ?? ''}`,
+      sub: `No ${l.number}, ${LISTING_STATUS_LABELS[l.status as ListingStatus] ?? ''}`,
       to: `/yonetim/ilanlar/${l.id}`,
     }))
     const users: Item[] = (r?.users ?? []).map((u) => ({
@@ -152,14 +161,15 @@ function Palette({ me, onClose }: { me: SessionUser; onClose: () => void }) {
       group: 'Kişiler',
       icon: UserIcon,
       title: u.name,
-      sub: `${u.email} · ${USER_STATUS_LABELS[u.status as UserStatus] ?? ''}`,
+      sub: `${u.email}, ${USER_STATUS_LABELS[u.status as UserStatus] ?? ''}`,
       to: `/yonetim/kullanicilar/${u.id}`,
     }))
     // Bir şey yazılmışsa önce kayıtlar, sonra sayfalar
     return f ? [...orders, ...listings, ...users, ...pages] : pages
   }, [q, term, remote.data, me])
 
-  useEffect(() => setActive(0), [items.length, term])
+  // Sonuçlar gelince liste kısalabilir: seçim listenin içinde kalır
+  const active = Math.max(0, Math.min(picked, items.length - 1))
 
   const go = (it: Item | undefined) => {
     if (!it) return
@@ -169,10 +179,10 @@ function Palette({ me, onClose }: { me: SessionUser; onClose: () => void }) {
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault()
-      setActive((a) => Math.min(items.length - 1, a + 1))
+      setActive(Math.min(items.length - 1, active + 1))
     } else if (e.key === 'ArrowUp') {
       e.preventDefault()
-      setActive((a) => Math.max(0, a - 1))
+      setActive(Math.max(0, active - 1))
     } else if (e.key === 'Enter') {
       e.preventDefault()
       go(items[active])
@@ -195,7 +205,6 @@ function Palette({ me, onClose }: { me: SessionUser; onClose: () => void }) {
     bar.style.transform = `translateY(${row.offsetTop}px)`
   }, [active, items])
 
-  let lastGroup = ''
   const searching = term.length >= 2 && remote.isFetching
   return (
     <div onKeyDown={onKey}>
@@ -205,7 +214,10 @@ function Palette({ me, onClose }: { me: SessionUser; onClose: () => void }) {
         <input
           autoFocus
           value={q}
-          onChange={(e) => setQ(e.target.value)}
+          onChange={(e) => {
+            setQ(e.target.value)
+            setActive(0)
+          }}
           placeholder="Sipariş no, ilan, kişi ya da sayfa"
           role="combobox"
           aria-expanded
@@ -229,8 +241,7 @@ function Palette({ me, onClose }: { me: SessionUser; onClose: () => void }) {
           </li>
         ) : (
           items.map((it, i) => {
-            const head = it.group !== lastGroup ? it.group : null
-            lastGroup = it.group
+            const head = it.group !== items[i - 1]?.group ? it.group : null
             const Icon = it.icon
             return (
               <li key={it.key} className="contents">
@@ -242,7 +253,7 @@ function Palette({ me, onClose }: { me: SessionUser; onClose: () => void }) {
                   aria-selected={i === active}
                   onMouseMove={() => i !== active && setActive(i)}
                   onClick={() => go(it)}
-                  className="admin-palette-row relative flex cursor-pointer items-center gap-3 rounded-md px-3 py-2"
+                  className="admin-palette-row relative flex cursor-pointer items-center gap-3 rounded-md px-3 py-1.5"
                 >
                   {it.thumb !== undefined ? (
                     <span className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-md bg-muted ring-1 ring-border">
@@ -253,55 +264,47 @@ function Palette({ me, onClose }: { me: SessionUser; onClose: () => void }) {
                       )}
                     </span>
                   ) : (
-                    <span className="grid size-8 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground">
-                      <Icon className="size-4" aria-hidden />
+                    <span className="grid w-8 shrink-0 place-items-center text-muted-foreground">
+                      <Icon className="size-4.5" strokeWidth={1.75} aria-hidden />
                     </span>
                   )}
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium">{it.title}</span>
-                    {it.sub && <span className="block truncate text-xs text-muted-foreground">{it.sub}</span>}
+                    {it.sub && <span className="block truncate text-[0.8125rem] text-muted-foreground">{it.sub}</span>}
                   </span>
-                  {i === active && <CornerDownLeftIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />}
                 </div>
               </li>
             )
           })
         )}
       </ul>
+      <div aria-hidden className="hidden items-center gap-4 border-t px-4 py-2.5 text-[0.8125rem] text-muted-foreground sm:flex">
+        <span className="flex items-center gap-1">
+          <Kbd>↑</Kbd>
+          <Kbd>↓</Kbd>
+          <span className="ml-1">gez</span>
+        </span>
+        <span className="flex items-center gap-2">
+          <Kbd>Enter</Kbd>
+          aç
+        </span>
+      </div>
     </div>
   )
 }
 
 /** Kısayollar penceresi (?): panelin bütün kısayolları tek yerde */
 export function ShortcutsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
-  const rows: [React.ReactNode, string][] = [
-    [
-      <>
-        <Kbd>Ctrl</Kbd> + <Kbd>K</Kbd>
-      </>,
-      'Her yerden ara',
-    ],
-    [<Kbd>?</Kbd>, 'Bu pencere'],
-    [
-      <>
-        <Kbd>J</Kbd> <Kbd>K</Kbd>
-      </>,
-      'Listede satırlar arasında gez',
-    ],
-    [<Kbd>Enter</Kbd>, 'Seçili satırı aç'],
-    [
-      <>
-        <Kbd>1</Kbd> <Kbd>2</Kbd> <Kbd>3</Kbd>
-      </>,
-      'İlan incelemede karar seç',
-    ],
-    [
-      <>
-        <Kbd>Ctrl</Kbd> + <Kbd>Enter</Kbd>
-      </>,
-      'Kararı gönder',
-    ],
-    [<Kbd>Esc</Kbd>, 'Pencereyi kapat'],
+  // `plus`: tuşlara birlikte basılır
+  const rows: { keys: string[]; plus?: boolean; label: string }[] = [
+    { keys: ['Ctrl', 'K'], plus: true, label: 'Her yerden ara' },
+    { keys: ['?'], label: 'Bu pencere' },
+    { keys: ['J', 'K'], label: 'Listede satırlar arasında gez' },
+    { keys: ['Enter'], label: 'Seçili satırı aç' },
+    { keys: ['1', '2', '3'], label: 'İlan incelemede karar seç' },
+    { keys: ['Ctrl', 'Enter'], plus: true, label: 'Kararı gönder' },
+    { keys: ['Ctrl', 'S'], plus: true, label: 'Değişiklikleri kaydet' },
+    { keys: ['Esc'], label: 'Pencereyi kapat' },
   ]
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -309,10 +312,17 @@ export function ShortcutsDialog({ open, onOpenChange }: { open: boolean; onOpenC
         <DialogTitle>Kısayollar</DialogTitle>
         <DialogDescription className="sr-only">Yönetim panelinin klavye kısayolları</DialogDescription>
         <dl className="divide-y text-sm">
-          {rows.map(([keys, label]) => (
+          {rows.map(({ keys, plus, label }) => (
             <div key={label} className="flex items-center justify-between gap-4 py-2">
               <dt className="text-foreground/85">{label}</dt>
-              <dd className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">{keys}</dd>
+              <dd className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+                {keys.map((k, i) => (
+                  <Fragment key={k}>
+                    {plus && i > 0 && '+'}
+                    <Kbd>{k}</Kbd>
+                  </Fragment>
+                ))}
+              </dd>
             </div>
           ))}
         </dl>

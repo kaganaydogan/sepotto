@@ -1,402 +1,469 @@
-import { useState } from 'react'
-import { Link, useLocation, useParams } from 'react-router'
-import { InfoIcon, ListIcon, PackageIcon, ShieldIcon, StoreIcon, UserXIcon } from 'lucide-react'
+import { Link, useLocation, useParams, useSearchParams } from 'react-router'
+import { ArrowUpRightIcon, BanIcon, LockIcon, PackageIcon, RotateCcwIcon, TagIcon, UserCogIcon, UserPlusIcon } from 'lucide-react'
 import {
   ACCOUNT_REQUEST_LABELS,
+  AUDIT_ACTION_LABELS,
   USER_ACTION_LABELS,
-  availableUserActions,
-  roleChangeBlock,
-  type AdminUserDetail,
-  LISTING_STATUS_LABELS,
-  formatPrice,
-  type ListingStatus,
-  type SellerScorecard,
-  type UserAction,
   USER_ACTION_PERMISSION,
+  availableUserActions,
+  formatPrice,
+  roleChangeBlock,
   roleName,
+  type AdminUserDetail,
+  type UserAction,
+  type UserAuditEntry,
 } from '@sepotto/shared'
-import { ApiRequestError } from '@/lib/api'
+import { cn } from '@/lib/utils'
 import { useMe } from '@/features/auth/use-me'
 import { useCan } from '@/features/admin/can'
-import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
-import { ACTION_META } from './action-meta'
-import { DecisionDialog } from './decision-dialog'
-import { RoleDialog } from './role-dialog'
-import { formatDateTime } from './format'
-import { Breadcrumb, EmptyState, LoadError, Panel, PanelLink } from '@/features/admin/page-parts'
-import { ActivityFeed } from '@/features/admin/activity-feed'
-import { Ago, KpiStrip, Pill, type KpiItem, type Tone } from '@/features/admin/ui'
+import { DeskButton, useDeskDialogs } from '@/features/admin/desk'
+import { Band, DetailState, FactGrid } from '@/features/admin/desk-detail'
+import { GoCell } from '@/features/admin/desk-list'
+import { Breadcrumb, EmptyState, LoadError } from '@/features/admin/page-parts'
+import { ListingStatusPill, ListingThumb } from '@/features/admin-listings/listings-page'
 import { useAdminListings } from '@/features/admin-listings/queries'
-import { UserStatusText } from './parts'
-import { UserAvatar } from '@/components/user-avatar'
+import { ItemThumb, PackageStatusPill, shortDayTime, tl } from '@/features/admin-orders/parts'
+import { useAdminOrders } from '@/features/admin-orders/queries'
+import { RoleDialog } from '@/features/admin-staff/dialogs'
+import { UserPermissionsDesk } from '@/features/admin-staff/user-permissions'
+import { AccountDialog } from './decision-dialog'
+import { DeletionDecision, RegistrationDecision } from './decisions'
+import { formatDateTime } from './format'
 import { useAdminUser } from './queries'
-import { DeletionPanel } from './deletion-panel'
+import { UserSecurity } from './user-security'
+import { USER_SECTIONS, UserTop, useUserSections } from './user-top'
 import type { UserListState } from './users-page'
 
-/** Detayda gösterilen en fazla işlem sayısı (backend ile aynı). Fazlası "İşlem geçmişi" ekranında. */
-const DETAIL_HISTORY_LIMIT = 50
-
-/** Kullanıcı detayı + karar düğmeleri + bu hesabın işlem geçmişi (karar #78 görünümü). */
+/** Karar #78, #105 · kişi sayfası: üstte kim olduğu ve sayıları, bölümler sekmede, sağda bekleyen karar ya da son işlemler */
 export function AdminUserDetailPage() {
   const { id = '' } = useParams()
-  const listSearch = (useLocation().state as UserListState | null)?.listSearch
+  const state = useLocation().state as UserListState | null
+  const listSearch = state?.listSearch
   // Yalnız "?durum=..." biçimindeki değer kabul edilir; başka bir şey gelirse düz listeye dönülür
   const listHref = `/yonetim/kullanicilar${typeof listSearch === 'string' && listSearch.startsWith('?') ? listSearch : ''}`
   const user = useAdminUser(id)
-
-  const crumbs = [
-    { label: 'Yönetim', to: '/yonetim' },
-    { label: 'Kullanıcılar', to: listHref },
-    { label: user.data ? `${user.data.firstName} ${user.data.lastName}` : 'Kullanıcı' },
-  ]
-
   return (
-    <div className="space-y-5">
-      <Breadcrumb items={crumbs} />
-
-      {user.isPending ? (
-        <DetailSkeleton />
-      ) : user.isError ? (
-        <div className="admin-box">
-          {isMissing(user.error) ? (
-            <EmptyState icon={UserXIcon} title="Kullanıcı bulunamadı">
-              <Button asChild variant="outline" size="sm">
-                <Link to={listHref}>Kullanıcı listesine dön</Link>
-              </Button>
-            </EmptyState>
-          ) : (
-            <LoadError message={user.error.message} onRetry={() => void user.refetch()} />
-          )}
-        </div>
+    <>
+      <Breadcrumb
+        items={[
+          { label: 'Yönetim', to: '/yonetim' },
+          { label: 'Kullanıcılar', to: listHref },
+          { label: user.data ? `${user.data.firstName} ${user.data.lastName}` : 'Kullanıcı' },
+        ]}
+      />
+      {user.data ? (
+        <User key={id} user={user.data} state={state} />
       ) : (
-        <UserDetail user={user.data} />
+        <DetailState
+          error={user.error}
+          retry={() => void user.refetch()}
+          missing="Kullanıcı bulunamadı"
+          backHref={listHref}
+          backLabel="Kullanıcılara dön"
+        />
       )}
-    </div>
+    </>
   )
 }
 
-function UserDetail({ user }: { user: AdminUserDetail }) {
-  const { data: me } = useMe()
-  const [action, setAction] = useState<UserAction | null>(null)
-  const isSelf = me?.id === user.id
+function User({ user, state }: { user: AdminUserDetail; state: unknown }) {
+  const me = useMe().data
   const may = useCan()
+  const [params] = useSearchParams()
+  const dialogs = useDeskDialogs()
+  const sections = useUserSections(user)
+  const asked = USER_SECTIONS.find((s) => s === params.get('bolum'))
+  const section = asked && sections.includes(asked) ? asked : 'bilgiler'
+
+  if (section === 'yetkiler') return <UserPermissionsDesk user={user} isSelf={me?.id === user.id} state={state} />
+
   // Durum izin verse de kişinin yetkisi olmayan işlemin düğmesi görünmez (karar #104)
   const actions = me ? availableUserActions(user, me).filter((a) => may(USER_ACTION_PERMISSION[a])) : []
   // Karar #94 · rol: aktif, açık talebi olmayan, kendisi olmayan hesapta (sunucu ayrıca son yöneticiyi ve doğrulamayı denetler)
   const canChangeRole = me?.role === 'ADMIN' && roleChangeBlock(user, me.id) === null
-  const [roleOpen, setRoleOpen] = useState(false)
-  const fullName = `${user.firstName} ${user.lastName}`
-  // Doğrulama bekleyen ve reddedilen kayıt ilan veremez; diğerlerinin ilanları İlanlar ekranında hesap kimliğiyle süzülür
-  const hasListings = user.status === 'ACTIVE' || user.status === 'SUSPENDED'
-  const notice = isSelf
-    ? 'Bu sizin hesabınız. Kendi hesabınızda durum değişikliği yapamazsınız.'
-    : user.role === 'ADMIN' && user.status === 'ACTIVE'
-      ? 'Sistem yöneticisi hesabı askıya alınamaz. Gerekirse önce rolü değiştirilmelidir.'
-      : user.status === 'REJECTED'
-        ? 'Reddedilen kayıt kesindir; bu hesapla yapılabilecek işlem yok.'
+  const open = (action: UserAction) =>
+    dialogs.show((close) => <AccountDialog user={user} action={action as 'SUSPEND' | 'ACTIVATE'} onClose={close} />)
+
+  const notice =
+    me?.id === user.id
+      ? 'Kendi durumunuzu değiştiremezsiniz'
+      : user.role === 'ADMIN' && user.status === 'ACTIVE' && may('user.suspend')
+        ? 'Yönetici askıya alınamaz, önce rolü değişir'
         : null
-  const reason = user.statusReason && (user.status === 'REJECTED' || user.status === 'SUSPENDED') ? user.statusReason : null
+  // Söylenecek bir şey yoksa sağ bölme açılmaz, içerik ekranı doldurur
+  const quiet = user.history.length === 0 && user.openRequests.length === 0 && !user.statusReason
+  const side = quiet ? null : <Aside user={user} />
+  const pending = actions.includes('APPROVE')
+  const deletion = user.deletion && may('user.deletion') && user.id !== me?.id ? user.deletion : null
 
   return (
-    <>
-      {/* Kim, durumu ne, ne yapılabilir */}
-      <section aria-labelledby="kullanici-adi" className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex min-w-0 items-center gap-4">
-            <UserAvatar firstName={user.firstName} lastName={user.lastName} size="lg" />
-            <div className="min-w-0">
-              <h1
-                id="kullanici-adi"
-                className="text-[1.75rem] leading-[1.1] font-bold tracking-[-0.04em] break-words text-brand-deep dark:text-foreground"
+    <div className={cn('dk dk-topped dk-order', (side || pending || deletion) && 'dk-main-side')} data-detail>
+      <UserTop
+        user={user}
+        section={section}
+        state={state}
+        action={
+          <>
+            {notice && (
+              <span className="dk-lock">
+                <LockIcon aria-hidden />
+                {notice}
+              </span>
+            )}
+            {user.status === 'ACTIVE' && (
+              <a href={`/satici/${user.sellerHandle}`} target="_blank" rel="noopener noreferrer" className="dk-btn">
+                Satıcı sayfası
+                <ArrowUpRightIcon aria-hidden />
+                <span className="sr-only"> (sitede, yeni sekmede açılır)</span>
+              </a>
+            )}
+            {actions.includes('SUSPEND') && (
+              <DeskButton className="dk-red" onClick={() => open('SUSPEND')}>
+                <BanIcon aria-hidden /> {USER_ACTION_LABELS.SUSPEND}
+              </DeskButton>
+            )}
+            {canChangeRole && (
+              <DeskButton
+                onClick={() =>
+                  dialogs.show((close) => (
+                    <RoleDialog person={user} role={user.role} unverified={user.emailVerifiedAt === null} onClose={close} />
+                  ))
+                }
               >
-                {fullName}
-              </h1>
-              <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-                <UserStatusText status={user.status} />
-                <span className={cn(user.role === 'MEMBER' ? 'text-muted-foreground' : 'font-semibold')}>{roleName(user)}</span>
-                {user.openRequests.length > 0 && <span className="font-medium text-warning-strong">Açık hesap talebi</span>}
-                <span className="break-all text-muted-foreground">{user.email}</span>
-              </p>
-            </div>
-          </div>
-
-          {(hasListings || actions.length > 0 || canChangeRole) && (
-            <div className="flex w-full flex-wrap gap-2 sm:w-auto">
-              {hasListings && may('listing.view') && (
-                <Button asChild variant="outline" size="lg" className="h-9 flex-1 px-3.5 sm:flex-none">
-                  <Link to={`/yonetim/ilanlar?durum=tumu&sahip=${user.id}`} aria-label={`${fullName} hesabının ilanları`}>
-                    <ListIcon aria-hidden /> İlanları
-                  </Link>
-                </Button>
-              )}
-              {user.status === 'ACTIVE' && (
-                <Button asChild variant="outline" size="lg" className="h-9 flex-1 px-3.5 sm:flex-none">
-                  <a href={`/satici/${user.sellerHandle}`} target="_blank" rel="noopener noreferrer" className="admin-ext">
-                    <StoreIcon aria-hidden /> Satıcı sayfası<span className="sr-only"> (sitede, yeni sekmede açılır)</span>
-                  </a>
-                </Button>
-              )}
-              {/* Karar #92 · alıcı ya da satıcı olarak siparişleri */}
-              {may('order.view') && (
-                <Button asChild variant="outline" size="lg" className="h-9 flex-1 px-3.5 sm:flex-none">
-                  <Link to={`/yonetim/siparisler?kullanici=${user.id}`} aria-label={`${fullName} hesabının siparişleri`}>
-                    <PackageIcon aria-hidden /> Siparişleri
-                  </Link>
-                </Button>
-              )}
-              {canChangeRole && (
-                <Button variant="outline" size="lg" className="h-9 flex-1 px-3.5 sm:flex-none" onClick={() => setRoleOpen(true)}>
-                  <ShieldIcon aria-hidden /> Rolü değiştir
-                </Button>
-              )}
-              {actions.map((a) => {
-                const Icon = ACTION_META[a].icon
-                const danger = a === 'REJECT' || a === 'SUSPEND'
-                return (
-                  <Button
-                    key={a}
-                    size="lg"
-                    variant={danger ? 'outline' : 'default'}
-                    className={cn(
-                      'h-9 flex-1 px-3.5 sm:flex-none',
-                      danger && 'border-destructive/40 text-destructive-strong hover:bg-destructive-soft hover:text-destructive-strong',
-                    )}
-                    onClick={() => setAction(a)}
-                  >
-                    <Icon aria-hidden /> {USER_ACTION_LABELS[a]}
-                  </Button>
-                )
-              })}
-            </div>
-          )}
-        </div>
-
-        {notice && (
-          <p className="flex gap-2 rounded-md bg-muted px-3.5 py-2.5 text-sm text-muted-foreground">
-            <InfoIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
-            {notice}
-          </p>
-        )}
-        {reason && (
-          <div
-            className={cn(
-              'rounded-md px-3.5 py-2.5 text-sm',
-              user.status === 'SUSPENDED' ? 'bg-destructive-soft text-destructive-strong' : 'bg-muted text-muted-foreground',
+                {user.role === 'MEMBER' ? <UserPlusIcon aria-hidden /> : <UserCogIcon aria-hidden />}
+                {user.role === 'MEMBER' ? 'Ekibe al' : 'Rolü değiştir'}
+              </DeskButton>
             )}
-          >
-            <p className="text-xs font-semibold">{user.status === 'REJECTED' ? 'Ret gerekçesi' : 'Askı gerekçesi'}</p>
-            <p className="mt-0.5 break-words whitespace-pre-line text-foreground">{reason}</p>
-            <p className="mt-1 text-xs opacity-80">Yalnız yönetimde ve işlem geçmişinde görünür.</p>
-          </div>
-        )}
-      </section>
-
-      {user.seller && <SellerStrip userId={user.id} card={user.seller} />}
-      {hasListings && may('listing.view') && <ListingShelf userId={user.id} />}
-      <Panel title="Hesap bilgileri">
-        <dl className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3">
-          <Item label="E-posta">
-            <span className="break-all">{user.email}</span>
-          </Item>
-          <Item label="Telefon">{user.phone ?? <span className="text-muted-foreground">Girilmemiş</span>}</Item>
-          <Item label="Rol">{roleName(user)}</Item>
-          <Item label="Kayıt">
-            {formatDateTime(user.createdAt)}{' '}
-            <span className="text-muted-foreground">
-              · <Ago iso={user.createdAt} />
-            </span>
-          </Item>
-          <Item label="E-posta doğrulama">
-            {user.emailVerifiedAt ? formatDateTime(user.emailVerifiedAt) : <span className="text-muted-foreground">Doğrulanmadı</span>}
-          </Item>
-          <Item label="Son güncelleme">{formatDateTime(user.updatedAt)}</Item>
-          <Item label="Son giriş">
-            {user.lastLogin ? (
+            {actions.includes('ACTIVATE') && (
+              <DeskButton kind="main" onClick={() => open('ACTIVATE')}>
+                <RotateCcwIcon aria-hidden /> {USER_ACTION_LABELS.ACTIVATE}
+              </DeskButton>
+            )}
+          </>
+        }
+      />
+      <section className="dk-main" aria-label="Kişi">
+        <div className="dk-body">
+          <div key={section} className="dk-order-body">
+            {section === 'bilgiler' && <Info user={user} />}
+            {section === 'ilanlar' && <Listings userId={user.id} />}
+            {section === 'siparisler' && <Orders userId={user.id} />}
+            {section === 'guvenlik' && <UserSecurity user={user} />}
+            {section === 'gecmis' && (
               <>
-                {formatDateTime(user.lastLogin.at)}
-                {user.lastLogin.device && <span className="text-muted-foreground"> · {user.lastLogin.device}</span>}
+                <Log entries={user.history} />
+                {user.history.length > 0 && may('audit.view') && <MoreLink to={`/yonetim/islem-gecmisi?hedef=${user.id}`}>İşlem geçmişinde aç</MoreLink>}
               </>
-            ) : (
-              <span className="text-muted-foreground">Henüz giriş yok</span>
             )}
-          </Item>
-        </dl>
-      </Panel>
+          </div>
+          {side && <div className="dk-narrow dk-context">{side}</div>}
+        </div>
+      </section>
+      {pending ? (
+        <RegistrationDecision user={user} context={side} />
+      ) : deletion ? (
+        <DeletionDecision user={user} deletion={deletion} context={side} />
+      ) : (
+        side && (
+          <aside className="dk-side dk-wide-only" aria-label="Son işlemler">
+            <div className="dk-side-body dk-flush">{side}</div>
+          </aside>
+        )
+      )}
+      {dialogs.host}
+    </div>
+  )
+}
 
-      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
-        {user.deletion && may('user.deletion') ? (
-          <DeletionPanel user={user} deletion={user.deletion} />
-        ) : (
-          <Panel title="Hesap talepleri" count={user.openRequests.length}>
-            {user.openRequests.length === 0 ? (
-              <p className="px-4 py-4 text-sm text-muted-foreground sm:px-5">Açık dondurma veya silme talebi yok.</p>
-            ) : (
-              <ul className="space-y-3 p-4 sm:p-5">
-                {user.openRequests.map((r) => (
-                  <li key={r.id} className="rounded-md border border-warning/30 bg-warning-soft px-3.5 py-2.5 text-sm">
-                    <p className="flex flex-wrap items-baseline justify-between gap-x-3">
-                      <span className="font-semibold text-warning-strong">{ACCOUNT_REQUEST_LABELS[r.type]}</span>
-                      <time dateTime={r.createdAt} className="text-xs text-muted-foreground tabular-nums">
-                        {formatDateTime(r.createdAt)}
-                      </time>
-                    </p>
-                    {r.note && <p className="mt-1 break-words whitespace-pre-line">{r.note}</p>}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Panel>
-        )}
+// ───────────────────────── Sağ bölme ─────────────────────────
 
-        <Panel
-          title="İşlem geçmişi"
-          hint="bu hesap"
-          action={
-            user.history.length >= DETAIL_HISTORY_LIMIT && (
-              <PanelLink to={`/yonetim/islem-gecmisi?hedef=${user.id}`}>Tümü</PanelLink>
-            )
-          }
-          footer={
-            user.history.length >= DETAIL_HISTORY_LIMIT && (
-              <span>Son {DETAIL_HISTORY_LIMIT} işlem gösteriliyor. Daha eskiler İşlem geçmişi ekranında.</span>
-            )
-          }
-        >
-          {user.history.length === 0 ? (
-            <p className="px-4 py-4 text-sm text-muted-foreground sm:px-5">Henüz işlem yok.</p>
-          ) : (
-            <ActivityFeed entries={user.history} withTarget={false} fullReason />
-          )}
-        </Panel>
-      </div>
+function Aside({ user }: { user: AdminUserDetail }) {
+  const reason = user.statusReason && (user.status === 'REJECTED' || user.status === 'SUSPENDED') ? user.statusReason : null
+  return (
+    <>
+      {reason && (
+        <Band title={user.status === 'REJECTED' ? 'Ret gerekçesi' : 'Askı gerekçesi'} aside={<span>yalnız yönetim görür</span>}>
+          <p className="dk-verdict whitespace-pre-line">{reason}</p>
+        </Band>
+      )}
+      {user.openRequests.length > 0 && (
+        <Band title="Hesap talebi">
+          <ol className="dk-timeline">
+            {user.openRequests.map((r) => (
+              <li key={r.id} data-staff>
+                <b>{ACCOUNT_REQUEST_LABELS[r.type]}</b>
+                {r.note && <p>{r.note}</p>}
+                <small>{formatDateTime(r.createdAt)}</small>
+              </li>
+            ))}
+          </ol>
+        </Band>
+      )}
+      {user.history.length > 0 && (
+        <Band title="Son işlemler">
+          <Log entries={user.history.slice(0, 6)} />
+        </Band>
+      )}
+    </>
+  )
+}
 
-      <DecisionDialog user={user} action={action} onClose={() => setAction(null)} />
-      <RoleDialog user={user} open={roleOpen} onClose={() => setRoleOpen(false)} />
+/** Hesaba yapılan yönetim işlemleri: ne, ayrıntısı, gerekçesi, yapan */
+function Log({ entries }: { entries: UserAuditEntry[] }) {
+  if (entries.length === 0) return <p className="dk-empty">Henüz işlem yok</p>
+  return (
+    <ol className="dk-timeline">
+      {entries.map((e) => (
+        <li key={e.id} data-staff>
+          <b data-bad={e.action === 'user.suspend' || e.action === 'user.reject' || undefined}>
+            {AUDIT_ACTION_LABELS[e.action] ?? e.action}
+          </b>
+          {e.detail && <p>{e.detail}</p>}
+          {e.reason && <p>{e.reason}</p>}
+          <small>
+            {e.actor.name}, <time dateTime={e.createdAt}>{formatDateTime(e.createdAt)}</time>
+          </small>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+function MoreLink({ to, children }: { to: string; children: React.ReactNode }) {
+  return (
+    <p className="dk-more-link">
+      <Link to={to}>{children}</Link>
+    </p>
+  )
+}
+
+// ───────────────────────── Bilgiler ─────────────────────────
+
+function Info({ user }: { user: AdminUserDetail }) {
+  const may = useCan()
+  const none = (text: string) => <span className="dk-zero">{text}</span>
+  return (
+    <>
+      <Band title="Hesap">
+        <FactGrid
+          facts={[
+            { label: 'E-posta', value: user.email },
+            {
+              label: 'Doğrulama',
+              value: user.emailVerifiedAt ? formatDateTime(user.emailVerifiedAt) : none('E-postası doğrulanmadı'),
+            },
+            { label: 'Telefon', value: user.phone ?? none('Girilmemiş') },
+            { label: 'Rol', value: roleName(user) },
+            { label: 'Kayıt', value: formatDateTime(user.createdAt) },
+            { label: 'Son güncelleme', value: formatDateTime(user.updatedAt) },
+          ]}
+        />
+      </Band>
+      {user.seller && <SellerCard card={user.seller} />}
+      {may('order.view') && <LatestOrders userId={user.id} />}
     </>
   )
 }
 
 const pct = (r: number | null) => (r === null ? '—' : `%${Math.round(r * 100)}`)
 
-/**
- * Karar #92, #93 · satıcı karnesi özet şeridinde (son 90 gün). Uydurma karşılaştırma yok: zamanında kargo sitenin aynı süredeki oranıyla
- * yan yana; zayıf değer kırmızı (zamanında kargo %90 altı, iade %20 üstü).
- */
-function SellerStrip({ userId, card }: { userId: string; card: SellerScorecard }) {
-  const items: KpiItem[] = [
+/** Karar #92 · satıcı karnesi: zamanında kargo sitenin aynı süredeki oranıyla yan yana; zayıf değer kırmızı */
+function SellerCard({ card }: { card: NonNullable<AdminUserDetail['seller']> }) {
+  const cells: { k: string; v: string; note: string; bad?: boolean }[] = [
     {
-      key: 'satis',
-      label: `Satış · ${card.days} gün`,
-      value: card.sales,
-      note: card.openToShip > 0 ? `Kargo bekleyen: ${card.openToShip}` : undefined,
-      to: `/yonetim/siparisler?kullanici=${userId}`,
+      k: 'Satış',
+      v: card.sales.toLocaleString('tr-TR'),
+      note: card.openToShip > 0 ? `${card.openToShip} paket kargo bekliyor` : 'Kargo bekleyen yok',
     },
     {
-      key: 'zaman',
-      label: 'Zamanında kargo',
-      value: pct(card.onTimeRate),
-      tone: card.onTimeRate !== null && card.onTimeRate < 0.9 ? 'danger' : undefined,
-      note: card.siteOnTimeRate !== null ? `Site ortalaması ${pct(card.siteOnTimeRate)}` : undefined,
+      k: 'Zamanında kargo',
+      v: pct(card.onTimeRate),
+      note: card.siteOnTimeRate !== null ? `Site ortalaması ${pct(card.siteOnTimeRate)}` : 'Karşılaştırma yok',
+      bad: card.onTimeRate !== null && card.onTimeRate < 0.9,
     },
     {
-      key: 'iptal',
-      label: 'Satıcının iptali',
-      value: card.sellerCancels,
-      note: card.lateCancels > 0 ? `Geç kaldığı için: ${card.lateCancels}` : undefined,
+      k: 'Satıcının iptali',
+      v: card.sellerCancels.toLocaleString('tr-TR'),
+      note: card.lateCancels > 0 ? `${card.lateCancels} geç kaldığı için` : 'Geç kalma yok',
     },
     {
-      key: 'iade',
-      label: 'İade oranı',
-      value: pct(card.returnRate),
-      tone: card.returnRate !== null && card.returnRate > 0.2 ? 'danger' : undefined,
-      note: card.disputes > 0 ? `${card.disputes} itiraz · ${card.disputesLost} kez alıcı haklı` : undefined,
+      k: 'İade oranı',
+      v: pct(card.returnRate),
+      note: card.disputes > 0 ? `${card.disputes} itiraz, ${card.disputesLost} kez alıcı haklı` : 'İtiraz yok',
+      bad: card.returnRate !== null && card.returnRate > 0.2,
     },
     {
-      key: 'puan',
-      label: 'Satıcı puanı',
-      value: card.rating ? card.rating.average.toLocaleString('tr-TR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : '—',
-      note: card.rating ? `${card.rating.count} değerlendirme` : 'Henüz değerlendirme yok',
+      k: 'Satıcı puanı',
+      v: card.rating ? card.rating.average.toLocaleString('tr-TR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : '—',
+      note: card.rating ? `${card.rating.count} değerlendirme` : 'Değerlendirme yok',
     },
   ]
-  return <KpiStrip items={items} label="Satıcı karnesi" />
+  return (
+    <Band title="Satıcı karnesi" aside={<span>son {card.days} gün</span>}>
+      <dl className="dk-card">
+        {cells.map((c) => (
+          <div key={c.k}>
+            <dt>{c.k}</dt>
+            <dd data-bad={c.bad || undefined}>{c.v}</dd>
+            <dd>{c.note}</dd>
+          </div>
+        ))}
+      </dl>
+    </Band>
+  )
 }
 
-/** Karar #93 · ilanları sitedeki gibi fotoğraflı kartlar (en yeni 6); tıklayınca yönetimdeki ilan sayfası */
-function ListingShelf({ userId }: { userId: string }) {
+// ───────────────────────── Siparişleri ve ilanları ─────────────────────────
+
+const useOrdersOf = (userId: string) =>
+  useAdminOrders({
+    q: '',
+    asama: undefined,
+    sirala: undefined,
+    dikkat: undefined,
+    kullanici: userId,
+    from: undefined,
+    to: undefined,
+    page: 1,
+  })
+
+function LatestOrders({ userId }: { userId: string }) {
+  const items = useOrdersOf(userId).data?.items ?? []
+  if (items.length === 0) return null
+  return (
+    <Band title="Son siparişler" aside={items.length > 4 && <Link to="?bolum=siparisler">Tümü</Link>}>
+      <OrderRows items={items.slice(0, 4)} userId={userId} />
+    </Band>
+  )
+}
+
+function Orders({ userId }: { userId: string }) {
+  const orders = useOrdersOf(userId)
+  if (orders.isError) return <LoadError message={orders.error.message} onRetry={() => void orders.refetch()} />
+  if (!orders.data) return <Waiting />
+  if (orders.data.items.length === 0) return <EmptyState icon={PackageIcon} title="Siparişi yok" />
+  return (
+    <>
+      <OrderRows items={orders.data.items} userId={userId} head />
+      <MoreLink to={`/yonetim/siparisler?kullanici=${userId}`}>Siparişler ekranında aç</MoreLink>
+    </>
+  )
+}
+
+function OrderRows({
+  items,
+  userId,
+  head,
+}: {
+  items: NonNullable<ReturnType<typeof useOrdersOf>['data']>['items']
+  userId: string
+  head?: boolean
+}) {
+  return (
+    <table className="dk-table">
+      <thead className={head ? undefined : 'sr-only'}>
+        <tr>
+          <th>Sipariş</th>
+          <th>Karşı taraf</th>
+          <th className="dk-num">Tutar</th>
+          <th>Durum</th>
+          <th />
+        </tr>
+      </thead>
+      <tbody>
+        {items.map((r) => {
+          const sold = r.seller.id === userId
+          return (
+            <tr key={r.id} className="dk-row">
+              <td className="dk-main-item dk-two dk-full">
+                <span className="dk-item">
+                  <ItemThumb url={r.thumbUrl} className="size-9.5 rounded-[5px] ring-0" />
+                  <span>
+                    <Link to={`/yonetim/siparisler/${r.orderNumber}#paket-${r.id}`} data-row aria-label={`${r.orderNumber}, ${r.title}`}>
+                      <b>{r.title}</b>
+                    </Link>
+                    <small>
+                      {r.orderNumber}, {shortDayTime(r.createdAt)}
+                    </small>
+                  </span>
+                </span>
+              </td>
+              <td className="dk-two">
+                <span className="dk-cut block">{sold ? r.buyer.fullName : r.seller.fullName}</span>
+                <small>{sold ? 'Alıcı' : 'Satıcı'}</small>
+              </td>
+              <td className="dk-num">
+                <b>{tl(r.paidTotal)}</b>
+              </td>
+              <td>
+                <PackageStatusPill status={r.status} />
+              </td>
+              <GoCell />
+            </tr>
+          )
+        })}
+      </tbody>
+    </table>
+  )
+}
+
+function Listings({ userId }: { userId: string }) {
   const listings = useAdminListings({ q: '', status: undefined, ownerId: userId, page: 1 })
-  const items = listings.data?.items.slice(0, 6) ?? []
-  if (listings.isSuccess && items.length === 0) return null
+  if (listings.isError) return <LoadError message={listings.error.message} onRetry={() => void listings.refetch()} />
+  if (!listings.data) return <Waiting />
+  if (listings.data.items.length === 0) return <EmptyState icon={TagIcon} title="İlanı yok" />
   return (
-    <Panel
-      title="İlanları"
-      hint={listings.data ? `${listings.data.total} ilan` : undefined}
-      action={<PanelLink to={`/yonetim/ilanlar?durum=tumu&sahip=${userId}`}>Tümü</PanelLink>}
-    >
-      <ul className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-3 xl:grid-cols-6">
-        {listings.isPending
-          ? Array.from({ length: 6 }, (_, i) => <li key={i} className="aspect-[3/4] animate-pulse rounded-lg bg-muted" />)
-          : items.map((l) => (
-              <li key={l.id}>
-                <Link
-                  to={`/yonetim/ilanlar/${l.id}`}
-                  className="admin-lift block overflow-hidden rounded-lg bg-card ring-1 ring-border focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                >
-                  <span className="block aspect-square bg-muted">
-                    {l.coverThumbUrl && <img src={l.coverThumbUrl} alt="" loading="lazy" className="size-full object-cover" />}
+    <>
+      <table className="dk-table">
+        <thead>
+          <tr>
+            <th>İlan</th>
+            <th className="dk-num">Fiyat</th>
+            <th>Son işlem</th>
+            <th>Durum</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {listings.data.items.map((l) => (
+            <tr key={l.id} className="dk-row">
+              <td className="dk-main-item dk-two dk-full">
+                <span className="dk-item">
+                  <ListingThumb url={l.coverThumbUrl} />
+                  <span>
+                    <Link to={`/yonetim/ilanlar/${l.id}`} data-row>
+                      <b>{l.title || 'Başlıksız ilan'}</b>
+                    </Link>
+                    <small>
+                      No {l.number}
+                      {l.categoryPath && `, ${l.categoryPath.split(' › ').at(-1)}`}
+                    </small>
                   </span>
-                  <span className="block space-y-1 p-2.5">
-                    <span className="block truncate text-[0.8125rem] font-medium">{l.title || 'Başlıksız ilan'}</span>
-                    <span className="block text-sm font-bold tabular-nums">{formatPrice(l.price, l.currency)}</span>
-                    <ListingPill status={l.status} />
-                  </span>
-                </Link>
-              </li>
-            ))}
-      </ul>
-    </Panel>
+                </span>
+              </td>
+              <td className="dk-num">
+                <b>{formatPrice(l.price, l.currency)}</b>
+              </td>
+              <td>{shortDayTime(l.updatedAt)}</td>
+              <td>
+                <ListingStatusPill status={l.status} />
+              </td>
+              <GoCell />
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <MoreLink to={`/yonetim/ilanlar?durum=tumu&sahip=${userId}`}>İlanlar ekranında aç</MoreLink>
+    </>
   )
 }
 
-const LISTING_TONE: Partial<Record<ListingStatus, Tone>> = {
-  PUBLISHED: 'success',
-  PENDING_REVIEW: 'warning',
-  REJECTED: 'danger',
-  REMOVED: 'danger',
-  COMPLETED: 'info',
-}
-function ListingPill({ status }: { status: ListingStatus }) {
-  return <Pill tone={LISTING_TONE[status] ?? 'muted'}>{LISTING_STATUS_LABELS[status]}</Pill>
-}
-
-/** Hesap bilgisi: küçük gri etiket, altında değer (ızgaranın hücreleri ince çizgiyle ayrılır). */
-function Item({ label, children }: { label: string; children: React.ReactNode }) {
+function Waiting() {
   return (
-    <div className="min-w-0 border-b px-4 py-3 text-sm last:border-b-0 sm:px-5 sm:[&:nth-last-child(-n+2)]:border-b-0 xl:[&:nth-last-child(-n+3)]:border-b-0">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="mt-0.5 font-medium">{children}</dd>
+    <div className="dk-loading" aria-busy="true" aria-label="Yükleniyor">
+      <i />
+      <i />
+      <i />
     </div>
   )
 }
-
-function DetailSkeleton() {
-  return (
-    <div className="space-y-5" aria-busy="true" aria-label="Yükleniyor">
-      <div className="flex items-center gap-4">
-        <span className="size-14 animate-pulse rounded-full bg-muted" />
-        <span className="flex-1 space-y-2">
-          <span className="block h-5 w-48 animate-pulse rounded bg-muted" />
-          <span className="block h-3.5 w-64 animate-pulse rounded bg-muted/70" />
-        </span>
-      </div>
-      <div className="h-36 animate-pulse admin-box" />
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <div className="h-40 animate-pulse admin-box" />
-        <div className="h-40 animate-pulse admin-box" />
-      </div>
-    </div>
-  )
-}
-
-/** Bozuk kimlik (400) veya olmayan kullanıcı (404): ikisi de "bulunamadı". */
-const isMissing = (e: Error) => e instanceof ApiRequestError && (e.status === 404 || e.status === 400)

@@ -1,21 +1,24 @@
 import { Fragment } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
-import { ChevronLeftIcon, ChevronRightIcon, CircleAlertIcon, RefreshCwIcon } from 'lucide-react'
+import { ChevronLeftIcon, CircleAlertIcon, CompassIcon, RefreshCwIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { useDocumentTitle } from '@/lib/document-title'
 import { formatTime } from '@/features/admin-users/format'
 import { useCrumbSlot } from './chrome'
+import { DeskButton } from './desk'
 
 /** Yönetim ekranlarının ortak parçaları: konum yolu, sayfa başlığı, sayfalama, hata ve boş durum. */
 
 /**
- * Konum yolu: Yönetim / Kullanıcılar / Ayşe Yılmaz. Sonuncusu bulunulan sayfa (bağlantısız).
+ * Konum yolu: Yönetim / Kullanıcılar / Ayşe Yılmaz. Sonuncusu bulunulan sayfa (bağlantısız); sekmenin başlığı da odur.
  * Yönetim iskeletinde üst çubuğa taşınır (karar #78); orada dar ekranda yer yoksa sayfanın başında bir üst sayfaya
  * "‹ Kullanıcılar" geri bağlantısı görünür (yalnız alt sayfalarda: üst sayfaların yolu yan menüdedir).
  */
 export function Breadcrumb({ items }: { items: { label: string; to?: string }[] }) {
   const slot = useCrumbSlot()
+  useDocumentTitle(items.at(-1)?.label ?? null)
   const trail = (
     <nav aria-label="Konum" className="min-w-0">
       <ol className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
@@ -26,9 +29,10 @@ export function Breadcrumb({ items }: { items: { label: string; to?: string }[] 
                 /
               </li>
             )}
-            <li className={cn('min-w-0', i < items.length - 1 && 'shrink-0')}>
+            {/* Dar yerde baştaki adımlar kısalır, bulunulan sayfa okunur kalır */}
+            <li className={cn('min-w-0', i < items.length - 1 && 'shrink-[3]')}>
               {item.to ? (
-                <Link to={item.to} className="rounded-sm transition-colors hover:text-foreground hover:underline hover:underline-offset-3">
+                <Link to={item.to} className="block truncate rounded-sm transition-colors hover:text-foreground hover:underline hover:underline-offset-3">
                   {item.label}
                 </Link>
               ) : (
@@ -50,7 +54,7 @@ export function Breadcrumb({ items }: { items: { label: string; to?: string }[] 
       {parent?.to && (
         <Link
           to={parent.to}
-          className="-ml-1 inline-flex items-center gap-1 rounded-sm px-1 text-sm text-muted-foreground transition-colors hover:text-foreground md:hidden"
+          className="dk-crumb -ml-1 inline-flex items-center gap-1 rounded-sm px-1 text-sm text-muted-foreground transition-colors hover:text-foreground md:hidden"
         >
           <ChevronLeftIcon className="size-4" aria-hidden />
           {parent.label}
@@ -60,92 +64,21 @@ export function Breadcrumb({ items }: { items: { label: string; to?: string }[] 
   )
 }
 
-/**
- * Sayfa başlığı (karar #93): sitenin büyük, sıkı, koyu petrol başlığı + kısa durum satırı + sağda isteğe bağlı düğmeler.
- * `description` düz yazı ya da parçalı içerik (ör. "4 ilan bekliyor · en eskisi 17 gün").
- */
-export function PageHeader({
-  title,
-  description,
-  children,
-}: {
-  title: React.ReactNode
-  description?: React.ReactNode
-  children?: React.ReactNode
-}) {
+/** Yönetimde olmayan adres */
+export function AdminNotFoundPage() {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
-      <div className="min-w-0 space-y-1">
-        <h1 className="text-[1.75rem] leading-[1.08] font-bold tracking-[-0.04em] break-words text-brand-deep dark:text-foreground">
-          {title}
-        </h1>
-        {description && <div className="text-[0.84rem] text-foreground/75">{description}</div>}
+    <>
+      <Breadcrumb items={[{ label: 'Yönetim', to: '/yonetim' }, { label: 'Sayfa bulunamadı' }]} />
+      <div className="dk dk-single">
+        <section className="dk-main">
+          <EmptyState icon={CompassIcon} title="Sayfa bulunamadı">
+            <Link to="/yonetim" className="dk-btn">
+              Genel bakışa dön
+            </Link>
+          </EmptyState>
+        </section>
       </div>
-      {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
-    </div>
-  )
-}
-
-/**
- * Önceki / Sonraki sayfa bağlantıları. Sayfa numarası URL'de durur (`?sayfa=2`),
- * böylece geri tuşu ve bağlantı paylaşımı doğru çalışır.
- */
-export function Pager({
-  page,
-  pageSize,
-  total,
-  hrefFor,
-  className,
-}: {
-  page: number
-  pageSize: number
-  total: number
-  hrefFor: (page: number) => string
-  className?: string
-}) {
-  const pages = Math.max(1, Math.ceil(total / pageSize))
-  const from = total === 0 ? 0 : (page - 1) * pageSize + 1
-  const to = Math.min(page * pageSize, total)
-
-  return (
-    <nav aria-label="Sayfalar" className={cn('flex flex-wrap items-center justify-between gap-3 text-sm', className)}>
-      <p className="text-muted-foreground">
-        <span className="font-medium text-foreground tabular-nums">
-          {from}–{to}
-        </span>{' '}
-        / <span className="tabular-nums">{total}</span> kayıt
-      </p>
-      {pages > 1 && (
-        <div className="flex items-center gap-2">
-          <span className="text-muted-foreground tabular-nums">
-            Sayfa {page}/{pages}
-          </span>
-          <PageLink to={hrefFor(page - 1)} disabled={page <= 1} label="Önceki sayfa">
-            <ChevronLeftIcon />
-          </PageLink>
-          <PageLink to={hrefFor(page + 1)} disabled={page >= pages} label="Sonraki sayfa">
-            <ChevronRightIcon />
-          </PageLink>
-        </div>
-      )}
-    </nav>
-  )
-}
-
-function PageLink({ to, disabled, label, children }: { to: string; disabled: boolean; label: string; children: React.ReactNode }) {
-  if (disabled) {
-    return (
-      <Button variant="outline" size="icon" disabled aria-label={label}>
-        {children}
-      </Button>
-    )
-  }
-  return (
-    <Button asChild variant="outline" size="icon">
-      <Link to={to} aria-label={label}>
-        {children}
-      </Link>
-    </Button>
+    </>
   )
 }
 
@@ -189,82 +122,20 @@ export function EmptyState({
 }
 
 /**
- * Yönetim bölümü (karar #75, #78, #80): gri zeminde beyaz kutu, hafif gölge, 10 px köşe (`admin-box`); başlık + sayı + kısa açıklama, sağda tek eylem.
- * `count` bekleyen iş sayısıdır (petrol); `quietCount` bilgi amaçlıdır (gri), iş beklemediğini gösterir.
- */
-export function Panel({
-  title,
-  count,
-  quietCount = false,
-  hint,
-  action,
-  footer,
-  className,
-  children,
-  ...rest
-}: {
-  title: string
-  count?: number
-  quietCount?: boolean
-  hint?: string
-  action?: React.ReactNode
-  footer?: React.ReactNode
-  className?: string
-  children: React.ReactNode
-} & Omit<React.ComponentProps<'section'>, 'title'>) {
-  return (
-    <section className={cn('min-w-0 overflow-hidden admin-box', className)} {...rest}>
-      <header className="flex min-h-12 items-center justify-between gap-3 border-b px-4 py-2.5">
-        {/* Başlığın adı yalnız başlık + sayı (ekran okuyucu "Onay bekleyen ilanlar 3" okur); açıklama başlığın dışında */}
-        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-          <h2 className="flex items-baseline gap-x-2 text-[0.9375rem] font-semibold">
-            {title}
-            {count !== undefined && count > 0 && (
-              <span className={cn('tabular-nums', quietCount ? 'text-muted-foreground' : 'text-primary')}>{count}</span>
-            )}
-          </h2>
-          {hint && <span className="hidden text-xs text-muted-foreground sm:inline">{hint}</span>}
-        </div>
-        {action}
-      </header>
-      {children}
-      {footer && (
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t px-4 py-2.5 text-sm text-muted-foreground">
-          {footer}
-        </div>
-      )}
-    </section>
-  )
-}
-
-/** Bölümün sağ üstündeki / altındaki bağlantı: "Tümü ›" */
-export function PanelLink({ to, children }: { to: string; children: React.ReactNode }) {
-  return (
-    <Link
-      to={to}
-      className="inline-flex shrink-0 items-center gap-0.5 rounded-sm text-sm font-medium whitespace-nowrap text-primary hover:underline hover:underline-offset-3"
-    >
-      {children}
-      <ChevronRightIcon className="size-4" aria-hidden />
-    </Link>
-  )
-}
-
-/**
  * Verinin tazeliği (Stripe'tan, karar #78): ne zaman güncellendiği hep görünür, elle yenilenebilir. Veri zaten 30 sn'de bir ve
  * sekmeye dönünce kendiliğinden yenilenir; bu satır bunu kullanıcıya söyler.
  */
 export function Freshness({ updatedAt, refreshing, onRefresh }: { updatedAt: number; refreshing: boolean; onRefresh: () => void }) {
   return (
-    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-      <span className="size-1.5 rounded-full bg-success" aria-hidden />
-      <span>
+    <p className="flex items-center gap-x-2 whitespace-nowrap text-xs text-muted-foreground">
+      <span className="size-1.5 max-md:hidden rounded-full bg-success" aria-hidden />
+      <span className="max-md:sr-only">
         {refreshing ? 'Güncelleniyor…' : updatedAt ? `Güncellendi ${formatTime(new Date(updatedAt).toISOString())}` : 'Yükleniyor…'}
       </span>
-      <Button variant="ghost" size="sm" className="h-7 gap-1.5 px-2 text-primary" onClick={onRefresh} disabled={refreshing}>
-        <RefreshCwIcon className={cn('size-3.5', refreshing && 'animate-spin')} aria-hidden />
+      <DeskButton size="sm" onClick={onRefresh} disabled={refreshing}>
+        <RefreshCwIcon className={cn(refreshing && 'animate-spin')} aria-hidden />
         Yenile
-      </Button>
+      </DeskButton>
     </p>
   )
 }

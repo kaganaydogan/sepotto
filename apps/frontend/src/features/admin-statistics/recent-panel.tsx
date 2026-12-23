@@ -1,63 +1,68 @@
+import { useState } from 'react'
 import { Link } from 'react-router'
 import { STATISTICS_METRIC_LABELS, type StatisticsDay, type StatisticsMetric } from '@sepotto/shared'
-import { LoadError, Panel, PanelLink } from '@/features/admin/page-parts'
-import { METRIC_SLUGS, number, sumOf } from './metrics'
+import { shortDay, weekdayDay } from '@/features/admin/days'
+import { SelectBox } from '@/features/admin/desk'
+import { LoadError } from '@/features/admin/page-parts'
+import { METRIC_LIST, METRIC_SLUGS, listHref, number, sumOf } from './metrics'
 import { useRecentStatistics } from './queries'
-import './statistics.css'
 
-const METRICS: StatisticsMetric[] = ['members', 'listings', 'orders', 'reports']
-const WIDTH = 132
-const HEIGHT = 30
+const METRICS: StatisticsMetric[] = ['orders', 'members', 'listings', 'reports']
 
-/** Karar #94 · Genel bakış › Son 14 gün (yalnız yönetici): her satır raporun o ölçüsünü açar */
+/** Eksenin üst sınırı: ortası da tam sayı olan en yakın değer */
+const niceMax = (n: number) =>
+  [2, 4, 6, 8, 10, 20, 40, 60, 80, 100, 200, 400, 600, 800, 1000].find((s) => s >= n) ?? Math.ceil(n / 1000) * 1000
+
+/** Karar #94, #105 · Genel bakış › son 14 gün: seçilen ölçü günlük çubuklarla; çubuk o günün listesini açar */
 export function RecentPanel() {
+  const [metric, setMetric] = useState<StatisticsMetric>('orders')
   const recent = useRecentStatistics()
   const days = recent.data?.days
   return (
-    <Panel title="Son 14 gün" action={<PanelLink to="/yonetim/raporlar">Raporlar</PanelLink>}>
-      {recent.isError ? (
+    <section aria-label="Son 14 gün">
+      <h3 className="dk-band">
+        <SelectBox aria-label="Ölçü" value={metric} onChange={(e) => setMetric(e.target.value as StatisticsMetric)}>
+          {METRICS.map((m) => (
+            <option key={m} value={m}>
+              {STATISTICS_METRIC_LABELS[m]}
+            </option>
+          ))}
+        </SelectBox>
+        <span>son 14 gün{days && `: ${number(sumOf(days, metric))}`}</span>
+        <Link to={`/yonetim/raporlar?olcu=${METRIC_SLUGS[metric]}`}>Raporlar</Link>
+      </h3>
+      {recent.isError && !days ? (
         <LoadError message={recent.error.message} onRetry={() => void recent.refetch()} />
       ) : (
-        <ul className="divide-y" aria-busy={!days || undefined}>
-          {METRICS.map((m) => (
-            <li key={m}>
-              <Link
-                to={`/yonetim/raporlar?olcu=${METRIC_SLUGS[m]}`}
-                className="grid grid-cols-[minmax(0,1fr)_auto_2.25rem] items-center gap-3 px-4 py-2.5 text-sm transition-colors hover:bg-muted/50 focus-visible:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset sm:px-5"
-              >
-                <span className="truncate">{STATISTICS_METRIC_LABELS[m]}</span>
-                {days ? <MiniBars days={days} metric={m} /> : <span className="h-7.5 w-33 animate-pulse rounded bg-muted" />}
-                <span className="text-right font-semibold tabular-nums">{days ? number(sumOf(days, m)) : ''}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <Bars key={metric} days={days} metric={metric} />
       )}
-    </Panel>
+    </section>
   )
 }
 
-function MiniBars({ days, metric }: { days: StatisticsDay[]; metric: StatisticsMetric }) {
-  const max = Math.max(1, ...days.map((d) => d[metric]))
-  const slot = WIDTH / days.length
+function Bars({ days, metric }: { days: StatisticsDay[] | undefined; metric: StatisticsMetric }) {
+  const max = niceMax(Math.max(2, ...(days ?? []).map((d) => d[metric])))
   return (
-    <svg aria-hidden width={WIDTH} height={HEIGHT} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="stat-mini block">
-      {days.map((d, i) => {
-        const h = d[metric] > 0 ? Math.max(2, (d[metric] / max) * (HEIGHT - 1)) : 1
-        return (
-          <rect
-            key={d.day}
-            data-today={i === days.length - 1 ? '' : undefined}
-            x={i * slot}
-            y={HEIGHT - h}
-            width={slot - 2.4}
-            height={h}
-            rx={Math.min(1.5, h / 2)}
-            opacity={d[metric] > 0 ? 1 : 0.35}
-            style={{ animationDelay: `${i * 22}ms` }}
-          />
-        )
-      })}
-    </svg>
+    <div className="dk-bars" aria-busy={!days || undefined}>
+      <div aria-hidden>
+        <span>{number(max)}</span>
+        <span>{number(max / 2)}</span>
+        <span>0</span>
+      </div>
+      <ol>
+        {days?.map((d, i) => (
+          <li key={d.day}>
+            <Link to={listHref(METRIC_LIST[metric], d.day, d.day)} aria-label={`${weekdayDay(d.day)}: ${number(d[metric])}`}>
+              <i style={{ height: `${(d[metric] / max) * 100}%`, animationDelay: `${i * 22}ms` }} />
+              <em aria-hidden>
+                {number(d[metric])}
+                <small>{shortDay(d.day)}</small>
+              </em>
+            </Link>
+            <span aria-hidden>{i % 2 === 1 ? Number(d.day.slice(8)) : '\u00a0'}</span>
+          </li>
+        ))}
+      </ol>
+    </div>
   )
 }

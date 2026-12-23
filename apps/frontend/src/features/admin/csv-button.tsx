@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { DownloadIcon } from 'lucide-react'
 import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
+import { DeskButton } from './desk'
 
 /**
  * Yönetimde CSV indirme (karar #94): dosya sunucudan ekrandaki süzgeçle iner. `truncatedMessage`: satır sınırına takılınca
@@ -28,8 +28,8 @@ export function CsvButton({ path, disabled, truncatedMessage }: { path: string; 
     }
   }
   return (
-    <Button variant="outline" size="sm" disabled={disabled || busy} onClick={() => void download()}>
+    <DeskButton disabled={disabled || busy} onClick={() => void download()}>
       <DownloadIcon aria-hidden /> {busy ? 'Hazırlanıyor…' : 'CSV indir'}
-    </Button>
+    </DeskButton>
   )
 }

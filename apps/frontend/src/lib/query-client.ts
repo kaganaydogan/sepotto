@@ -7,12 +7,13 @@ import { clearCheckoutConsent } from '@/features/checkout/checkout-consent-store
 /**
  * Herhangi bir istek "oturum yok" (401 UNAUTHENTICATED) dönerse oturum sunucuda kapanmıştır
  * (süresi doldu, çıkış başka sekmede yapıldı, hesap askıya alındı). Kullanıcı bilgisi silinir;
- * RequireAuth bunu görüp giriş ekranına yönlendirir.
+ * RequireAuth bunu görüp giriş ekranına yönlendirir. "Yetkiniz yok" (403 FORBIDDEN) dönerse yetki bu arada geri alınmış olabilir:
+ * kullanıcı bilgisi tazelenir, menü ve düğmeler sunucudaki yetkiye uyar (karar #104).
  */
 function onApiError(error: unknown) {
-  if (error instanceof ApiRequestError && error.code === 'UNAUTHENTICATED') {
-    queryClient.setQueryData(ME_QUERY_KEY, null)
-  }
+  if (!(error instanceof ApiRequestError)) return
+  if (error.code === 'UNAUTHENTICATED') queryClient.setQueryData(ME_QUERY_KEY, null)
+  if (error.code === 'FORBIDDEN') void queryClient.invalidateQueries({ queryKey: ME_QUERY_KEY })
 }
 
 export const queryClient: QueryClient = new QueryClient({
@@ -32,11 +33,13 @@ export const queryClient: QueryClient = new QueryClient({
  * veri silinir: önceki kullanıcının ilanları, taslakları, "Sizin ilanınız" etiketi ve satıcı telefonları sonrakine
  * görünmez (ortak bilgisayar). Misafirken yüklenen sayfalar da girişten sonra yeni kullanıcıya göre yeniden istenir
  * (karar #63). Açık sayfanın verisi hemen yeniden istenir; oturum isteyen sayfalar kapandığı için istenmez.
- * Aynı kişinin rolü değişince de silinir: rolü düşürülen yöneticide kişi ve sipariş verisi kalmaz (karar #96).
+ * Aynı kişinin rolü değişince ya da bir yetkisi geri alınınca da silinir: göremeyeceği kişi ve sipariş verisi bellekte kalmaz
+ * (karar #96, #104).
  * `undefined`: oturum henüz bilinmiyor (sayfa yeni açıldı); ilk bilgi "değişiklik" sayılmaz.
  */
 let currentUserId: string | null | undefined
 let currentRole: string | undefined
+let currentPermissions: readonly string[] = []
 const isPrivate = (query: { queryKey: readonly unknown[] }) => query.queryKey[0] !== ME_QUERY_KEY[0]
 
 queryClient.getQueryCache().subscribe((event) => {
@@ -45,9 +48,11 @@ queryClient.getQueryCache().subscribe((event) => {
   if (me === undefined) return // henüz bilinmiyor (yükleniyor ya da sunucuya ulaşılamadı): kullanıcı değişti sayılmaz
   const previous = currentUserId
   const previousRole = currentRole
+  const lost = currentPermissions.some((p) => !me?.permissions.some((q) => q === p))
   currentUserId = me?.id ?? null
   currentRole = me?.role
-  if (previous === undefined || (previous === currentUserId && previousRole === currentRole)) return
+  currentPermissions = me?.permissions ?? []
+  if (previous === undefined || (previous === currentUserId && previousRole === currentRole && !lost)) return
   void queryClient.resetQueries({ predicate: isPrivate })
   // Önceki kullanıcının ödeme onayı da gider; onay zaten kullanıcıya bağlı, bu ikinci kilit
   if (previous !== currentUserId) clearCheckoutConsent()

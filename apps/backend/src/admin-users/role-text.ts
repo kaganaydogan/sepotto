@@ -12,3 +12,7 @@ export function roleChangeText(m: { fromRole?: unknown; toRole?: unknown; fromSt
   const to = nameOf(m.toRole, m.toStaffRole);
   return from && to ? `${from} → ${to}` : null;
 }
+
+/** Oturum kapatma kaydının özeti: tek cihazda adı, hepsinde sayısı (karar #105) */
+export const sessionsText = (action: string, m: { device?: unknown; sessionsClosed?: unknown }): string | null =>
+  action === 'user.sessions-close' ? (text(m.device) ?? `${Number(m.sessionsClosed) || 0} oturum`) : null;

@@ -33,18 +33,9 @@
     height 0.38s var(--admin-ease),
     opacity 0.2s;
 }
-.has-glider .admin-nav-link.admin-pill {
+.admin-shell .has-glider .admin-nav-link.admin-pill {
   background: transparent;
   box-shadow: none;
-}
-
-/* Sekme kapsülü: seçili hap kayar */
-.admin-tabs-pill {
-  box-shadow: var(--admin-pill-shadow);
-  transition:
-    transform 0.38s var(--admin-ease),
-    width 0.38s var(--admin-ease),
-    opacity 0.2s;
 }
 
 /* ---------- Sayılar ---------- */
@@ -170,49 +161,6 @@
   transform: translate(1.5px, -1.5px);
 }
 
-/* Liste satırı: üzerine gelince solda ince çizgi */
-.admin-row {
-  position: relative;
-}
-.admin-row::before {
-  content: '';
-  position: absolute;
-  inset-block: 0;
-  left: 0;
-  width: 2px;
-  background: var(--primary);
-  transform: scaleY(0);
-  transition: transform 0.2s var(--admin-ease);
-}
-.admin-row:hover::before,
-.admin-row:focus-visible::before {
-  transform: scaleY(1);
-}
-/* Tablo satırında sözde öğe hücre gibi davranıp sütunları kaydırır: çizgi ilk hücrenin gölgesiyle çizilir */
-tr.admin-row::before {
-  content: none;
-}
-tr.admin-row > td:first-child {
-  transition: box-shadow 0.2s var(--admin-ease);
-}
-tr.admin-row:hover > td:first-child,
-tr.admin-row:focus-within > td:first-child {
-  box-shadow: inset 2px 0 0 var(--primary);
-}
-
-/* Kart üzerine gelince hafifçe kalkar */
-.admin-lift {
-  transition:
-    transform 0.2s var(--admin-ease),
-    box-shadow 0.2s;
-}
-.admin-lift:hover {
-  transform: translateY(-2px);
-  box-shadow:
-    0 12px 22px -14px oklch(0.2 0.03 192 / 0.45),
-    var(--admin-box-shadow);
-}
-
 /* Görünüm değişimi (ör. "Sitede nasıl görünecek"): içerik hafifçe büyüyerek açılır */
 @keyframes admin-zoom {
   from {
@@ -265,32 +213,13 @@ tr.admin-row:focus-within > td:first-child {
     opacity 0.15s;
 }
 
-/* Windows Yüksek Karşıtlık gölgeleri siler: kayan kutular görünmez, seçili sekme ve menü öğesi bağlantının üstünde gerçek çizgiyle
+/* Windows Yüksek Karşıtlık gölgeleri siler: kayan kutular görünmez, seçili menü öğesi bağlantının üstünde gerçek çizgiyle
    ayrışır (odaklanınca odak çizgisi geçerli) */
 @media (forced-colors: active) {
-  .admin-tabs-pill,
   .admin-nav-pill {
     display: none;
   }
-  .admin-tabs a[aria-current='page']:not(:focus-visible),
   .admin-nav-link[aria-current='page']:not(:focus-visible) {
     outline: 1px solid CanvasText;
   }
 }
-
-/* "Hareketi azalt" (işletim sistemi ayarı, WCAG 2.3.3): yönetimdeki bütün giriş, kayma ve vurgu hareketleri kapanır; öğeler son
-   hâlinde görünür (kayan haplar yerinde durur, sayılar sayılmaz: ui.tsx › CountUp) */
-@media (prefers-reduced-motion: reduce) {
-  .admin-shell *,
-  .admin-shell *::before,
-  .admin-shell *::after,
-  .admin-palette,
-  .admin-palette * {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    animation-delay: 0s !important;
-    transition-duration: 0.01ms !important;
-    transition-delay: 0s !important;
-  }
-}
-

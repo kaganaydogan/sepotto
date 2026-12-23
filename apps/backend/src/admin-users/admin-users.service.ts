@@ -7,6 +7,10 @@ import {
   USER_AUDIT_ACTIONS,
   USER_STATUS_LABELS,
   USER_STATUSES,
+  PASSWORD_LINK_STATUSES,
+  accountCareBlock,
+  can,
+  defaultUserSort,
   USER_TRANSITIONS,
   activatedStatus,
   checkUserAction,
@@ -37,10 +41,11 @@ import { accountMail, maskEmail } from '../account/account-mail.js';
 import { openPackagesOf } from '../orders/open-packages.js';
 import { isOrderParty, lockPackage, transition } from '../orders/package-workflow.js';
 import { sellerScorecard } from '../orders/seller-card.js';
-import { recordEvent } from '../account/device.js';
+import { deviceLabel, recordEvent } from '../account/device.js';
+import { PasswordResetService } from '../auth/password-reset.service.js';
 import { forbidden, requirePermission } from '../auth/permissions.js';
 import { STAFF_ACTIONS, staffChange } from '../staff-inbox/audit-subject.js';
-import { roleChangeText } from './role-text.js';
+import { roleChangeText, sessionsText } from './role-text.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -58,7 +63,7 @@ const SUMMARY_PENDING_LIMIT = 5;
 const SUMMARY_RECENT_LIMIT = 6;
 
 /**
- * Yanıta giren alanlar AÇIKÇA seçilir. passwordHash, oturumlar, şifre sıfırlama token'ları
+ * Yanıta giren alanlar AÇIKÇA seçilir. passwordHash, oturum ve şifre sıfırlama token'ları
  * hiçbir zaman seçilmez; böylece yanlışlıkla bile yanıta giremez (karar #24).
  */
 const LIST_FIELDS = {
@@ -70,7 +75,7 @@ const LIST_FIELDS = {
   status: true,
   createdAt: true,
   staffRole: { select: { name: true } },
-  accountRequests: { where: { status: 'OPEN' }, select: { type: true }, orderBy: { createdAt: 'desc' }, take: 1 },
+  accountRequests: { where: { status: 'OPEN' }, select: { type: true, createdAt: true }, orderBy: { createdAt: 'desc' }, take: 1 },
 } satisfies Prisma.UserSelect;
 
 /**
@@ -90,7 +95,9 @@ interface UserAuditMetadata {
   endedPermissions?: Permission[];
   actor: { name: string; email: string };
   target: { name: string; email: string };
-  /** Askıda kapatılan oturum sayısı (oturumun kendisi değil, yalnız sayı) */
+  /** Kapatılan tek oturumun cihazı: "Chrome · Windows" */
+  device?: string;
+  /** Kapatılan oturum sayısı (oturumun kendisi değil, yalnız sayı) */
   sessionsClosed?: number;
 }
 
@@ -101,6 +108,7 @@ export class AdminUsersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly mailer: Mailer,
+    private readonly passwordReset: PasswordResetService,
   ) {}
 
   /** Arka plandaki e-postaların bitmesini bekler (testler için) */
@@ -218,8 +226,38 @@ export class AdminUsersService {
     return this.detail(actor, id);
   }
 
+  /**
+   * Karar #105 · Oturum kapat: yalnız verilen oturum ya da hepsi. Kişi bir sonraki isteğinde 401 alır; hesabının hareketlerine ve
+   * işlem geçmişine yazılır.
+   */
+  async closeSessions(actor: AuthUser, id: string, sessionId?: string): Promise<AdminUserDetail> {
+    await this.prisma.$transaction(async (tx) => {
+      const target = await lockForCare(tx, actor, id);
+      const where = { userId: id, ...(sessionId && { id: sessionId }) };
+      const one = sessionId ? await tx.session.findFirst({ where, select: { userAgent: true } }) : null;
+      const { count } = await tx.session.deleteMany({ where });
+      if (count === 0) throw new ApiException(409, 'SESSION_ALREADY_CLOSED', sessionId ? 'Bu oturum zaten kapalı' : 'Açık oturum yok');
+      await recordEvent(tx, id, sessionId ? 'SESSION_CLOSED' : 'OTHER_SESSIONS_CLOSED', null, count);
+      await careLog(tx, actor, target, 'user.sessions-close', { sessionsClosed: count, ...(one && { device: deviceLabel(one.userAgent) }) });
+    });
+    return this.detail(actor, id);
+  }
+
+  /** Karar #105 · Şifre yenileme bağlantısı: yalnız kişinin kendi e-postasına gider, yanıtta ve kayıtta yer almaz */
+  async sendPasswordLink(actor: AuthUser, id: string): Promise<AdminUserDetail> {
+    const target = await this.prisma.$transaction((tx) => lockForCare(tx, actor, id));
+    if (!PASSWORD_LINK_STATUSES.includes(target.status)) throw stateConflict(target.status);
+    const sent = await this.passwordReset.sendByStaff(target, async (tx) => {
+      // Satır bu işlemde yeniden kilitlendi: o arada ekibe alındıysa bağlantı gitmez
+      const now = await lockForCare(tx, actor, id);
+      await careLog(tx, actor, now, 'user.password-link', {});
+    });
+    if (!sent) throw new ApiException(409, 'PASSWORD_LINK_RECENT', 'Bağlantı az önce gönderildi. Bir dakika sonra yeniden deneyin.');
+    return this.detail(actor, id);
+  }
+
   /** Liste: arama + durum sekmesi + açık talep filtresi + sayfalama. Sayfa boyutu sabit. */
-  async list(query: AdminUserListQuery): Promise<AdminUserListResponse> {
+  async list(viewer: AuthUser, query: AdminUserListQuery): Promise<AdminUserListResponse> {
     const base: Prisma.UserWhereInput = {
       AND: [
         searchWhere(query.q),
@@ -227,17 +265,25 @@ export class AdminUsersService {
         { createdAt: betweenDays(query.from, query.to) },
       ],
     };
-    const where: Prisma.UserWhereInput = query.status ? { ...base, status: query.status } : base;
+    const staff: Prisma.UserWhereInput = { AND: [base, { role: { not: 'MEMBER' } }] };
+    const where: Prisma.UserWhereInput = query.staff ? staff : query.status ? { ...base, status: query.status } : base;
     const pageSize = ADMIN_USERS_PAGE_SIZE;
+    const sort = query.sirala ?? defaultUserSort(query.status);
+    const orderBy: Prisma.UserOrderByWithRelationInput[] =
+      sort === 'ad' ? [{ firstName: 'asc' }, { lastName: 'asc' }, { id: 'asc' }] : [{ createdAt: sort === 'eski' ? 'asc' : 'desc' }, { id: 'asc' }];
+    const seesOrders = can(viewer, 'order.view');
 
-    const [groups, rows] = await Promise.all([
+    const [groups, staffCount, rows] = await Promise.all([
       // Sekmelerdeki sayılar: aramaya uyan hesaplar duruma göre (tek sorgu)
       this.prisma.user.groupBy({ by: ['status'], where: base, _count: { _all: true } }),
+      this.prisma.user.count({ where: staff }),
       this.prisma.user.findMany({
         where,
-        select: LIST_FIELDS,
-        // Onay bekleyenler: ilk başvuran üstte (sıra gibi). Diğerleri: en yeni üstte.
-        orderBy: [{ createdAt: query.status === 'PENDING' ? 'asc' : 'desc' }, { id: 'asc' }],
+        select: {
+          ...LIST_FIELDS,
+          _count: { select: { listings: { where: { status: { notIn: ['DRAFT', 'DELETED'] } } }, soldPackages: true, orders: true } },
+        },
+        orderBy,
         skip: (query.page - 1) * pageSize,
         take: pageSize,
       }),
@@ -245,9 +291,15 @@ export class AdminUsersService {
 
     const counts = Object.fromEntries(USER_STATUSES.map((s) => [s, 0])) as Record<UserStatus, number>;
     for (const g of groups) counts[g.status] = g._count._all;
-    const total = query.status ? counts[query.status] : Object.values(counts).reduce((a, b) => a + b, 0);
+    const total = query.staff ? staffCount : query.status ? counts[query.status] : Object.values(counts).reduce((a, b) => a + b, 0);
 
-    return { items: rows.map(toListItem), total, page: query.page, pageSize, counts };
+    const items = rows.map(({ _count: n, ...u }) => ({
+      ...toListItem(u),
+      listings: n.listings,
+      sales: seesOrders ? n.soldPackages : null,
+      orders: seesOrders ? n.orders : null,
+    }));
+    return { items, total, page: query.page, pageSize, counts, staffCount };
   }
 
   /**
@@ -313,6 +365,26 @@ export class AdminUsersService {
         }
       : null;
 
+    // Karar #105 · etkinlik ve oturumlar: yalnız o alanı görebilene
+    const seesOrders = can(viewer, 'order.view');
+    const [listings, published, sales, orders, reports, sessions] = await Promise.all([
+      this.prisma.listing.count({ where: { ownerId: id, status: { notIn: ['DRAFT', 'DELETED'] } } }),
+      this.prisma.listing.count({ where: { ownerId: id, status: 'PUBLISHED' } }),
+      seesOrders ? this.prisma.orderPackage.count({ where: { sellerId: id } }) : null,
+      seesOrders ? this.prisma.order.count({ where: { buyerId: id } }) : null,
+      // Kendi hakkındaki mesaj şikâyetini kimse öğrenmez (karar #89)
+      can(viewer, 'report.view')
+        ? this.prisma.report.count({ where: { reportedUserId: id, ...(id === viewer.id && { targetType: { not: 'CONVERSATION' } }) } })
+        : null,
+      can(viewer, 'user.suspend') && accountCareBlock({ id, role: user.role }, viewer) === null
+        ? this.prisma.session.findMany({
+            where: { userId: id, expiresAt: { gt: new Date() } },
+            select: { id: true, userAgent: true, lastSeenAt: true, createdAt: true },
+            orderBy: { lastSeenAt: 'desc' },
+          })
+        : null,
+    ]);
+
     const { accountRequests, createdAt, updatedAt, emailVerifiedAt, staffRole, ...rest } = user;
     return {
       ...rest,
@@ -331,6 +403,14 @@ export class AdminUsersService {
           select: { createdAt: true, device: true },
         })
         .then((e) => (e ? { at: e.createdAt.toISOString(), device: e.device } : null)),
+      activity: { listings, published, sales, orders, reports },
+      sessions:
+        sessions?.map((s) => ({
+          id: s.id,
+          device: deviceLabel(s.userAgent),
+          lastSeenAt: s.lastSeenAt.toISOString(),
+          createdAt: s.createdAt.toISOString(),
+        })) ?? null,
       history: logs.map(toAuditEntry),
     };
   }
@@ -553,6 +633,43 @@ export class AdminUsersService {
   }
 }
 
+interface CareTarget {
+  id: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  role: Role;
+  status: UserStatus;
+}
+
+/** Hesap satırını kilitler ve güvenlik işlemi yapılabilir mi diye bakar (kendi hesabı ve ekip üyesi korunur) */
+async function lockForCare(tx: Prisma.TransactionClient, actor: AuthUser, id: string): Promise<CareTarget> {
+  const [target] = await tx.$queryRaw<CareTarget[]>`
+    SELECT id, email, "firstName", "lastName", role::text AS role, status::text AS status FROM "User" WHERE id = ${id}::uuid FOR UPDATE`;
+  if (!target) throw userNotFound();
+  const block = accountCareBlock(target, actor);
+  if (block === 'SELF') throw new ApiException(403, 'SELF_ACTION', 'Kendi hesabınızda bu işlemi yapamazsınız');
+  if (block === 'STAFF') throw new ApiException(403, 'STAFF_ACCOUNT', 'Ekip üyesinin hesabına yalnız Sistem Yöneticisi işlem yapabilir');
+  return target;
+}
+
+async function careLog(
+  tx: Prisma.TransactionClient,
+  actor: AuthUser,
+  target: CareTarget,
+  action: 'user.sessions-close' | 'user.password-link',
+  extra: Pick<UserAuditMetadata, 'sessionsClosed' | 'device'>,
+): Promise<void> {
+  const metadata: UserAuditMetadata = {
+    ...extra,
+    actor: { name: `${actor.firstName} ${actor.lastName}`, email: actor.email },
+    target: { name: `${target.firstName} ${target.lastName}`, email: target.email },
+  };
+  await tx.auditLog.create({
+    data: { actorId: actor.id, action, targetType: AUDIT_TARGET, targetId: target.id, metadata: metadata as unknown as Prisma.InputJsonObject },
+  });
+}
+
 /**
  * Arama: ad, soyad veya e-postada "içinde geçiyor", büyük/küçük harf duyarsız.
  * Birden çok kelime yazılırsa her kelime bir alanda geçmeli ("ayşe yılmaz" → ad Ayşe VE soyad Yılmaz).
@@ -576,7 +693,13 @@ function toListItem({
   staffRole,
   ...u
 }: Prisma.UserGetPayload<{ select: typeof LIST_FIELDS }>): AdminUserListItem {
-  return { ...u, createdAt: createdAt.toISOString(), openRequest: accountRequests[0]?.type ?? null, staffRole: staffRole?.name ?? null };
+  return {
+    ...u,
+    createdAt: createdAt.toISOString(),
+    openRequest: accountRequests[0]?.type ?? null,
+    openRequestAt: accountRequests[0]?.createdAt.toISOString() ?? null,
+    staffRole: staffRole?.name ?? null,
+  };
 }
 
 function toAuditEntry(log: {
@@ -598,7 +721,7 @@ function toAuditEntry(log: {
     toStatus: m.toStatus ?? null,
     fromRole: m.fromRole ?? null,
     toRole: m.toRole ?? null,
-    detail: log.action === ROLE_AUDIT_ACTION ? roleChangeText(m) : staffChange(log.action, m as Record<string, unknown>),
+    detail: log.action === ROLE_AUDIT_ACTION ? roleChangeText(m) : (sessionsText(log.action, m) ?? staffChange(log.action, m as Record<string, unknown>)),
     reason: log.reason,
     createdAt: log.createdAt.toISOString(),
   };

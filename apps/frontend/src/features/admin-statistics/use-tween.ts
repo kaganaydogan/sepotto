@@ -4,11 +4,9 @@ const DURATION = 480
 /** Sütunlar soldan sağa çok küçük gecikmeyle başlar; son sütunun gecikmesi */
 const STAGGER = 220
 
-const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
-
 /**
  * Sayı dizisini eski değerlerinden yenilerine yumuşakça götürür (grafiğin sütunları). Dizi aynı uzunluktaysa her sütun kendi boyundan
- * devam eder; uzunluk değiştiyse (başka aralık) hepsi sıfırdan yükselir. "Hareketi azalt" açıksa doğrudan son değer.
+ * devam eder; uzunluk değiştiyse (başka aralık) hepsi sıfırdan yükselir.
  */
 export function useTween(targets: number[]): number[] {
   const [values, setValues] = useState(() => targets.map(() => 0))
@@ -24,7 +22,7 @@ export function useTween(targets: number[]): number[] {
     }
     const begin = performance.now()
     let frame = requestAnimationFrame(function tick(now) {
-      if (reducedMotion() || now - begin >= DURATION + STAGGER) return show(goal)
+      if (now - begin >= DURATION + STAGGER) return show(goal)
       show(
         goal.map((to, i) => {
           const delay = (i / goal.length) * STAGGER

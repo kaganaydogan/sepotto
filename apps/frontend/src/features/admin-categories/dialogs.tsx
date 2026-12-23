@@ -1,432 +1,232 @@
 import { useState } from 'react'
-import { useForm, useWatch } from 'react-hook-form'
-import { zodResolver } from '@hookform/resolvers/zod'
-import { toast } from 'sonner'
-import { CircleAlertIcon, FolderInputIcon, FolderPlusIcon, PencilIcon, type LucideIcon } from 'lucide-react'
+import { TriangleAlertIcon } from 'lucide-react'
 import {
+  BDDK_INSTALLMENT_PRESETS,
   CATEGORY_NAME_MAX,
+  effectiveMaxInstallments,
   renameCategorySchema,
   type AdminCategoryDetail,
-  type AdminCategoryNode,
 } from '@sepotto/shared'
-import { applyApiErrors } from '@/lib/form-errors'
-import { FormField } from '@/components/form-field'
-import { FormNotice } from '@/components/form-notice'
-import { Button } from '@/components/ui/button'
-import { DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
-import { cn } from '@/lib/utils'
-import { ActionDialog } from './parts'
-import { isStaleError, lockedSubmit } from './actions'
-import {
-  useCategoryTree,
-  useCreateCategory,
-  useMoveCategory,
-  useRefreshCategories,
-  useRenameCategory,
-} from './queries'
+import { DeskDialog, FieldNote, SelectBox } from '@/features/admin/desk'
+import { fieldMessages, useCategorySubmit } from './actions'
+import { useCategoryTree, useCreateCategory, useMoveCategory, useRenameCategory, useSetInstallments } from './queries'
+import type { ConfirmCopy } from './status-copy'
 
-/** Pencere başlığı: simge + başlık + açıklama. */
-function DialogHeading({
-  icon: Icon,
-  title,
-  description,
-  tone = 'bg-accent text-primary ring-primary/15',
-}: {
-  icon: LucideIcon
-  title: string
-  description: React.ReactNode
-  tone?: string
-}) {
-  return (
-    <div className="flex gap-4 pr-6">
-      <span className={cn('flex size-10 shrink-0 items-center justify-center rounded-full ring-1', tone)}>
-        <Icon className="size-5" aria-hidden />
-      </span>
-      <div className="space-y-1.5">
-        <DialogTitle>{title}</DialogTitle>
-        <DialogDescription>{description}</DialogDescription>
-      </div>
-    </div>
-  )
-}
-
-/** Hata kayıt bu arada değiştiği için mi? Öyleyse pencere kapanır, güncel liste gösterilir. */
-function handleStale(error: unknown, onClose: () => void, refresh: () => void): boolean {
-  if (!isStaleError(error)) return false
-  toast.error(error.message)
-  onClose()
-  void refresh()
-  return true
+interface CategoryRef {
+  id: string
+  name: string
 }
 
 // ───────────── Ekle / yeniden adlandır ─────────────
 
-export type NameDialogMode =
-  | { kind: 'root' }
-  | { kind: 'child'; parent: { id: string; name: string } }
-  | { kind: 'rename'; category: { id: string; name: string } }
-
-const NAME_FIELDS = ['name'] as const
+type NameDialogMode = { kind: 'root' } | { kind: 'child'; parent: CategoryRef } | { kind: 'rename'; category: CategoryRef }
 
 export function CategoryNameDialog({
   mode,
-  onClose,
   onDone,
-}: {
-  mode: NameDialogMode | null
-  onClose: () => void
-  /** Başarılı olunca güncel kategori (ör. yeni alt kategoriye gitmek için) */
-  onDone?: (detail: AdminCategoryDetail) => void
-}) {
-  return (
-    <ActionDialog open={mode !== null} onClose={onClose}>
-      {({ setBusy }) => mode && <NameForm mode={mode} setBusy={setBusy} onClose={onClose} onDone={onDone} />}
-    </ActionDialog>
-  )
-}
-
-function NameForm({
-  mode,
-  setBusy,
   onClose,
-  onDone,
 }: {
   mode: NameDialogMode
-  setBusy: (busy: boolean) => void
-  onClose: () => void
+  /** Eklenen kategori (ör. yeni alt kategoriye gitmek için) */
   onDone?: (detail: AdminCategoryDetail) => void
+  onClose: () => void
 }) {
+  const [name, setName] = useState(mode.kind === 'rename' ? mode.category.name : '')
   const create = useCreateCategory()
   const rename = useRenameCategory()
-  const refresh = useRefreshCategories()
-  const [notice, setNotice] = useState<string | null>(null)
+  const form = useCategorySubmit(onClose)
 
-  const form = useForm({
-    resolver: zodResolver(renameCategorySchema),
-    defaultValues: { name: mode.kind === 'rename' ? mode.category.name : '' },
-    mode: 'onTouched',
-  })
-  const {
-    register,
-    formState: { errors, isSubmitting },
-  } = form
-  const length = useWatch({ control: form.control, name: 'name' }).length
-
-  const copy = {
-    root: {
-      icon: FolderPlusIcon,
-      title: 'Yeni ana kategori',
-      description: 'Ana kategori alt kategorileri gruplar (ör. Vasıta). İlanlar ve özel alanlar alt kategoride tanımlanır.',
-      submit: 'Ekle',
-      submitting: 'Ekleniyor…',
-      placeholder: 'Ör. Spor ve Outdoor',
-    },
-    child: {
-      icon: FolderPlusIcon,
-      title: 'Alt kategori ekle',
-      description: (
-        <>
-          <strong className="text-foreground">{mode.kind === 'child' && mode.parent.name}</strong> altına yeni alt
-          kategori. Listenin sonuna eklenir.
-        </>
-      ),
-      submit: 'Ekle',
-      submitting: 'Ekleniyor…',
-      placeholder: 'Ör. Kamp Malzemesi',
-    },
-    rename: {
-      icon: PencilIcon,
-      title: 'Yeniden adlandır',
-      description: 'Bu kategorideki ilanlar yeni adla görünür. Eski ad işlem geçmişinde saklanır.',
-      submit: 'Kaydet',
-      submitting: 'Kaydediliyor…',
-      placeholder: undefined,
-    },
-  }[mode.kind]
-
-  const submit = form.handleSubmit(async ({ name }) => {
-    setNotice(null)
-    try {
-      const detail =
-        mode.kind === 'rename'
-          ? await rename.mutateAsync({ id: mode.category.id, name })
-          : await create.mutateAsync({ name, parentId: mode.kind === 'child' ? mode.parent.id : null })
-      toast.success(mode.kind === 'rename' ? 'Kategori adı güncellendi.' : `"${detail.name}" eklendi.`)
-      onClose()
-      onDone?.(detail)
-    } catch (error) {
-      if (handleStale(error, onClose, refresh)) return
-      setNotice(applyApiErrors(error, form.setError, NAME_FIELDS))
-    }
-  })
+  const submit = () => {
+    const parsed = renameCategorySchema.safeParse({ name })
+    if (!parsed.success) return form.setErrors(fieldMessages(parsed.error.issues))
+    const clean = parsed.data.name
+    void form.run(
+      async () => {
+        if (mode.kind === 'rename') await rename.mutateAsync({ id: mode.category.id, name: clean })
+        else onDone?.(await create.mutateAsync({ name: clean, parentId: mode.kind === 'child' ? mode.parent.id : null }))
+      },
+      mode.kind === 'rename' ? 'Kategori adı değişti' : `${clean} eklendi`,
+    )
+  }
 
   return (
-    <form onSubmit={lockedSubmit(submit, setBusy)} noValidate className="flex flex-col gap-5">
-      <DialogHeading icon={copy.icon} title={copy.title} description={copy.description} />
-      {notice && <FormNotice notice={{ tone: 'error', message: notice }} />}
-
-      <FormField id="category-name" label="Kategori adı" error={errors.name}>
-        {(field) => (
-          <div className="space-y-1.5">
-            <Input
-              {...field}
-              autoFocus
-              maxLength={CATEGORY_NAME_MAX}
-              placeholder={copy.placeholder}
-              autoComplete="off"
-              className="h-10"
-              {...register('name')}
-            />
-            <p className="text-right text-xs text-muted-foreground tabular-nums">
-              {length}/{CATEGORY_NAME_MAX}
-            </p>
-          </div>
-        )}
-      </FormField>
-
-      <DialogFooter>
-        <Button type="button" variant="outline" size="lg" onClick={onClose} disabled={isSubmitting}>
-          Vazgeç
-        </Button>
-        <Button type="submit" size="lg" disabled={isSubmitting}>
-          {isSubmitting ? copy.submitting : copy.submit}
-        </Button>
-      </DialogFooter>
-    </form>
+    <DeskDialog
+      title={mode.kind === 'root' ? 'Yeni ana kategori' : mode.kind === 'child' ? 'Yeni alt kategori' : 'Yeniden adlandır'}
+      description="Kategorinin adı"
+      submitLabel={mode.kind === 'rename' ? 'Kaydet' : 'Ekle'}
+      busy={form.busy}
+      problem={form.problem}
+      onSubmit={submit}
+      onClose={onClose}
+    >
+      <label className="dk-field">
+        Kategori adı
+        <input
+          className="dk-input"
+          value={name}
+          maxLength={CATEGORY_NAME_MAX}
+          autoComplete="off"
+          placeholder={mode.kind === 'root' ? 'Ör. Spor ve Outdoor' : 'Ör. Kamp Malzemesi'}
+          aria-invalid={!!form.errors.name}
+          onChange={(e) => setName(e.target.value)}
+        />
+        {mode.kind === 'child' && !form.errors.name && <small>{mode.parent.name} altına eklenir</small>}
+        <FieldNote error={form.errors.name} />
+      </label>
+    </DeskDialog>
   )
 }
 
 // ───────────── Başka ana kategoriye taşı ─────────────
 
-export function MoveCategoryDialog({
-  category,
-  onClose,
-}: {
-  category: { id: string; name: string; parentId: string | null } | null
-  onClose: () => void
-}) {
-  return (
-    <ActionDialog open={category !== null} onClose={onClose}>
-      {({ setBusy }) => category && <MoveForm category={category} setBusy={setBusy} onClose={onClose} />}
-    </ActionDialog>
-  )
-}
-
-function MoveForm({
-  category,
-  setBusy,
-  onClose,
-}: {
-  category: { id: string; name: string; parentId: string | null }
-  setBusy: (busy: boolean) => void
-  onClose: () => void
-}) {
-  const tree = useCategoryTree()
+export function MoveCategoryDialog({ category, onClose }: { category: CategoryRef & { parentId: string | null }; onClose: () => void }) {
+  const targets = (useCategoryTree().data?.items ?? []).filter((r) => r.id !== category.parentId)
+  const [to, setTo] = useState('')
+  const target = targets.find((t) => t.id === to)
   const move = useMoveCategory()
-  const refresh = useRefreshCategories()
-  const [selected, setSelected] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [submitting, setSubmitting] = useState(false)
-
-  const targets: AdminCategoryNode[] = (tree.data?.items ?? []).filter((r) => r.id !== category.parentId)
-  const current = tree.data?.items.find((r) => r.id === category.parentId)
-
-  const submit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault()
-    if (!selected) {
-      setError('Taşınacak ana kategoriyi seçin')
-      return
-    }
-    setError(null)
-    setSubmitting(true)
-    try {
-      const detail = await move.mutateAsync({ id: category.id, parentId: selected })
-      toast.success(`"${category.name}" artık "${detail.parent?.name}" altında.`)
-      onClose()
-    } catch (err) {
-      if (handleStale(err, onClose, refresh)) return
-      setError(err instanceof Error ? err.message : 'Taşınamadı')
-    } finally {
-      setSubmitting(false)
-    }
-  }
+  const form = useCategorySubmit(onClose)
 
   return (
-    <form onSubmit={lockedSubmit(submit, setBusy)} noValidate className="flex flex-col gap-5">
-      <DialogHeading
-        icon={FolderInputIcon}
-        title="Başka ana kategoriye taşı"
-        description={
-          <>
-            <strong className="text-foreground">{category.name}</strong>
-            {current && <> şu an {current.name} altında.</>} İlanları ve özel alanlarıyla birlikte taşınır; yeni yerinde
-            listenin sonuna eklenir.
-          </>
-        }
-      />
-
-      <fieldset className="space-y-2" aria-describedby={error ? 'move-error' : undefined}>
-        <legend className="mb-2 text-sm font-medium">Yeni ana kategori</legend>
-        {tree.isPending ? (
-          <p className="text-sm text-muted-foreground">Yükleniyor…</p>
-        ) : targets.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Taşınabilecek başka ana kategori yok.</p>
-        ) : (
-          <div className="max-h-64 space-y-1.5 overflow-y-auto pr-1">
-            {targets.map((t) => (
-              <label
-                key={t.id}
-                className={cn(
-                  'flex cursor-pointer items-center gap-3 rounded-md border px-3 py-2.5 text-sm transition-colors',
-                  'has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50',
-                  selected === t.id ? 'border-primary bg-accent' : 'hover:bg-muted/60',
-                )}
-              >
-                <input
-                  type="radio"
-                  name="parentId"
-                  value={t.id}
-                  checked={selected === t.id}
-                  onChange={() => {
-                    setSelected(t.id)
-                    setError(null)
-                  }}
-                  className="size-4 accent-primary"
-                />
-                <span className="min-w-0 flex-1 truncate font-medium">{t.name}</span>
-                {!t.isActive && <span className="text-xs font-medium text-warning-strong">pasif</span>}
-              </label>
-            ))}
-          </div>
-        )}
-        {selected && targets.find((t) => t.id === selected)?.isActive === false && (
-          <p className="text-xs text-warning-strong">
-            Seçilen ana kategori pasif: taşınan kategori, ana kategori aktifleşene kadar yeni ilanlarda seçilemez.
-          </p>
-        )}
-        {error && (
-          <p id="move-error" role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        )}
-      </fieldset>
-
-      <DialogFooter>
-        <Button type="button" variant="outline" size="lg" onClick={onClose} disabled={submitting}>
-          Vazgeç
-        </Button>
-        <Button type="submit" size="lg" disabled={submitting || targets.length === 0}>
-          {submitting ? 'Taşınıyor…' : 'Taşı'}
-        </Button>
-      </DialogFooter>
-    </form>
+    <DeskDialog
+      title="Başka ana kategoriye taşı"
+      description={`${category.name} ilanları ve özel alanlarıyla birlikte taşınır.`}
+      submitLabel="Taşı"
+      busy={form.busy}
+      problem={form.problem}
+      onSubmit={() => {
+        if (!target) return form.setErrors({ parentId: 'Ana kategori seçin' })
+        void form.run(() => move.mutateAsync({ id: category.id, parentId: target.id }), `${category.name} artık ${target.name} altında`)
+      }}
+      onClose={onClose}
+    >
+      <p>
+        <b>{category.name}</b> ilanları ve özel alanlarıyla birlikte taşınır.
+      </p>
+      <label className="dk-field">
+        Yeni ana kategori
+        <SelectBox value={to} aria-invalid={!!form.errors.parentId} onChange={(e) => setTo(e.target.value)}>
+          <option value="" disabled>
+            Seçin
+          </option>
+          {targets.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+              {!t.isActive && ' (pasif)'}
+            </option>
+          ))}
+        </SelectBox>
+        <FieldNote error={form.errors.parentId} />
+      </label>
+      {target?.isActive === false && <Warning>{target.name} pasif, aktifleşene kadar yeni ilanda seçilemez.</Warning>}
+    </DeskDialog>
   )
 }
 
-// ───────────── Onay penceresi (pasife al / aktifleştir) ─────────────
+// ───────────── Pasife al / aktifleştir (karar #32) ─────────────
 
-export interface ConfirmCopy {
-  title: string
-  /** Kime yapılıyor: kalın gösterilir */
-  subject: string
-  /** İşlemin sonuçları, madde madde */
-  effects: string[]
-  /** Dikkat çekilecek not (sarı) */
-  warning?: string
-  confirm: string
-  confirming: string
-  destructive?: boolean
-  icon: LucideIcon
-}
-
-/**
- * Onay penceresi (karar #32: pasife alma onayı). Etkiler madde madde gösterilir;
- * kullanıcı ne olacağını bilerek onaylar.
- */
-export function ConfirmDialog({
-  copy,
-  onConfirm,
-  onClose,
-}: {
-  copy: ConfirmCopy | null
-  onConfirm: () => Promise<void>
-  onClose: () => void
-}) {
+export function ConfirmDialog({ copy, run, onClose }: { copy: ConfirmCopy; run: () => Promise<unknown>; onClose: () => void }) {
+  const form = useCategorySubmit(onClose)
   return (
-    <ActionDialog open={copy !== null} onClose={onClose}>
-      {({ setBusy }) => copy && <ConfirmForm copy={copy} onConfirm={onConfirm} setBusy={setBusy} onClose={onClose} />}
-    </ActionDialog>
-  )
-}
-
-function ConfirmForm({
-  copy,
-  onConfirm,
-  setBusy,
-  onClose,
-}: {
-  copy: ConfirmCopy
-  onConfirm: () => Promise<void>
-  setBusy: (busy: boolean) => void
-  onClose: () => void
-}) {
-  const refresh = useRefreshCategories()
-  const [submitting, setSubmitting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  const submit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault()
-    setSubmitting(true)
-    setError(null)
-    try {
-      await onConfirm()
-      onClose()
-    } catch (err) {
-      if (handleStale(err, onClose, refresh)) return
-      setError(err instanceof Error ? err.message : 'İşlem yapılamadı')
-    } finally {
-      setSubmitting(false)
-    }
-  }
-
-  return (
-    <form onSubmit={lockedSubmit(submit, setBusy)} className="flex flex-col gap-5">
-      <DialogHeading
-        icon={copy.icon}
-        title={copy.title}
-        description={<strong className="break-words text-foreground">{copy.subject}</strong>}
-        tone={copy.destructive ? 'bg-destructive-soft text-destructive-strong ring-destructive/20' : undefined}
-      />
-      <ul className="space-y-2 rounded-md border bg-surface px-4 py-3 text-sm">
-        {copy.effects.map((effect) => (
-          <li key={effect} className="flex gap-2">
-            <span className="mt-2 size-1.5 shrink-0 rounded-full bg-muted-foreground/60" aria-hidden />
-            <span>{effect}</span>
-          </li>
+    <DeskDialog
+      title={copy.title}
+      description={copy.effects.join('. ')}
+      submitLabel={copy.confirm}
+      danger={copy.destructive}
+      busy={form.busy}
+      problem={form.problem}
+      onSubmit={() => void form.run(run, copy.done)}
+      onClose={onClose}
+    >
+      <p>
+        <b>{copy.subject}</b>
+      </p>
+      <ul className="dk-effects">
+        {copy.effects.map((e) => (
+          <li key={e}>{e}</li>
         ))}
       </ul>
-      {copy.warning && (
-        <p className="flex gap-2 rounded-md border-l-3 border-warning bg-warning-soft px-3 py-2.5 text-sm text-warning-strong">
-          <CircleAlertIcon className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
-          {copy.warning}
-        </p>
-      )}
-      {error && <FormNotice notice={{ tone: 'error', message: error }} />}
-      <DialogFooter>
-        <Button type="button" variant="outline" size="lg" onClick={onClose} disabled={submitting}>
-          Vazgeç
-        </Button>
-        <Button
-          type="submit"
-          size="lg"
-          autoFocus
-          disabled={submitting}
-          className={cn(copy.destructive && 'bg-destructive-solid text-white hover:bg-destructive-solid/90')}
-        >
-          {submitting ? copy.confirming : copy.confirm}
-        </Button>
-      </DialogFooter>
-    </form>
+      {copy.warning && <Warning>{copy.warning}</Warning>}
+    </DeskDialog>
+  )
+}
+
+function Warning({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="dk-warn">
+      <TriangleAlertIcon aria-hidden />
+      <span>{children}</span>
+    </p>
+  )
+}
+
+// ───────────── Taksit sınırı (karar #81, #94) ─────────────
+
+/** Seçilebilen sınırlar (sitenin taksit tablosundaki satırlar ve 0) */
+const LIMITS = [0, 2, 3, 4, 6, 9, 12] as const
+
+/** Geçerli sınır: alt kategoride ana kategorinin sınırı da hesaba katılır */
+export function installmentText(own: number | null, parent: number | null = null) {
+  if (own === null && parent === null) return 'Sınır yok'
+  const n = effectiveMaxInstallments(own, parent)
+  return n <= 1 ? 'Taksit yok' : `En çok ${n}`
+}
+
+/** Başlığın altında: "taksit sınırı yok", "en çok 6 taksit" */
+export function installmentPhrase(own: number | null, parent: number | null = null) {
+  const text = installmentText(own, parent)
+  return text === 'Sınır yok' ? 'taksit sınırı yok' : text === 'Taksit yok' ? 'taksit yok' : `${text.toLocaleLowerCase('tr')} taksit`
+}
+
+export function InstallmentsDialog({
+  category,
+  parentLimit,
+  onClose,
+}: {
+  category: CategoryRef & { maxInstallments: number | null }
+  /** Alt kategoride ana kategorinin sınırı */
+  parentLimit: number | null
+  onClose: () => void
+}) {
+  const [value, setValue] = useState<number | null>(category.maxInstallments)
+  const save = useSetInstallments()
+  const form = useCategorySubmit(onClose)
+  const capped = parentLimit !== null && (value === null || value > parentLimit)
+  return (
+    <DeskDialog
+      title="Taksit sınırı"
+      description={`${category.name} kategorisinde kredi kartına en çok kaç taksit yapılabileceği`}
+      submitLabel="Kaydet"
+      busy={form.busy}
+      problem={form.problem}
+      onSubmit={() =>
+        value === category.maxInstallments
+          ? onClose()
+          : void form.run(() => save.mutateAsync({ id: category.id, maxInstallments: value }), 'Taksit sınırı kaydedildi')
+      }
+      onClose={onClose}
+    >
+      <fieldset className="dk-field">
+        <legend>{category.name}</legend>
+        <div className="dk-pick">
+          {[null, ...LIMITS].map((v) => (
+            <label key={String(v)}>
+              <input type="radio" name="taksit" checked={value === v} onChange={() => setValue(v)} />
+              {v === null ? 'Sınır yok' : v === 0 ? 'Taksit yok' : v}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <div className="dk-field">
+        <span>BDDK sınırları</span>
+        <div className="dk-presets" role="group" aria-label="BDDK sınırları">
+          {BDDK_INSTALLMENT_PRESETS.map((p) => (
+            <button key={p.label} type="button" aria-pressed={value === p.value} onClick={() => setValue(p.value)}>
+              {p.label}, {p.value === 0 ? 'taksit yok' : p.value}
+            </button>
+          ))}
+        </div>
+      </div>
+      {capped && <Warning>Ana kategorinin sınırı geçerli olur: {installmentPhrase(parentLimit)}</Warning>}
+    </DeskDialog>
   )
 }

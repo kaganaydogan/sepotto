@@ -1,5 +1,5 @@
 import { Link } from 'react-router'
-import { ChevronUpIcon, HomeIcon, ListIcon, LogOutIcon, MonitorIcon, MoonIcon, PackageIcon, StoreIcon, SunIcon, UserIcon } from 'lucide-react'
+import { ChevronUpIcon, HomeIcon, ListIcon, LogOutIcon, MonitorIcon, MoonIcon, PackageIcon, ShieldCheckIcon, StoreIcon, SunIcon, UserIcon } from 'lucide-react'
 import { roleName, type SessionUser } from '@sepotto/shared'
 import { useLogout } from '@/features/auth/use-logout'
 import { THEME_LABELS, type ThemePref } from '@/features/admin/panel-prefs'
@@ -75,6 +75,12 @@ export function AdminAccountMenu({
           <span className="block truncate text-xs text-muted-foreground">{me.email}</span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        <DropdownMenuItem asChild className="px-2 py-2">
+          <Link to="/yonetim/yetkilerim">
+            <ShieldCheckIcon className="text-muted-foreground" aria-hidden />
+            Yetkilerim
+          </Link>
+        </DropdownMenuItem>
         <DropdownMenuItem asChild className="px-2 py-2">
           <Link to="/hesabim">
             <UserIcon className="text-muted-foreground" aria-hidden />

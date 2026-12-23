@@ -1,288 +1,130 @@
-import { useState } from 'react'
-import { useForm, useWatch, type Resolver } from 'react-hook-form'
-import { zodResolver } from '@hookform/resolvers/zod'
+import { useId, useState } from 'react'
 import { toast } from 'sonner'
-import {
-  REASON_MAX,
-  USER_ACTION_LABELS,
-  USER_TRANSITIONS,
-  reasonOptionalFormSchema,
-  reasonRequiredSchema,
-  type AdminUserDetail,
-  type UserAction,
-} from '@sepotto/shared'
-import { useCan } from '@/features/admin/can'
+import { REASON_MAX, reasonOptionalFormSchema, reasonRequiredSchema, type AdminUserDetail } from '@sepotto/shared'
 import { ApiRequestError } from '@/lib/api'
+import { useCan } from '@/features/admin/can'
+import { Check, DeskDialog, FieldNote, Who } from '@/features/admin/desk'
 import { ReauthCancelled } from '@/features/admin/reauth'
-import { applyApiErrors } from '@/lib/form-errors'
-import { FormNotice } from '@/components/form-notice'
-import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog'
-import { Field, FieldError, FieldLabel } from '@/components/ui/field'
-import { Textarea } from '@/components/ui/textarea'
-import { cn } from '@/lib/utils'
-import { UserAvatar } from '@/components/user-avatar'
 import { useRefreshAdminUsers, useUserDecision } from './queries'
 
-interface Copy {
-  title: string
-  /** Pencerede işlemin sonucunu anlatan metin */
-  effect: string
-  reasonLabel?: string
-  reasonPlaceholder?: string
-  /** Sık kullanılan gerekçeler: tıklayınca kutuya yazılır, istenirse düzenlenir (moderatör panelindeki gibi, karar #75) */
-  quickReasons?: string[]
-  submitting: string
-  success: string
-  destructive?: boolean
-}
-
-const COPY: Record<UserAction, Copy> = {
-  APPROVE: {
-    title: 'Kaydı onayla',
-    effect: 'E-posta doğrulanmadan hesap elle etkinleşir. Yalnız kişinin bu e-postanın sahibi olduğundan eminseniz kullanın.',
-    submitting: 'Onaylanıyor…',
-    success: 'Kayıt onaylandı. Kullanıcı artık giriş yapabilir.',
-  },
-  REJECT: {
-    title: 'Kaydı reddet',
-    effect: 'Ret kesindir: bu e-posta adresiyle yeniden kayıt olunamaz.',
-    reasonLabel: 'Ret gerekçesi',
-    reasonPlaceholder: 'Ör. Sahte kayıt olduğu anlaşıldı.',
-    quickReasons: ['Sahte kayıt olduğu anlaşıldı.', 'E-posta adresi geçersiz ya da başkasına ait.'],
-    submitting: 'Reddediliyor…',
-    success: 'Kayıt reddedildi.',
-    destructive: true,
-  },
-  SUSPEND: {
-    title: 'Hesabı askıya al',
-    effect: 'Kullanıcının açık oturumları hemen kapanır; hesap yeniden etkinleştirilene kadar giriş yapamaz.',
-    reasonLabel: 'Askı gerekçesi',
-    reasonPlaceholder: 'Ör. Kurallara aykırı ilan paylaşımı.',
-    quickReasons: ['Kurallara aykırı ilan paylaşımı.', 'İlanda telefon veya e-posta paylaşımı.', 'Sahte veya yanıltıcı ilan.'],
-    submitting: 'Askıya alınıyor…',
-    success: 'Hesap askıya alındı, açık oturumları kapatıldı.',
-    destructive: true,
-  },
-  ACTIVATE: {
-    title: 'Hesabı etkinleştir',
-    effect: 'Hesap yeniden aktif olacak ve kullanıcı giriş yapabilecek.',
-    reasonLabel: 'Not',
-    reasonPlaceholder: 'Ör. İnceleme tamamlandı.',
-    submitting: 'Etkinleştiriliyor…',
-    success: 'Hesap etkinleştirildi.',
-  },
-}
-
-const FIELDS = ['reason'] as const
-type ReasonForm = { reason: string }
+const PRESETS = [
+  { label: 'Kurallara aykırı ilan', text: 'Kurallara aykırı ilan paylaşımı.' },
+  { label: 'İletişim bilgisi', text: 'İlanda telefon veya e-posta paylaşımı.' },
+  { label: 'Sahte ilan', text: 'Sahte veya yanıltıcı ilan.' },
+]
 
 /**
- * Onay / ret / askı / etkinleştirme penceresi. Ret ve askıda gerekçe zorunlu (karar #22).
- * Asıl kurallar backend'de; bu pencere yalnız kullanıcıya erken ve anlaşılır geri bildirim verir.
+ * Askıya al (gerekçe zorunlu, karar #22) ve etkinleştir (not isteğe bağlı). Askıda kargoya verilmemiş satışlar varsa alıcılar
+ * beklemesin diye iptali önerilir (karar #92). Hesap bu arada değiştiyse pencere kapanır, güncel hâli yüklenir.
  */
-export function DecisionDialog({
-  user,
-  action,
-  onClose,
-}: {
-  user: AdminUserDetail
-  action: UserAction | null
-  onClose: () => void
-}) {
-  // Gönder'e basıldığı andan sonuç gelene kadar pencere kapanmaz (Esc, X, dışarı tıklama).
-  // Kilit tıklamayla birlikte konur: doğrulama ile isteğin başlaması arasındaki kısa anda da geçerli.
-  const [busy, setBusy] = useState(false)
-  return (
-    <Dialog open={action !== null} onOpenChange={(open) => !open && !busy && onClose()}>
-      <DialogContent className="gap-5 sm:max-w-md">
-        {/* Her açılışta form sıfırdan kurulsun (önceki gerekçe/hata kalmasın) */}
-        {action && (
-          <DecisionForm key={action} user={user} action={action} onBusyChange={setBusy} onClose={onClose} />
-        )}
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-function DecisionForm({
-  user,
-  action,
-  onBusyChange,
-  onClose,
-}: {
-  user: AdminUserDetail
-  action: UserAction
-  onBusyChange: (busy: boolean) => void
-  onClose: () => void
-}) {
-  const copy = COPY[action]
-  const reasonRule = USER_TRANSITIONS[action].reason
+export function AccountDialog({ user, action, onClose }: { user: AdminUserDetail; action: 'SUSPEND' | 'ACTIVATE'; onClose: () => void }) {
+  const uid = useId()
+  const may = useCan()
+  const suspend = action === 'SUSPEND'
   const decision = useUserDecision(user.id)
   const refresh = useRefreshAdminUsers()
-  const [notice, setNotice] = useState<string | null>(null)
-  // Karar #92: askıda kargoya verilmemiş satışlar varsa alıcılar beklemesin diye iptal önerilir (varsayılan açık)
-  const may = useCan()
-  const openSales = action === 'SUSPEND' && may('order.cancel') ? (user.seller?.openToShip ?? 0) : 0
+  const openSales = suspend && may('order.cancel') ? (user.seller?.openToShip ?? 0) : 0
   const [cancelOpenSales, setCancelOpenSales] = useState(true)
+  const [reason, setReason] = useState('')
+  const [tried, setTried] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+  const parsed = (suspend ? reasonRequiredSchema : reasonOptionalFormSchema).safeParse({ reason })
+  const error = tried && !parsed.success ? parsed.error.issues[0]?.message : undefined
 
-  const schema = reasonRule === 'required' ? reasonRequiredSchema : reasonOptionalFormSchema
-  const form = useForm<ReasonForm>({
-    resolver: zodResolver(schema) as unknown as Resolver<ReasonForm>,
-    defaultValues: { reason: '' },
-    mode: 'onTouched',
-  })
-  const {
-    register,
-    formState: { errors, isSubmitting },
-  } = form
-  const reasonLength = useWatch({ control: form.control, name: 'reason' }).length
-
-  const submit = form.handleSubmit(async ({ reason }) => {
-    setNotice(null)
-    try {
-      const updated = await decision.mutateAsync({
-        action,
-        reason: reasonRule === 'none' ? undefined : reason,
-        cancelOpenSales: openSales > 0 && cancelOpenSales,
-      })
-      toast.success(updated.status === 'FROZEN' ? 'Askı kaldırıldı. Hesap, üyenin dondurduğu hâliyle duruyor.' : copy.success)
-      onClose()
-    } catch (error) {
-      if (error instanceof ReauthCancelled) return
-      // Başka bir yönetici bu arada işlem yaptıysa: pencere kapanır, güncel durum gösterilir
-      if (error instanceof ApiRequestError && (error.status === 409 || error.status === 404)) {
-        toast.error(error.message)
-        onClose()
-        void refresh()
-        return
-      }
-      setNotice(applyApiErrors(error, form.setError, FIELDS))
-    }
-  })
-
-  /** Kilit doğrulamadan ÖNCE konur ve sonuç ne olursa olsun (başarı, hata) kaldırılır. */
-  const onSubmit = (e: React.FormEvent<HTMLFormElement>) => {
-    onBusyChange(true)
-    void submit(e).finally(() => onBusyChange(false))
+  const submit = () => {
+    setTried(true)
+    if (!parsed.success) return
+    setProblem(null)
+    decision.mutate(
+      { action, reason: parsed.data.reason, cancelOpenSales: openSales > 0 && cancelOpenSales },
+      {
+        onSuccess: (updated) => {
+          toast.success(
+            suspend
+              ? 'Hesap askıya alındı, açık oturumları kapatıldı.'
+              : updated.status === 'FROZEN'
+                ? 'Askı kaldırıldı. Hesap, üyenin dondurduğu hâliyle duruyor.'
+                : 'Hesap etkinleştirildi.',
+          )
+          onClose()
+        },
+        onError: (e) => {
+          if (e instanceof ReauthCancelled) return
+          if (e instanceof ApiRequestError && (e.status === 409 || e.status === 404)) {
+            toast.error(e.message)
+            onClose()
+            void refresh()
+            return
+          }
+          setProblem(e instanceof ApiRequestError ? (e.fieldErrors?.reason?.[0] ?? e.message) : 'İşlem kaydedilemedi. Tekrar deneyin.')
+        },
+      },
+    )
   }
 
-  const errorId = 'reason-error'
-  const hintId = 'reason-hint'
-
+  const effect = suspend
+    ? 'Açık oturumları hemen kapanır, etkinleştirilene kadar giriş yapamaz.'
+    : 'Hesap yeniden açılır, kişi giriş yapabilir.'
   return (
-    <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
-      <DialogTitle className="pr-6">{copy.title}</DialogTitle>
-
-      <div className="flex items-center gap-3 rounded-md border px-3 py-2.5">
-        <UserAvatar firstName={user.firstName} lastName={user.lastName} size="sm" />
-        <div className="min-w-0 text-sm">
-          <p className="truncate font-medium">
-            {user.firstName} {user.lastName}
-          </p>
-          <p className="truncate text-muted-foreground">{user.email}</p>
-        </div>
-      </div>
-
-      {/* İşlemin sonucu: geri alınamaz / oturumu kapatır gibi etkiler okunmadan geçilmesin */}
-      <DialogDescription
-        className={cn(
-          'rounded-r-md border-l-[3px] px-3 py-2.5 text-sm',
-          copy.destructive
-            ? 'border-destructive bg-destructive-soft text-destructive-strong'
-            : 'border-warning bg-warning-soft text-warning-strong',
-        )}
-      >
-        {copy.effect}
-      </DialogDescription>
-
-      {notice && <FormNotice notice={{ tone: 'error', message: notice }} />}
-
+    <DeskDialog
+      title={suspend ? 'Hesabı askıya al' : 'Hesabı etkinleştir'}
+      description={effect}
+      submitLabel={suspend ? 'Askıya al' : 'Etkinleştir'}
+      danger={suspend}
+      busy={decision.isPending}
+      problem={problem}
+      onClose={onClose}
+      onSubmit={submit}
+    >
+      <Who person={user} note={user.email} />
+      <p>{effect}</p>
       {openSales > 0 && (
-        <label className="flex cursor-pointer items-start gap-3 rounded-md border px-3 py-2.5 text-sm">
-          <input
-            type="checkbox"
-            checked={cancelOpenSales}
-            onChange={(e) => setCancelOpenSales(e.target.checked)}
-            className="mt-0.5 size-4 shrink-0 accent-[var(--primary)]"
-          />
+        <label className="dk-optbox">
+          <Check checked={cancelOpenSales} disabled={decision.isPending} onChange={(e) => setCancelOpenSales(e.target.checked)} />
           <span>
-            <span className="block font-medium">Kargoya verilmemiş {openSales} satışını iptal et</span>
-            <span className="block text-muted-foreground">
-              Tutar alıcılara iade edilir, ürünler stoğa döner; iki tarafa "Satıcı hesabı askıya alındı" yazar. Kargodakiler sürer.
-            </span>
+            <b>Kargoya verilmemiş {openSales} satışını iptal et</b>
+            <small>Tutar alıcılara iade edilir, ürünler stoğa döner. Kargodakiler sürer.</small>
           </span>
         </label>
       )}
-
-      {reasonRule !== 'none' && (
-        <Field data-invalid={errors.reason ? true : undefined}>
-          <FieldLabel htmlFor="reason">
-            {copy.reasonLabel}
-            {reasonRule === 'optional' ? (
-              <span className="font-normal text-muted-foreground">(isteğe bağlı)</span>
-            ) : (
-              <span className="text-destructive" aria-hidden>
-                *
-              </span>
-            )}
-          </FieldLabel>
-          {copy.quickReasons && (
-            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Hazır gerekçeler">
-              {copy.quickReasons.map((text) => (
-                <button
-                  key={text}
-                  type="button"
-                  onClick={() => {
-                    form.setValue('reason', text, { shouldValidate: true, shouldDirty: true })
-                    form.setFocus('reason')
-                  }}
-                  className="rounded-md border bg-card px-2 py-1 text-xs transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                >
-                  {text}
-                </button>
-              ))}
-            </div>
-          )}
-          <Textarea
-            id="reason"
-            rows={4}
-            maxLength={REASON_MAX}
-            placeholder={copy.reasonPlaceholder}
-            className="max-h-48 min-h-24 resize-none"
-            aria-required={reasonRule === 'required'}
-            aria-invalid={!!errors.reason}
-            aria-describedby={errors.reason ? `${errorId} ${hintId}` : hintId}
-            {...register('reason')}
-          />
-          <div className="flex items-start justify-between gap-3">
-            <FieldError id={errorId} errors={[errors.reason]} />
-            {/* Sayaç her zaman görünür (hata çıksa da) */}
-            <p className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums">
-              {reasonLength}/{REASON_MAX}
-            </p>
+      <div className="dk-field">
+        <label htmlFor={`${uid}-reason`}>{suspend ? 'Gerekçe' : 'Not (isteğe bağlı)'}</label>
+        {suspend && (
+          <div className="dk-presets" role="group" aria-label="Hazır gerekçeler">
+            {PRESETS.map((p) => (
+              <button
+                key={p.label}
+                type="button"
+                title={p.text}
+                aria-pressed={reason === p.text}
+                disabled={decision.isPending}
+                onClick={() => setReason(p.text)}
+              >
+                {p.label}
+              </button>
+            ))}
           </div>
-          <p id={hintId} className="text-xs text-muted-foreground">
-            {reasonRule === 'required'
-              ? 'Gerekçe yalnız yönetimde ve işlem geçmişinde görünür; kullanıcıya gösterilmez.'
-              : 'İşlem geçmişine yazılır.'}
-          </p>
-        </Field>
-      )}
-
-      <DialogFooter>
-        <Button type="button" variant="outline" size="lg" onClick={onClose} disabled={isSubmitting}>
-          Vazgeç
-        </Button>
-        <Button
-          type="submit"
-          size="lg"
-          disabled={isSubmitting}
-          className={cn(copy.destructive && 'bg-destructive-solid text-white hover:bg-destructive-solid/90')}
-        >
-          {isSubmitting ? copy.submitting : USER_ACTION_LABELS[action]}
-        </Button>
-      </DialogFooter>
-    </form>
+        )}
+        <textarea
+          id={`${uid}-reason`}
+          rows={3}
+          className="dk-input"
+          value={reason}
+          maxLength={REASON_MAX}
+          disabled={decision.isPending}
+          placeholder="Yalnız yönetim görür"
+          onChange={(e) => setReason(e.target.value)}
+          aria-required={suspend}
+          aria-invalid={!!error}
+          aria-describedby={error ? `${uid}-hata` : undefined}
+        />
+        <p className="dk-count">
+          <FieldNote id={`${uid}-hata`} error={error} />
+          <small className="tabular-nums">
+            {reason.length}/{REASON_MAX}
+          </small>
+        </p>
+      </div>
+    </DeskDialog>
   )
 }

@@ -1,7 +1,5 @@
 import { useState } from 'react'
-import { useForm, useWatch, type FieldErrors, type Resolver } from 'react-hook-form'
-import { toast } from 'sonner'
-import { ListPlusIcon, LockIcon, PencilIcon } from 'lucide-react'
+import { LockIcon } from 'lucide-react'
 import {
   FIELD_LABEL_MAX,
   FIELD_OPTIONS_MAX_COUNT,
@@ -14,30 +12,9 @@ import {
   type AdminCategoryField,
   type FieldType,
 } from '@sepotto/shared'
-import { applyApiErrors } from '@/lib/form-errors'
-import { FormField } from '@/components/form-field'
-import { FormNotice } from '@/components/form-notice'
-import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
-import { DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog'
-import { FieldError } from '@/components/ui/field'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
-import { cn } from '@/lib/utils'
-import { ActionDialog } from './parts'
-import { isStaleError, lockedSubmit } from './actions'
-import { useCreateField, useRefreshCategories, useUpdateField } from './queries'
-
-/** Form değerleri. Seçenekler kutuda her satıra bir tane yazılır; gönderirken listeye çevrilir. */
-interface FieldForm {
-  label: string
-  type: FieldType | ''
-  required: boolean
-  options: string
-}
-
-const FIELDS = ['label', 'type', 'required', 'options'] as const
+import { Check, DeskDialog, FieldNote } from '@/features/admin/desk'
+import { fieldMessages, useCategorySubmit } from './actions'
+import { useCreateField, useUpdateField } from './queries'
 
 /** "Benzin\n\n Dizel \n" → ["Benzin", "Dizel"] (boş satırlar atılır) */
 const toOptions = (text: string) =>
@@ -46,239 +23,105 @@ const toOptions = (text: string) =>
     .map((s) => s.trim())
     .filter(Boolean)
 
-/**
- * Formu ortak şemayla doğrular (sunucunun kullandığı kurallar). Düzenlemede tür değişmediği için
- * "en az 2 seçenek" kuralı alanın kayıtlı türüne göre burada ayrıca kontrol edilir.
- */
-function resolverFor(editing: AdminCategoryField | null): Resolver<FieldForm> {
-  return (values) => {
-    const options = toOptions(values.options)
-    const parsed = editing
-      ? updateFieldSchema.safeParse({ label: values.label, required: values.required, options })
-      : createFieldSchema.safeParse({ label: values.label, type: values.type || undefined, required: values.required, options })
-
-    const errors: FieldErrors<FieldForm> = {}
-    if (!parsed.success) {
-      for (const issue of parsed.error.issues) {
-        const key = issue.path[0] as keyof FieldForm
-        if (key && !errors[key]) errors[key] = { type: 'validate', message: issue.message }
-      }
-    }
-    if (editing?.type === 'SELECT' && !errors.options && options.length < FIELD_OPTIONS_MIN_COUNT) {
-      errors.options = { type: 'validate', message: `Seçenek listesinde en az ${FIELD_OPTIONS_MIN_COUNT} seçenek olmalı` }
-    }
-    return Object.keys(errors).length > 0 ? { values: {}, errors } : { values, errors: {} }
-  }
-}
-
-export function FieldDialog({
-  categoryId,
-  state,
-  onClose,
-}: {
-  categoryId: string
-  /** null: kapalı · { field: null }: yeni alan · { field }: düzenle */
-  state: { field: AdminCategoryField | null } | null
-  onClose: () => void
-}) {
-  return (
-    <ActionDialog open={state !== null} onClose={onClose} className="sm:max-w-lg">
-      {({ setBusy }) =>
-        state && <FieldFormBody categoryId={categoryId} editing={state.field} setBusy={setBusy} onClose={onClose} />
-      }
-    </ActionDialog>
-  )
-}
-
-function FieldFormBody({
-  categoryId,
-  editing,
-  setBusy,
-  onClose,
-}: {
-  categoryId: string
-  editing: AdminCategoryField | null
-  setBusy: (busy: boolean) => void
-  onClose: () => void
-}) {
+/** Özel alan ekle / düzenle. Tür sonradan değişmez (karar #33); kurallar sunucuyla aynı şemadan. */
+export function FieldDialog({ categoryId, field, onClose }: { categoryId: string; field: AdminCategoryField | null; onClose: () => void }) {
+  const [label, setLabel] = useState(field?.label ?? '')
+  const [type, setType] = useState<FieldType | undefined>(field?.type)
+  const [required, setRequired] = useState(field?.required ?? false)
+  const [text, setText] = useState(field?.options.join('\n') ?? '')
   const create = useCreateField(categoryId)
   const update = useUpdateField(categoryId)
-  const refresh = useRefreshCategories()
-  const [notice, setNotice] = useState<string | null>(null)
+  const form = useCategorySubmit(onClose)
+  const options = type === 'SELECT' ? toOptions(text) : []
+  const removed = field?.options.filter((o) => !options.includes(o)) ?? []
 
-  const form = useForm<FieldForm>({
-    resolver: resolverFor(editing),
-    defaultValues: {
-      label: editing?.label ?? '',
-      type: editing?.type ?? '',
-      required: editing?.required ?? false,
-      options: editing?.options.join('\n') ?? '',
-    },
-    mode: 'onTouched',
-  })
-  const {
-    register,
-    setValue,
-    formState: { errors, isSubmitting },
-  } = form
-  const [type, required, optionsText, label] = useWatch({
-    control: form.control,
-    name: ['type', 'required', 'options', 'label'],
-  })
-  const optionCount = toOptions(optionsText).length
-  const removedOptions = editing ? editing.options.filter((o) => !toOptions(optionsText).includes(o)) : []
-
-  const submit = form.handleSubmit(async (values) => {
-    setNotice(null)
-    const options = values.type === 'SELECT' ? toOptions(values.options) : []
-    try {
-      if (editing) {
-        await update.mutateAsync({ fieldId: editing.id, label: values.label, required: values.required, options })
-        toast.success('Alan güncellendi.')
-      } else {
-        await create.mutateAsync({ label: values.label, type: values.type as FieldType, required: values.required, options })
-        toast.success(`"${values.label.trim()}" alanı eklendi.`)
-      }
-      onClose()
-    } catch (error) {
-      if (isStaleError(error)) {
-        toast.error(error.message)
-        onClose()
-        void refresh()
-        return
-      }
-      setNotice(applyApiErrors(error, form.setError, FIELDS))
+  const submit = () => {
+    if (field) {
+      const parsed = updateFieldSchema.safeParse({ label, required, options })
+      const errors = parsed.success ? {} : fieldMessages(parsed.error.issues)
+      // Düzenlemede şema türü bilmez; en az seçenek kuralı kayıtlı türe göre burada (sunucuda da) denetlenir
+      if (type === 'SELECT' && options.length < FIELD_OPTIONS_MIN_COUNT)
+        errors.options ??= `Seçenek listesinde en az ${FIELD_OPTIONS_MIN_COUNT} seçenek olmalı`
+      if (!parsed.success || Object.keys(errors).length > 0) return form.setErrors(errors)
+      return void form.run(() => update.mutateAsync({ fieldId: field.id, ...parsed.data }), 'Alan kaydedildi')
     }
-  })
+    const parsed = createFieldSchema.safeParse({ label, type, required, options })
+    if (!parsed.success) return form.setErrors(fieldMessages(parsed.error.issues))
+    void form.run(() => create.mutateAsync(parsed.data), `${parsed.data.label} alanı eklendi`)
+  }
 
   return (
-    <form onSubmit={lockedSubmit(submit, setBusy)} noValidate className="flex flex-col gap-5">
-      <div className="flex gap-4 pr-6">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-accent text-primary ring-1 ring-primary/15">
-          {editing ? <PencilIcon className="size-5" aria-hidden /> : <ListPlusIcon className="size-5" aria-hidden />}
-        </span>
-        <div className="space-y-1.5">
-          <DialogTitle>{editing ? 'Alanı düzenle' : 'Özel alan ekle'}</DialogTitle>
-          <DialogDescription>
-            {editing
-              ? 'Ad, zorunluluk ve seçenekler değiştirilebilir. Değişiklik yeni ve düzenlenen ilanlarda geçerli olur.'
-              : 'Bu alt kategoride ilan verirken sorulacak bilgi (ör. Kilometre, Ürün durumu).'}
-          </DialogDescription>
-        </div>
-      </div>
-
-      {notice && <FormNotice notice={{ tone: 'error', message: notice }} />}
-
-      <FormField id="field-label" label="Alan adı" error={errors.label}>
-        {(field) => (
-          <div className="space-y-1.5">
-            <Input
-              {...field}
-              autoFocus
-              maxLength={FIELD_LABEL_MAX}
-              placeholder="Ör. Kilometre"
-              autoComplete="off"
-              className="h-10"
-              {...register('label')}
-            />
-            <p className="text-right text-xs text-muted-foreground tabular-nums">
-              {label.length}/{FIELD_LABEL_MAX}
-            </p>
-          </div>
-        )}
-      </FormField>
-
-      {/* Tür: yeni alanda seçilir; sonradan değişmez (karar #33) */}
-      <fieldset aria-describedby={errors.type ? 'field-type-error' : 'field-type-hint'} className="space-y-2">
-        <legend className="mb-2 text-sm font-medium">Alan türü</legend>
-        {editing ? (
-          <div id="field-type-hint" className="flex items-start gap-3 rounded-lg border bg-muted/40 px-3 py-2.5 text-sm">
-            <LockIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
-            <div>
-              <p className="font-medium">{FIELD_TYPE_LABELS[editing.type]}</p>
-              <p className="text-muted-foreground">
-                Tür sonradan değiştirilemez.
-              </p>
-            </div>
-          </div>
+    <DeskDialog
+      title={field ? 'Alanı düzenle' : 'Özel alan ekle'}
+      description="Bu alt kategoride ilan verirken sorulan bilgi"
+      submitLabel={field ? 'Kaydet' : 'Alanı ekle'}
+      busy={form.busy}
+      problem={form.problem}
+      onSubmit={submit}
+      onClose={onClose}
+    >
+      <label className="dk-field">
+        Alan adı
+        <input
+          className="dk-input"
+          value={label}
+          maxLength={FIELD_LABEL_MAX}
+          autoComplete="off"
+          placeholder="Ör. Kilometre"
+          aria-invalid={!!form.errors.label}
+          onChange={(e) => setLabel(e.target.value)}
+        />
+        <FieldNote error={form.errors.label} />
+      </label>
+      <fieldset className="dk-field">
+        <legend>Tür</legend>
+        {field ? (
+          <span className="dk-lock">
+            <LockIcon aria-hidden />
+            {FIELD_TYPE_LABELS[field.type]}, sonradan değişmez
+          </span>
         ) : (
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="dk-choices" data-boxed>
             {FIELD_TYPES.map((t) => (
-              <label
-                key={t}
-                className={cn(
-                  'flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 text-sm transition-colors',
-                  'has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50',
-                  type === t ? 'border-primary bg-accent' : 'hover:bg-muted/60',
-                  errors.type && 'border-destructive',
-                )}
-              >
-                <input
-                  type="radio"
-                  value={t}
-                  className="mt-0.5 size-4 accent-primary"
-                  {...register('type', { onChange: () => form.clearErrors('options') })}
-                />
+              <label key={t}>
+                <input type="radio" name="tur" checked={type === t} onChange={() => setType(t)} />
                 <span>
-                  <span className="block font-medium">{FIELD_TYPE_LABELS[t]}</span>
-                  <span className="block text-xs text-muted-foreground">{FIELD_TYPE_HINTS[t]}</span>
+                  <b>{FIELD_TYPE_LABELS[t]}</b>
+                  <small>{FIELD_TYPE_HINTS[t]}</small>
                 </span>
               </label>
             ))}
           </div>
         )}
-        <FieldError id="field-type-error" errors={[errors.type]} />
+        <FieldNote error={form.errors.type} />
       </fieldset>
-
-      {(editing?.type ?? type) === 'SELECT' && (
-        <FormField
-          id="field-options"
-          label="Seçenekler"
-          error={errors.options}
-          hint={`Her satıra bir seçenek. En az ${FIELD_OPTIONS_MIN_COUNT}, en fazla ${FIELD_OPTIONS_MAX_COUNT}.`}
-        >
-          {(field) => (
-            <div className="space-y-1.5">
-              <Textarea
-                {...field}
-                rows={5}
-                placeholder={'Benzin\nDizel\nLPG'}
-                className="max-h-56 min-h-28 resize-y"
-                {...register('options')}
-              />
-              <p className="text-right text-xs text-muted-foreground tabular-nums">{optionCount} seçenek</p>
-              {removedOptions.length > 0 && (
-                <p className="text-xs text-warning-strong">
-                  Kaldırılan seçenek ({removedOptions.join(', ')}) yeni ilanlarda görünmez; eski ilanlarda olduğu gibi
-                  kalır.
-                </p>
-              )}
-            </div>
-          )}
-        </FormField>
+      {type === 'SELECT' && (
+        <label className="dk-field">
+          Seçenekler
+          <textarea
+            className="dk-input"
+            rows={4}
+            value={text}
+            placeholder={'Benzin\nDizel\nLPG'}
+            aria-invalid={!!form.errors.options}
+            onChange={(e) => setText(e.target.value)}
+          />
+          <span className="dk-count">
+            {form.errors.options ? <FieldNote error={form.errors.options} /> : <small>Her satıra bir seçenek</small>}
+            <small className="tabular-nums">
+              {options.length}/{FIELD_OPTIONS_MAX_COUNT}
+            </small>
+          </span>
+          {removed.length > 0 && <small>{removed.join(', ')} yeni ilanlardan kalkar, eski ilanlarda durur</small>}
+        </label>
       )}
-
-      <div className="flex items-start gap-3">
-        <Checkbox
-          id="field-required"
-          checked={required}
-          onCheckedChange={(v) => setValue('required', v === true, { shouldDirty: true })}
-          className="mt-0.5"
-        />
-        <div className="space-y-0.5">
-          <Label htmlFor="field-required">Zorunlu alan</Label>
-          <p className="text-xs text-muted-foreground">İlan veren bu alanı boş bırakamaz.</p>
-        </div>
-      </div>
-
-      <DialogFooter>
-        <Button type="button" variant="outline" size="lg" onClick={onClose} disabled={isSubmitting}>
-          Vazgeç
-        </Button>
-        <Button type="submit" size="lg" disabled={isSubmitting}>
-          {isSubmitting ? 'Kaydediliyor…' : editing ? 'Kaydet' : 'Alanı ekle'}
-        </Button>
-      </DialogFooter>
-    </form>
+      <label className="dk-optbox">
+        <Check checked={required} onChange={(e) => setRequired(e.target.checked)} />
+        <span>
+          <b>Zorunlu</b>
+          <small>İlan veren boş bırakamaz</small>
+        </span>
+      </label>
+    </DeskDialog>
   )
 }

@@ -5,23 +5,34 @@
  * Açık temada yeşilimsi gri zemin; koyu temada #78'deki nötr gri (kutular zeminden bir ton açık: --card).
  */
 .admin-shell {
-  --sidebar: var(--admin-canvas);
-  --sidebar-accent: var(--admin-hover);
   background: var(--background);
 }
-/* Karar #93: içerik alanı beyaz (sitenin zemini), yan menü açık nane (karar #97; koyu temada nötr gri) ve ince çizgiyle ayrılır */
-.admin-side {
-  border-right: 1px solid var(--border);
+/* Karar #105: yan menü iki temada da koyu petrol; içindeki renk değişkenleri menüye göre değişir (telefondaki çekmece dahil) */
+.admin-side,
+.admin-sheet {
+  --sidebar: var(--dk-menu);
+  --sidebar-foreground: var(--dk-menu-text);
+  --sidebar-accent: var(--dk-menu-hover);
+  --sidebar-border: oklch(1 0 0 / 0.12);
+  --muted-foreground: var(--dk-menu-soft);
+  --border: oklch(1 0 0 / 0.18);
+  --ring: var(--dk-gold);
+  --primary: oklch(0.86 0.06 188);
+  background: var(--dk-menu);
+}
+.admin-side .admin-pill,
+.admin-sheet .admin-pill {
+  background: var(--dk-menu-on);
+  box-shadow: none;
+}
+.admin-side .admin-foot,
+.admin-sheet .admin-foot {
+  border-top: 1px solid var(--sidebar-border);
 }
 /* Sayfa gövdesi de aynı zeminde: kısa sayfada ya da telefonda adres çubuğu gizlenip ekran uzayınca iskeletin altında beyaz şerit
    kalmaz. Yalnız iskelet ekrandayken (siteye dönünce gövde yine sitenin zemini). */
 body:has(.admin-shell) {
   background: var(--background);
-}
-/* Telefon çekmecesi iskeletin dışında (portal) açılır: aynı zemin */
-.admin-sheet {
-  --sidebar-accent: var(--admin-hover);
-  background: var(--admin-canvas);
 }
 /* Yapışkan üst şerit: bulanıklaştırma varsa hafif saydam, yoksa altındaki yazı karışmasın diye opak */
 .admin-bar {
@@ -33,7 +44,7 @@ body:has(.admin-shell) {
     background: color-mix(in oklch, var(--background) 88%, transparent);
   }
 }
-/* Kutu (`admin-box`) ve hap (`admin-pill`) index.css'te, Tailwind'in bileşen katmanında (yardımcı sınıflar onları ezebilsin). */
+/* Hap (`admin-pill`) index.css'te, Tailwind'in bileşen katmanında (yardımcı sınıflar onu ezebilsin). */
 
 /*
  * Yönetim yan menüsünün dar şeridi (karar #78; AdminLTE'deki hamburger davranışı). Yalnız geniş ekranda (64rem ve üstü):
@@ -105,9 +116,10 @@ body:has(.admin-shell) {
       height: 1rem;
       padding-inline: 0.2rem;
       border-radius: 999px;
-      background: var(--primary);
-      color: var(--primary-foreground);
+      background: var(--dk-gold);
+      color: var(--dk-on-gold);
       font-size: 0.625rem;
+      line-height: 1rem;
     }
     & .admin-foot {
       padding-inline: 0.5rem;
@@ -137,13 +149,13 @@ html:has(.admin-shell) {
       padding-block: 0.5rem;
     }
     & .admin-nav > div + div {
-      margin-block-start: 0.625rem;
+      margin-block-start: 0.5rem;
     }
     & [data-group-label] {
       padding-block-end: 0;
     }
     & .admin-nav-link {
-      height: 2rem;
+      height: 1.8rem;
     }
     & .admin-foot {
       padding-block: 0.5rem;

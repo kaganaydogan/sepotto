@@ -19,6 +19,7 @@ export function useSaveSettings() {
       queryClient.setQueryData(KEY, data)
       void queryClient.invalidateQueries({ queryKey: ['listing-limits'] })
       void queryClient.invalidateQueries({ queryKey: ['admin-activity'] })
+      void queryClient.invalidateQueries({ queryKey: ['admin-audit'] })
     },
   })
 }

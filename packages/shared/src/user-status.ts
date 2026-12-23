@@ -27,7 +27,7 @@ export const USER_TRANSITIONS: Record<UserAction, UserTransition> = {
 export const USER_ACTION_LABELS: Record<UserAction, string> = {
   APPROVE: 'Onayla',
   REJECT: 'Reddet',
-  SUSPEND: 'Askıya Al',
+  SUSPEND: 'Askıya al',
   ACTIVATE: 'Etkinleştir',
 };
 
@@ -74,6 +74,17 @@ export function checkUserAction(
   if (action === 'SUSPEND' && target.role === 'ADMIN') return 'PROTECTED';
   return null;
 }
+
+/**
+ * Karar #105 · hesabın güvenlik işlemleri (oturumlarını kapat, şifre bağlantısı gönder; `user.suspend`): kendi hesabında Hesabım'dan
+ * yapar; ekip üyesininkini yalnız Sistem Yöneticisi.
+ */
+export function accountCareBlock(target: { id: string; role: Role }, actor: { id: string; role: Role }): 'SELF' | 'STAFF' | null {
+  if (target.id === actor.id) return 'SELF';
+  return target.role !== 'MEMBER' && actor.role !== 'ADMIN' ? 'STAFF' : null;
+}
+/** Şifre yenileme bağlantısı gönderilebilen hesaplar (karar #28, #62) */
+export const PASSWORD_LINK_STATUSES: readonly UserStatus[] = ['ACTIVE', 'PENDING', 'FROZEN'];
 
 /** Askısı kalkan hesabın durumu: üye askıdan önce dondurduysa donuk kalır (ilanları kendiliğinden yayına girmez, silme talebi sürer). */
 export const activatedStatus = (frozenAt: Date | null): UserStatus => (frozenAt ? 'FROZEN' : 'ACTIVE');

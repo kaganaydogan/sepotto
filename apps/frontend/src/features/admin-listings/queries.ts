@@ -3,7 +3,7 @@ import type {
   ListingDetail,
   AdminListingDetail,
   AdminListingListResponse,
-  AdminListingSummary,
+  AdminListingSort,
   AdminNextPendingResponse,
   ModerationAction,
   ModerationStatus,
@@ -26,6 +26,7 @@ export interface ListingListParams {
   /** İlk kez onaya geldiği gün aralığı (Raporlar'dan gelinir) */
   from?: string
   to?: string
+  sort?: AdminListingSort
   page: number
 }
 
@@ -37,6 +38,7 @@ export function useAdminListings(params: ListingListParams, enabled = true) {
   if (params.ownerId) search.set('ownerId', params.ownerId)
   if (params.from) search.set('from', params.from)
   if (params.to) search.set('to', params.to)
+  if (params.sort) search.set('sirala', params.sort)
   return useQuery({
     queryKey: [...KEY, 'list', params],
     queryFn: () => api<AdminListingListResponse>(`/admin/listings?${search}`, { expect: 'page' }),
@@ -49,17 +51,6 @@ export function useAdminListings(params: ListingListParams, enabled = true) {
 
 /** Genel bakıştaki onay kuyruğu ve İlanlar sayıları aynı istekten (İlanlar ekranının "Onay bekleyen" sekmesiyle aynı uç). */
 export const usePendingQueue = (enabled = true) => useAdminListings({ q: '', status: 'PENDING_REVIEW', page: 1 }, enabled)
-
-/** Yan menü rozeti, panel sayacı ve bildirim zili. 30 sn'de bir ve sekmeye dönünce yenilenir. */
-export function useListingSummary(enabled = true) {
-  return useQuery({
-    queryKey: [...KEY, 'summary'],
-    queryFn: () => api<AdminListingSummary>('/admin/listings/summary'),
-    enabled,
-    refetchInterval: 30_000,
-    refetchOnWindowFocus: 'always',
-  })
-}
 
 export function useAdminListing(id: string) {
   return useQuery({

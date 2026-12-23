@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import {
   can,
+  defaultListingSort,
+  type AdminListingSort,
   ADMIN_LISTINGS_PAGE_SIZE,
   LISTING_AUDIT_ACTIONS,
   LISTING_STATUS_LABELS,
@@ -175,7 +177,7 @@ export class ModerationService {
       this.prisma.listing.findMany({
         where,
         select: LIST_SELECT,
-        orderBy: [{ updatedAt: query.status === 'PENDING_REVIEW' ? 'asc' : 'desc' }, { id: 'asc' }],
+        orderBy: listOrder(query.sirala ?? defaultListingSort(query.status)),
         skip: (query.page - 1) * pageSize,
         take: pageSize,
       }),
@@ -492,6 +494,12 @@ export class ModerationService {
       await notifyPriceDrop(tx, { id, ownerId: l.ownerId, title: l.title }, viewer.id, now);
     }
   }
+}
+
+/** Fiyatı yazılmamış ilan fiyat sıralamasında en sonda kalır */
+function listOrder(sort: AdminListingSort): Prisma.ListingOrderByWithRelationInput[] {
+  if (sort === 'ucuz' || sort === 'pahali') return [{ price: { sort: sort === 'ucuz' ? 'asc' : 'desc', nulls: 'last' } }, { id: 'asc' }];
+  return [{ updatedAt: sort === 'eski' ? 'asc' : 'desc' }, { id: 'asc' }];
 }
 
 /**

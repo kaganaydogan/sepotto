@@ -3,6 +3,7 @@ import {
   adminAuditQuerySchema,
   adminUserListQuerySchema,
   changeRoleSchema,
+  closeUserSessionsSchema,
   reasonOptionalSchema,
   reasonRequiredSchema,
   suspendUserSchema,
@@ -10,6 +11,7 @@ import {
   type AdminAuditQuery,
   type AdminUserListQuery,
   type ChangeRoleInput,
+  type CloseUserSessionsInput,
   type ReasonRequiredInput,
   type SuspendUserInput,
 } from '@sepotto/shared';
@@ -29,8 +31,8 @@ export class AdminUsersController {
   /** GET /admin/users?q=ayşe&status=PENDING&openRequest=1&page=2 */
   @Can('user.view')
   @Get()
-  list(@Query({ schema: adminUserListQuerySchema }) query: AdminUserListQuery) {
-    return this.users.list(query);
+  list(@Query({ schema: adminUserListQuerySchema }) query: AdminUserListQuery, @CurrentUser() viewer: AuthUser) {
+    return this.users.list(viewer, query);
   }
 
   /** GET /admin/users/summary — yönetim paneli sayaçları ve bildirim zili (":id"den önce tanımlı olmalı) */
@@ -105,6 +107,28 @@ export class AdminUsersController {
     @Body({ schema: reasonRequiredSchema }) body: ReasonRequiredInput,
   ) {
     return this.users.rejectDeletion(actor, id, body.reason);
+  }
+
+  /** Karar #105 · Hesabın bir oturumunu ya da bütün oturumlarını kapat (çalınan cihaz, ele geçirilen hesap). */
+  @Can('user.suspend')
+  @Post(':id/sessions/close')
+  @RecentAuth()
+  @HttpCode(200)
+  closeSessions(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', { schema: userIdSchema }) id: string,
+    @Body({ schema: closeUserSessionsSchema }) body: CloseUserSessionsInput,
+  ) {
+    return this.users.closeSessions(actor, id, body.sessionId);
+  }
+
+  /** Karar #105 · Şifre yenileme bağlantısını kişinin e-postasına gönder (bağlantı yönetime gösterilmez). */
+  @Can('user.suspend')
+  @Post(':id/password-link')
+  @RecentAuth()
+  @HttpCode(200)
+  sendPasswordLink(@CurrentUser() actor: AuthUser, @Param('id', { schema: userIdSchema }) id: string) {
+    return this.users.sendPasswordLink(actor, id);
   }
 
   /** Karar #94 · Rolü değiştir (gerekçe zorunlu, şifre doğrulaması; son aktif Sistem Yöneticisi korunur). */

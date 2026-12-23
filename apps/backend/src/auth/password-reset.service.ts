@@ -1,10 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 import {
+  PASSWORD_LINK_STATUSES,
   RESET_LINK_TTL_MINUTES,
   type ResetPasswordInput,
   type ResetTokenInfo,
   type UserStatus,
 } from '@sepotto/shared';
+import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ApiException } from '../common/api-exception.js';
 import { BackgroundJobs } from '../common/background-jobs.js';
@@ -22,7 +24,7 @@ export const RESET_RESEND_COOLDOWN_MS = 60_000;
  * gittiği için bu, e-postanın ona ait olduğunu da kanıtlar ve hesap etkinleşir (karar #62). Dondurulmuş hesap da
  * yenileyebilir ama donuk kalır: üye yeni şifresiyle girip açar ya da silmekten vazgeçer. Reddedilmiş ve askıdaki hesaba gönderilmez.
  */
-const ELIGIBLE: UserStatus[] = ['ACTIVE', 'PENDING', 'FROZEN'];
+const ELIGIBLE: UserStatus[] = [...PASSWORD_LINK_STATUSES];
 
 /**
  * Şifremi Unuttum ve Yeni Şifre.
@@ -115,7 +117,31 @@ export class PasswordResetService {
       select: { id: true, email: true, firstName: true, status: true },
     });
     if (!user || !ELIGIBLE.includes(user.status)) return;
+    const token = await this.issue(user);
+    if (token) await this.mailer.send(linkMail(user, token, 'Hesabınız için şifre yenileme isteği aldık.'));
+  }
 
+  /**
+   * Karar #105 · Yönetimin gönderdiği bağlantı: aynı token kuralları (yalnız hesabın e-postasına gider, yönetim bağlantıyı görmez).
+   * `inTx` hesap satırı kilitliyken çalışır: yetki yeniden denetlenir ve işlem kaydı yazılır; hata atarsa bağlantı oluşmaz.
+   * Az önce bağlantı gittiyse ya da hesap uygun değilse `false`.
+   */
+  async sendByStaff(
+    user: { id: string; email: string; firstName: string },
+    inTx: (tx: Prisma.TransactionClient) => Promise<void>,
+  ): Promise<boolean> {
+    const token = await this.issue(user, inTx);
+    if (!token) return false;
+    const mail = linkMail(user, token, 'Sepotto destek ekibi size şifre yenileme bağlantısı gönderdi.');
+    this.jobs.run(() => this.mailer.send(mail), 'Şifre yenileme bağlantısı gönderilemedi');
+    return true;
+  }
+
+  /** Bağlantıyı oluşturur; token yalnız e-postaya yazılmak üzere döner */
+  private async issue(
+    user: { id: string; email: string },
+    inTx?: (tx: Prisma.TransactionClient) => Promise<void>,
+  ): Promise<string | null> {
     const token = newToken();
     const created = await this.prisma.$transaction(async (tx) => {
       // Satır kilidi: aynı hesaba aynı anda gelen istekler sıraya girer. Kilit olmasa ikisi birden
@@ -143,25 +169,11 @@ export class PasswordResetService {
           expiresAt: new Date(now.getTime() + RESET_LINK_TTL_MINUTES * 60_000),
         },
       });
+      await inTx?.(tx);
       return true;
     });
-    if (!created) return;
-
-    await this.mailer.send({
-      to: user.email,
-      subject: 'Şifre yenileme bağlantınız',
-      text: [
-        `Merhaba ${user.firstName},`,
-        '',
-        'Hesabınız için şifre yenileme isteği aldık. Yeni şifrenizi belirlemek için bağlantıyı açın:',
-        resetUrl(token),
-        '',
-        `Bağlantı ${RESET_LINK_TTL_MINUTES} dakika geçerlidir ve yalnız bir kez kullanılabilir.`,
-        'Bu isteği siz yapmadıysanız bu e-postayı dikkate almayın; şifreniz değişmez.',
-      ].join('\n'),
-    });
+    return created ? token : null;
   }
-
   /** "Şifreniz değiştirildi" e-postası. Bağlantı veya token İÇERMEZ. */
   private sendChangedNotice(to: string, firstName: string): Promise<void> {
     return this.mailer.send({
@@ -204,6 +216,23 @@ export class PasswordResetService {
 function resetUrl(token: string): string {
   const web = (process.env.WEB_URL ?? 'http://localhost:5173').replace(/\/+$/, '');
   return `${web}/yeni-sifre#${token}`;
+}
+
+/** Şifre yenileme e-postası; `lead` neden geldiğini söyler */
+function linkMail(user: { email: string; firstName: string }, token: string, lead: string) {
+  return {
+    to: user.email,
+    subject: 'Şifre yenileme bağlantınız',
+    text: [
+      `Merhaba ${user.firstName},`,
+      '',
+      `${lead} Yeni şifrenizi belirlemek için bağlantıyı açın:`,
+      resetUrl(token),
+      '',
+      `Bağlantı ${RESET_LINK_TTL_MINUTES} dakika geçerlidir ve yalnız bir kez kullanılabilir.`,
+      'Bu isteği siz yapmadıysanız bu e-postayı dikkate almayın; şifreniz değişmez.',
+    ].join('\n'),
+  };
 }
 
 function linkInvalid() {

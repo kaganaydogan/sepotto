@@ -21,7 +21,6 @@ import { useGoToNotification, useNotifications, useReadAllNotifications, useUnre
 interface Task {
   key: string
   icon: LucideIcon
-  tone: string
   title: string
   detail?: string
   /** Zil açıldığında bu işten kaç tanesi yeniydi */
@@ -44,7 +43,6 @@ function tasksOf(inbox: StaffInbox, fresh: Fresh): Task[] {
     tasks.push({
       key: 'listings',
       icon: ClipboardCheckIcon,
-      tone: 'bg-warning-soft text-warning-strong',
       title: `${inbox.listings.pending} ilan onay bekliyor`,
       detail: inbox.listings.oldestPendingAt ? `En eskisi ${waitInfo(inbox.listings.oldestPendingAt).label} bekliyor` : undefined,
       fresh: fresh.listings,
@@ -55,7 +53,6 @@ function tasksOf(inbox: StaffInbox, fresh: Fresh): Task[] {
     tasks.push({
       key: 'reports',
       icon: FlagIcon,
-      tone: 'bg-destructive/10 text-destructive-strong',
       title: `${inbox.reports.open} şikâyet karar bekliyor`,
       fresh: fresh.reports,
       to: '/yonetim/sikayetler',
@@ -65,7 +62,6 @@ function tasksOf(inbox: StaffInbox, fresh: Fresh): Task[] {
     tasks.push({
       key: 'requests',
       icon: InboxIcon,
-      tone: 'bg-info-soft text-info-strong',
       title: `${inbox.requests.open} hesapta açık dondurma/silme talebi var`,
       fresh: fresh.requests,
       to: '/yonetim/kullanicilar?durum=tumu&talep=1',
@@ -76,7 +72,6 @@ function tasksOf(inbox: StaffInbox, fresh: Fresh): Task[] {
     tasks.push({
       key: 'orders',
       icon: PackageIcon,
-      tone: 'bg-warning-soft text-warning-strong',
       title: `${inbox.orders.attention} sipariş ilgi bekliyor`,
       fresh: fresh.orders,
       to: '/yonetim/siparisler',
@@ -87,7 +82,6 @@ function tasksOf(inbox: StaffInbox, fresh: Fresh): Task[] {
     tasks.push({
       key: 'permission-requests',
       icon: ShieldIcon,
-      tone: 'bg-warning-soft text-warning-strong',
       title: `${inbox.permissionRequests.open} yetki isteği bekliyor`,
       fresh: fresh.permissionRequests,
       to: '/yonetim/roller?gorunum=istekler',
@@ -221,12 +215,10 @@ export function NotificationBell({ me }: { me: SessionUser }) {
               {!data && (
                 <p className="px-2.5 py-2 text-sm text-muted-foreground">{inbox.isError ? 'Bekleyen işler yüklenemedi.' : 'Yükleniyor…'}</p>
               )}
-              {tasks.map(({ key, icon: Icon, tone, title, detail, fresh: n, to }) => (
+              {tasks.map(({ key, icon: Icon, title, detail, fresh: n, to }) => (
                 <DropdownMenuItem key={key} asChild className="items-start gap-3 px-2.5 py-2.5">
                   <Link to={to}>
-                    <span className={cn('flex size-8 shrink-0 items-center justify-center rounded-full', tone)}>
-                      <Icon className="size-4" aria-hidden />
-                    </span>
+                    <Icon className="mt-px size-4.5 shrink-0 text-muted-foreground" strokeWidth={1.75} aria-hidden />
                     <span className="min-w-0 flex-1 leading-snug">
                       <span className="block text-sm font-medium">{title}</span>
                       {detail && <span className="block text-xs text-muted-foreground">{detail}</span>}

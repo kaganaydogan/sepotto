@@ -21,7 +21,7 @@ import { escapeLike } from '../common/like.js';
 import { dayEnd, dayStart } from '../common/istanbul-day.js';
 import type { AuthUser } from '../auth/decorators.js';
 import { hrefFor, obj, staffChange, str, subjectOf, type Meta } from './audit-subject.js';
-import { roleChangeText } from '../admin-users/role-text.js';
+import { roleChangeText, sessionsText } from '../admin-users/role-text.js';
 
 type Row = {
   id: string;
@@ -167,6 +167,7 @@ export class AuditService {
 function detailOf(action: string, m: Record<string, unknown>): string | null {
   if (action === 'user.role') return roleChangeText(m);
   if (action.startsWith('role.') || action.startsWith('permission.')) return staffChange(action, m);
+  if (action === 'user.sessions-close') return sessionsText(action, m);
   if (action.startsWith('user.')) {
     const from = str(m.fromStatus) as UserStatus | null;
     const to = str(m.toStatus) as UserStatus | null;

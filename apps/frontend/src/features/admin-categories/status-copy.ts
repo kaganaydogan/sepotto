@@ -1,10 +1,7 @@
-import { CircleCheckIcon, EyeOffIcon } from 'lucide-react'
 import type { AdminCategoryField } from '@sepotto/shared'
-import type { ConfirmCopy } from './dialogs'
 
 /** Pasife alma / aktifleştirme onayı için kategori bilgisi. */
-export interface StatusTarget {
-  id: string
+interface StatusTarget {
   name: string
   isActive: boolean
   /** null → ana kategori */
@@ -17,85 +14,67 @@ export interface StatusTarget {
   childCount: number
 }
 
-const count = (n: number, word: string) => `${n} ${word}`
+export interface ConfirmCopy {
+  title: string
+  /** Kime yapılıyor */
+  subject: string
+  /** İşlemin sonuçları */
+  effects: string[]
+  /** Dikkat çekilecek not (sarı) */
+  warning?: string
+  confirm: string
+  done: string
+  destructive?: boolean
+}
 
-/** Karar #32 ve #69'un ekrandaki karşılığı: işlemin etkileri madde madde. */
+/** Karar #32 ve #69'un ekrandaki karşılığı: işlemin sonuçları. */
 export function categoryStatusCopy(c: StatusTarget): ConfirmCopy {
   const isRoot = c.parentId === null
+  // Ana kategorisi zaten pasifse ilanlar şu an da kapalıdır: "görünmez olur" demek yanıltır
+  const visibilityChanges = c.publishedCount > 0 && (isRoot || c.parentActive)
   if (c.isActive) {
-    const effects = ['Kayıt silinmez; yönetimde "Pasif" olarak görünmeye devam eder.']
-    effects.push(isRoot ? 'Yeni ilan verirken bu ana kategori seçilemez.' : 'Yeni ilan verirken bu kategori seçilemez.')
-    if (isRoot && c.childCount > 0) {
-      effects.push(
-        `Altındaki ${count(c.childCount, 'alt kategori')} de seçilemez. Kendi durumları korunur; ana kategori aktifleşince geri gelir.`,
-      )
-    }
-    // Ana kategorisi zaten pasifse ilanlar şu an da kapalıdır: "kapanır" demek yanıltır
-    if (c.publishedCount > 0 && (isRoot || c.parentActive)) {
-      effects.push(
-        `Yayındaki ${count(c.publishedCount, 'ilan')} herkese kapanır: aramada, ana sayfada ve ilan sayfasında görünmez. İlanlar silinmez, durumları değişmez; kategori aktifleşince kendiliğinden geri gelir.`,
-      )
-    } else if (c.listingCount > 0) {
-      effects.push(`Bu kategorideki ${count(c.listingCount, 'ilan')} silinmez, durumları değişmez.`)
-    }
-    effects.push(
-      c.listingCount > 0
-        ? 'Onay bekleyen ilan varsa onaylanamaz: moderatör reddeder, sahibi yeni kategori seçip yeniden gönderir.'
-        : 'Bu kategoride ilan yok.',
-    )
-    effects.push('İstediğiniz zaman yeniden aktifleştirebilirsiniz.')
     return {
       title: isRoot ? 'Ana kategoriyi pasife al' : 'Kategoriyi pasife al',
       subject: c.name,
-      effects,
+      effects: [
+        isRoot && c.childCount > 0 ? `Yeni ilanda ${c.childCount} alt kategorisiyle birlikte seçilemez` : 'Yeni ilanda seçilemez',
+        ...(visibilityChanges ? [`Yayındaki ${c.publishedCount} ilan, aktifleşene kadar sitede görünmez`] : []),
+        ...(c.listingCount > 0 ? ['Onay bekleyen ilanlar onaylanamaz'] : []),
+      ],
       confirm: 'Pasife al',
-      confirming: 'Pasife alınıyor…',
+      done: `${c.name} pasife alındı`,
       destructive: true,
-      icon: EyeOffIcon,
     }
   }
   return {
-    title: 'Kategoriyi aktifleştir',
+    title: isRoot ? 'Ana kategoriyi aktifleştir' : 'Kategoriyi aktifleştir',
     subject: c.name,
     effects: [
-      isRoot ? 'Ana kategori ve aktif alt kategorileri yeniden seçilebilir.' : 'Yeni ilan verirken yeniden seçilebilir.',
-      ...(c.publishedCount > 0 && (isRoot || c.parentActive)
-        ? [`Yayındaki ${count(c.publishedCount, 'ilan')} yeniden herkese görünür.`]
-        : []),
+      isRoot ? 'Aktif alt kategorileriyle birlikte yeniden seçilebilir' : 'Yeni ilanda yeniden seçilebilir',
+      ...(visibilityChanges ? [`Yayındaki ${c.publishedCount} ilan yeniden sitede görünür`] : []),
     ],
-    warning:
-      !isRoot && !c.parentActive
-        ? 'Ana kategorisi pasif: ana kategori aktifleşene kadar yeni ilanlarda yine seçilemez.'
-        : undefined,
+    warning: !isRoot && !c.parentActive ? 'Ana kategorisi pasif, o aktifleşene kadar seçilemez.' : undefined,
     confirm: 'Aktifleştir',
-    confirming: 'Aktifleştiriliyor…',
-    icon: CircleCheckIcon,
+    done: `${c.name} aktifleştirildi`,
   }
 }
 
 /** Alan pasife alma / aktifleştirme onayı (karar #33). */
 export function fieldStatusCopy(field: AdminCategoryField): ConfirmCopy {
-  if (field.isActive) {
-    return {
-      title: 'Alanı pasife al',
-      subject: field.label,
-      effects: [
-        'Yeni ilan verirken bu alan sorulmaz.',
-        'Eski ilanlarda girilmiş değerler silinmez, korunur.',
-        'İstediğiniz zaman yeniden aktifleştirebilirsiniz.',
-      ],
-      confirm: 'Pasife al',
-      confirming: 'Pasife alınıyor…',
-      destructive: true,
-      icon: EyeOffIcon,
-    }
-  }
-  return {
-    title: 'Alanı aktifleştir',
-    subject: field.label,
-    effects: ['Yeni ilan verirken bu alan yeniden sorulur.'],
-    confirm: 'Aktifleştir',
-    confirming: 'Aktifleştiriliyor…',
-    icon: CircleCheckIcon,
-  }
+  return field.isActive
+    ? {
+        title: 'Alanı pasife al',
+        subject: field.label,
+        effects: ['Yeni ilanda sorulmaz', 'Eski ilanlardaki değerler korunur'],
+        confirm: 'Pasife al',
+        done: `${field.label} pasife alındı`,
+        destructive: true,
+      }
+    : {
+        title: 'Alanı aktifleştir',
+        subject: field.label,
+        effects: ['Yeni ilanda yeniden sorulur'],
+        confirm: 'Aktifleştir',
+        done: `${field.label} aktifleştirildi`,
+      }
 }

@@ -103,7 +103,7 @@ export const PERMISSION_AREAS: readonly PermissionArea[] = [
     items: [
       { key: 'user.view', label: 'Kullanıcıları gör', personal: true },
       { key: 'user.registration', label: 'Kaydı onayla ve reddet' },
-      { key: 'user.suspend', label: 'Askıya al ve aç' },
+      { key: 'user.suspend', label: 'Askıya al, oturumunu kapat' },
       { key: 'user.deletion', label: 'Silme talebine karar ver' },
     ],
   },

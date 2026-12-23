@@ -5,6 +5,7 @@ import { AdminLayout } from './layouts/admin-layout'
 import { GuestOnly } from './guards/guest-only'
 import { RequireAuth } from './guards/require-auth'
 import { RouteErrorPage } from './route-error'
+import { AdminNotFoundPage } from '@/features/admin/page-parts'
 import { LEGAL_LINKS } from './layouts/legal-links'
 
 /**
@@ -323,6 +324,25 @@ export const router = createBrowserRouter([
               },
             ],
           },
+          // Karar #104 · ekipteki herkes kendi yetkilerini görür ve ister
+          {
+            path: 'yetkilerim',
+            lazy: () => import('@/features/admin-staff/my-access-page').then((m) => ({ Component: m.MyAccessPage })),
+          },
+          // Karar #104 · rol ve yetki dağıtmak yalnız Sistem Yöneticisinde
+          {
+            element: <RequireAuth adminOnly />,
+            children: [
+              {
+                path: 'roller',
+                lazy: () => import('@/features/admin-staff/roles-page').then((m) => ({ Component: m.AdminRolesPage })),
+              },
+              {
+                path: 'roller/:id',
+                lazy: () => import('@/features/admin-staff/roles-page').then((m) => ({ Component: m.AdminRolesPage })),
+              },
+            ],
+          },
           {
             element: <RequireAuth permission="audit.view" />,
             children: [
@@ -376,7 +396,7 @@ export const router = createBrowserRouter([
               },
             ],
           },
-          { path: '*', element: <p className="text-muted-foreground">Sayfa bulunamadı.</p> },
+          { path: '*', element: <AdminNotFoundPage /> },
         ],
       },
     ],

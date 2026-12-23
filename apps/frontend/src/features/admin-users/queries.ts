@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { AdminUserDetail, AdminUserListResponse, AdminUserSummary, ChangeRoleInput, UserAction, UserStatus } from '@sepotto/shared'
+import type { AdminUserDetail, AdminUserListResponse, AdminUserSort, AdminUserSummary, UserAction, UserStatus } from '@sepotto/shared'
 import { withReauth } from '@/features/admin/reauth'
 import { api } from '@/lib/api'
 import { refreshPublicListings } from '@/features/search/queries'
@@ -15,20 +15,26 @@ export interface UserListParams {
   /** Kayıt günü aralığı (Raporlar'dan gelinir) */
   from?: string
   to?: string
+  /** Yalnız yönetim ekibi */
+  staff?: boolean
+  sort?: AdminUserSort
   page: number
 }
 
-export function useAdminUsers(params: UserListParams) {
+export function useAdminUsers(params: UserListParams, enabled = true) {
   const search = new URLSearchParams({ page: String(params.page) })
   if (params.q) search.set('q', params.q)
   if (params.status) search.set('status', params.status)
   if (params.openRequest) search.set('openRequest', '1')
   if (params.from) search.set('from', params.from)
   if (params.to) search.set('to', params.to)
+  if (params.staff) search.set('staff', '1')
+  if (params.sort) search.set('sirala', params.sort)
 
   return useQuery({
     queryKey: [...KEY, 'list', params],
     queryFn: () => api<AdminUserListResponse>(`/admin/users?${search}`, { expect: 'page' }),
+    enabled,
     // Sayfa/sekme değişirken eski liste ekranda kalır (titreme olmaz)
     placeholderData: keepPreviousData,
   })
@@ -92,18 +98,22 @@ export function useUserDecision(id: string) {
   })
 }
 
-/** Karar #94 · Rolü değiştir (şifre doğrulaması istenebilir). Rol değişince listeler, geçmiş ve son işlemler yenilenir. */
-export function useRoleChange(id: string) {
+export type AccountCare = { kind: 'close'; sessionId?: string } | { kind: 'password-link' }
+
+/** Karar #105 · Oturum kapat ya da şifre bağlantısı gönder. Oturum bu arada kapanmış olabilir: hata da olsa kayıt tazelenir. */
+export function useAccountCare(id: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (body: ChangeRoleInput) =>
-      withReauth(() => api<AdminUserDetail>(`/admin/users/${encodeURIComponent(id)}/role`, { method: 'POST', body })),
-    onSuccess: (detail) => {
-      queryClient.setQueryData([...KEY, 'detail', id], detail)
-      void queryClient.invalidateQueries({ queryKey: [...KEY, 'list'] })
-      void queryClient.invalidateQueries({ queryKey: ['admin-audit'] })
-      void queryClient.invalidateQueries({ queryKey: ['admin-activity'] })
-    },
+    mutationFn: (care: AccountCare) =>
+      withReauth(() =>
+        api<AdminUserDetail>(`/admin/users/${encodeURIComponent(id)}/${care.kind === 'close' ? 'sessions/close' : 'password-link'}`, {
+          method: 'POST',
+          body: care.kind === 'close' && care.sessionId ? { sessionId: care.sessionId } : {},
+        }),
+      ),
+    onSuccess: (detail) => queryClient.setQueryData([...KEY, 'detail', id], detail),
+    onError: () => void queryClient.invalidateQueries({ queryKey: [...KEY, 'detail', id] }),
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: ['admin-audit'] }),
   })
 }
 

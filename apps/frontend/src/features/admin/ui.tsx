@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router'
-import { ITEM_CONDITION_LABELS, type ItemCondition } from '@sepotto/shared'
 import { cn } from '@/lib/utils'
 import { formatRelative } from '@/features/admin-users/format'
 
@@ -22,17 +21,16 @@ const TONE: Record<Tone, string> = {
   muted: 'bg-muted text-muted-foreground',
 }
 
-/** Renkli durum etiketi: "● Yayında". Renk değişince yumuşakça geçer (ör. iptal edilince). */
+/** Renkli durum etiketi: "Yayında". Renk değişince yumuşakça geçer (ör. iptal edilince). */
 export function Pill({ tone, children, className }: { tone: Tone; children: React.ReactNode; className?: string }) {
   return (
     <span
       className={cn(
-        'admin-pill-tag inline-flex h-5.5 items-center gap-1.5 rounded-full px-2 text-xs font-semibold whitespace-nowrap',
+        'admin-pill-tag inline-flex h-5.5 items-center rounded-[5px] px-2 text-xs font-semibold whitespace-nowrap',
         TONE[tone],
         className,
       )}
     >
-      <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-current opacity-90" />
       {children}
     </span>
   )
@@ -49,24 +47,6 @@ export function Flag({ tone, children, className }: { tone: 'danger' | 'warning'
       )}
     >
       {children}
-    </span>
-  )
-}
-
-/** Ürün durumu, sitedeki gibi: "Sıfır" / "İkinci el" */
-export function CondTag({ condition, className }: { condition: ItemCondition | null; className?: string }) {
-  if (!condition) return null
-  return (
-    <span
-      className={cn(
-        'inline-block rounded-[4px] px-1.5 py-px text-[0.6875rem] leading-4 font-semibold',
-        condition === 'USED'
-          ? 'bg-[oklch(0.95_0.02_85)] text-[oklch(0.45_0.06_80)] dark:bg-warning-soft dark:text-warning-strong'
-          : 'bg-muted text-foreground/80',
-        className,
-      )}
-    >
-      {ITEM_CONDITION_LABELS[condition]}
     </span>
   )
 }
@@ -137,12 +117,6 @@ export function CountUp({
     }
     const start = shownRef.current
     if (start === value) return () => clearTimeout(flashTimer)
-    // "Hareketi azalt" açıksa sayı sayılmadan son değeriyle görünür
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      shownRef.current = value
-      setShown(value)
-      return () => clearTimeout(flashTimer)
-    }
     const t0 = performance.now()
     let raf = 0
     const tick = (t: number) => {
@@ -183,55 +157,27 @@ export interface KpiItem {
   active?: boolean
 }
 
-/** Tek kutuda bölmeli özet sayılar: her bölme bir süzgeç ya da bilgi. */
-export function KpiStrip({ items, className, label = 'Özet' }: { items: KpiItem[]; className?: string; label?: string }) {
+/** Bitişik özet sayılar (karar #105): her bölme bir süzgeç ya da bilgi. Ton yalnız sayı 0'dan büyükken (yazı değerde her zaman). */
+export function KpiStrip({ items, label = 'Özet' }: { items: KpiItem[]; label?: string }) {
   return (
-    <div
-      role="group"
-      aria-label={label}
-      className={cn(
-        'admin-kpis grid overflow-hidden rounded-xl border bg-card',
-        'grid-cols-2 sm:grid-cols-3',
-        items.length >= 5 ? 'xl:grid-cols-5' : items.length === 4 ? 'lg:grid-cols-4' : '',
-        className,
-      )}
-    >
+    <div role="group" aria-label={label} className="dk-kpis">
       {items.map((k) => {
         const body = (
           <>
-            <span className="flex items-center gap-1.5 text-[0.8125rem] font-medium text-muted-foreground">
-              {k.tone && <i aria-hidden className={cn('size-1.75 rounded-full', k.tone === 'danger' ? 'bg-destructive' : 'bg-warning')} />}
-              {k.label}
-            </span>
-            <strong
-              className={cn(
-                'mt-0.5 block text-2xl font-bold tracking-[-0.035em] text-brand-deep dark:text-foreground',
-                // Sayıda yalnız 0'dan büyükse; yazı değerde (yüzde, puan) ton verildiyse her zaman
-                k.tone === 'danger' &&
-                  (typeof k.value !== 'number' || k.value > 0) &&
-                  'text-destructive-strong dark:text-destructive-strong',
-                k.tone === 'warning' && (typeof k.value !== 'number' || k.value > 0) && 'text-warning-strong dark:text-warning-strong',
-              )}
-            >
+            <span>{k.label}</span>
+            <strong data-tone={typeof k.value !== 'number' || k.value > 0 ? k.tone : undefined}>
               {typeof k.value === 'number' ? <CountUp value={k.value} /> : k.value}
-              {k.unit && <span className="ml-1">{k.unit}</span>}
+              {k.unit && <small>{k.unit}</small>}
             </strong>
-            {k.note && <span className="mt-px block truncate text-xs text-muted-foreground">{k.note}</span>}
+            <small>{k.note ?? '\u00a0'}</small>
           </>
         )
-        const cls = cn(
-          'admin-kpi relative block min-w-0 px-4 py-3 text-left transition-colors',
-          k.to && 'hover:bg-muted/50 focus-visible:bg-muted/60 focus-visible:outline-none',
-          k.active && 'bg-muted/50 after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary',
-        )
         return k.to ? (
-          <Link key={k.key} to={k.to} aria-current={k.active ? 'true' : undefined} className={cls}>
+          <Link key={k.key} to={k.to} aria-current={k.active ? 'true' : undefined}>
             {body}
           </Link>
         ) : (
-          <div key={k.key} className={cls}>
-            {body}
-          </div>
+          <div key={k.key}>{body}</div>
         )
       })}
     </div>
@@ -239,36 +185,6 @@ export function KpiStrip({ items, className, label = 'Özet' }: { items: KpiItem
 }
 
 // ───────────────────────── Kart ─────────────────────────
-
-/** Yönetim kartı: başlık şeridi + içerik. `aside`: sağda kısa bilgi ya da bağlantı. */
-export function Card({
-  title,
-  icon: Icon,
-  aside,
-  badge,
-  className,
-  children,
-  ...rest
-}: {
-  title: React.ReactNode
-  icon?: React.ComponentType<{ className?: string }>
-  aside?: React.ReactNode
-  badge?: React.ReactNode
-  className?: string
-  children: React.ReactNode
-} & Omit<React.ComponentProps<'section'>, 'title'>) {
-  return (
-    <section className={cn('min-w-0 overflow-hidden admin-box', className)} {...rest}>
-      <header className="flex min-h-12 flex-wrap items-center gap-x-2.5 gap-y-1 border-b px-4 py-2.5">
-        {Icon && <Icon className="size-4 text-muted-foreground" aria-hidden />}
-        <h2 className="text-[0.9375rem] font-semibold">{title}</h2>
-        {badge}
-        {aside && <div className="ml-auto flex items-center gap-2 text-[0.8125rem] text-muted-foreground">{aside}</div>}
-      </header>
-      {children}
-    </section>
-  )
-}
 
 // ───────────────────────── Sitedeki hâli ─────────────────────────
 
@@ -344,4 +260,13 @@ function subscribe(fn: () => void) {
 export function Ago({ iso }: { iso: string }) {
   const now = useSyncExternalStore(subscribe, () => minute)
   return <>{formatRelative(iso, Math.max(now, Date.now()))}</>
+}
+
+/** Klavye tuşu */
+export function Kbd({ children }: { children: React.ReactNode }) {
+  return (
+    <kbd className="inline-grid h-5 min-w-5 place-items-center rounded border border-b-2 bg-card px-1 font-sans text-[0.6875rem] font-semibold text-muted-foreground">
+      {children}
+    </kbd>
+  )
 }
