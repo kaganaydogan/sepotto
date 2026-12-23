@@ -8,6 +8,13 @@ import { NO_SESSION } from './support/run-data.ts'
  */
 test.use({ storageState: NO_SESSION })
 
+/**
+ * Otomatik kontrol makinesinde ekran kartı yok: film orada yazılımla çizilir, kareler atlanmadığı için sona varması uzar (ölçüm: kartla
+ * 7 sn, kartsız ve yavaş işlemcide 21 sn). Denetlenenler aynı, yalnız beklenen süre uzundur.
+ */
+const SLOW = process.env.CI ? 4 : 1
+const TO_END = 20_000 * SLOW
+
 const filmButton = (page: Page) => page.getByRole('button', { name: 'Sepotto’yu keşfet' })
 const film = (page: Page) => page.getByRole('dialog', { name: 'Bir hayattan diğerine' })
 const slider = (page: Page) => page.frameLocator('.intro-film iframe').getByRole('slider')
@@ -28,7 +35,7 @@ async function openFilm(page: Page) {
   await openHome(page)
   await filmButton(page).click()
   await expect(film(page).locator('iframe[data-ready]')).toBeVisible({ timeout: 20_000 })
-  await expect(slider(page)).toHaveAttribute('aria-valuenow', '0', { timeout: 10_000 })
+  await expect(slider(page)).toHaveAttribute('aria-valuenow', '0', { timeout: 10_000 * SLOW })
   await expect(slider(page)).toBeFocused()
 }
 
@@ -52,7 +59,7 @@ test('düğmeye basılana kadar filmin hiçbir dosyası istenmez; üstüne gelin
 })
 
 test('kaydırdıkça ilerler, bırakınca durur, geri gider; ok tuşları, Home ve End çalışır', async ({ page }) => {
-  test.setTimeout(60_000)
+  test.setTimeout(60_000 * SLOW)
   await openFilm(page)
   await page.mouse.move(600, 400)
   await page.mouse.wheel(0, 120)
@@ -69,13 +76,13 @@ test('kaydırdıkça ilerler, bırakınca durur, geri gider; ok tuşları, Home 
   await expect.poll(() => at(page)).toBeGreaterThan(0)
 
   await page.keyboard.press('End')
-  await expect(slider(page)).toHaveAttribute('aria-valuenow', '100', { timeout: 20_000 })
+  await expect(slider(page)).toHaveAttribute('aria-valuenow', '100', { timeout: TO_END })
   await page.keyboard.press('Home')
-  await expect(slider(page)).toHaveAttribute('aria-valuenow', '0', { timeout: 10_000 })
+  await expect(slider(page)).toHaveAttribute('aria-valuenow', '0', { timeout: 10_000 * SLOW })
 })
 
 test('ne kadar hızlı kaydırılırsa kaydırılsın sahneler atlanmaz, dört yazıda kısa durulur', async ({ page }) => {
-  test.setTimeout(90_000)
+  test.setTimeout(90_000 * SLOW)
   await openFilm(page)
   const frame = page.frames().find((f) => f.url().includes('tanitim')) as Frame
   // Filmin yeri ve sahnenin adı, her karede
@@ -116,7 +123,7 @@ test('ne kadar hızlı kaydırılırsa kaydırılsın sahneler atlanmaz, dört y
 })
 
 test('düğmeyle ve Escape ile kapanır: odak düğmeye döner, sayfa yerinde kalır; yeniden açılır', async ({ page }) => {
-  test.setTimeout(60_000)
+  test.setTimeout(60_000 * SLOW)
   await openFilm(page)
   await film(page).getByRole('button', { name: 'Kapat' }).click()
   await expectClosed(page)
@@ -136,11 +143,11 @@ test('düğmeyle ve Escape ile kapanır: odak düğmeye döner, sayfa yerinde ka
 })
 
 test('film bitince "Alışverişe başla" siteye geçirir; logo menüdeki yerinde kalır', async ({ page }) => {
-  test.setTimeout(60_000)
+  test.setTimeout(60_000 * SLOW)
   await openFilm(page)
   await page.keyboard.press('End')
   const start = page.frameLocator('.intro-film iframe').getByRole('button', { name: 'Alışverişe başla' })
-  await expect(start).toBeVisible({ timeout: 20_000 })
+  await expect(start).toBeVisible({ timeout: TO_END })
   await start.click()
   await expectClosed(page)
   await expect(page).toHaveURL('/')
@@ -158,11 +165,11 @@ test('yazı daha belirirken kaydırılsa da "Kaydırarak keşfet" kaybolur', asy
 })
 
 test('tuvalin kendi bulanıklaştırması olmayan tarayıcıda (Safari) kapanışın arka planı yine bulanıktır', async ({ page }) => {
-  test.setTimeout(90_000)
+  test.setTimeout(90_000 * SLOW)
   /** Son karede koltuğun olduğu yerde komşu piksellerin farkı: net görüntüde yüksek, bulanıkta sıfıra yakın */
   const sharpness = async () => {
     await page.keyboard.press('End')
-    await expect(slider(page)).toHaveAttribute('aria-valuenow', '100', { timeout: 20_000 })
+    await expect(slider(page)).toHaveAttribute('aria-valuenow', '100', { timeout: TO_END })
     return slider(page).evaluate((el) => {
       const canvas = el as HTMLCanvasElement
       const [w, h] = [Math.round(canvas.width * 0.2), Math.round(canvas.height * 0.25)]

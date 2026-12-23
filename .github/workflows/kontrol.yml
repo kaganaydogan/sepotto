@@ -6,6 +6,8 @@ name: Kontrol
 
 on:
   push:
+    # Yalnız belge değiştiyse testler boşa koşmaz
+    paths-ignore: ['docs/**', '*.md']
   workflow_dispatch:
 
 permissions:
