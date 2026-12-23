@@ -1,6 +1,6 @@
 import { Link, Navigate, Outlet, useLocation } from 'react-router'
 import { ShieldAlertIcon } from 'lucide-react'
-import { homePathFor, type Role } from '@sepotto/shared'
+import { can, homePathFor, type Permission } from '@sepotto/shared'
 import { useMe } from '@/features/auth/use-me'
 import type { LoginRedirectState } from '@/features/auth/redirect'
 import { Button } from '@/components/ui/button'
@@ -11,10 +11,10 @@ import { ServerUnavailable } from './server-unavailable'
  * asıl yetki kontrolü backend'de (SessionGuard / RolesGuard) yapılır.
  *
  * - Oturum yoksa → Giriş Yap (girişten sonra bu sayfaya geri dönülür)
- * - Rol yetmiyorsa → "erişim yetkiniz yok" ekranı (üye yönetim bağlantısını açamaz)
+ * - Yetki yoksa → "erişim yetkiniz yok" ekranı (karar #104 · yönetim sayfası `permission` ile, yalnız yöneticiye açık olan `adminOnly` ile)
  * - Aynı sekmede kullanıcı değişirse sayfa baştan kurulur (key): öncekinin yazıp kaydetmediği metin kalmaz (karar #55)
  */
-export function RequireAuth({ roles }: { roles?: Role[] }) {
+export function RequireAuth({ permission, adminOnly }: { permission?: Permission; adminOnly?: boolean }) {
   const { data: me, isPending, isError, isFetching, refetch } = useMe()
   const location = useLocation()
 
@@ -25,7 +25,7 @@ export function RequireAuth({ roles }: { roles?: Role[] }) {
     const state: LoginRedirectState = { from: location.pathname + location.search }
     return <Navigate to="/giris" replace state={state} />
   }
-  if (roles && !roles.includes(me.role)) return <Forbidden homePath={homePathFor(me.role)} />
+  if ((permission && !can(me, permission)) || (adminOnly && me.role !== 'ADMIN')) return <Forbidden homePath={homePathFor(me.role)} />
   return <Outlet key={me.id} />
 }
 

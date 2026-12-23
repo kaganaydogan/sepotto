@@ -29,7 +29,7 @@ const ACTION_DONE: Record<ReportTarget, string> = {
 }
 const BLOCK_TEXT: Record<NonNullable<ReportCaseDetail['actionBlock']>, string> = {
   OWN: 'Bu vakayla ilginiz var.',
-  ROLE: 'Hesabı yalnız Sistem Yöneticisi askıya alabilir.',
+  ROLE: 'Bu işlem için yetkiniz yok.',
   STATE: 'İçerik zaten yayında değil ya da hesap askıda.',
 }
 const PRESETS: Record<ReportDecision, Record<ReportTarget, string[]>> = {

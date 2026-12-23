@@ -9,7 +9,7 @@ import {
   listingSearchText,
   checkAttributes,
   checkListingForSubmit,
-  isStaff,
+  can,
   type AttributeValue,
   type CategoryFieldOption,
   type Currency,
@@ -380,8 +380,8 @@ export class ListingsService {
     const allowed =
       !!l &&
       l.status !== 'DELETED' &&
-      (l.ownerId === viewer?.id || (!!viewer && isStaff(viewer.role) && l.status !== 'DRAFT') || isPubliclyVisible(l));
-    if (!photo || (!allowed && !(size === 'sm' && viewer && (await this.boughtWithCover(viewer.id, photo.listingId, photoId))))) {
+      (l.ownerId === viewer?.id || ((can(viewer, 'listing.view') || can(viewer, 'report.view')) && l.status !== 'DRAFT') || isPubliclyVisible(l));
+    if (!photo || (!allowed && !(size === 'sm' && viewer && (await this.orderedWithCover(viewer, photo.listingId, photoId))))) {
       throw new ApiException(404, 'PHOTO_NOT_FOUND', 'Fotoğraf bulunamadı');
     }
     return this.storage.absolute(size === 'lg' ? photo.storageKey : photo.thumbKey);
@@ -389,11 +389,11 @@ export class ListingsService {
 
   /**
    * Alıcı, ilan sonradan kapansa da kendi siparişindeki ürünün fotoğrafını görür (karar #101): yalnız sipariş anındaki kapak, yalnız
-   * sipariş ekranlarının kullandığı küçük boy. İlanın öteki fotoğrafları ona da kapanır.
+   * sipariş ekranlarının kullandığı küçük boy. İlanın öteki fotoğrafları ona da kapanır. Siparişlere bakan yetkili de aynı resmi görür.
    */
-  private async boughtWithCover(buyerId: string, listingId: string, photoId: string): Promise<boolean> {
+  private async orderedWithCover(viewer: AuthUser, listingId: string, photoId: string): Promise<boolean> {
     const item = await this.prisma.orderItem.findFirst({
-      where: { listingId, coverPhotoId: photoId, package: { order: { buyerId } } },
+      where: { listingId, coverPhotoId: photoId, ...(!can(viewer, 'order.view') && { package: { order: { buyerId: viewer.id } } }) },
       select: { id: true },
     });
     return item !== null;

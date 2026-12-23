@@ -16,7 +16,7 @@ export const AUDIT_AREAS = ['hesap', 'rol', 'ilan', 'sikayet', 'siparis', 'kateg
 export type AuditArea = (typeof AUDIT_AREAS)[number];
 export const AUDIT_AREA_LABELS: Record<AuditArea, string> = {
   hesap: 'Hesaplar',
-  rol: 'Roller',
+  rol: 'Roller ve yetkiler',
   ilan: 'İlanlar',
   sikayet: 'Şikâyetler',
   siparis: 'Siparişler',
@@ -34,6 +34,13 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'user.delete': 'Hesabı sildi (üyenin talebiyle)',
   'user.deletion-reject': 'Silme talebini reddetti',
   'user.role': 'Rolü değiştirdi',
+  'role.create': 'Rol oluşturdu',
+  'role.update': 'Rolün adını değiştirdi',
+  'role.permissions': 'Rolün yetkilerini değiştirdi',
+  'role.delete': 'Rolü sildi',
+  'permission.grant': 'Ek yetki verdi',
+  'permission.revoke': 'Ek yetkiyi kaldırdı',
+  'permission.request-reject': 'Yetki isteğini reddetti',
   'listing.approve': 'İlanı onayladı',
   'listing.reject': 'Düzeltme istedi',
   'listing.remove': 'İlanı yayından kaldırdı',

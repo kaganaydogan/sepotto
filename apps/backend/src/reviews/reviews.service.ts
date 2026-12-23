@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import {
+  can,
   PENDING_REVIEWS_LIMIT,
   REVIEW_MAX_PHOTOS,
   REVIEWS_PAGE_SIZE,
@@ -36,7 +37,6 @@ import {
 } from './review-view.js';
 
 const AUDIT_TARGET = 'Review';
-const STAFF_ROLES = new Set(['MODERATOR', 'ADMIN']);
 
 const notFound = () => new ApiException(404, 'REVIEW_NOT_FOUND', 'Değerlendirme bulunamadı');
 const removedError = () => new ApiException(409, 'REVIEW_REMOVED', 'Bu değerlendirme yayından kaldırıldı; değiştirilemez.');
@@ -110,7 +110,7 @@ export class ReviewsService {
     return {
       stats,
       reviews: { items: rows.map((r) => toPublicReview(r, viewer?.id, withItem)), total, page: q.page, pageSize: REVIEWS_PAGE_SIZE },
-      canModerate: !!viewer && STAFF_ROLES.has(viewer.role),
+      canModerate: can(viewer, 'review.remove'),
     };
   }
 
@@ -408,7 +408,7 @@ export class ReviewsService {
 
   /**
    * Fotoğraf dosyasının yolu, erişim izni denetlenerek: yayındaki ve yazarı aktif değerlendirmenin fotoğrafı herkese; ötekiler
-   * (kaldırılan, yazarı askıda) yalnız yazarına ve yetkiliye. İzin yoksa fotoğraf hiç yokmuş gibi 404.
+   * (kaldırılan, yazarı askıda) yalnız yazarına ve bu işe bakan yetkiliye. İzin yoksa fotoğraf hiç yokmuş gibi 404.
    */
   async photoPath(viewer: AuthUser | undefined, photoId: string, size: PhotoSize): Promise<string> {
     const p = await this.prisma.reviewPhoto.findUnique({
@@ -416,7 +416,7 @@ export class ReviewsService {
       select: { storageKey: true, thumbKey: true, review: { select: { status: true, authorId: true, author: { select: { status: true } } } } },
     });
     const open = p && p.review.status === 'PUBLISHED' && p.review.author.status === 'ACTIVE';
-    const allowed = p && (open || viewer?.id === p.review.authorId || (viewer && STAFF_ROLES.has(viewer.role)));
+    const allowed = p && (open || viewer?.id === p.review.authorId || can(viewer, 'review.remove') || can(viewer, 'report.view'));
     if (!p || !allowed) throw new ApiException(404, 'PHOTO_NOT_FOUND', 'Fotoğraf bulunamadı');
     return this.storage.absolute(size === 'lg' ? p.storageKey : p.thumbKey);
   }

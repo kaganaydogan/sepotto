@@ -21,10 +21,12 @@ import {
   LISTING_STATUS_LABELS,
   PACKAGE_STATUS_LABELS,
   USER_STATUS_LABELS,
+  can,
   type AdminSearchResult,
   type ListingStatus,
   type PackageStatus,
-  type Role,
+  type Permission,
+  type SessionUser,
   type UserStatus,
 } from '@sepotto/shared'
 import { api } from '@/lib/api'
@@ -47,30 +49,30 @@ interface Item {
   to: string
 }
 
-const PAGES: { title: string; to: string; icon: LucideIcon; roles: Role[]; words: string }[] = [
-  { title: 'Genel bakış', to: '/yonetim', icon: LayoutDashboardIcon, roles: ['MODERATOR', 'ADMIN'], words: 'ana panel özet' },
-  { title: 'İlanlar', to: '/yonetim/ilanlar', icon: ClipboardCheckIcon, roles: ['MODERATOR', 'ADMIN'], words: 'onay kuyruk' },
-  { title: 'Şikâyetler', to: '/yonetim/sikayetler', icon: FlagIcon, roles: ['MODERATOR', 'ADMIN'], words: 'sikayet bildirim' },
-  { title: 'Kategoriler', to: '/yonetim/kategoriler', icon: FolderTreeIcon, roles: ['ADMIN'], words: 'kategori' },
-  { title: 'Siparişler', to: '/yonetim/siparisler', icon: PackageIcon, roles: ['ADMIN'], words: 'siparis kargo iade itiraz' },
+const PAGES: { title: string; to: string; icon: LucideIcon; permission?: Permission; words: string }[] = [
+  { title: 'Genel bakış', to: '/yonetim', icon: LayoutDashboardIcon, words: 'ana panel özet' },
+  { title: 'İlanlar', to: '/yonetim/ilanlar', icon: ClipboardCheckIcon, permission: 'listing.view', words: 'onay kuyruk' },
+  { title: 'Şikâyetler', to: '/yonetim/sikayetler', icon: FlagIcon, permission: 'report.view', words: 'sikayet bildirim' },
+  { title: 'Kategoriler', to: '/yonetim/kategoriler', icon: FolderTreeIcon, permission: 'category.view', words: 'kategori' },
+  { title: 'Siparişler', to: '/yonetim/siparisler', icon: PackageIcon, permission: 'order.view', words: 'siparis kargo iade itiraz' },
   {
     title: 'Kargo süresi geçen siparişler',
     to: '/yonetim/siparisler?dikkat=gecikme',
     icon: PackageIcon,
-    roles: ['ADMIN'],
+    permission: 'order.view',
     words: 'gecikme geciken',
   },
-  { title: 'İade itirazları', to: '/yonetim/siparisler?dikkat=itiraz', icon: PackageIcon, roles: ['ADMIN'], words: 'itiraz' },
-  { title: 'Kullanıcılar', to: '/yonetim/kullanicilar', icon: UsersIcon, roles: ['ADMIN'], words: 'hesap uye' },
+  { title: 'İade itirazları', to: '/yonetim/siparisler?dikkat=itiraz', icon: PackageIcon, permission: 'order.view', words: 'itiraz' },
+  { title: 'Kullanıcılar', to: '/yonetim/kullanicilar', icon: UsersIcon, permission: 'user.view', words: 'hesap uye' },
   {
     title: 'Raporlar',
     to: '/yonetim/raporlar',
     icon: ChartColumnIcon,
-    roles: ['ADMIN'],
+    permission: 'statistics.view',
     words: 'rapor istatistik grafik satis uye ilan sayi csv',
   },
-  { title: 'İşlem geçmişi', to: '/yonetim/islem-gecmisi', icon: HistoryIcon, roles: ['ADMIN'], words: 'gecmis kayit' },
-  { title: 'Ayarlar', to: '/yonetim/ayarlar', icon: SettingsIcon, roles: ['ADMIN'], words: 'ayar sinir fotograf aciklama' },
+  { title: 'İşlem geçmişi', to: '/yonetim/islem-gecmisi', icon: HistoryIcon, permission: 'audit.view', words: 'gecmis kayit' },
+  { title: 'Ayarlar', to: '/yonetim/ayarlar', icon: SettingsIcon, permission: 'setting.update', words: 'ayar sinir fotograf aciklama' },
 ]
 
 const fold = (s: string) =>
@@ -92,7 +94,7 @@ function useDebounced(value: string, ms: number) {
   return v
 }
 
-export function CommandPalette({ role, open, onOpenChange }: { role: Role; open: boolean; onOpenChange: (o: boolean) => void }) {
+export function CommandPalette({ me, open, onOpenChange }: { me: SessionUser; open: boolean; onOpenChange: (o: boolean) => void }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent showCloseButton={false} className="admin-palette top-[12vh] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-[36rem]">
@@ -100,13 +102,13 @@ export function CommandPalette({ role, open, onOpenChange }: { role: Role; open:
         <DialogDescription className="sr-only">
           Sipariş, ilan, kişi ya da sayfa arayın; ok tuşlarıyla seçip Enter ile açın.
         </DialogDescription>
-        {open && <Palette role={role} onClose={() => onOpenChange(false)} />}
+        {open && <Palette me={me} onClose={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
   )
 }
 
-function Palette({ role, onClose }: { role: Role; onClose: () => void }) {
+function Palette({ me, onClose }: { me: SessionUser; onClose: () => void }) {
   const navigate = useNavigate()
   const [q, setQ] = useState('')
   const [active, setActive] = useState(0)
@@ -120,7 +122,7 @@ function Palette({ role, onClose }: { role: Role; onClose: () => void }) {
 
   const items = useMemo<Item[]>(() => {
     const f = fold(q.trim())
-    const pages = PAGES.filter((p) => p.roles.includes(role) && (!f || fold(`${p.title} ${p.words}`).includes(f))).map((p) => ({
+    const pages = PAGES.filter((p) => (!p.permission || can(me, p.permission)) && (!f || fold(`${p.title} ${p.words}`).includes(f))).map((p) => ({
       key: `p:${p.to}`,
       group: 'Sayfalar',
       icon: p.icon,
@@ -155,7 +157,7 @@ function Palette({ role, onClose }: { role: Role; onClose: () => void }) {
     }))
     // Bir şey yazılmışsa önce kayıtlar, sonra sayfalar
     return f ? [...orders, ...listings, ...users, ...pages] : pages
-  }, [q, term, remote.data, role])
+  }, [q, term, remote.data, me])
 
   useEffect(() => setActive(0), [items.length, term])
 

@@ -38,6 +38,8 @@ export interface MyProfile {
   lastName: string;
   email: string;
   role: Role;
+  /** Karar #104 · ekip rolünün adı (üyede ve Sistem Yöneticisinde null) */
+  staffRole: string | null;
   /** Üyelik (hesabın açıldığı) tarihi */
   memberSince: string;
   phone: string | null;

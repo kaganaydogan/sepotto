@@ -1,8 +1,10 @@
-import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
+import { CanActivate, ExecutionContext, Injectable, Logger } from '@nestjs/common';
+import { PATH_METADATA } from '@nestjs/common/constants.js';
 import { Reflector } from '@nestjs/core';
-import type { Role } from '@sepotto/shared';
+import type { Permission, Role } from '@sepotto/shared';
 import { ApiException } from '../common/api-exception.js';
-import { RECENT_AUTH, ROLES, type AuthUser } from './decorators.js';
+import { CAN, RECENT_AUTH, ROLES, type AuthUser } from './decorators.js';
+import { forbidden } from './permissions.js';
 
 /** Şifresini son 15 dakikada doğrulamamış oturumu reddeder. Uç yalnız bazı kararlarda şifre istiyorsa servis bunu kendisi çağırır. */
 export function requireRecentAuth(user: AuthUser | undefined): void {
@@ -11,21 +13,35 @@ export function requireRecentAuth(user: AuthUser | undefined): void {
   }
 }
 
+/** Uç yönetime mi ait? (`admin/...`; denetleyicinin ya da işleyicinin yolunda) */
+export function isAdminRoute(controller: object, handler: object): boolean {
+  const paths = [controller, handler].map((t) => [Reflect.getMetadata(PATH_METADATA, t) ?? ''].flat() as string[]);
+  return paths[0].some((c) => paths[1].some((h) => `${c}/${h}`.replace(/^\/+/, '').split('/')[0] === 'admin'));
+}
+
 /**
- * @Roles(...) ile işaretlenmiş uç noktalarda kullanıcının rolünü kontrol eder. Karar #93: @RecentAuth() ile işaretli uçta rolden SONRA
- * şifre doğrulamasına bakılır (yetkisiz kişiye şifre sorulmaz, "yetkiniz yok" denir).
+ * Yönetim uçlarının kapısı: @Can(yetki), @Staff() ve @Roles(rol) (karar #104). `admin/` altında işaretsiz uç KAPALIDIR: unutulan işaret
+ * açık kapı değil, çalışmayan uç olur. Karar #93: @RecentAuth() ile işaretli uçta yetkiden SONRA şifre doğrulamasına bakılır (yetkisiz
+ * kişiye şifre sorulmaz, "yetkiniz yok" denir).
  */
 @Injectable()
 export class RolesGuard implements CanActivate {
+  private readonly logger = new Logger('RolesGuard');
+
   constructor(private readonly reflector: Reflector) {}
 
   canActivate(ctx: ExecutionContext): boolean {
-    const roles = this.reflector.getAllAndOverride<Role[] | undefined>(ROLES, [ctx.getHandler(), ctx.getClass()]);
+    const targets = [ctx.getHandler(), ctx.getClass()];
+    const roles = this.reflector.getAllAndOverride<Role[] | undefined>(ROLES, targets);
+    const permission = this.reflector.getAllAndOverride<Permission | undefined>(CAN, targets);
     const user: AuthUser | undefined = ctx.switchToHttp().getRequest().user;
-    if (roles?.length && (!user || !roles.includes(user.role))) {
-      throw new ApiException(403, 'FORBIDDEN', 'Bu işlem için yetkiniz yok');
+    if (!roles?.length && !permission && isAdminRoute(ctx.getClass(), ctx.getHandler())) {
+      this.logger.error(`Yetkisi belirtilmemiş yönetim ucu kapatıldı: ${ctx.getClass().name}.${ctx.getHandler().name}`);
+      throw forbidden();
     }
-    const recent = this.reflector.getAllAndOverride<boolean | undefined>(RECENT_AUTH, [ctx.getHandler(), ctx.getClass()]);
+    if (roles?.length && (!user || !roles.includes(user.role))) throw forbidden();
+    if (permission && !user?.permissions.includes(permission)) throw forbidden();
+    const recent = this.reflector.getAllAndOverride<boolean | undefined>(RECENT_AUTH, targets);
     if (recent) requireRecentAuth(user);
     return true;
   }

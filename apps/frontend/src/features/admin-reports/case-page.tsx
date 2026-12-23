@@ -23,7 +23,7 @@ import {
   type ReportTarget,
 } from '@sepotto/shared'
 import { ApiRequestError } from '@/lib/api'
-import { useMe } from '@/features/auth/use-me'
+import { useCan } from '@/features/admin/can'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
@@ -97,7 +97,7 @@ function caseTitle(c: ReportCaseDetail): string {
 }
 
 function Case({ c }: { c: ReportCaseDetail }) {
-  const isAdmin = useMe().data?.role === 'ADMIN'
+  const may = useCan()
   const [sheetOpen, setSheetOpen] = useState(false)
   // Aynı kişinin aynı hedefe tek açık şikâyeti olur: açık şikâyet sayısı = kişi sayısı
   const reporters = c.open.length
@@ -198,7 +198,7 @@ function Case({ c }: { c: ReportCaseDetail }) {
               </p>
             </Card>
           ) : null}
-          <PersonCard c={c} isAdmin={isAdmin} />
+          <PersonCard c={c} canOpenUser={may('user.view')} canOpenListings={may('listing.view')} />
         </aside>
       </div>
 
@@ -399,7 +399,7 @@ function ConversationCard({ c }: { c: ReportCaseDetail }) {
   )
 }
 
-function PersonCard({ c, isAdmin }: { c: ReportCaseDetail; isAdmin: boolean }) {
+function PersonCard({ c, canOpenUser, canOpenListings }: { c: ReportCaseDetail; canOpenUser: boolean; canOpenListings: boolean }) {
   const p = c.person
   const initials = p.name
     .split(/\s+/)
@@ -437,10 +437,12 @@ function PersonCard({ c, isAdmin }: { c: ReportCaseDetail; isAdmin: boolean }) {
           </div>
         </dl>
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-          <PersonLink to={`/yonetim/ilanlar?durum=tumu&sahip=${p.id}`} icon={ListIcon}>
-            İlanları
-          </PersonLink>
-          {isAdmin && (
+          {canOpenListings && (
+            <PersonLink to={`/yonetim/ilanlar?durum=tumu&sahip=${p.id}`} icon={ListIcon}>
+              İlanları
+            </PersonLink>
+          )}
+          {canOpenUser && (
             <PersonLink to={`/yonetim/kullanicilar/${p.id}`} icon={UserIcon}>
               Kullanıcı kaydı
             </PersonLink>

@@ -7,7 +7,7 @@ import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { randomUUID } from 'node:crypto';
-import type { AdminCategoryDetail, AdminCategoryTree, CategoryOption } from '@sepotto/shared';
+import { PERMISSIONS, type AdminCategoryDetail, type AdminCategoryTree, type CategoryOption } from '@sepotto/shared';
 import { loadEnv } from '../src/env.js';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
@@ -390,6 +390,7 @@ describe('Yönetim › Kategoriler (e2e)', () => {
     const service = app.get(CategoriesService);
     const actor: AuthUser = {
       id: ids.yonetici, sessionId: 'test', email: testEmail('yonetici'), firstName: 'Test', lastName: 'yonetici', role: 'ADMIN',
+      staffRole: null, permissions: PERMISSIONS,
     };
     // Birkaç tur: ilk turda bağlantılar yeni açıldığından işler kendiliğinden sıraya girebilir
     for (let round = 0; round < 3; round++) {

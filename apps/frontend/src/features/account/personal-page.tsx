@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import {
   changeNameSchema,
   isStaff,
-  ROLE_LABELS,
+  roleName,
   updateProfileSchema,
   type ChangeNameInput,
   type MyProfile,
@@ -117,7 +117,7 @@ export function PersonalPage() {
                 label="Rol"
                 value={
                   <>
-                    <b className="font-medium text-foreground">{ROLE_LABELS[p!.role]}</b> · yönetim değiştirir
+                    <b className="font-medium text-foreground">{roleName(p!)}</b> · yönetim değiştirir
                   </>
                 }
               />

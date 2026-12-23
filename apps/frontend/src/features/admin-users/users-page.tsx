@@ -1,7 +1,7 @@
 import { useRef } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router'
 import { ChevronRightIcon, FilterXIcon, SearchXIcon, UsersIcon } from 'lucide-react'
-import { ACCOUNT_REQUEST_LABELS, ROLE_LABELS, type AdminUserListItem, type UserStatus } from '@sepotto/shared'
+import { ACCOUNT_REQUEST_LABELS, roleName, type AdminUserListItem, type UserStatus } from '@sepotto/shared'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { cn } from '@/lib/utils'
@@ -189,7 +189,7 @@ function UserList({ items, listSearch }: { items: AdminUserListItem[]; listSearc
                     </div>
                   </div>
                   <span className={cn('hidden text-sm @3xl:block', u.role === 'MEMBER' ? 'text-muted-foreground' : 'font-semibold')}>
-                    {ROLE_LABELS[u.role]}
+                    {roleName(u)}
                   </span>
                   {/* Dar listede durum, rol ve tarih adın altında tek satırda; genişte ayrı sütunlar */}
                   <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 pl-11 @3xl:mt-0 @3xl:block @3xl:pl-0">
@@ -197,7 +197,7 @@ function UserList({ items, listSearch }: { items: AdminUserListItem[]; listSearc
                     {u.openRequest && (
                       <span className="block text-xs font-medium text-warning-strong">{ACCOUNT_REQUEST_LABELS[u.openRequest]} var</span>
                     )}
-                    {u.role !== 'MEMBER' && <span className="text-xs font-semibold @3xl:hidden">{ROLE_LABELS[u.role]}</span>}
+                    {u.role !== 'MEMBER' && <span className="text-xs font-semibold @3xl:hidden">{roleName(u)}</span>}
                     <span className="text-xs text-muted-foreground @3xl:hidden">{formatDate(u.createdAt)}</span>
                   </div>
                   <time dateTime={u.createdAt} title={formatDateTime(u.createdAt)} className="hidden text-sm tabular-nums @3xl:block">

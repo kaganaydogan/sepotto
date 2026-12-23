@@ -17,7 +17,7 @@ import {
   type PublicQuestion,
   type QuestionsQuery,
 } from '@sepotto/shared';
-import { CurrentUser, Public, Roles, type AuthUser } from '../auth/decorators.js';
+import { CurrentUser, Public, Can, type AuthUser } from '../auth/decorators.js';
 import { QuestionsService } from './questions.service.js';
 
 /**
@@ -82,8 +82,8 @@ export class QuestionsController {
     await this.questions.reject(user, id);
   }
 
-  /** POST /admin/questions/:id/remove { reason } — moderatör ve yönetici kaldırır (işlem geçmişine yazılır) */
-  @Roles('MODERATOR', 'ADMIN')
+  /** POST /admin/questions/:id/remove { reason } — `question.remove` yetkisi olan kaldırır (işlem geçmişine yazılır) */
+  @Can('question.remove')
   @Post('admin/questions/:id/remove')
   @HttpCode(204)
   async remove(

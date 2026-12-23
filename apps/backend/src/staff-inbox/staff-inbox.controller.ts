@@ -10,17 +10,16 @@ import {
   type StaffInbox,
   type StaffInboxSeenInput,
 } from '@sepotto/shared';
-import { CurrentUser, Roles, type AuthUser } from '../auth/decorators.js';
+import { CurrentUser, Staff, type AuthUser } from '../auth/decorators.js';
 import { StaffInboxService } from './staff-inbox.service.js';
 import { ActivityService } from './activity.service.js';
 import { AdminSearchService } from './search.service.js';
 import { Throttle } from '@nestjs/throttler';
 
 /**
- * Yetkilinin bildirim zili (karar #78). Moderatör ve Sistem Yöneticisine açık; üye 403 alır.
- * Hesap talepleri yanıtta yalnız Sistem Yöneticisine döner (moderatörün Kullanıcılar ekranına yetkisi yok, karar #19).
+ * Yetkilinin bildirim zili (karar #78). Bütün ekibe açık; üye 403 alır. Her sayı yalnız o alanı görebilene döner (karar #104).
  */
-@Roles('MODERATOR', 'ADMIN')
+@Staff()
 @Controller('admin/inbox')
 export class StaffInboxController {
   constructor(private readonly inbox: StaffInboxService) {}
@@ -39,8 +38,8 @@ export class StaffInboxController {
   }
 }
 
-/** Karar #93 · yönetimin genel işlem akışı (Genel bakış › Son işlemler). Moderatör yalnız içerik işlemlerini görür. */
-@Roles('MODERATOR', 'ADMIN')
+/** Karar #93 · yönetimin genel işlem akışı (Genel bakış › Son işlemler). Kişi yalnız görebildiği alanların işlemlerini görür. */
+@Staff()
 @Controller('admin/activity')
 export class ActivityController {
   constructor(private readonly activity: ActivityService) {}
@@ -53,7 +52,7 @@ export class ActivityController {
 }
 
 /** Karar #93 · her yerden arama (Ctrl + K): yazarken istenir, adres başına dakikada 120 */
-@Roles('MODERATOR', 'ADMIN')
+@Staff()
 @Controller('admin/search')
 export class AdminSearchController {
   constructor(private readonly searcher: AdminSearchService) {}

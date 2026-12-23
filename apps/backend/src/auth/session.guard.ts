@@ -4,6 +4,7 @@ import type { Request } from 'express';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ApiException } from '../common/api-exception.js';
 import { IS_PUBLIC, type AuthUser } from './decorators.js';
+import { staffAccess } from './permissions.js';
 import { hashToken, SESSION_COOKIE } from './session.js';
 
 const STATE_CHANGING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
@@ -50,6 +51,7 @@ export class SessionGuard implements CanActivate {
           firstName: u.firstName,
           lastName: u.lastName,
           role: u.role,
+          ...(await staffAccess(this.prisma, u)),
           reauthUntil: session.reauthUntil,
         };
         // Karar #91 · "Açık oturumlar"daki son etkinlik: en çok beş dakikada bir yazılır (her istekte yazmak gereksiz yük)

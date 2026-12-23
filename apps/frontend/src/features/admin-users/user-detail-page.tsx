@@ -3,7 +3,6 @@ import { Link, useLocation, useParams } from 'react-router'
 import { InfoIcon, ListIcon, PackageIcon, ShieldIcon, StoreIcon, UserXIcon } from 'lucide-react'
 import {
   ACCOUNT_REQUEST_LABELS,
-  ROLE_LABELS,
   USER_ACTION_LABELS,
   availableUserActions,
   roleChangeBlock,
@@ -13,9 +12,12 @@ import {
   type ListingStatus,
   type SellerScorecard,
   type UserAction,
+  USER_ACTION_PERMISSION,
+  roleName,
 } from '@sepotto/shared'
 import { ApiRequestError } from '@/lib/api'
 import { useMe } from '@/features/auth/use-me'
+import { useCan } from '@/features/admin/can'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { ACTION_META } from './action-meta'
@@ -78,7 +80,9 @@ function UserDetail({ user }: { user: AdminUserDetail }) {
   const { data: me } = useMe()
   const [action, setAction] = useState<UserAction | null>(null)
   const isSelf = me?.id === user.id
-  const actions = me ? availableUserActions(user, me.id) : []
+  const may = useCan()
+  // Durum izin verse de kişinin yetkisi olmayan işlemin düğmesi görünmez (karar #104)
+  const actions = me ? availableUserActions(user, me).filter((a) => may(USER_ACTION_PERMISSION[a])) : []
   // Karar #94 · rol: aktif, açık talebi olmayan, kendisi olmayan hesapta (sunucu ayrıca son yöneticiyi ve doğrulamayı denetler)
   const canChangeRole = me?.role === 'ADMIN' && roleChangeBlock(user, me.id) === null
   const [roleOpen, setRoleOpen] = useState(false)
@@ -110,7 +114,7 @@ function UserDetail({ user }: { user: AdminUserDetail }) {
               </h1>
               <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
                 <UserStatusText status={user.status} />
-                <span className={cn(user.role === 'MEMBER' ? 'text-muted-foreground' : 'font-semibold')}>{ROLE_LABELS[user.role]}</span>
+                <span className={cn(user.role === 'MEMBER' ? 'text-muted-foreground' : 'font-semibold')}>{roleName(user)}</span>
                 {user.openRequests.length > 0 && <span className="font-medium text-warning-strong">Açık hesap talebi</span>}
                 <span className="break-all text-muted-foreground">{user.email}</span>
               </p>
@@ -119,7 +123,7 @@ function UserDetail({ user }: { user: AdminUserDetail }) {
 
           {(hasListings || actions.length > 0 || canChangeRole) && (
             <div className="flex w-full flex-wrap gap-2 sm:w-auto">
-              {hasListings && (
+              {hasListings && may('listing.view') && (
                 <Button asChild variant="outline" size="lg" className="h-9 flex-1 px-3.5 sm:flex-none">
                   <Link to={`/yonetim/ilanlar?durum=tumu&sahip=${user.id}`} aria-label={`${fullName} hesabının ilanları`}>
                     <ListIcon aria-hidden /> İlanları
@@ -134,11 +138,13 @@ function UserDetail({ user }: { user: AdminUserDetail }) {
                 </Button>
               )}
               {/* Karar #92 · alıcı ya da satıcı olarak siparişleri */}
-              <Button asChild variant="outline" size="lg" className="h-9 flex-1 px-3.5 sm:flex-none">
-                <Link to={`/yonetim/siparisler?kullanici=${user.id}`} aria-label={`${fullName} hesabının siparişleri`}>
-                  <PackageIcon aria-hidden /> Siparişleri
-                </Link>
-              </Button>
+              {may('order.view') && (
+                <Button asChild variant="outline" size="lg" className="h-9 flex-1 px-3.5 sm:flex-none">
+                  <Link to={`/yonetim/siparisler?kullanici=${user.id}`} aria-label={`${fullName} hesabının siparişleri`}>
+                    <PackageIcon aria-hidden /> Siparişleri
+                  </Link>
+                </Button>
+              )}
               {canChangeRole && (
                 <Button variant="outline" size="lg" className="h-9 flex-1 px-3.5 sm:flex-none" onClick={() => setRoleOpen(true)}>
                   <ShieldIcon aria-hidden /> Rolü değiştir
@@ -187,14 +193,14 @@ function UserDetail({ user }: { user: AdminUserDetail }) {
       </section>
 
       {user.seller && <SellerStrip userId={user.id} card={user.seller} />}
-      {hasListings && <ListingShelf userId={user.id} />}
+      {hasListings && may('listing.view') && <ListingShelf userId={user.id} />}
       <Panel title="Hesap bilgileri">
         <dl className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3">
           <Item label="E-posta">
             <span className="break-all">{user.email}</span>
           </Item>
           <Item label="Telefon">{user.phone ?? <span className="text-muted-foreground">Girilmemiş</span>}</Item>
-          <Item label="Rol">{ROLE_LABELS[user.role]}</Item>
+          <Item label="Rol">{roleName(user)}</Item>
           <Item label="Kayıt">
             {formatDateTime(user.createdAt)}{' '}
             <span className="text-muted-foreground">
@@ -219,7 +225,7 @@ function UserDetail({ user }: { user: AdminUserDetail }) {
       </Panel>
 
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
-        {user.deletion ? (
+        {user.deletion && may('user.deletion') ? (
           <DeletionPanel user={user} deletion={user.deletion} />
         ) : (
           <Panel title="Hesap talepleri" count={user.openRequests.length}>

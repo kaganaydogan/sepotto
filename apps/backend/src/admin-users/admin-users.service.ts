@@ -10,12 +10,15 @@ import {
   USER_TRANSITIONS,
   activatedStatus,
   checkUserAction,
+  isPermission,
   type AdminUserDetail,
   type AdminUserListQuery,
   type AdminUserListItem,
   type AdminUserListResponse,
   type AdminUserSummary,
+  type ChangeRoleInput,
   type Paginated,
+  type Permission,
   type Role,
   type UserAction,
   type UserAuditEntry,
@@ -35,6 +38,9 @@ import { openPackagesOf } from '../orders/open-packages.js';
 import { isOrderParty, lockPackage, transition } from '../orders/package-workflow.js';
 import { sellerScorecard } from '../orders/seller-card.js';
 import { recordEvent } from '../account/device.js';
+import { forbidden, requirePermission } from '../auth/permissions.js';
+import { STAFF_ACTIONS, staffChange } from '../staff-inbox/audit-subject.js';
+import { roleChangeText } from './role-text.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -63,6 +69,7 @@ const LIST_FIELDS = {
   role: true,
   status: true,
   createdAt: true,
+  staffRole: { select: { name: true } },
   accountRequests: { where: { status: 'OPEN' }, select: { type: true }, orderBy: { createdAt: 'desc' }, take: 1 },
 } satisfies Prisma.UserSelect;
 
@@ -76,6 +83,11 @@ interface UserAuditMetadata {
   /** Karar #94 · rol değişikliği */
   fromRole?: Role;
   toRole?: Role;
+  /** Karar #104 · ekip rolünün o günkü adı (MODERATOR iken) */
+  fromStaffRole?: string;
+  toStaffRole?: string;
+  /** Ekipten çıkınca (ya da yönetici olunca) sona eren ek yetkiler */
+  endedPermissions?: Permission[];
   actor: { name: string; email: string };
   target: { name: string; email: string };
   /** Askıda kapatılan oturum sayısı (oturumun kendisi değil, yalnız sayı) */
@@ -133,7 +145,7 @@ export class AdminUsersService {
         },
         select: { id: true },
       });
-      for (const model of ['address', 'favorite', 'cartItem', 'session', 'passwordResetToken', 'emailVerificationToken', 'knownDevice', 'accountEvent', 'notification', 'notificationSetting', 'emailChangeToken'] as const) {
+      for (const model of ['address', 'favorite', 'cartItem', 'session', 'passwordResetToken', 'emailVerificationToken', 'knownDevice', 'accountEvent', 'notification', 'notificationSetting', 'emailChangeToken', 'userPermission', 'permissionRequest'] as const) {
         await (tx[model] as unknown as { deleteMany: (a: { where: { userId: string } }) => Promise<unknown> }).deleteMany({ where: { userId: id } });
       }
       await tx.block.deleteMany({ where: { OR: [{ blockerId: id }, { blockedId: id }] } });
@@ -151,7 +163,7 @@ export class AdminUsersService {
       return accountMail.deleted(u.email, u.firstName);
     });
     this.jobs.run(() => this.mailer.send(notice), 'Hesap silindi e-postası gönderilemedi');
-    return this.detail(id);
+    return this.detail(actor, id);
   }
 
   /**
@@ -203,7 +215,7 @@ export class AdminUsersService {
       return accountMail.deletionRejected(u.email, u.firstName, reason, next === 'ACTIVE');
     });
     this.jobs.run(() => this.mailer.send(notice), 'Silme talebi ret e-postası gönderilemedi');
-    return this.detail(id);
+    return this.detail(actor, id);
   }
 
   /** Liste: arama + durum sekmesi + açık talep filtresi + sayfalama. Sayfa boyutu sabit. */
@@ -242,7 +254,7 @@ export class AdminUsersService {
    * Yönetim paneli ve bildirim zili: durum sayıları, açık talepler, haftalık başvuru,
    * en eski bekleyen başvurular ve son işlemler. Sayılar liste ucuyla aynı koşullardan hesaplanır.
    */
-  async summary(): Promise<AdminUserSummary> {
+  async summary(viewer: AuthUser): Promise<AdminUserSummary> {
     const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
     const [groups, openRequests, newThisWeek, pending, logs] = await Promise.all([
       this.prisma.user.groupBy({ by: ['status'], _count: { _all: true } }),
@@ -255,7 +267,7 @@ export class AdminUsersService {
         take: SUMMARY_PENDING_LIMIT,
       }),
       this.prisma.auditLog.findMany({
-        where: { targetType: AUDIT_TARGET },
+        where: { targetType: AUDIT_TARGET, ...visibleActions(viewer) },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         take: SUMMARY_RECENT_LIMIT,
       }),
@@ -268,7 +280,7 @@ export class AdminUsersService {
   }
 
   /** Kullanıcı detayı: bilgiler + açık hesap talepleri + bu hesaba yapılan son işlemler. */
-  async detail(id: string): Promise<AdminUserDetail> {
+  async detail(viewer: AuthUser, id: string): Promise<AdminUserDetail> {
     const user = await this.prisma.user.findUnique({
       where: { id },
       select: {
@@ -287,7 +299,7 @@ export class AdminUsersService {
     if (!user) throw userNotFound();
 
     const logs = await this.prisma.auditLog.findMany({
-      where: { targetType: AUDIT_TARGET, targetId: id },
+      where: { targetType: AUDIT_TARGET, targetId: id, ...visibleActions(viewer) },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: DETAIL_HISTORY_LIMIT,
     });
@@ -301,9 +313,10 @@ export class AdminUsersService {
         }
       : null;
 
-    const { accountRequests, createdAt, updatedAt, emailVerifiedAt, ...rest } = user;
+    const { accountRequests, createdAt, updatedAt, emailVerifiedAt, staffRole, ...rest } = user;
     return {
       ...rest,
+      staffRole: staffRole?.name ?? null,
       createdAt: createdAt.toISOString(),
       updatedAt: updatedAt.toISOString(),
       emailVerifiedAt: emailVerifiedAt?.toISOString() ?? null,
@@ -326,9 +339,9 @@ export class AdminUsersService {
    * İşlem geçmişi: kullanıcı işlemleri, en yeni üstte. userId verilirse yalnız o hesaba yapılanlar.
    * Yalnız okunur; silme/düzenleme ucu yok.
    */
-  async history(page: number, userId?: string): Promise<Paginated<UserAuditEntry>> {
+  async history(viewer: AuthUser, page: number, userId?: string): Promise<Paginated<UserAuditEntry>> {
     const pageSize = ADMIN_USERS_PAGE_SIZE;
-    const where = { targetType: AUDIT_TARGET, ...(userId && { targetId: userId }) };
+    const where = { targetType: AUDIT_TARGET, ...(userId && { targetId: userId }), ...visibleActions(viewer) };
     const [total, logs] = await Promise.all([
       this.prisma.auditLog.count({ where }),
       this.prisma.auditLog.findMany({
@@ -346,11 +359,13 @@ export class AdminUsersService {
    * silinir ve işlem geçmişine yazılır. Biri başarısız olursa hiçbiri kalıcı olmaz.
    */
   async decide(actor: AuthUser, id: string, action: UserAction, reason?: string, opts?: { cancelOpenSales?: boolean }): Promise<AdminUserDetail> {
+    // Karar #104 · satış iptali siparişlere dokunur: askı yetkisinin yanında sipariş iptal yetkisi de gerekir
+    if (opts?.cancelOpenSales) requirePermission(actor, 'order.cancel');
     await this.prisma.$transaction(async (tx) => {
       await this.decideTx(tx, actor, id, action, reason);
       if (action === 'SUSPEND' && opts?.cancelOpenSales) await this.cancelOpenSales(tx, actor, id);
     });
-    return this.detail(id);
+    return this.detail(actor, id);
   }
 
   /**
@@ -358,26 +373,35 @@ export class AdminUsersService {
    * (`FOR UPDATE`): iki yönetici aynı anda birbirinin rolünü düşürmeye kalkarsa ikincisi beklerken ilkinin sonucunu görür ve yetkisi
    * kalmadığı için reddedilir; sistem hiçbir zaman aktif yöneticisiz kalmaz. Rol bir sonraki istekte geçerli olur (oturum her istekte
    * hesabı okur); bu kişinin oturumlarındaki şifre doğrulaması sıfırlanır. Üyeye hesap hareketi ve e-posta; gerekçe yalnız yönetimde.
+   * Karar #104 · ekip üyesine hangi rolün verileceği `staffRoleId`; ekipten çıkanın (ve yönetici olanın) ek yetkileri sona erer ve açık
+   * yetki isteği kapanır: ileride yeniden ekibe alınırsa eski ek yetkiler kendiliğinden geri gelmez.
    */
-  async changeRole(actor: AuthUser, id: string, role: Role, reason: string): Promise<AdminUserDetail> {
+  async changeRole(actor: AuthUser, id: string, { role, staffRoleId, reason }: ChangeRoleInput): Promise<AdminUserDetail> {
     const now = new Date();
-    const target = await this.prisma.$transaction(async (tx) => {
+    const { target, from, to } = await this.prisma.$transaction(async (tx) => {
       const rows = await tx.$queryRaw<
-        { id: string; role: Role; status: UserStatus; verified: boolean; email: string; firstName: string; lastName: string }[]
+        { id: string; role: Role; staffRoleId: string | null; status: UserStatus; verified: boolean; email: string; firstName: string; lastName: string }[]
       >`
-        SELECT id, role::text AS role, status::text AS status, ("emailVerifiedAt" IS NOT NULL) AS verified, email, "firstName", "lastName"
+        SELECT id, role::text AS role, "staffRoleId", status::text AS status, ("emailVerifiedAt" IS NOT NULL) AS verified, email, "firstName", "lastName"
         FROM "User"
         WHERE id = ${id}::uuid OR id = ${actor.id}::uuid OR role = 'ADMIN'
         ORDER BY id
         FOR UPDATE`;
       const me = rows.find((r) => r.id === actor.id);
-      if (!me || me.role !== 'ADMIN' || me.status !== 'ACTIVE') {
-        throw new ApiException(403, 'FORBIDDEN', 'Bu işlem için yetkiniz yok');
-      }
+      if (!me || me.role !== 'ADMIN' || me.status !== 'ACTIVE') throw forbidden();
       const t = rows.find((r) => r.id === id);
       if (!t) throw userNotFound();
       if (t.id === actor.id) throw new ApiException(403, 'SELF_ACTION', 'Kendi rolünüzü değiştiremezsiniz');
-      if (t.role === role) throw new ApiException(409, 'ROLE_UNCHANGED', 'Hesap zaten bu rolde');
+      // Yeni ekip rolü bu işlem bitene kadar kilitli: aynı anda silinirse kişi sahipsiz role geçmez
+      const next =
+        role === 'MODERATOR'
+          ? ((
+              await tx.$queryRaw<{ id: string; name: string }[]>`
+                SELECT id, name FROM "StaffRole" WHERE ${staffRoleId ? Prisma.sql`id = ${staffRoleId}::uuid` : Prisma.sql`"builtIn"`} FOR SHARE`
+            )[0] ?? null)
+          : null;
+      if (role === 'MODERATOR' && !next) throw new ApiException(404, 'STAFF_ROLE_NOT_FOUND', 'Bu rol silinmiş. Sayfayı yenileyin.');
+      if (t.role === role && t.staffRoleId === (next?.id ?? null)) throw new ApiException(409, 'ROLE_UNCHANGED', 'Hesap zaten bu rolde');
       if (t.status !== 'ACTIVE') throw new ApiException(409, 'ROLE_TARGET_NOT_ACTIVE', 'Yalnız aktif hesabın rolü değiştirilebilir');
       if (role !== 'MEMBER' && !t.verified) {
         throw new ApiException(409, 'ROLE_NEEDS_VERIFIED', 'E-postasını doğrulamamış hesaba yetki verilemez');
@@ -389,12 +413,17 @@ export class AdminUsersService {
         if (others === 0) throw new ApiException(409, 'LAST_ADMIN', 'Son aktif Sistem Yöneticisinin rolü değiştirilemez');
       }
 
-      await tx.user.update({ where: { id }, data: { role }, select: { id: true } });
+      const old = t.staffRoleId ? await tx.staffRole.findUnique({ where: { id: t.staffRoleId }, select: { name: true } }) : null;
+      await tx.user.update({ where: { id }, data: { role, staffRoleId: next?.id ?? null }, select: { id: true } });
+      const ended = role === 'MODERATOR' ? [] : await endExtras(tx, id, actor.id, now);
       await tx.session.updateMany({ where: { userId: id }, data: { reauthUntil: null } });
       await recordEvent(tx, id, 'ROLE_CHANGED', null);
       const metadata: UserAuditMetadata = {
         fromRole: t.role,
         toRole: role,
+        ...(old && { fromStaffRole: old.name }),
+        ...(next && { toStaffRole: next.name }),
+        ...(ended.length > 0 && { endedPermissions: ended }),
         actor: { name: `${actor.firstName} ${actor.lastName}`, email: actor.email },
         target: { name: `${t.firstName} ${t.lastName}`, email: t.email },
       };
@@ -409,11 +438,11 @@ export class AdminUsersService {
           createdAt: now,
         },
       });
-      return t;
+      return { target: t, from: old?.name ?? ROLE_LABELS[t.role], to: next?.name ?? ROLE_LABELS[role] };
     });
-    const mail = accountMail.roleChanged(target.email, target.firstName, ROLE_LABELS[target.role], ROLE_LABELS[role], now);
+    const mail = accountMail.roleChanged(target.email, target.firstName, from, to, now);
     this.jobs.run(() => this.mailer.send(mail), 'Rol değişikliği e-postası gönderilemedi');
-    return this.detail(id);
+    return this.detail(actor, id);
   }
 
   /**
@@ -465,10 +494,11 @@ export class AdminUsersService {
     });
     if (!target) throw userNotFound();
 
-    const block = checkUserAction(action, target, actor.id);
+    const block = checkUserAction(action, target, actor);
     if (block === 'SELF') {
       throw new ApiException(403, 'SELF_ACTION', 'Kendi hesabınızda bu işlemi yapamazsınız');
     }
+    if (block === 'STAFF') throw new ApiException(403, 'STAFF_ACCOUNT', 'Ekip üyesinin hesabına yalnız Sistem Yöneticisi işlem yapabilir');
     if (block === 'INVALID_STATE') throw stateConflict(target.status);
     if (block === 'PROTECTED') {
       throw new ApiException(
@@ -479,10 +509,11 @@ export class AdminUsersService {
     }
 
     // Durum yalnız beklenen durumdaysa değişir (iyimser kilit). Bu arada başka bir yönetici
-    // işlem yaptıysa count 0 olur → 409. Askıda rolün o arada ADMIN'e çevrilmesi de yakalanır.
+    // işlem yaptıysa count 0 olur → 409. O arada rolün değişmesi de yakalanır: yönetici askıya alınamaz, ekip üyesine yalnız yönetici
+    // işlem yapar.
     const to = action === 'ACTIVATE' ? activatedStatus(target.frozenAt) : transition.to;
     const { count } = await tx.user.updateMany({
-      where: { id, status: target.status, ...(action === 'SUSPEND' ? { role: { not: 'ADMIN' } } : {}) },
+      where: { id, status: target.status, ...(actor.role !== 'ADMIN' ? { role: 'MEMBER' } : action === 'SUSPEND' ? { role: { not: 'ADMIN' } } : {}) },
       data: { status: to, statusReason: action === 'SUSPEND' || action === 'REJECT' ? (reason ?? null) : null },
     });
     if (count === 0) throw stateConflict();
@@ -542,9 +573,10 @@ function searchWhere(q: string | undefined): Prisma.UserWhereInput {
 function toListItem({
   accountRequests,
   createdAt,
+  staffRole,
   ...u
 }: Prisma.UserGetPayload<{ select: typeof LIST_FIELDS }>): AdminUserListItem {
-  return { ...u, createdAt: createdAt.toISOString(), openRequest: accountRequests[0]?.type ?? null };
+  return { ...u, createdAt: createdAt.toISOString(), openRequest: accountRequests[0]?.type ?? null, staffRole: staffRole?.name ?? null };
 }
 
 function toAuditEntry(log: {
@@ -566,9 +598,25 @@ function toAuditEntry(log: {
     toStatus: m.toStatus ?? null,
     fromRole: m.fromRole ?? null,
     toRole: m.toRole ?? null,
+    detail: log.action === ROLE_AUDIT_ACTION ? roleChangeText(m) : staffChange(log.action, m as Record<string, unknown>),
     reason: log.reason,
     createdAt: log.createdAt.toISOString(),
   };
+}
+
+/** Rol ve yetki işlemleri kullanıcı geçmişinde yalnız Sistem Yöneticisine görünür (karar #104) */
+const visibleActions = (viewer: AuthUser): Prisma.AuditLogWhereInput => (viewer.role === 'ADMIN' ? {} : { action: { notIn: STAFF_ACTIONS } });
+
+/** Kişinin açık ek yetkilerini sona erdirir, bekleyen yetki isteğini kapatır; sona eren (süresi dolmamış) yetkileri döndürür */
+async function endExtras(tx: Prisma.TransactionClient, userId: string, actorId: string, at: Date): Promise<Permission[]> {
+  const open = await tx.userPermission.findMany({ where: { userId, endedAt: null }, select: { id: true, permission: true, expiresAt: true } });
+  const active = open.filter((p) => !p.expiresAt || p.expiresAt > at);
+  await tx.userPermission.updateMany({ where: { id: { in: active.map((p) => p.id) } }, data: { endedAt: at, endedById: actorId } });
+  await tx.permissionRequest.updateMany({
+    where: { userId, status: 'OPEN' },
+    data: { status: 'REJECTED', decidedAt: at, decidedById: actorId, decisionReason: 'Rol değişti' },
+  });
+  return active.map((p) => p.permission).filter(isPermission);
 }
 
 function userNotFound() {

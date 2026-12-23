@@ -15,7 +15,7 @@ import {
   UserPlusIcon,
   type LucideIcon,
 } from 'lucide-react'
-import { ROLE_LABELS, isStaff, type SessionUser } from '@sepotto/shared'
+import { isStaff, roleName, type SessionUser } from '@sepotto/shared'
 import type { LoginRedirectState } from '@/features/auth/redirect'
 import { useLogout } from '@/features/auth/use-logout'
 import { UserAvatar } from '@/components/user-avatar'
@@ -106,7 +106,7 @@ export function AccountMenu({ me, placement = 'header', active = false }: { me: 
             <span className="min-w-0 flex-1 leading-tight">
               <span className="block truncate text-[0.98rem] font-bold tracking-[-0.01em] text-foreground">{fullName}</span>
               <span className="mt-0.5 block truncate text-[0.8rem] text-foreground/75">{me.email}</span>
-              {isStaff(me.role) && <span className="mt-1 block text-[0.78rem] font-semibold text-primary">{ROLE_LABELS[me.role]}</span>}
+              {isStaff(me.role) && <span className="mt-1 block text-[0.78rem] font-semibold text-primary">{roleName(me)}</span>}
             </span>
             <span className="account-menu-go flex shrink-0 items-center gap-0.5 text-[0.84rem] font-semibold text-foreground">
               Hesabım

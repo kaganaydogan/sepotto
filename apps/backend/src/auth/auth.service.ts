@@ -7,6 +7,7 @@ import { ApiException } from '../common/api-exception.js';
 import { dummyPasswordHash, hashPassword, verifyPassword } from './password.js';
 import { EmailVerificationService } from './email-verification.service.js';
 import { LoginAttempts, loginLocked } from './login-attempts.js';
+import { staffAccess } from './permissions.js';
 import { hashToken, newToken, sessionExpiry } from './session.js';
 import { BackgroundJobs } from '../common/background-jobs.js';
 import { Mailer } from '../mail/mailer.js';
@@ -124,7 +125,7 @@ export class AuthService {
     const session = await this.openSession(id, meta, user.passwordHash);
     // Parola doğrulandıktan sonra şifre yenilendi ya da hesap askıya alındı: eski şifreyle oturum açılmaz
     if (!session) throw new ApiException(401, 'INVALID_CREDENTIALS', 'E-posta veya şifre hatalı');
-    return { ...session, user: { id, email, firstName, lastName, role } };
+    return { ...session, user: { id, email, firstName, lastName, role, ...(await staffAccess(this.prisma, { id, role })) } };
   }
 
   /**
@@ -200,7 +201,7 @@ export class AuthService {
     const session = await this.openSession(user.id, meta, user.passwordHash);
     if (!session) throw new ApiException(401, 'INVALID_CREDENTIALS', 'E-posta veya şifre hatalı');
     const { id, email, firstName, lastName, role } = user;
-    return { ...session, user: { id, email, firstName, lastName, role } };
+    return { ...session, user: { id, email, firstName, lastName, role, ...(await staffAccess(this.prisma, { id, role })) } };
   }
 
   /**

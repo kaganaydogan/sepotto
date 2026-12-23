@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { BellIcon, BellOffIcon, ClipboardCheckIcon, FlagIcon, InboxIcon, PackageIcon, type LucideIcon } from 'lucide-react'
+import { BellIcon, BellOffIcon, ClipboardCheckIcon, FlagIcon, InboxIcon, PackageIcon, ShieldIcon, type LucideIcon } from 'lucide-react'
 import { NOTIFICATIONS_BELL_SIZE, isStaff, type SessionUser, type StaffInbox } from '@sepotto/shared'
 import { waitInfo } from '@/features/admin-listings/wait'
 import { Button } from '@/components/ui/button'
@@ -29,17 +29,18 @@ interface Task {
   to: string
 }
 
-type Fresh = { listings: number; reports: number; requests: number; orders: number }
+type Fresh = { listings: number; reports: number; requests: number; orders: number; permissionRequests: number }
 const freshOf = (i: StaffInbox): Fresh => ({
-  listings: i.listings.new,
-  reports: i.reports.new,
+  listings: i.listings?.new ?? 0,
+  reports: i.reports?.new ?? 0,
   requests: i.requests?.new ?? 0,
   orders: i.orders?.new ?? 0,
+  permissionRequests: i.permissionRequests?.new ?? 0,
 })
 
 function tasksOf(inbox: StaffInbox, fresh: Fresh): Task[] {
   const tasks: Task[] = []
-  if (inbox.listings.pending > 0) {
+  if (inbox.listings && inbox.listings.pending > 0) {
     tasks.push({
       key: 'listings',
       icon: ClipboardCheckIcon,
@@ -50,7 +51,7 @@ function tasksOf(inbox: StaffInbox, fresh: Fresh): Task[] {
       to: '/yonetim/ilanlar',
     })
   }
-  if (inbox.reports.open > 0) {
+  if (inbox.reports && inbox.reports.open > 0) {
     tasks.push({
       key: 'reports',
       icon: FlagIcon,
@@ -70,7 +71,7 @@ function tasksOf(inbox: StaffInbox, fresh: Fresh): Task[] {
       to: '/yonetim/kullanicilar?durum=tumu&talep=1',
     })
   }
-  // Karar #92 · yalnız yönetici: kargo süresi geçen, itirazdaki ve satıcısı askıdaki paketler
+  // Karar #92 · kargo süresi geçen, itirazdaki ve satıcısı askıdaki paketler
   if (inbox.orders && inbox.orders.attention > 0) {
     tasks.push({
       key: 'orders',
@@ -79,6 +80,17 @@ function tasksOf(inbox: StaffInbox, fresh: Fresh): Task[] {
       title: `${inbox.orders.attention} sipariş ilgi bekliyor`,
       fresh: fresh.orders,
       to: '/yonetim/siparisler',
+    })
+  }
+  // Karar #104 · ekip üyelerinin yetki istekleri (yalnız Sistem Yöneticisi)
+  if (inbox.permissionRequests && inbox.permissionRequests.open > 0) {
+    tasks.push({
+      key: 'permission-requests',
+      icon: ShieldIcon,
+      tone: 'bg-warning-soft text-warning-strong',
+      title: `${inbox.permissionRequests.open} yetki isteği bekliyor`,
+      fresh: fresh.permissionRequests,
+      to: '/yonetim/roller?gorunum=istekler',
     })
   }
   return tasks
@@ -99,7 +111,7 @@ export function NotificationBell({ me }: { me: SessionUser }) {
   const readAll = useReadAllNotifications()
   const go = useGoToNotification()
   // Açılış anında hangi işlerin yeni olduğu: rozet hemen söner ama açık menüde "yeni" işareti kalır
-  const [freshAtOpen, setFreshAtOpen] = useState<Fresh>({ listings: 0, reports: 0, requests: 0, orders: 0 })
+  const [freshAtOpen, setFreshAtOpen] = useState<Fresh>({ listings: 0, reports: 0, requests: 0, orders: 0, permissionRequests: 0 })
   // Zil veri gelmeden açıldıysa: menü hâlâ açıkken GELEN İLK yanıt görülmüş sayılır (bir kez). Kapanınca beklemez;
   // sonraki yoklamalar kendiliğinden görülmüş sayılmaz.
   const waitingForData = useRef(false)

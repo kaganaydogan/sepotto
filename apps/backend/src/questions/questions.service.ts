@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
+  can,
   type MyQuestionsPage,
   type MyQuestionsQuery,
   OWN_QUESTIONS_LIMIT,
@@ -23,7 +24,6 @@ import { notify } from '../notifications/notify.js';
 import { PHOTO_ORDER, photoUrl } from '../listings/listings.service.js';
 
 const AUDIT_TARGET = 'ListingQuestion';
-const STAFF_ROLES = new Set(['MODERATOR', 'ADMIN']);
 
 const notFound = () => new ApiException(404, 'QUESTION_NOT_FOUND', 'Soru bulunamadı');
 const alreadyAnswered = () => new ApiException(409, 'QUESTION_ALREADY_ANSWERED', 'Bu soru zaten cevaplandı.');
@@ -148,7 +148,7 @@ export class QuestionsService {
       inbox: inbox.map((q) => ({ id: q.id, text: q.text, askedAt: q.createdAt.toISOString() })),
       canAsk: askBlocked === null,
       askBlocked,
-      canModerate: !!viewer && STAFF_ROLES.has(viewer.role),
+      canModerate: can(viewer, 'question.remove'),
     };
   }
 

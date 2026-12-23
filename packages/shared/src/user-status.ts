@@ -48,6 +48,9 @@ export const USER_AUDIT_LABELS: Record<string, string> = {
   'user.delete': 'Hesabı sildi (üyenin talebiyle)',
   'user.deletion-reject': 'Silme talebini reddetti',
   'user.role': 'Rolünü değiştirdi',
+  'permission.grant': 'Ek yetki verdi',
+  'permission.revoke': 'Ek yetkiyi kaldırdı',
+  'permission.request-reject': 'Yetki isteğini reddetti',
 };
 
 /** Karar #94 · rol değişikliğinin işlem geçmişindeki adı */
@@ -57,14 +60,16 @@ export const ROLE_AUDIT_ACTION = 'user.role';
 export type UserActionBlock =
   | 'SELF' // yönetici kendi hesabına işlem yapamaz (#21)
   | 'PROTECTED' // ADMIN rolündeki hesap askıya alınamaz (#21)
+  | 'STAFF' // ekip üyesinin hesabına yalnız Sistem Yöneticisi işlem yapar (#104)
   | 'INVALID_STATE'; // bu durumdan bu işleme geçiş yok (#20)
 
 export function checkUserAction(
   action: UserAction,
   target: { id: string; status: UserStatus; role: Role },
-  actorId: string,
+  actor: { id: string; role: Role },
 ): UserActionBlock | null {
-  if (target.id === actorId) return 'SELF';
+  if (target.id === actor.id) return 'SELF';
+  if (target.role !== 'MEMBER' && actor.role !== 'ADMIN') return 'STAFF';
   if (!USER_TRANSITIONS[action].from.includes(target.status)) return 'INVALID_STATE';
   if (action === 'SUSPEND' && target.role === 'ADMIN') return 'PROTECTED';
   return null;
@@ -76,7 +81,7 @@ export const activatedStatus = (frozenAt: Date | null): UserStatus => (frozenAt 
 /** Hedef hesap için şu an yapılabilecek işlemler (detay ekranındaki düğmeler). */
 export function availableUserActions(
   target: { id: string; status: UserStatus; role: Role },
-  actorId: string,
+  actor: { id: string; role: Role },
 ): UserAction[] {
-  return USER_ACTIONS.filter((a) => checkUserAction(a, target, actorId) === null);
+  return USER_ACTIONS.filter((a) => checkUserAction(a, target, actor) === null);
 }

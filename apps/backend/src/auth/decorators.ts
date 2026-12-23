@@ -1,8 +1,9 @@
 import { createParamDecorator, ExecutionContext, SetMetadata } from '@nestjs/common';
-import type { Role } from '@sepotto/shared';
+import type { Permission, Role } from '@sepotto/shared';
 
 export const IS_PUBLIC = 'isPublic';
 export const ROLES = 'roles';
+export const CAN = 'can';
 export const RECENT_AUTH = 'recentAuth';
 
 /**
@@ -12,8 +13,17 @@ export const RECENT_AUTH = 'recentAuth';
  */
 export const Public = () => SetMetadata(IS_PUBLIC, true);
 
-/** Yalnız bu rollerin erişebileceği uç nokta. Örn: @Roles('MODERATOR', 'ADMIN') */
+/**
+ * Karar #104 · yönetim ucu: yalnız bu yetkiye sahip olan (rolünden ya da kişiye özel) kullanır. Örn: @Can('order.cancel').
+ * `admin/` ile başlayan her uç @Can, @Staff ya da @Roles('ADMIN') ile işaretlenir; işaretsiz uç kapalıdır (RolesGuard) ve testte kırılır.
+ */
+export const Can = (permission: Permission) => SetMetadata(CAN, permission);
+
+/** Yetki dağıtma işleri (roller, ek yetkiler): yalnız Sistem Yöneticisi, kimseye devredilmez */
 export const Roles = (...roles: Role[]) => SetMetadata(ROLES, roles);
+
+/** Bütün ekibe açık uç (zil, arama, son işlemler): servis yanıtı kişinin yetkilerine göre süzer */
+export const Staff = () => SetMetadata(ROLES, ['MODERATOR', 'ADMIN'] satisfies Role[]);
 
 /**
  * Karar #93 · hassas işlem: oturumda son `REAUTH_MINUTES` dakikada şifre doğrulanmış olmalı, yoksa 403 REAUTH_REQUIRED (RolesGuard,
@@ -29,6 +39,9 @@ export interface AuthUser {
   firstName: string;
   lastName: string;
   role: Role;
+  /** Karar #104: ekip rolü ve etkin yetkiler (her istekte yeniden okunur) */
+  staffRole: { id: string; name: string } | null;
+  permissions: readonly Permission[];
   /** Karar #93: şifrenin bu oturumda doğrulandığı süre sonu (yoksa null) */
   reauthUntil?: Date | null;
 }

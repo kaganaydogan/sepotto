@@ -12,6 +12,9 @@ erDiagram
     User ||--o{ Report : "şikâyet eder / edilir"
     User ||--o{ Notification : "bildirim alır"
     User ||--o{ AccountRequest : "hesap talebi"
+    StaffRole ||--o{ User : "ekip rolü"
+    User ||--o{ UserPermission : "ek yetki"
+    User ||--o{ PermissionRequest : "yetki isteği"
     Category ||--o{ Category : "alt kategori"
     Category ||--o{ CategoryField : "özel alanlar"
     Category ||--o{ Listing : "içerir"
@@ -232,6 +235,9 @@ Diyagramda yalnız ilişkisi çizilen tabloların öne çıkan sütunları (tama
 | `PasswordResetToken`, `EmailVerificationToken` | `tokenHash`, `expiresAt`, `usedAt` |
 | `EmailChangeToken` (#91) | `newEmail`, `tokenHash`, `sessionId` (isteği yapan oturum), `expiresAt`, `usedAt` |
 | `AccountRequest` | `type` (FREEZE, DELETE; #91'den beri yalnız DELETE açılır), `status`, `note` (ret gerekçesi), `resolvedById`, `resolvedAt` |
+| `StaffRole` (#104) | `name`, `nameKey` (katlanmış, tekil), `description`, `builtIn`, `permissions` (anahtar listesi), `version` |
+| `UserPermission` (#104) | `permission`, `reason`, `grantedById`, `grantedAt`, `expiresAt` (boşsa süresiz), `endedAt`, `endedById` (boşsa süresi doldu) |
+| `PermissionRequest` (#104) | `permissions`, `reason`, `status` (OPEN, APPROVED, REJECTED), `decidedById`, `decidedAt`, `decisionReason` |
 | `AccountEvent`, `KnownDevice` (#91) | hareketin `type`'ı, `device` (kısa ad), `count`; cihazın `deviceHash`'i ve `lastSeenAt`'i |
 | `NotificationSetting` (#91) | `topic`, `inApp`, `email` |
 | `Notification` (#90, #91, #96) | `type`, `subject`, `targetId`, `count`, `readAt`, `silent`, `emailPending`, `emailedAt`, `emailAttempts` |
@@ -278,6 +284,10 @@ Diyagramda yalnız ilişkisi çizilen tabloların öne çıkan sütunları (tama
 | Gönderilemeyen bildirim e-postası kaybolmaz (#96) | `Notification.emailAttempts`: gönderim öncesi `emailedAt` yazılır ve sayı artar, hata olursa `emailedAt` geri alınır; beşinci denemeden sonra `emailPending` kapanır |
 | Hesap silme işlem geçmişinde yalnız kişi bilgisini değiştirebilir (#96) | `audit_log_immutable()`: `sepotto.audit_maintenance = 'anonymize'` ile yalnız UPDATE ve yalnız `metadata` farkı kabul edilir |
 | Son aktif yönetici kalkmaz; ayar kaydı ezilmez (#94) | Rol: bütün yönetici satırları kimlik sırasıyla `FOR UPDATE`. Ayar: `pg_advisory_xact_lock` altında sürüm (`SystemSetting.updatedAt`) karşılaştırılır |
+| Ekip üyesinin rolü hep dolu, ötekilerde hep boş (#104) | `User_staff_role` tetikleyicisi (rol verilmemişse yerleşik Moderatör rolü, `MODERATOR` değilse boş) ve `User_staffRole_check` |
+| Yerleşik rol silinemez; kişisi olan rol silinemez (#104) | `StaffRole_protect_built_in` tetikleyicisi; `User.staffRoleId` yabancı anahtarı `RESTRICT`; tek yerleşik rol kısmi tekil indeksle |
+| Kişide aynı ek yetkiden tek açık satır; kişi başına tek açık istek (#104) | Kısmi tekil indeksler `UserPermission_open_key`, `PermissionRequest_open_key` |
+| Yetkisi düşen yönetici yetki dağıtamaz (#104) | `lockStaff`: işlemi yapan ve hedefler kimlik sırasıyla `FOR UPDATE`, yöneticilik kilit altında yeniden okunur; sonra rol satırı kilitlenir |
 | Raporlar kayıtlardan anında sayılır, ayrı özet tablosu yok (#94) | `createdAt` indeksleri (`User`, `Order`, `Report`), `ListingStatusHistory (toStatus, createdAt)` ve `(fromStatus, createdAt)` (migration `rapor_indeksleri`); sayılar tek görüntüden (`RepeatableRead`) |
 | Pasif kategori silinmez, eski ilanlar korunur | `Category.isActive` |
 | Silinen ilan fiziksel olarak silinmez | `Listing.status = DELETED` |

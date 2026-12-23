@@ -26,7 +26,7 @@ import {
   type ReviewsQuery,
   type UpdateReviewInput,
 } from '@sepotto/shared';
-import { CurrentUser, Public, Roles, type AuthUser } from '../auth/decorators.js';
+import { CurrentUser, Public, Can, type AuthUser } from '../auth/decorators.js';
 import { ApiException } from '../common/api-exception.js';
 import { PHOTO_THROTTLE, matchesEtag } from '../listings/listing-photos.controller.js';
 import type { UploadedPhoto } from '../listings/listings.service.js';
@@ -130,8 +130,8 @@ export class ReviewsController {
     return this.reviews.reply(user, id, body);
   }
 
-  /** POST /admin/reviews/:id/remove { reason } — moderatör ve yönetici kaldırır (işlem geçmişine yazılır) */
-  @Roles('MODERATOR', 'ADMIN')
+  /** POST /admin/reviews/:id/remove { reason } — `review.remove` yetkisi olan kaldırır (işlem geçmişine yazılır) */
+  @Can('review.remove')
   @Post('admin/reviews/:id/remove')
   @HttpCode(204)
   async remove(

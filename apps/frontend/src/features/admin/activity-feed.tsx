@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 import { CircleDotIcon, ShieldIcon } from 'lucide-react'
-import { ROLE_LABELS, USER_AUDIT_LABELS, type UserAction, type UserAuditEntry } from '@sepotto/shared'
+import { USER_AUDIT_LABELS, type UserAction, type UserAuditEntry } from '@sepotto/shared'
 import { ACTION_META, actionFromAudit } from '@/features/admin-users/action-meta'
 import { formatDateTime, formatRelative, formatTime } from '@/features/admin-users/format'
 import { cn } from '@/lib/utils'
@@ -13,10 +13,8 @@ const ACTION_SENTENCE: Record<UserAction, { afterTarget: string; alone: string }
   ACTIVATE: { afterTarget: 'hesabı yeniden etkinleştirildi', alone: 'Yeniden etkinleştirildi' },
 }
 
-/** Karar #94 · rol değişikliği cümlesi: "rolü değişti: Üye → Moderatör" */
-export function roleChangeText(e: UserAuditEntry): string | null {
-  return e.fromRole && e.toRole ? `${ROLE_LABELS[e.fromRole]} → ${ROLE_LABELS[e.toRole]}` : null
-}
+/** Karar #94, #104 · rol ve yetki değişikliğinin özeti: "Üye → Moderatör", "Raporları gör (süresiz)" */
+export const roleChangeText = (e: UserAuditEntry): string | null => e.detail
 
 /**
  * İşlem akışı (Vercel'den, karar #78): her satır bir cümle, sağda göreli zaman (tam zamanı üzerine gelince).

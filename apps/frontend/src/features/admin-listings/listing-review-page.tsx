@@ -31,6 +31,7 @@ import {
   type AttributeValue,
   type ListingHistoryEntry,
   type ModerationAction,
+  can,
 } from '@sepotto/shared'
 import { ApiRequestError } from '@/lib/api'
 import { useMe } from '@/features/auth/use-me'
@@ -269,7 +270,7 @@ function Review({ listing, listHref, listSearch }: { listing: AdminListingDetail
               </div>
             </Card>
           )}
-          <OwnerCard listing={listing} isAdmin={me?.role === 'ADMIN'} />
+          <OwnerCard listing={listing} canOpenUser={can(me, 'user.view')} />
           <RulesCard open={pending} />
         </aside>
       </div>
@@ -630,7 +631,7 @@ function InfoCard({ listing, categoryPath }: { listing: AdminListingDetail; cate
 }
 
 /** Satıcı: ad, e-posta, hesap durumu, üyelik ve ilan sayıları (tekrarlayan ihlal bir bakışta) */
-function OwnerCard({ listing, isAdmin }: { listing: AdminListingDetail; isAdmin: boolean }) {
+function OwnerCard({ listing, canOpenUser }: { listing: AdminListingDetail; canOpenUser: boolean }) {
   const { owner } = listing
   const c = owner.listingCounts
   const initials = owner.name
@@ -683,8 +684,7 @@ function OwnerCard({ listing, isAdmin }: { listing: AdminListingDetail; isAdmin:
           >
             <ListIcon className="size-3.5" aria-hidden /> Tüm ilanları
           </Link>
-          {/* Kullanıcı kaydı yalnız Sistem Yöneticisine açık (karar #19) */}
-          {isAdmin && (
+          {canOpenUser && (
             <Link
               to={`/yonetim/kullanicilar/${owner.id}`}
               className="inline-flex items-center gap-1 font-medium text-primary hover:underline"

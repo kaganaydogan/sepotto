@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
+  can,
   ADMIN_ORDERS_PAGE_SIZE,
   ADMIN_ORDER_STAGES,
   defaultOrderSort,
@@ -91,7 +92,7 @@ const conflict = () => new ApiException(403, 'ORDER_CONFLICT', 'Taraf olduğunuz
 const orderNotFound = () => new ApiException(404, 'ORDER_NOT_FOUND', 'Sipariş bulunamadı.');
 
 /**
- * Karar #92 · Yönetim › Siparişler (yalnız Sistem Yöneticisi; yetki denetleyicide). Müdahaleler alıcı ve satıcı işlemleriyle aynı yoldan
+ * Karar #92 · Yönetim › Siparişler (`order.*`; yetki denetleyicide, karar #104). Müdahaleler alıcı ve satıcı işlemleriyle aynı yoldan
  * (`transition`, paket kilidi) geçer: aynı anda gelen alıcı / satıcı / sistem işlemiyle çakışırsa yalnız biri olur. Her müdahale işlem
  * geçmişine (AuditLog) yazılır. Yönetici taraf olduğu siparişe müdahale edemez, not da yazamaz.
  */
@@ -306,9 +307,12 @@ export class AdminOrdersService {
           lateDays: lateDays(status, p.shipBy, today),
           autoCancelDay: unshipped ? isoDay(autoCancelDay(dbDay(p.shipBy))) : null,
           can: {
-            cancel: !isParty && unshipped,
-            deliver: !isParty && status === 'SHIPPED',
-            decide: !isParty && isDisputeOpen({ status, disputedAt: p.disputedAt, disputeResolvedAt: p.disputeResolvedAt }),
+            cancel: !isParty && unshipped && can(viewer, 'order.cancel'),
+            deliver: !isParty && status === 'SHIPPED' && can(viewer, 'order.deliver'),
+            decide:
+              !isParty &&
+              isDisputeOpen({ status, disputedAt: p.disputedAt, disputeResolvedAt: p.disputeResolvedAt }) &&
+              can(viewer, 'order.dispute'),
           },
         };
       }),

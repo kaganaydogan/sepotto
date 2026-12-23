@@ -18,11 +18,11 @@ import {
   UsersIcon,
   type LucideIcon,
 } from 'lucide-react'
-import { STAFF_ROLES, homePathFor, isStaff, type Role, type SessionUser } from '@sepotto/shared'
+import { can, homePathFor, isStaff, type Permission, type SessionUser } from '@sepotto/shared'
 import { useMe } from '@/features/auth/use-me'
 import type { LoginRedirectState } from '@/features/auth/redirect'
 import { NotificationBell } from '@/features/notifications/notification-bell'
-import { useStaffInbox } from '@/features/admin/inbox'
+import { useStaffInbox, waitingCount } from '@/features/admin/inbox'
 import { CrumbSlotContext } from '@/features/admin/chrome'
 import { usePanelMenu, usePanelTheme, type ThemePref } from '@/features/admin/panel-prefs'
 import { BrandLogo } from '@/components/brand-logo'
@@ -43,8 +43,8 @@ interface NavItem {
   to: string
   label: string
   icon: LucideIcon
-  /** Bu bağlantıyı görebilen roller. Sunucu her isteği ayrıca doğrular; bu yalnız menüdür. */
-  roles: readonly Role[]
+  /** Bağlantıyı görmek için gereken yetki (yoksa bütün ekip görür). Sunucu her isteği ayrıca doğrular; bu yalnız menüdür. */
+  permission?: Permission
   /** Bulunulan sayfa bu bağlantıya mı ait? */
   isActive: (path: string) => boolean
   /** Yanında gösterilen bekleyen iş: onay bekleyen ilan, açık hesap talebi (karar #78) */
@@ -52,40 +52,37 @@ interface NavItem {
 }
 
 /**
- * Yönetim yan menüsü — role göre (Sol menü), işin sıklığına göre gruplu (karar #78).
+ * Yönetim yan menüsü — yetkiye göre (karar #104), işin sıklığına göre gruplu (karar #78).
  * Yeni ekranlar buraya eklenir.
  */
 const SECTIONS: { label?: string; items: NavItem[] }[] = [
   {
-    items: [{ to: '/yonetim', label: 'Genel bakış', icon: LayoutDashboardIcon, roles: STAFF_ROLES, isActive: (p) => p === '/yonetim' }],
+    items: [{ to: '/yonetim', label: 'Genel bakış', icon: LayoutDashboardIcon, isActive: (p) => p === '/yonetim' }],
   },
   {
     label: 'İçerik',
     items: [
       {
-        // Moderatör ve yönetici
         to: '/yonetim/ilanlar',
         label: 'İlanlar',
         icon: ClipboardCheckIcon,
-        roles: STAFF_ROLES,
+        permission: 'listing.view',
         count: 'pendingListings',
         isActive: (p) => p.startsWith('/yonetim/ilanlar'),
       },
       {
-        // Moderatör ve yönetici (karar #89)
         to: '/yonetim/sikayetler',
         label: 'Şikâyetler',
         icon: FlagIcon,
-        roles: STAFF_ROLES,
+        permission: 'report.view',
         count: 'openReports',
         isActive: (p) => p.startsWith('/yonetim/sikayetler'),
       },
       {
-        // Yalnız Sistem Yöneticisi (karar #30)
         to: '/yonetim/kategoriler',
         label: 'Kategoriler',
         icon: FolderTreeIcon,
-        roles: ['ADMIN'],
+        permission: 'category.view',
         isActive: (p) => p.startsWith('/yonetim/kategoriler'),
       },
     ],
@@ -94,11 +91,11 @@ const SECTIONS: { label?: string; items: NavItem[] }[] = [
     label: 'Alışveriş',
     items: [
       {
-        // Karar #92 · yalnız Sistem Yöneticisi; sayaç: kargo süresi geçen, itirazdaki ve satıcısı askıdaki paketler
+        // Karar #92 · sayaç: kargo süresi geçen, itirazdaki ve satıcısı askıdaki paketler
         to: '/yonetim/siparisler',
         label: 'Siparişler',
         icon: PackageIcon,
-        roles: ['ADMIN'],
+        permission: 'order.view',
         count: 'orderAttention',
         isActive: (p) => p.startsWith('/yonetim/siparisler'),
       },
@@ -111,7 +108,7 @@ const SECTIONS: { label?: string; items: NavItem[] }[] = [
         to: '/yonetim/kullanicilar',
         label: 'Kullanıcılar',
         icon: UsersIcon,
-        roles: ['ADMIN'],
+        permission: 'user.view',
         // Doğrulama bekleyen kayıt yöneticinin işi değil (karar #62): yalnız açık hesap talebi sayılır
         count: 'openRequests',
         isActive: (p) => p.startsWith('/yonetim/kullanicilar'),
@@ -125,18 +122,18 @@ const SECTIONS: { label?: string; items: NavItem[] }[] = [
         to: '/yonetim/raporlar',
         label: 'Raporlar',
         icon: ChartColumnIcon,
-        roles: ['ADMIN'],
+        permission: 'statistics.view',
         isActive: (p) => p.startsWith('/yonetim/raporlar'),
       },
-      // Karar #94 · yalnız Sistem Yöneticisi; işlem geçmişi bütün alanların kaydı (hesaplardan buraya taşındı)
+      // Karar #94 · işlem geçmişi bütün alanların kaydı (hesaplardan buraya taşındı)
       {
         to: '/yonetim/islem-gecmisi',
         label: 'İşlem geçmişi',
         icon: HistoryIcon,
-        roles: ['ADMIN'],
+        permission: 'audit.view',
         isActive: (p) => p.startsWith('/yonetim/islem-gecmisi'),
       },
-      { to: '/yonetim/ayarlar', label: 'Ayarlar', icon: SettingsIcon, roles: ['ADMIN'], isActive: (p) => p.startsWith('/yonetim/ayarlar') },
+      { to: '/yonetim/ayarlar', label: 'Ayarlar', icon: SettingsIcon, permission: 'setting.update', isActive: (p) => p.startsWith('/yonetim/ayarlar') },
     ],
   },
 ]
@@ -150,7 +147,7 @@ const COUNT_LABELS = {
 
 /**
  * Yönetim alanının iskeleti (karar #75, #78): solda daraltılabilir yan menü, üstte konum yolu + bildirim zili.
- * Yalnız yetkililer (moderatör, yönetici) girer; üyeye "erişim yok" ekranı gösterilir.
+ * Yalnız ekip girer; üyeye "erişim yok" ekranı gösterilir.
  * Asıl yetki kontrolü backend'de; bu yalnız arayüzdür.
  */
 export function AdminLayout() {
@@ -243,7 +240,7 @@ function AdminShell({ me }: { me: SessionUser }) {
         </Sheet>
 
         <ReauthHost />
-        <CommandPalette role={me.role} open={paletteOpen} onOpenChange={setPaletteOpen} />
+        <CommandPalette me={me} open={paletteOpen} onOpenChange={setPaletteOpen} />
         <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
         <div className="flex min-w-0 flex-1 flex-col">
           <header className="admin-bar sticky top-0 z-20 backdrop-blur">
@@ -342,13 +339,13 @@ function Sidebar({
   const { pathname } = useLocation()
   const inbox = useStaffInbox().data
   const counts = {
-    pendingListings: inbox?.listings.pending ?? 0,
-    openReports: inbox?.reports.open ?? 0,
+    pendingListings: inbox?.listings?.pending ?? 0,
+    openReports: inbox?.reports?.open ?? 0,
     openRequests: inbox?.requests?.open ?? 0,
     orderAttention: inbox?.orders?.attention ?? 0,
   }
 
-  const sections = SECTIONS.map((s) => ({ ...s, items: s.items.filter((i) => i.roles.includes(me.role)) })).filter(
+  const sections = SECTIONS.map((s) => ({ ...s, items: s.items.filter((i) => !i.permission || can(me, i.permission)) })).filter(
     (s) => s.items.length > 0,
   )
 
@@ -524,7 +521,7 @@ function useAdminKeys(openPalette: (o: boolean) => void, openShortcuts: (o: bool
  */
 function useTabCount() {
   const inbox = useStaffInbox().data
-  const n = inbox ? inbox.listings.pending + inbox.reports.open + (inbox.requests?.open ?? 0) + (inbox.orders?.attention ?? 0) : 0
+  const n = waitingCount(inbox)
   useEffect(() => {
     const strip = (t: string) => t.replace(/^\(\d+\) /, '')
     const apply = () => {

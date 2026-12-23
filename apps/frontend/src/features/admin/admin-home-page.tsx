@@ -12,7 +12,8 @@ import { UserAvatar } from '@/components/user-avatar'
 import { cn } from '@/lib/utils'
 import { useAdminOrdersSummary } from '@/features/admin-orders/queries'
 import { tl } from '@/features/admin-orders/parts'
-import { INBOX_KEY, useStaffInbox } from './inbox'
+import { INBOX_KEY, useStaffInbox, waitingCount } from './inbox'
+import { useCan } from './can'
 import { Breadcrumb, Freshness, LoadError, PageHeader, Panel, PanelLink } from './page-parts'
 import { KpiStrip, type KpiItem } from './ui'
 import { LISTING_ROWS } from './status-rows'
@@ -35,16 +36,16 @@ function greeting(now: Date): string {
 /**
  * Yönetim › Genel bakış (karar #78, #93): karşılama, ilgi bekleyenlerin özeti (her sayı süzülmüş listeye götürür), solda yapılacak iş
  * (onay kuyruğu, hesap talepleri, doğrulama bekleyenler) ve son işlemler, sağda platformun durumu ve son 14 gün (karar #94).
- * Moderatör: onay kuyruğu, şikâyetler, ilanlar ve içerik işlemleri.
+ * Kişi yalnız görebildiği alanların kutularını görür (karar #104).
  */
 export function AdminHomePage() {
   const { data: me } = useMe()
   const [now] = useState(() => new Date())
   const inbox = useStaffInbox().data
-  const isAdmin = me?.role === 'ADMIN'
-  const orders = useAdminOrdersSummary(isAdmin)
-  const queue = usePendingQueue()
-  const users = useAdminSummary(isAdmin)
+  const may = useCan()
+  const orders = useAdminOrdersSummary(may('order.view'))
+  const queue = usePendingQueue(may('listing.view'))
+  const users = useAdminSummary(may('user.view'))
   const queryClient = useQueryClient()
   const refreshing = useIsFetching({ predicate: (q) => HOME_KEYS.some((k) => q.queryKey[0] === k) }) > 0
   const updatedAt = Math.max(
@@ -55,28 +56,32 @@ export function AdminHomePage() {
       .map((q) => q.state.dataUpdatedAt),
   )
   if (!me) return null
-  const waiting = inbox ? inbox.listings.pending + inbox.reports.open + (inbox.requests?.open ?? 0) + (inbox.orders?.attention ?? 0) : null
-  const oldest = inbox?.listings.oldestPendingAt
+  const waiting = inbox ? waitingCount(inbox) : null
+  const oldest = inbox?.listings?.oldestPendingAt
   const oldestDays = oldest ? Math.floor((now.getTime() - new Date(oldest).getTime()) / 86_400_000) : 0
 
-  const kpis: KpiItem[] = [
-    {
+  // Karar #104 · her sayı yalnız o alanı görebilene
+  const kpis: KpiItem[] = []
+  if (may('listing.view')) {
+    kpis.push({
       key: 'ilan',
       label: 'Onay bekleyen ilan',
-      value: inbox?.listings.pending ?? 0,
+      value: inbox?.listings?.pending ?? 0,
       tone: 'warning',
       note: oldest ? (oldestDays > 0 ? `En eskisi ${oldestDays} gündür bekliyor` : 'En eskisi bugün geldi') : undefined,
       to: '/yonetim/ilanlar',
-    },
-    {
+    })
+  }
+  if (may('report.view')) {
+    kpis.push({
       key: 'sikayet',
       label: 'Açık şikâyet',
-      value: inbox?.reports.open ?? 0,
+      value: inbox?.reports?.open ?? 0,
       tone: 'danger',
       to: '/yonetim/sikayetler',
-    },
-  ]
-  if (isAdmin) {
+    })
+  }
+  if (may('order.view')) {
     kpis.push(
       {
         key: 'gecikme',
@@ -94,15 +99,18 @@ export function AdminHomePage() {
         note: orders.data && orders.data.today.orders > 0 ? `${tl(orders.data.today.total)} ödendi` : undefined,
         to: '/yonetim/siparisler',
       },
-      {
-        key: 'uye',
-        label: 'Yeni üye',
-        value: users.data?.newThisWeek ?? 0,
-        note: users.data ? `Son 7 gün · ${users.data.counts.PENDING} doğrulama bekliyor` : undefined,
-        to: '/yonetim/kullanicilar?durum=tumu',
-      },
     )
-  } else {
+  }
+  if (may('user.view')) {
+    kpis.push({
+      key: 'uye',
+      label: 'Yeni üye',
+      value: users.data?.newThisWeek ?? 0,
+      note: users.data ? `Son 7 gün · ${users.data.counts.PENDING} doğrulama bekliyor` : undefined,
+      to: '/yonetim/kullanicilar?durum=tumu',
+    })
+  }
+  if (may('listing.view') && kpis.length < 5) {
     kpis.push({
       key: 'yayinda',
       label: 'Yayındaki ilan',
@@ -130,20 +138,20 @@ export function AdminHomePage() {
         />
       </PageHeader>
 
-      <KpiStrip items={kpis} />
+      {kpis.length > 0 && <KpiStrip items={kpis} />}
 
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="min-w-0 space-y-4">
-          <ListingQueuePanel />
-          {isAdmin && (inbox?.requests?.open ?? 0) > 0 && <OpenRequestsPanel />}
-          {isAdmin && <PendingRegistrationsPanel />}
-          <ActivityPanel />
+          {may('listing.view') && <ListingQueuePanel />}
+          {may('user.view') && (inbox?.requests?.open ?? 0) > 0 && <OpenRequestsPanel />}
+          {may('user.view') && <PendingRegistrationsPanel />}
+          <ActivityPanel showAll={may('audit.view')} />
         </div>
         <div className="grid min-w-0 grid-cols-1 items-start gap-4 md:grid-cols-2 xl:grid-cols-1">
-          {isAdmin && <OrdersPanel />}
-          <ListingsPanel />
-          {isAdmin && <AccountsPanel />}
-          {isAdmin && <RecentPanel />}
+          {may('order.view') && <OrdersPanel />}
+          {may('listing.view') && <ListingsPanel />}
+          {may('user.view') && <AccountsPanel />}
+          {may('statistics.view') && <RecentPanel />}
         </div>
       </div>
     </div>
@@ -344,14 +352,14 @@ function OrdersPanel() {
 }
 
 /**
- * Karar #93 · Son işlemler: bütün yönetim işlemleri (hesap, ilan, şikâyet, sipariş, kategori) tek akışta. Moderatör içerik işlemlerini
- * görür. Satır, varsa işlemin yönetimdeki yerine götürür.
+ * Karar #93 · Son işlemler: bütün yönetim işlemleri (hesap, ilan, şikâyet, sipariş, kategori) tek akışta; kişi
+ * yalnız görebildiği alanların işlemlerini görür. Satır, varsa işlemin yönetimdeki yerine götürür.
  */
-function ActivityPanel() {
+function ActivityPanel({ showAll }: { showAll: boolean }) {
   const feed = useActivity()
   const items = feed.data ?? []
   return (
-    <Panel title="Son işlemler" action={<PanelLink to="/yonetim/islem-gecmisi">İşlem geçmişi</PanelLink>}>
+    <Panel title="Son işlemler" action={showAll && <PanelLink to="/yonetim/islem-gecmisi">İşlem geçmişi</PanelLink>}>
       {feed.isError ? (
         <LoadError message={feed.error.message} onRetry={() => void feed.refetch()} />
       ) : !feed.data ? (

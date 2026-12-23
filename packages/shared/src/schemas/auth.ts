@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { Permission } from '../permissions.js';
 import type { Role } from '../roles.js';
 
 /**
@@ -183,4 +184,8 @@ export interface SessionUser {
   firstName: string;
   lastName: string;
   role: Role;
+  /** Karar #104 · ekip üyesinin rolü (Moderatör, Sipariş Sorumlusu …); üyede ve Sistem Yöneticisinde null */
+  staffRole: { id: string; name: string } | null;
+  /** Etkin yönetim yetkileri: üyede boş, Sistem Yöneticisinde hepsi */
+  permissions: Permission[];
 }

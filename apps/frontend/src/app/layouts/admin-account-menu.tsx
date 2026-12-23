@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 import { ChevronUpIcon, HomeIcon, ListIcon, LogOutIcon, MonitorIcon, MoonIcon, PackageIcon, StoreIcon, SunIcon, UserIcon } from 'lucide-react'
-import { ROLE_LABELS, type SessionUser } from '@sepotto/shared'
+import { roleName, type SessionUser } from '@sepotto/shared'
 import { useLogout } from '@/features/auth/use-logout'
 import { THEME_LABELS, type ThemePref } from '@/features/admin/panel-prefs'
 import { UserAvatar } from '@/components/user-avatar'
@@ -48,7 +48,7 @@ export function AdminAccountMenu({
             <UserAvatar firstName={me.firstName} lastName={me.lastName} size="sm" />
             <span data-label className="min-w-0 flex-1 leading-tight">
               <span className="block truncate text-[0.8125rem] font-semibold">{fullName}</span>
-              <span className="block truncate text-xs text-muted-foreground">{ROLE_LABELS[me.role]}</span>
+              <span className="block truncate text-xs text-muted-foreground">{roleName(me)}</span>
             </span>
             <ChevronUpIcon data-label className="size-4 shrink-0 text-muted-foreground" aria-hidden />
           </button>

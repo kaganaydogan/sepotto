@@ -465,9 +465,9 @@ describe('Karar #89 · Şikâyetler (e2e)', () => {
     const aboutModerator = await detail('yonetici', 'mesaj', conv, userId.moderator);
     await decide('moderator', 'mesaj', conv, aboutModerator, 'CLOSE').expect(404);
     const bell = (await as('moderator').get('/api/v1/admin/inbox').expect(200)).body as StaffInbox;
-    expect(bell.reports.open).toBe((await cases('moderator')).counts.OPEN);
+    expect(bell.reports!.open).toBe((await cases('moderator')).counts.OPEN);
     const adminBell = (await as('yonetici').get('/api/v1/admin/inbox').expect(200)).body as StaffInbox;
-    expect(adminBell.reports.open).toBe(bell.reports.open + 1);
+    expect(adminBell.reports!.open).toBe(bell.reports!.open + 1);
     // Yönetici yalnız alıcı hakkındaki vakayı kapatır; moderatör hakkındaki açık kalır
     const aboutBuyer = await detail('yonetici', 'mesaj', conv, userId.alici2);
     await decide('yonetici', 'mesaj', conv, aboutBuyer, 'CLOSE').expect(200);
@@ -529,8 +529,8 @@ describe('Karar #89 · Şikâyetler (e2e)', () => {
     await reportListing('alici2', l.number).expect(200);
     const after: StaffInbox = (await as('moderator').get('/api/v1/admin/inbox').expect(200)).body;
     // İki şikâyet tek vaka
-    expect(after.reports.open).toBe(before.reports.open + 1);
-    expect(after.reports.new).toBeGreaterThanOrEqual(1);
+    expect(after.reports!.open).toBe(before.reports!.open + 1);
+    expect(after.reports!.new).toBeGreaterThanOrEqual(1);
 
     // 24 saatte en çok REPORT_DAILY_LIMIT: kişinin bugünkü şikâyetleri tamamlanır (kapalı kayıtlarla, tekillik çakışmasın)
     const today = await prisma.report.count({ where: { reporterId: userId.alici3, createdAt: { gte: new Date(Date.now() - 86_400_000) } } });

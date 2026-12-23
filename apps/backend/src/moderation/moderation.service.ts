@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
+  can,
   ADMIN_LISTINGS_PAGE_SIZE,
   LISTING_AUDIT_ACTIONS,
   LISTING_STATUS_LABELS,
@@ -142,7 +143,7 @@ interface ListingAuditMetadata {
 }
 
 /**
- * Yönetim › İlanlar ve İlan İnceleme (karar #41–#44). Moderatör ve Sistem Yöneticisi kullanır.
+ * Yönetim › İlanlar ve İlan İnceleme (karar #41–#44). Yetki uçta (`listing.*`, karar #104).
  *
  * Güvenlik kuralları:
  * - Taslak ve silinmiş ilan yönetimde yoktur: liste, detay ve karar uçları 404 döner.
@@ -311,7 +312,12 @@ export class ModerationService {
       ),
       allowedActions: isOwnListing
         ? []
-        : MODERATION_ACTIONS.filter((a) => canTransition(a, row.status) && (a !== 'APPROVE' || (categoryActive && isSellable(row)))),
+        : MODERATION_ACTIONS.filter(
+            (a) =>
+              can(viewer, a === 'REMOVE' ? 'listing.remove' : 'listing.review') &&
+              canTransition(a, row.status) &&
+              (a !== 'APPROVE' || (categoryActive && isSellable(row))),
+          ),
       isOwnListing,
     };
   }

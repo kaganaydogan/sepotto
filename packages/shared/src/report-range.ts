@@ -23,6 +23,10 @@ export function isIsoDay(value: string): boolean {
   return !Number.isNaN(time) && toDay(time) === value;
 }
 
+const LONG_DAY = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+/** "2026-12-31" → "31 Aralık 2026" */
+export const longDay = (day: string): string => LONG_DAY.format(new Date(toTime(day)));
+
 export const addDays = (day: string, count: number): string => toDay(toTime(day) + count * DAY_MS);
 
 /** Aralıktaki gün sayısı (iki uç dahil) */

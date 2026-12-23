@@ -46,6 +46,28 @@ export const accountMail = {
     ].join('\n'),
   }),
 
+  /** Karar #104 · kişiye özel yönetim yetkisi verildi / kaldırıldı; gerekçe yazılmaz (iç not) */
+  permissionsChanged: (to: string, firstName: string, granted: string[], revoked: string[], at: Date): Mail => ({
+    to,
+    subject: 'Yönetim yetkileriniz değişti',
+    text: [
+      `Merhaba ${firstName},`,
+      '',
+      `Sepotto yönetimindeki yetkileriniz ${longDateTime(at)} tarihinde değişti.`,
+      ...(granted.length ? ['', 'Verilen:', ...granted.map((g) => `- ${g}`)] : []),
+      ...(revoked.length ? ['', 'Kaldırılan:', ...revoked.map((r) => `- ${r}`)] : []),
+      '',
+      'Bu değişiklikten haberiniz yoksa bize hemen yazın: destek.sepotto@gmail.com',
+      ...SIGN,
+    ].join('\n'),
+  }),
+
+  permissionRequestRejected: (to: string, firstName: string, permissions: string[], reason: string): Mail => ({
+    to,
+    subject: 'Yetki isteğiniz reddedildi',
+    text: [`Merhaba ${firstName},`, '', 'İstediğiniz yetkiler verilmedi:', ...permissions.map((p) => `- ${p}`), '', `Gerekçe: ${reason}`, ...SIGN].join('\n'),
+  }),
+
   passwordChanged: (to: string, firstName: string, at: Date, device: string): Mail => ({
     to,
     subject: 'Şifreniz değiştirildi',

@@ -37,6 +37,9 @@ model User {
   phone             String?
   showPhone         Boolean    @default(false) // satıcı özetinde telefon görünsün mü
   role              Role       @default(MEMBER)
+  // Karar #104 · ekip üyesinin rolü. MODERATOR iken HER ZAMAN dolu, ötekilerde her zaman boş: veritabanı tetikleyicisi doldurur / boşaltır
+  // (rol verilmemişse yerleşik Moderatör rolü), CHECK korur.
+  staffRoleId       String?    @db.Uuid
   status            UserStatus @default(PENDING)
   statusReason      String? // ret / askı gerekçesi
   emailVerifiedAt   DateTime? // e-postanın bu kişiye ait olduğu kanıtlandı (doğrulama bağlantısı ya da şifre yenileme)
@@ -83,8 +86,12 @@ model User {
   knownDevices         KnownDevice[]
   emailChanges         EmailChangeToken[]
   notificationSettings NotificationSetting[]
+  staffRole            StaffRole?               @relation(fields: [staffRoleId], references: [id], onDelete: Restrict)
+  extraPermissions     UserPermission[]
+  permissionRequests   PermissionRequest[]
 
   @@index([status])
+  @@index([staffRoleId])
   @@index([createdAt]) // Raporlar (karar #94)
 }
 
@@ -104,6 +111,7 @@ enum AccountEventType {
   DELETION_REQUESTED
   DATA_EXPORTED
   ROLE_CHANGED // Karar #94
+  PERMISSIONS_CHANGED // Karar #104
 }
 
 model AccountEvent {
@@ -216,6 +224,65 @@ model EmailVerificationToken {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+}
+
+// ───────────── Karar #104 · roller ve kişiye özel yetkiler ─────────────
+
+/// Yönetimin açtığı rol: yetki listesi. Anahtarlar packages/shared/src/permissions.ts; bilinmeyen anahtar yok sayılır.
+model StaffRole {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  name        String
+  nameKey     String   @unique // katlanmış ad (foldForSearch): "Destek" ile "DESTEK" iki rol olamaz
+  description String   @default("")
+  builtIn     Boolean  @default(false) // yerleşik Moderatör rolü: düzenlenir, silinemez (tek satır, kısmi benzersiz indeks)
+  permissions String[]
+  version     Int      @default(1) // her değişiklikte artar; eski sürümle kayıt 409
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  users User[]
+}
+
+/// Kişiye özel ek yetki. Geçerli = endedAt boş ve expiresAt boş ya da gelecekte. Satır silinmez: sona erenler ekranda görünür.
+model UserPermission {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  userId      String    @db.Uuid
+  permission  String
+  reason      String
+  grantedById String    @db.Uuid
+  grantedAt   DateTime  @default(now())
+  expiresAt   DateTime? // son geçerli günün bittiği an (Türkiye); boşsa süresiz
+  endedAt     DateTime? // kaldırıldığı ya da (süresi dolmuşken yeniden verilince) dolduğu an
+  endedById   String?   @db.Uuid // kaldıran; süresi kendiliğinden dolduysa boş
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Kişide aynı yetkiden tek açık satır: kısmi benzersiz indeks (migration'da)
+  @@index([userId])
+}
+
+enum PermissionRequestStatus {
+  OPEN
+  APPROVED
+  REJECTED
+}
+
+/// Ekip üyesinin yetki isteği; kişi başına tek açık istek (kısmi benzersiz indeks, migration'da)
+model PermissionRequest {
+  id             String                  @id @default(uuid(7)) @db.Uuid
+  userId         String                  @db.Uuid
+  permissions    String[]
+  reason         String
+  status         PermissionRequestStatus @default(OPEN)
+  decidedById    String?                 @db.Uuid
+  decidedAt      DateTime?
+  decisionReason String?
+  createdAt      DateTime                @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([status, createdAt])
 }
 
 enum AccountRequestType {
@@ -916,20 +983,20 @@ enum NotificationType {
 /// bildirim durur, açılınca "artık yok" denir). Şikâyet sonucunda hedef yok. Özel içerik (mesaj metni, gerekçe) yazılmaz.
 /// Aynı konuşmanın okunmamış mesajı ve aynı ilanın okunmamış fiyat düşüşü tek satırda birikir (migration'daki kısmi tekil indeks).
 model Notification {
-  id           String           @id @default(uuid(7)) @db.Uuid
-  userId       String           @db.Uuid
-  type         NotificationType
-  subject      String // ilan ya da ürün adı (o anki hâli)
-  targetId     String?          @db.Uuid
-  count        Int              @default(1)
-  readAt       DateTime?
-  createdAt    DateTime         @default(now()) // son olayın anı: birikince ileri alınır
+  id            String           @id @default(uuid(7)) @db.Uuid
+  userId        String           @db.Uuid
+  type          NotificationType
+  subject       String // ilan ya da ürün adı (o anki hâli)
+  targetId      String?          @db.Uuid
+  count         Int              @default(1)
+  readAt        DateTime?
+  createdAt     DateTime         @default(now()) // son olayın anı: birikince ileri alınır
   // Karar #91 · Sitede gösterilmeyen (üye o konuyu sitede kapattı, yalnız e-posta istiyor) satır: listede ve sayılarda yok
-  silent       Boolean          @default(false)
+  silent        Boolean          @default(false)
   // E-postası gidecek mi, gittiği an ve kaç kez denendiği (karar #96). Biriken satır yeniden e-posta göndermez.
-  emailPending Boolean          @default(false)
-  emailedAt    DateTime?
-  emailAttempts Int             @default(0) @db.SmallInt
+  emailPending  Boolean          @default(false)
+  emailedAt     DateTime?
+  emailAttempts Int              @default(0) @db.SmallInt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

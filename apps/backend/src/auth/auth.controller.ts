@@ -68,8 +68,8 @@ export class AuthController {
   /** Oturumdaki kullanıcı. Oturum yoksa SessionGuard 401 döner. */
   @Get('me')
   me(@CurrentUser() user: AuthUser): SessionUser {
-    const { sessionId: _, ...publicUser } = user;
-    return publicUser;
+    const { id, email, firstName, lastName, role, staffRole, permissions } = user;
+    return { id, email, firstName, lastName, role, staffRole, permissions: [...permissions] };
   }
 
   /** Kayıt Ol → 201 { status: 'PENDING' } */

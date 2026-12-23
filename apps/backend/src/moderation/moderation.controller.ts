@@ -14,31 +14,33 @@ import {
   type ApproveListingInput,
   type RejectListingInput,
 } from '@sepotto/shared';
-import { CurrentUser, Roles, type AuthUser } from '../auth/decorators.js';
+import { CurrentUser, Can, type AuthUser } from '../auth/decorators.js';
 import { ModerationService } from './moderation.service.js';
 
 /**
- * Yönetim › İlanlar. Moderatör ve Sistem Yöneticisine açık (karar #5, #41); üye 403 alır.
+ * Yönetim › İlanlar. Her uç kendi yetkisiyle açılır (`listing.*`, karar #104); üye 403 alır.
  * İlanı silen veya durum geçmişini değiştiren bir uç bilerek YOK.
  */
-@Roles('MODERATOR', 'ADMIN')
 @Controller('admin/listings')
 export class ModerationController {
   constructor(private readonly moderation: ModerationService) {}
 
   /** GET /admin/listings?q=&status=PENDING_REVIEW&page=1 */
+  @Can('listing.view')
   @Get()
   list(@Query({ schema: adminListingListQuerySchema }) query: AdminListingListQuery): Promise<AdminListingListResponse> {
     return this.moderation.list(query);
   }
 
   /** GET /admin/listings/summary — sayaçlar (":id"den önce tanımlı olmalı) */
+  @Can('listing.view')
   @Get('summary')
   summary(): Promise<AdminListingSummary> {
     return this.moderation.summary();
   }
 
   /** GET /admin/listings/next?exclude=<id> — karardan sonra sıradaki ilan (":id"den önce tanımlı olmalı) */
+  @Can('listing.view')
   @Get('next')
   next(
     @CurrentUser() viewer: AuthUser,
@@ -47,6 +49,7 @@ export class ModerationController {
     return this.moderation.nextPending(viewer, query.exclude);
   }
 
+  @Can('listing.view')
   @Get(':id')
   detail(
     @CurrentUser() viewer: AuthUser,
@@ -56,6 +59,7 @@ export class ModerationController {
   }
 
   /** Onay bekleyen ilanı yayına al. */
+  @Can('listing.review')
   @Post(':id/approve')
   @HttpCode(200)
   approve(
@@ -67,6 +71,7 @@ export class ModerationController {
   }
 
   /** Onay bekleyen ilanı gerekçeyle reddet → sahibi düzeltip yeniden gönderebilir. */
+  @Can('listing.review')
   @Post(':id/reject')
   @HttpCode(200)
   reject(
@@ -78,6 +83,7 @@ export class ModerationController {
   }
 
   /** İlanı gerekçeyle yayından kaldır (kesin: sahibi yeniden gönderemez). */
+  @Can('listing.remove')
   @Post(':id/remove')
   @HttpCode(200)
   remove(

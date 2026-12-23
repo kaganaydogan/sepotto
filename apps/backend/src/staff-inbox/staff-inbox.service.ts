@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import type { StaffInbox } from '@sepotto/shared';
+import { can, type StaffInbox } from '@sepotto/shared';
+import type { Prisma } from '../generated/prisma/client.js';
 import type { AuthUser } from '../auth/decorators.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
@@ -20,69 +21,93 @@ export class StaffInboxService {
     const me = await this.prisma.user.findUnique({ where: { id: viewer.id }, select: { staffInboxSeenAt: true } });
     const seenAt = me?.staffInboxSeenAt ?? null;
     const after = seenAt ? { gt: seenAt } : undefined;
-    const isAdmin = viewer.role === 'ADMIN';
+    // Karar #104 · kişi yalnız görebildiği alanın sayısını alır; "yeni" (zil rozeti) yalnız o işi yapabiliyorsa artar
+    const sees = {
+      listings: can(viewer, 'listing.view'),
+      reports: can(viewer, 'report.view'),
+      requests: can(viewer, 'user.deletion'),
+      orders: can(viewer, 'order.view'),
+      permissionRequests: viewer.role === 'ADMIN',
+    };
+    const acts = {
+      listings: can(viewer, 'listing.review'),
+      reports: can(viewer, 'report.decide'),
+      orders: can(viewer, 'order.cancel') || can(viewer, 'order.deliver') || can(viewer, 'order.dispute'),
+    };
 
-    // Sayılar TEK veritabanı anından (REPEATABLE READ, toplu işlem: tek bağlantı, bekleme yok): arada ilan gelse ya da karara
-    // bağlansa da "yeni" hiçbir zaman "bekleyen"i geçmez. Yetkilinin KENDİ ilanı ona yeni iş değildir (karar veremez, 403 OWN_LISTING);
-    // bekleyen sayısı İlanlar ekranındaki "Onay bekleyen" sekmesiyle aynı kalsın diye onu da içerir.
+    // Sayılar TEK veritabanı anından (REPEATABLE READ): arada ilan gelse ya da karara bağlansa da "yeni" hiçbir zaman "bekleyen"i
+    // geçmez. Yetkilinin KENDİ ilanı ona yeni iş değildir (karar veremez, 403 OWN_LISTING); bekleyen sayısı İlanlar ekranındaki
+    // "Onay bekleyen" sekmesiyle aynı kalsın diye onu da içerir.
     const pendingWhere = { status: 'PENDING_REVIEW' } as const;
-    const listingQueries = [
-      this.prisma.listing.count({ where: pendingWhere }),
-      this.prisma.listing.count({ where: { ...pendingWhere, ownerId: { not: viewer.id }, ...(after && { updatedAt: after }) } }),
-    ] as const;
-    const oldestQuery = this.prisma.listing.findFirst({
-      where: pendingWhere,
-      orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }],
-      select: { updatedAt: true },
-    });
-    // Şikâyet vakaları (karar #89): hedef başına bir; "yeni" = zil açıldıktan sonra şikâyet gelen ve yetkilinin kendisi hakkında olmayan
-    const reportsQuery = this.prisma.$queryRaw<{ open: number; new: number }[]>`
+    const counts = await this.prisma.$transaction(
+      async (tx): Promise<Omit<StaffInbox, 'asOf' | 'seenAt'>> => ({
+        listings: sees.listings
+          ? {
+              pending: await tx.listing.count({ where: pendingWhere }),
+              new: acts.listings
+                ? await tx.listing.count({ where: { ...pendingWhere, ownerId: { not: viewer.id }, ...(after && { updatedAt: after }) } })
+                : 0,
+              oldestPendingAt:
+                (
+                  await tx.listing.findFirst({
+                    where: pendingWhere,
+                    orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }],
+                    select: { updatedAt: true },
+                  })
+                )?.updatedAt.toISOString() ?? null,
+            }
+          : null,
+        reports: sees.reports ? await this.reports(tx, viewer.id, seenAt, acts.reports) : null,
+        requests: sees.requests
+          ? {
+              open: await tx.user.count({ where: { accountRequests: { some: { status: 'OPEN' } } } }),
+              new: await tx.user.count({ where: { accountRequests: { some: { status: 'OPEN', ...(after && { createdAt: after }) } } } }),
+            }
+          : null,
+        orders: sees.orders ? await this.orders(tx, viewer.id, seenAt, acts.orders) : null,
+        permissionRequests: sees.permissionRequests
+          ? {
+              open: await tx.permissionRequest.count({ where: { status: 'OPEN' } }),
+              new: await tx.permissionRequest.count({ where: { status: 'OPEN', ...(after && { createdAt: after }) } }),
+            }
+          : null,
+      }),
+      { isolationLevel: 'RepeatableRead' },
+    );
+    return { asOf: asOf.toISOString(), seenAt: seenAt?.toISOString() ?? null, ...counts };
+  }
+
+  /** Şikâyet vakaları (karar #89): hedef başına bir; "yeni" = zil açıldıktan sonra şikâyet gelen ve yetkilinin kendisi hakkında olmayan */
+  private async reports(tx: Prisma.TransactionClient, viewerId: string, seenAt: Date | null, acts: boolean) {
+    const [row] = await tx.$queryRaw<{ open: number; new: number }[]>`
       SELECT count(DISTINCT ("targetType", COALESCE("reviewId", "conversationId", "listingId"), "reportedUserId"))::int AS "open",
         count(DISTINCT ("targetType", COALESCE("reviewId", "conversationId", "listingId"), "reportedUserId"))
-          FILTER (WHERE "reportedUserId" <> ${viewer.id}::uuid AND (${seenAt}::timestamp IS NULL OR "createdAt" > ${seenAt}::timestamp))::int AS "new"
-      FROM "Report" WHERE "status" = 'OPEN' AND NOT ("targetType" = 'CONVERSATION' AND "reportedUserId" = ${viewer.id}::uuid)`;
-    // Karar #92 · dikkat isteyen paketler (yalnız yönetici). Gecikme Türkiye günüyle: son gün bitince (ertesi gün 00:00 TSİ) başlar.
-    const ordersQuery = this.prisma.$queryRaw<{ attention: number; new: number }[]>`
+          FILTER (WHERE ${acts} AND "reportedUserId" <> ${viewerId}::uuid AND (${seenAt}::timestamp IS NULL OR "createdAt" > ${seenAt}::timestamp))::int AS "new"
+      FROM "Report" WHERE "status" = 'OPEN' AND NOT ("targetType" = 'CONVERSATION' AND "reportedUserId" = ${viewerId}::uuid)`;
+    return row ?? { open: 0, new: 0 };
+  }
+
+  /** Karar #92 · dikkat isteyen paketler. Gecikme Türkiye günüyle: son gün bitince (ertesi gün 00:00 TSİ) başlar. */
+  private async orders(tx: Prisma.TransactionClient, viewerId: string, seenAt: Date | null, acts: boolean) {
+    const [row] = await tx.$queryRaw<{ attention: number; new: number }[]>`
       WITH t AS (
         SELECT p."disputedAt", p."shipBy",
           (p."status" IN ('PLACED', 'PREPARING') AND p."shipBy" < (now() AT TIME ZONE 'Europe/Istanbul')::date) AS "late",
           (p."status" = 'DELIVERED' AND p."disputedAt" IS NOT NULL AND p."disputeResolvedAt" IS NULL) AS "disputed",
           (p."status" IN ('PLACED', 'PREPARING') AND u."status" IN ('SUSPENDED', 'FROZEN')) AS "inactive",
-          (p."sellerId" = ${viewer.id}::uuid OR o."buyerId" = ${viewer.id}::uuid) AS "mine"
+          (p."sellerId" = ${viewerId}::uuid OR o."buyerId" = ${viewerId}::uuid) AS "mine"
         FROM "OrderPackage" p
         JOIN "User" u ON u."id" = p."sellerId"
         JOIN "Order" o ON o."id" = p."orderId"
         WHERE p."status" IN ('PLACED', 'PREPARING', 'DELIVERED')
       )
       SELECT count(*) FILTER (WHERE "late" OR "disputed" OR "inactive")::int AS "attention",
-        count(*) FILTER (WHERE NOT "mine" AND (${seenAt}::timestamp IS NULL
+        count(*) FILTER (WHERE ${acts} AND NOT "mine" AND (${seenAt}::timestamp IS NULL
           OR ("disputed" AND "disputedAt" > ${seenAt}::timestamp)
           OR ("late" AND (("shipBy" + 1)::timestamp - interval '3 hours') > ${seenAt}::timestamp))
           AND ("late" OR "disputed"))::int AS "new"
       FROM t`;
-    const tx = { isolationLevel: 'RepeatableRead' } as const;
-    const [pending, newListings, oldest, reports, open, newRequests, orders] = isAdmin
-      ? await this.prisma.$transaction(
-          [
-            ...listingQueries,
-            oldestQuery,
-            reportsQuery,
-            this.prisma.user.count({ where: { accountRequests: { some: { status: 'OPEN' } } } }),
-            this.prisma.user.count({ where: { accountRequests: { some: { status: 'OPEN', ...(after && { createdAt: after }) } } } }),
-            ordersQuery,
-          ],
-          tx,
-        )
-      : [...(await this.prisma.$transaction([...listingQueries, oldestQuery, reportsQuery], tx)), 0, 0, null];
-
-    return {
-      asOf: asOf.toISOString(),
-      seenAt: seenAt?.toISOString() ?? null,
-      listings: { pending, new: newListings, oldestPendingAt: oldest?.updatedAt.toISOString() ?? null },
-      reports: reports[0] ?? { open: 0, new: 0 },
-      requests: isAdmin ? { open, new: newRequests } : null,
-      orders: isAdmin ? (orders?.[0] ?? { attention: 0, new: 0 }) : null,
-    };
+    return row ?? { attention: 0, new: 0 };
   }
 
   /**

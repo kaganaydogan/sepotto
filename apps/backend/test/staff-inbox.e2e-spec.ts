@@ -77,25 +77,25 @@ describe('Yetkilinin bildirim zili (e2e, karar #78)', () => {
   it('zil açılınca "yeni" sıfırlanır, "bekleyen" değişmez; yeni ilan gelince yeniden artar', async () => {
     const first = await inbox('moderator');
     expect(first.seenAt).toBeNull(); // hiç açılmadı: bekleyenlerin hepsi yeni
-    expect(first.listings.new).toBe(first.listings.pending);
+    expect(first.listings!.new).toBe(first.listings!.pending);
 
     await seen('moderator', first.asOf);
     const afterSeen = await inbox('moderator');
-    expect(afterSeen.listings.new).toBe(0);
-    expect(afterSeen.listings.pending).toBe(first.listings.pending);
+    expect(afterSeen.listings!.new).toBe(0);
+    expect(afterSeen.listings!.pending).toBe(first.listings!.pending);
     expect(afterSeen.seenAt).toBe(first.asOf);
 
     await pendingListing();
     const arrived = await inbox('moderator');
-    expect(arrived.listings.new).toBe(1);
-    expect(arrived.listings.pending).toBe(first.listings.pending + 1);
+    expect(arrived.listings!.new).toBe(1);
+    expect(arrived.listings!.pending).toBe(first.listings!.pending + 1);
   });
 
   it('arada gelen iş görülmüş sayılmaz: "gördüm" yalnız gösterilen sayımın anına kadar geçerli, zaman geri gitmez', async () => {
     const shown = await inbox('moderator');
     await pendingListing(); // zil açıkken (sayımdan SONRA) gelen ilan
     await seen('moderator', shown.asOf);
-    expect((await inbox('moderator')).listings.new).toBe(1);
+    expect((await inbox('moderator')).listings!.new).toBe(1);
 
     // Eski sekmeden gelen geç istek, ileri gitmiş zamanı geri almaz
     const now = await inbox('moderator');
@@ -111,7 +111,7 @@ describe('Yetkilinin bildirim zili (e2e, karar #78)', () => {
     // Aynı milisaniyede açılan ilan "sonra" sayılmaz (gt): saat ilerlesin
     await new Promise((r) => setTimeout(r, 5));
     await pendingListing();
-    expect((await inbox('moderator')).listings.new).toBe(1);
+    expect((await inbox('moderator')).listings!.new).toBe(1);
   });
 
   it('zili açmak hesabın son güncelleme zamanını değiştirmez; görülme anı UTC olarak doğru yazılır', async () => {
@@ -133,16 +133,16 @@ describe('Yetkilinin bildirim zili (e2e, karar #78)', () => {
     await new Promise((r) => setTimeout(r, 5));
     await prisma.listing.create({ data: { ownerId: ids.moderator, title: `E2E kendi ${runId}`, status: 'PENDING_REVIEW' } });
     const [modAfter, adminAfter] = [await inbox('moderator'), await inbox('yonetici')];
-    expect(modAfter.listings.new).toBe(0);
-    expect(modAfter.listings.pending).toBe(mod.listings.pending + 1);
-    expect(adminAfter.listings.new).toBe(1);
+    expect(modAfter.listings!.new).toBe(0);
+    expect(modAfter.listings!.pending).toBe(mod.listings!.pending + 1);
+    expect(adminAfter.listings!.new).toBe(1);
   });
 
   it('her yetkilinin zili kendine: birinin açması ötekinin sayısını düşürmez', async () => {
     const admin = await inbox('yonetici');
     const mod = await inbox('moderator');
     await seen('moderator', mod.asOf);
-    expect((await inbox('yonetici')).listings.new).toBe(admin.listings.new);
+    expect((await inbox('yonetici')).listings!.new).toBe(admin.listings!.new);
   });
 
   it('hesap talepleri yalnız Sistem Yöneticisinde; yeni talep zilde sayılır', async () => {

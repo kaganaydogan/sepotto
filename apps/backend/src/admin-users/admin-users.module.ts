@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { AdminUsersController } from './admin-users.controller.js';
 import { AdminUsersService } from './admin-users.service.js';
 
-// Yönetim › Kullanıcılar (yalnız Sistem Yöneticisi)
+// Yönetim › Kullanıcılar (`user.*`)
 @Module({
   controllers: [AdminUsersController],
   providers: [AdminUsersService],

@@ -16,10 +16,7 @@ import { LEGAL_LINKS } from './layouts/legal-links'
  *   /satici/:handle → karar #81 (herkese açık satıcı sayfası)
  *   /sepetim, /odeme, /siparis/:no
  *   /ilanlar (İlan Ara), /ilan/:no (İlan Detay)
- *   /yonetim/...  (AdminLayout: yalnız MODERATOR, ADMIN)
- *   /yonetim/kullanicilar/...  (RequireAuth roles=[ADMIN])
- *   /yonetim/kategoriler/...   (RequireAuth roles=[ADMIN])
- *   /yonetim/siparisler/...    (RequireAuth roles=[ADMIN])
+ *   /yonetim/...  (AdminLayout: yalnız ekip; her sayfa RequireAuth permission=… ile kendi yetkisini ister, karar #104)
  *
  * Üç iskelet var: AuthLayout (üst menüsüz, tam ekran giriş/kayıt), AppLayout (üst menülü üye ekranları)
  * ve AdminLayout (yan menülü yönetim alanı; yeni yönetim ekranı eklenince yan menüye de eklenir).
@@ -284,43 +281,60 @@ export const router = createBrowserRouter([
             index: true,
             lazy: () => import('@/features/admin/admin-home-page').then((m) => ({ Component: m.AdminHomePage })),
           },
-          // İlanlar ve İlan İnceleme: moderatör ve yönetici (AdminLayout yalnız bu rolleri içeri alır)
+          // Karar #104 · her yönetim sayfası kendi "… gör" yetkisiyle açılır (sunucudaki uçlarla aynı anahtar)
           {
-            path: 'ilanlar',
-            lazy: () => import('@/features/admin-listings/listings-page').then((m) => ({ Component: m.AdminListingsPage })),
+            element: <RequireAuth permission="listing.view" />,
+            children: [
+              {
+                path: 'ilanlar',
+                lazy: () => import('@/features/admin-listings/listings-page').then((m) => ({ Component: m.AdminListingsPage })),
+              },
+              {
+                path: 'ilanlar/:id',
+                lazy: () => import('@/features/admin-listings/listing-review-page').then((m) => ({ Component: m.AdminListingReviewPage })),
+              },
+            ],
           },
           {
-            path: 'ilanlar/:id',
-            lazy: () => import('@/features/admin-listings/listing-review-page').then((m) => ({ Component: m.AdminListingReviewPage })),
+            element: <RequireAuth permission="report.view" />,
+            children: [
+              {
+                path: 'sikayetler',
+                lazy: () => import('@/features/admin-reports/reports-page').then((m) => ({ Component: m.AdminReportsPage })),
+              },
+              {
+                path: 'sikayetler/:type/:id',
+                lazy: () => import('@/features/admin-reports/case-page').then((m) => ({ Component: m.AdminReportCasePage })),
+              },
+            ],
           },
-          // Karar #89 · Şikâyetler: moderatör ve yönetici
+          // Karar #94 · eski adres yeni işlem geçmişine (hesap süzgeci "hedef" olarak taşınır)
+          { path: 'kullanicilar/islem-gecmisi', element: <LegacyHistoryRedirect /> },
           {
-            path: 'sikayetler',
-            lazy: () => import('@/features/admin-reports/reports-page').then((m) => ({ Component: m.AdminReportsPage })),
-          },
-          {
-            path: 'sikayetler/:type/:id',
-            lazy: () => import('@/features/admin-reports/case-page').then((m) => ({ Component: m.AdminReportCasePage })),
-          },
-          {
-            // Kullanıcı yönetimi yalnız Sistem Yöneticisine açık (karar #19)
-            element: <RequireAuth roles={['ADMIN']} />,
+            element: <RequireAuth permission="user.view" />,
             children: [
               {
                 path: 'kullanicilar',
                 lazy: () => import('@/features/admin-users/users-page').then((m) => ({ Component: m.AdminUsersPage })),
               },
-              // Karar #94 · eski adres yeni işlem geçmişine (hesap süzgeci "hedef" olarak taşınır)
-              { path: 'kullanicilar/islem-gecmisi', element: <LegacyHistoryRedirect /> },
-              {
-                path: 'islem-gecmisi',
-                lazy: () => import('@/features/admin-audit/audit-page').then((m) => ({ Component: m.AdminAuditPage })),
-              },
               {
                 path: 'kullanicilar/:id',
                 lazy: () => import('@/features/admin-users/user-detail-page').then((m) => ({ Component: m.AdminUserDetailPage })),
               },
-              // Karar #92 · Siparişler yalnız Sistem Yöneticisine açık (adres, iletişim ve ödeme bilgisi; moderatör içerikle ilgilenir)
+            ],
+          },
+          {
+            element: <RequireAuth permission="audit.view" />,
+            children: [
+              {
+                path: 'islem-gecmisi',
+                lazy: () => import('@/features/admin-audit/audit-page').then((m) => ({ Component: m.AdminAuditPage })),
+              },
+            ],
+          },
+          {
+            element: <RequireAuth permission="order.view" />,
+            children: [
               {
                 path: 'siparisler',
                 lazy: () => import('@/features/admin-orders/orders-page').then((m) => ({ Component: m.AdminOrdersPage })),
@@ -329,27 +343,36 @@ export const router = createBrowserRouter([
                 path: 'siparisler/:number',
                 lazy: () => import('@/features/admin-orders/order-page').then((m) => ({ Component: m.AdminOrderPage })),
               },
-              // Karar #94 · Raporlar yalnız Sistem Yöneticisine açık (satış tutarları)
+            ],
+          },
+          {
+            element: <RequireAuth permission="statistics.view" />,
+            children: [
               {
                 path: 'raporlar',
                 lazy: () => import('@/features/admin-statistics/statistics-page').then((m) => ({ Component: m.AdminStatisticsPage })),
               },
-              // Karar #94 · Sistem ayarları yalnız Sistem Yöneticisine açık
+            ],
+          },
+          {
+            element: <RequireAuth permission="setting.update" />,
+            children: [
               {
                 path: 'ayarlar',
                 lazy: () => import('@/features/admin-settings/settings-page').then((m) => ({ Component: m.AdminSettingsPage })),
               },
-              // Kategori yönetimi de yalnız Sistem Yöneticisine açık (karar #30)
+            ],
+          },
+          {
+            element: <RequireAuth permission="category.view" />,
+            children: [
               {
                 path: 'kategoriler',
                 lazy: () => import('@/features/admin-categories/categories-page').then((m) => ({ Component: m.AdminCategoriesPage })),
               },
               {
                 path: 'kategoriler/:id',
-                lazy: () =>
-                  import('@/features/admin-categories/category-detail-page').then((m) => ({
-                    Component: m.AdminCategoryDetailPage,
-                  })),
+                lazy: () => import('@/features/admin-categories/category-detail-page').then((m) => ({ Component: m.AdminCategoryDetailPage })),
               },
             ],
           },

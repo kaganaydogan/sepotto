@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { foldForSearch, type AdminSearchResult } from '@sepotto/shared';
+import { can, foldForSearch, type AdminSearchResult } from '@sepotto/shared';
 import { Prisma } from '../generated/prisma/client.js';
 import type { AuthUser } from '../auth/decorators.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -10,7 +10,7 @@ const LIMIT = 5;
 
 /**
  * Karar #93 · yönetimde her yerden arama (Ctrl + K). Rakamlar numarada (ilan no, sipariş no), sözler ad ve başlıkta (Türkçe harf
- * duyarsız) ve e-postada aranır. Sipariş ve kişi yalnız Sistem Yöneticisine (adres, iletişim, ödeme; moderatör içerikle ilgilenir).
+ * duyarsız) ve e-postada aranır. Her tür yalnız onu görme yetkisi olana aranır (karar #104).
  * Taslak ve silinmiş ilan çıkmaz (yönetim onları göstermez).
  */
 @Injectable()
@@ -18,7 +18,7 @@ export class AdminSearchService {
   constructor(private readonly prisma: PrismaService) {}
 
   async search(viewer: AuthUser, q: string): Promise<AdminSearchResult> {
-    const admin = viewer.role === 'ADMIN';
+    const sees = { listings: can(viewer, 'listing.view'), orders: can(viewer, 'order.view'), users: can(viewer, 'user.view') };
     const digits = q.replace(/^sp-?/i, '').replace(/\s+/g, '');
     const isNumber = /^\d{2,9}$/.test(digits);
     const folded = foldForSearch(q);
@@ -31,7 +31,7 @@ export class AdminSearchService {
         : { title: { contains: q.trim(), mode: 'insensitive' as const } }),
     };
 
-    const people = admin && !isNumber
+    const people = (sees.orders || sees.users) && !isNumber
       ? await this.prisma.$queryRaw<{ id: string }[]>`
           SELECT "id" FROM "User"
           WHERE ${foldedSql(Prisma.sql`"firstName" || ' ' || "lastName"`)} LIKE ${like} OR lower("email") LIKE ${likePattern(q.trim().toLowerCase())}
@@ -40,19 +40,21 @@ export class AdminSearchService {
     const ids = people.map((p) => p.id);
 
     const [listings, orders, users] = await Promise.all([
-      this.prisma.listing.findMany({
-        where: listingWhere,
-        orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
-        take: LIMIT,
-        select: {
-          id: true,
-          number: true,
-          title: true,
-          status: true,
-          photos: { where: { isCover: true }, select: { id: true }, take: 1 },
-        },
-      }),
-      admin && (isNumber || ids.length)
+      sees.listings
+        ? this.prisma.listing.findMany({
+            where: listingWhere,
+            orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+            take: LIMIT,
+            select: {
+              id: true,
+              number: true,
+              title: true,
+              status: true,
+              photos: { where: { isCover: true }, select: { id: true }, take: 1 },
+            },
+          })
+        : [],
+      sees.orders && (isNumber || ids.length)
         ? this.prisma.order.findMany({
             where: isNumber
               ? { number: { contains: digits } }
@@ -74,7 +76,7 @@ export class AdminSearchService {
             },
           })
         : [],
-      admin && ids.length
+      sees.users && ids.length
         ? this.prisma.user.findMany({
             where: { id: { in: ids } },
             orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],

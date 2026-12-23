@@ -86,7 +86,15 @@ describe('E-posta doğrulama (e2e, karar #62)', () => {
     await post('verification/check', { token }).expect(200, { email });
 
     const res = await post('verification/confirm', { token, password: PASSWORD }).expect(200);
-    expect(res.body).toEqual({ id: expect.any(String), email, firstName: 'Ayşe', lastName: 'Kayıt', role: 'MEMBER' });
+    expect(res.body).toEqual({
+      id: expect.any(String),
+      email,
+      firstName: 'Ayşe',
+      lastName: 'Kayıt',
+      role: 'MEMBER',
+      staffRole: null,
+      permissions: [],
+    });
     const cookie = res.headers['set-cookie']?.[0] ?? '';
     expect(cookie).toMatch(/^sid=.+HttpOnly/);
     await request(app.getHttpServer()).get('/api/v1/auth/me').set('Cookie', cookie).expect(200);

@@ -6,7 +6,6 @@ import {
   AUDIT_PAGE_SIZE,
   LISTING_STATUS_LABELS,
   PHOTO_TYPE_LABELS,
-  ROLE_LABELS,
   SETTING_LABELS,
   USER_STATUS_LABELS,
   type AuditArea,
@@ -14,14 +13,15 @@ import {
   type AuditPage,
   type AuditQuery,
   type ListingStatus,
-  type Role,
   type UserStatus,
 } from '@sepotto/shared';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { escapeLike } from '../common/like.js';
 import { dayEnd, dayStart } from '../common/istanbul-day.js';
-import { obj, str, subjectOf, type Meta } from './audit-subject.js';
+import type { AuthUser } from '../auth/decorators.js';
+import { hrefFor, obj, staffChange, str, subjectOf, type Meta } from './audit-subject.js';
+import { roleChangeText } from '../admin-users/role-text.js';
 
 type Row = {
   id: string;
@@ -37,7 +37,7 @@ type Row = {
 /** Alan → işlem koşulu */
 const AREA_SQL: Record<AuditArea, Prisma.Sql> = {
   hesap: Prisma.sql`a.action LIKE 'user.%' AND a.action <> 'user.role'`,
-  rol: Prisma.sql`a.action = 'user.role'`,
+  rol: Prisma.sql`(a.action = 'user.role' OR a.action LIKE 'role.%' OR a.action LIKE 'permission.%')`,
   ilan: Prisma.sql`a.action LIKE 'listing.%'`,
   sikayet: Prisma.sql`a.action LIKE 'report.%'`,
   siparis: Prisma.sql`a.action LIKE 'order.%'`,
@@ -47,7 +47,7 @@ const AREA_SQL: Record<AuditArea, Prisma.Sql> = {
 };
 
 const areaOf = (action: string): AuditArea | null =>
-  action === 'user.role'
+  action === 'user.role' || action.startsWith('role.') || action.startsWith('permission.')
     ? 'rol'
     : action.startsWith('user.')
       ? 'hesap'
@@ -66,14 +66,14 @@ const areaOf = (action: string): AuditArea | null =>
                   : null;
 
 /**
- * Karar #94 · Yönetim › İşlem geçmişi (yalnız Sistem Yöneticisi). Yalnız okur; kayıtlar değişmez (veritabanı tetikleyicisi).
+ * Karar #94 · Yönetim › İşlem geçmişi (`audit.view`). Yalnız okur; kayıtlar değişmez (veritabanı tetikleyicisi).
  * Süzgeçler: alan, yapan, tarih aralığı (İstanbul günleri), metin (kayıttaki ad, e-posta, sipariş / ilan no, gerekçe).
  */
 @Injectable()
 export class AuditService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async page(query: AuditQuery): Promise<AuditPage> {
+  async page(viewer: AuthUser, query: AuditQuery): Promise<AuditPage> {
     const where = this.where(query);
     const [{ total }] = await this.prisma.$queryRaw<{ total: number }[]>`
       SELECT COUNT(*)::int AS total FROM "AuditLog" a WHERE ${where}`;
@@ -82,7 +82,7 @@ export class AuditService {
       FROM "AuditLog" a WHERE ${where}
       ORDER BY a."createdAt" DESC, a.id DESC
       LIMIT ${AUDIT_PAGE_SIZE} OFFSET ${(query.page - 1) * AUDIT_PAGE_SIZE}`;
-    const [items, actors] = await Promise.all([this.items(rows), this.actors()]);
+    const [items, actors] = await Promise.all([this.items(viewer, rows), this.actors()]);
     return { items, total, page: query.page, pageSize: AUDIT_PAGE_SIZE, actors };
   }
 
@@ -90,7 +90,7 @@ export class AuditService {
    * CSV (aynı süzgeçlerle, en çok `AUDIT_EXPORT_MAX` satır, en yeni üstte). Excel'in hücreyi formül sanmaması için `= + - @` ve sekme ile
    * başlayan değerlerin başına tek tırnak konur; Türkçe harfler için başta BOM.
    */
-  async csv(query: AuditQuery): Promise<{ body: string; truncated: boolean }> {
+  async csv(viewer: AuthUser, query: AuditQuery): Promise<{ body: string; truncated: boolean }> {
     const where = this.where(query);
     const rows = await this.prisma.$queryRaw<Row[]>`
       SELECT a.id, a."createdAt", a."actorId", a.action, a."targetType", a."targetId", a.reason, a.metadata
@@ -98,7 +98,7 @@ export class AuditService {
       ORDER BY a."createdAt" DESC, a.id DESC
       LIMIT ${AUDIT_EXPORT_MAX + 1}`;
     const truncated = rows.length > AUDIT_EXPORT_MAX;
-    const items = await this.items(rows.slice(0, AUDIT_EXPORT_MAX));
+    const items = await this.items(viewer, rows.slice(0, AUDIT_EXPORT_MAX));
     const time = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'short', timeStyle: 'medium', timeZone: 'Europe/Istanbul' });
     const lines = [
       ['Zaman', 'Alan', 'İşlem', 'Yapan', 'Konu', 'Ayrıntı', 'Gerekçe'],
@@ -129,7 +129,7 @@ export class AuditService {
     return Prisma.join(parts, ' AND ');
   }
 
-  private async items(rows: Row[]): Promise<AuditItem[]> {
+  private async items(viewer: AuthUser, rows: Row[]): Promise<AuditItem[]> {
     const missing = [...new Set(rows.filter((r) => !str(obj(obj(r.metadata as Meta)?.actor)?.name)).map((r) => r.actorId))];
     const people = missing.length
       ? await this.prisma.user.findMany({ where: { id: { in: missing } }, select: { id: true, firstName: true, lastName: true } })
@@ -144,7 +144,7 @@ export class AuditService {
         action: r.action,
         area: areaOf(r.action),
         actor: { id: r.actorId, name: str(obj(m.actor)?.name) ?? nameOf.get(r.actorId) ?? 'Bir yetkili' },
-        subject: { label: subject, href },
+        subject: { label: subject, href: hrefFor(viewer, r.targetType, href) },
         detail: detailOf(r.action, m),
         reason: r.reason,
       };
@@ -165,11 +165,8 @@ export class AuditService {
 
 /** "Ne değişti": durum, rol, ayar ve kategori değişiklikleri kayıttaki eski → yeni değerden */
 function detailOf(action: string, m: Record<string, unknown>): string | null {
-  if (action === 'user.role') {
-    const from = str(m.fromRole) as Role | null;
-    const to = str(m.toRole) as Role | null;
-    return from && to ? `${ROLE_LABELS[from] ?? from} → ${ROLE_LABELS[to] ?? to}` : null;
-  }
+  if (action === 'user.role') return roleChangeText(m);
+  if (action.startsWith('role.') || action.startsWith('permission.')) return staffChange(action, m);
   if (action.startsWith('user.')) {
     const from = str(m.fromStatus) as UserStatus | null;
     const to = str(m.toStatus) as UserStatus | null;

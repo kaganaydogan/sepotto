@@ -142,6 +142,7 @@ describe('Profilim (e2e)', () => {
       lastName: 'Kaya',
       email: testEmail('uye'),
       role: 'MEMBER',
+      staffRole: null,
       memberSince: user.createdAt.toISOString(),
       phone: null,
       showPhone: false,

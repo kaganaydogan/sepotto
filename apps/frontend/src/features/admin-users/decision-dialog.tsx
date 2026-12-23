@@ -11,6 +11,7 @@ import {
   type AdminUserDetail,
   type UserAction,
 } from '@sepotto/shared'
+import { useCan } from '@/features/admin/can'
 import { ApiRequestError } from '@/lib/api'
 import { ReauthCancelled } from '@/features/admin/reauth'
 import { applyApiErrors } from '@/lib/form-errors'
@@ -121,7 +122,8 @@ function DecisionForm({
   const refresh = useRefreshAdminUsers()
   const [notice, setNotice] = useState<string | null>(null)
   // Karar #92: askıda kargoya verilmemiş satışlar varsa alıcılar beklemesin diye iptal önerilir (varsayılan açık)
-  const openSales = action === 'SUSPEND' ? (user.seller?.openToShip ?? 0) : 0
+  const may = useCan()
+  const openSales = action === 'SUSPEND' && may('order.cancel') ? (user.seller?.openToShip ?? 0) : 0
   const [cancelOpenSales, setCancelOpenSales] = useState(true)
 
   const schema = reasonRule === 'required' ? reasonRequiredSchema : reasonOptionalFormSchema

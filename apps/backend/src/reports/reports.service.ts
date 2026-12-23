@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
+  can,
   LISTING_TRANSITIONS,
   checkUserAction,
   REPORT_AUDIT_ACTIONS,
@@ -21,6 +22,8 @@ import {
   type ReportReason,
   type ReportStatus,
   type ReportTarget,
+  type Permission,
+  type Role,
 } from '@sepotto/shared';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -41,6 +44,20 @@ type Tx = Prisma.TransactionClient;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const AUDIT_TARGET = 'report';
+
+/** Karar #104 · "işlem yap" kararı içeriği kaldırır ya da hesabı askıya alır: şikâyet yetkisinin yanında o işin yetkisi de gerekir */
+const ACTION_PERMISSION: Record<ReportTarget, Permission> = {
+  LISTING: 'listing.remove',
+  REVIEW: 'review.remove',
+  CONVERSATION: 'user.suspend',
+};
+const ACTION_FORBIDDEN: Record<ReportTarget, string> = {
+  LISTING: 'İlanı yayından kaldırma yetkiniz yok',
+  REVIEW: 'Yorumu kaldırma yetkiniz yok',
+  CONVERSATION: 'Hesabı askıya alma yetkiniz yok',
+};
+/** Ekip üyesinin hesabına yalnız Sistem Yöneticisi işlem yapar */
+const staffOnly = (viewer: AuthUser, person: { role: Role }) => person.role !== 'MEMBER' && viewer.role !== 'ADMIN';
 const DETAIL_PHOTOS = 8;
 
 const reviewNotFound = () => new ApiException(404, 'REVIEW_NOT_FOUND', 'Değerlendirme bulunamadı');
@@ -442,10 +459,10 @@ export class ReportsService {
       type === 'LISTING' ? listing.updatedAt : type === 'REVIEW' ? (review!.editedAt ?? review!.createdAt) : last.createdAt;
     let actionBlock: ReportCaseDetail['actionBlock'] = null;
     if (own) actionBlock = 'OWN';
-    else if (type === 'CONVERSATION' && viewer.role !== 'ADMIN') actionBlock = 'ROLE';
+    else if (!can(viewer, ACTION_PERMISSION[type]) || (type === 'CONVERSATION' && staffOnly(viewer, person))) actionBlock = 'ROLE';
     else if (type === 'LISTING' && !LISTING_TRANSITIONS.REMOVE.from.includes(listing.status)) actionBlock = 'STATE';
     else if (type === 'REVIEW' && review!.status !== 'PUBLISHED') actionBlock = 'STATE';
-    else if (type === 'CONVERSATION' && checkUserAction('SUSPEND', person, viewer.id) !== null) actionBlock = 'STATE';
+    else if (type === 'CONVERSATION' && checkUserAction('SUSPEND', person, viewer) !== null) actionBlock = 'STATE';
 
     return {
       type,
@@ -453,7 +470,7 @@ export class ReportsService {
       upTo: open.length ? open[open.length - 1]!.createdAt.toISOString() : null,
       version: version.toISOString(),
       actionBlock,
-      canDecide: !own,
+      canDecide: !own && can(viewer, 'report.decide'),
       person: {
         ...personView(person),
         status: person.status,
@@ -565,14 +582,15 @@ export class ReportsService {
 
       const now = new Date();
       if (input.decision === 'ACTION') {
+        // Karar #104 · kararın yanında içeriği kaldırma / hesabı askıya alma yetkisi de gerekir
+        if (!can(viewer, ACTION_PERMISSION[type])) {
+          throw new ApiException(403, 'FORBIDDEN_ACTION', ACTION_FORBIDDEN[type]);
+        }
         if (type === 'LISTING') {
           await this.moderation.decideTx(tx, viewer, targetId, 'REMOVE', { version: input.version, reason: input.reason });
         } else if (type === 'REVIEW') {
           await this.reviews.removeTx(tx, viewer, targetId, input.reason, input.version);
         } else {
-          if (viewer.role !== 'ADMIN') {
-            throw new ApiException(403, 'FORBIDDEN_ACTION', 'Hesabı yalnız Sistem Yöneticisi askıya alabilir');
-          }
           requireRecentAuth(viewer); // askı hangi ekrandan yapılırsa yapılsın şifre ister (karar #93)
           await this.users.decideTx(tx, viewer, personId, 'SUSPEND', input.reason);
         }

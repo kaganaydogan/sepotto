@@ -86,8 +86,8 @@ describe('Giriş Yap (e2e)', () => {
     const res = await login(`  ${testEmail('uye').toUpperCase()} `).expect(200);
 
     // Yanıtta yalnız kullanıcı bilgisi; parola özeti veya token yok
-    expect(res.body).toMatchObject({ email: testEmail('uye'), role: 'MEMBER' });
-    expect(Object.keys(res.body).sort()).toEqual(['email', 'firstName', 'id', 'lastName', 'role']);
+    expect(res.body).toMatchObject({ email: testEmail('uye'), role: 'MEMBER', staffRole: null, permissions: [] });
+    expect(Object.keys(res.body).sort()).toEqual(['email', 'firstName', 'id', 'lastName', 'permissions', 'role', 'staffRole']);
 
     const cookie = ([] as string[]).concat(res.headers['set-cookie'] ?? []).find((c) => c.startsWith('sid='));
     expect(cookie).toMatch(/HttpOnly/i);

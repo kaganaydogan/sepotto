@@ -21,7 +21,19 @@ export function useStaffInbox(enabled = true) {
 
 /** Zildeki yeni iş sayısı (zil açılınca sıfırlanır). */
 export const newCount = (inbox: StaffInbox | undefined) =>
-  inbox ? inbox.listings.new + inbox.reports.new + (inbox.requests?.new ?? 0) + (inbox.orders?.new ?? 0) : 0
+  (inbox?.listings?.new ?? 0) +
+  (inbox?.reports?.new ?? 0) +
+  (inbox?.requests?.new ?? 0) +
+  (inbox?.orders?.new ?? 0) +
+  (inbox?.permissionRequests?.new ?? 0)
+
+/** Bekleyen iş (sekme başlığı, Genel bakış): kişinin görebildiği alanların toplamı */
+export const waitingCount = (inbox: StaffInbox | undefined) =>
+  (inbox?.listings?.pending ?? 0) +
+  (inbox?.reports?.open ?? 0) +
+  (inbox?.requests?.open ?? 0) +
+  (inbox?.orders?.attention ?? 0) +
+  (inbox?.permissionRequests?.open ?? 0)
 
 /**
  * Zil açıldı: gösterilen sayımın anına (`asOf`) kadar gelenler görüldü. Rozet hemen söner (iyimser); istek başarısız
@@ -40,10 +52,11 @@ export function useMarkInboxSeen() {
           prev && {
             ...prev,
             seenAt: asOf,
-            listings: { ...prev.listings, new: 0 },
-            reports: { ...prev.reports, new: 0 },
+            listings: prev.listings && { ...prev.listings, new: 0 },
+            reports: prev.reports && { ...prev.reports, new: 0 },
             requests: prev.requests && { ...prev.requests, new: 0 },
             orders: prev.orders && { ...prev.orders, new: 0 },
+            permissionRequests: prev.permissionRequests && { ...prev.permissionRequests, new: 0 },
           },
       )
     },

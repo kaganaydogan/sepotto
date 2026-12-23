@@ -79,7 +79,7 @@ test.describe('yönetici', () => {
     await expect(page.getByRole('menuitem', { name: /ilan onay bekliyor/ })).toContainText('1 yeni')
     await page.keyboard.press('Escape')
     await expect(bell(page)).toHaveAccessibleName('Bildirimler: yeni iş yok')
-    const pending = (await inbox(page)).listings.pending
+    const pending = (await inbox(page)).listings!.pending
     await expect(side(page).getByRole('link', { name: /^İlanlar/ })).toHaveAccessibleName(
       new RegExp(`^İlanlar ?, ${pending} onay bekleyen ilan$`),
     )
@@ -124,7 +124,7 @@ test.describe('yönetici', () => {
   }) => {
     await createListing({ title: `Kuyruk sayısı ${uniq()}`, to: 'PENDING_REVIEW' })
     await page.goto('/yonetim')
-    const pending = (await inbox(page)).listings.pending
+    const pending = (await inbox(page)).listings!.pending
     const queue = page.getByRole('region', { name: 'Onay bekleyen ilanlar' })
     await expect(queue.getByRole('heading', { level: 2 })).toHaveText(`Onay bekleyen ilanlar${pending}`)
     await queue.getByRole('link', { name: 'Bütün kuyruk' }).click()
@@ -150,7 +150,7 @@ test.describe('yönetici', () => {
       return Number(text.replaceAll('.', ''))
     }
     await page.goto('/yonetim')
-    const before = { pending: (await inbox(page)).listings.pending, published: await publishedCount() }
+    const before = { pending: (await inbox(page)).listings!.pending, published: await publishedCount() }
 
     await page.goto(`/yonetim/ilanlar/${l.id}`)
     const decision = page.getByRole('form', { name: 'Karar' })
@@ -161,7 +161,7 @@ test.describe('yönetici', () => {
 
     await page.goto('/yonetim')
     await expect.poll(publishedCount).toBe(before.published + 1)
-    expect((await inbox(page)).listings.pending).toBe(before.pending - 1)
+    expect((await inbox(page)).listings!.pending).toBe(before.pending - 1)
     // Başlıkta sayı 0 iken yazılmaz
     const left = before.pending - 1
     await expect(page.getByRole('region', { name: 'Onay bekleyen ilanlar' }).getByRole('heading', { level: 2 })).toHaveText(
@@ -599,7 +599,7 @@ test.describe('yönetici · araçlar (karar #93)', () => {
     await page.keyboard.press('Escape')
     await expect(keys).toBeHidden()
 
-    const n = await inbox(page).then((b) => b.listings.pending + b.reports.open + (b.requests?.open ?? 0) + (b.orders?.attention ?? 0))
+    const n = await inbox(page).then((b) => b.listings!.pending + b.reports!.open + (b.requests?.open ?? 0) + (b.orders?.attention ?? 0))
     if (n > 0) await expect(page).toHaveTitle(new RegExp(`^\\(${n}\\) `))
     else await expect(page).not.toHaveTitle(/^\(\d+\) /)
     // Siteye dönünce sayı kalkar

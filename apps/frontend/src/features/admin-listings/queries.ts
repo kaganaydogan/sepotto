@@ -29,7 +29,7 @@ export interface ListingListParams {
   page: number
 }
 
-export function useAdminListings(params: ListingListParams) {
+export function useAdminListings(params: ListingListParams, enabled = true) {
   const search = new URLSearchParams({ page: String(params.page) })
   if (params.q) search.set('q', params.q)
   if (params.status) search.set('status', params.status)
@@ -40,6 +40,7 @@ export function useAdminListings(params: ListingListParams) {
   return useQuery({
     queryKey: [...KEY, 'list', params],
     queryFn: () => api<AdminListingListResponse>(`/admin/listings?${search}`, { expect: 'page' }),
+    enabled,
     // Sayfa/sekme değişirken eski liste ekranda kalır (titreme olmaz). Kuyruk 30 sn'de bir tazelenir.
     placeholderData: keepPreviousData,
     refetchInterval: 30_000,
@@ -47,7 +48,7 @@ export function useAdminListings(params: ListingListParams) {
 }
 
 /** Genel bakıştaki onay kuyruğu ve İlanlar sayıları aynı istekten (İlanlar ekranının "Onay bekleyen" sekmesiyle aynı uç). */
-export const usePendingQueue = () => useAdminListings({ q: '', status: 'PENDING_REVIEW', page: 1 })
+export const usePendingQueue = (enabled = true) => useAdminListings({ q: '', status: 'PENDING_REVIEW', page: 1 }, enabled)
 
 /** Yan menü rozeti, panel sayacı ve bildirim zili. 30 sn'de bir ve sekmeye dönünce yenilenir. */
 export function useListingSummary(enabled = true) {

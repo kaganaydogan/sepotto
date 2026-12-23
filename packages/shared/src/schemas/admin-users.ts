@@ -48,6 +48,8 @@ export type SuspendUserInput = z.input<typeof suspendUserSchema>;
  */
 export const changeRoleSchema = z.object({
   role: z.enum(ROLES, { error: 'Rol seçin' }),
+  /** Karar #104 · `role: 'MODERATOR'` iken ekip rolü; verilmezse yerleşik Moderatör rolü */
+  staffRoleId: z.uuid({ error: 'Geçersiz rol' }).optional(),
   reason: requiredReason,
 });
 export type ChangeRoleInput = z.infer<typeof changeRoleSchema>;
@@ -114,6 +116,8 @@ export interface AdminUserListItem {
   createdAt: string;
   /** Açık hesap talebi varsa türü (karar #25), yoksa null */
   openRequest: AccountRequestKind | null;
+  /** Karar #104 · ekip rolünün adı; üyede ve Sistem Yöneticisinde null */
+  staffRole: string | null;
 }
 
 export interface AdminUserListResponse extends Paginated<AdminUserListItem> {
@@ -138,6 +142,8 @@ export interface UserAuditEntry {
   /** Karar #94 · rol değişikliğinde eski ve yeni rol; öteki işlemlerde null */
   fromRole: Role | null;
   toRole: Role | null;
+  /** Karar #104 · rol ya da yetki değişikliğinin özeti: "Moderatör → Sipariş Sorumlusu", "Raporları gör, süresiz" */
+  detail: string | null;
   reason: string | null;
   createdAt: string;
 }

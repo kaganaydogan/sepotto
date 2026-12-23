@@ -17,7 +17,7 @@ import {
   type ReportDecisionInput,
   type ReportTarget,
 } from '@sepotto/shared';
-import { CurrentUser, Roles, type AuthUser } from '../auth/decorators.js';
+import { CurrentUser, Can, type AuthUser } from '../auth/decorators.js';
 import { ReportsService } from './reports.service.js';
 
 /** Şikâyet gönderme: adres başına (IP) dakikada 10. Üye başına günlük sınır ayrıca serviste. */
@@ -43,14 +43,14 @@ export class ReportsController {
   }
 }
 
-/** Karar #89 · Yönetim › Şikâyetler. Moderatör ve Sistem Yöneticisi; üye 403. Şikâyeti silen bir uç bilerek YOK. */
-@Roles('MODERATOR', 'ADMIN')
+/** Karar #89 · Yönetim › Şikâyetler (`report.*`, karar #104); üye 403. Şikâyeti silen bir uç bilerek YOK. */
 @Controller('admin/reports')
 export class AdminReportsController {
   constructor(private readonly reports: ReportsService) {}
 
   /** GET /admin/reports?status=OPEN&type=&q=&page= */
   @Header('Cache-Control', 'private, no-store')
+  @Can('report.view')
   @Get()
   list(@CurrentUser() user: AuthUser, @Query({ schema: reportCasesQuerySchema }) query: ReportCasesQuery): Promise<ReportCasesPage> {
     return this.reports.list(user, query);
@@ -58,6 +58,7 @@ export class AdminReportsController {
 
   /** GET /admin/reports/ilan|degerlendirme|mesaj/:id (konuşmada ?kisi=<şikâyet edilen>) */
   @Header('Cache-Control', 'private, no-store')
+  @Can('report.view')
   @Get(':type/:id')
   detail(
     @CurrentUser() viewer: AuthUser,
@@ -69,6 +70,7 @@ export class AdminReportsController {
   }
 
   /** POST /admin/reports/:type/:id/decision { decision: CLOSE | ACTION, reason, upTo, version } */
+  @Can('report.decide')
   @Post(':type/:id/decision')
   @HttpCode(200)
   decide(

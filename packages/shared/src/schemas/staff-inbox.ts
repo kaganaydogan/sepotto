@@ -11,17 +11,20 @@ export interface StaffInbox {
   asOf: string;
   /** Zilin en son açıldığı an; hiç açılmadıysa null (bekleyenlerin hepsi yeni sayılır). */
   seenAt: string | null;
-  listings: { pending: number; new: number; oldestPendingAt: string | null };
+  /** Karar #104: kişinin göremediği alanın sayısı null gelir (menüde ve zilde o iş hiç yoktur) */
+  listings: { pending: number; new: number; oldestPendingAt: string | null } | null;
   /** Açık şikâyet vakaları (hedef hedef, karar #89): `new` zil açıldıktan sonra şikâyet gelen, kendisi hakkında olmayan vakalar */
-  reports: { open: number; new: number };
-  /** Yalnız Sistem Yöneticisi: açık dondurma / silme talebi olan hesaplar. Moderatörde yok. */
+  reports: { open: number; new: number } | null;
+  /** Açık dondurma / silme talebi olan hesaplar (`user.deletion`) */
   requests: { open: number; new: number } | null;
   /**
-   * Karar #92 · yalnız Sistem Yöneticisi: dikkat isteyen paketler (kargolama günü geçen, açık itirazlı, satıcısı askıda / donmuş ve
-   * kargoya verilmemiş; bir paket bir kez sayılır). `new`: zil açıldıktan sonra gecikmeye düşen ya da itiraz edilen, yöneticinin taraf
-   * olmadığı paketler. Moderatörde yok.
+   * Karar #92 · `order.view`: dikkat isteyen paketler (kargolama günü geçen, açık itirazlı, satıcısı askıda / donmuş ve
+   * kargoya verilmemiş; bir paket bir kez sayılır). `new`: zil açıldıktan sonra gecikmeye düşen ya da itiraz edilen, yetkilinin taraf
+   * olmadığı paketler.
    */
   orders: { attention: number; new: number } | null;
+  /** Karar #104 · açık yetki istekleri (yalnız Sistem Yöneticisi) */
+  permissionRequests: { open: number; new: number } | null;
 }
 
 /** POST /admin/inbox/seen — zil açıldı. `asOf`: gösterilen sayımın anı (StaffInbox.asOf). */
@@ -38,7 +41,7 @@ export type StaffInboxSeenInput = z.infer<typeof staffInboxSeenSchema>;
 
 /**
  * GET /admin/activity?limit= → ActivityItem[]: en yeni yönetim işlemleri (hesap, ilan, şikâyet, sipariş, kategori, değerlendirme, soru).
- * Moderatör yalnız içerik işlemlerini görür (ilan, şikâyet, değerlendirme, soru). Gerekçe bu akışta yok (detayında durur).
+ * Kişi yalnız görebildiği alanların işlemlerini görür (karar #104). Gerekçe bu akışta yok (detayında durur).
  */
 export interface ActivityItem {
   id: string;
@@ -65,6 +68,13 @@ export const ACTIVITY_VERBS: Record<string, string> = {
   'user.delete': 'hesabını sildi',
   'user.deletion-reject': 'silme talebini reddetti',
   'user.role': 'rolünü değiştirdi',
+  'role.create': 'rolünü oluşturdu',
+  'role.update': 'rolünün adını değiştirdi',
+  'role.permissions': 'rolünün yetkilerini değiştirdi',
+  'role.delete': 'rolünü sildi',
+  'permission.grant': 'kişisine ek yetki verdi',
+  'permission.revoke': 'kişisinin ek yetkisini kaldırdı',
+  'permission.request-reject': 'yetki isteğini reddetti',
   'listing.approve': 'ilanını onayladı',
   'listing.reject': 'ilanı için düzeltme istedi',
   'listing.remove': 'ilanını yayından kaldırdı',
@@ -98,7 +108,7 @@ export const activityVerb = (action: string) => ACTIVITY_VERBS[action] ?? 'üzer
 
 /**
  * GET /admin/search?q= → AdminSearchResult. İlan (numara ya da başlık), sipariş (numara ya da alıcı adı) ve kişi (ad ya da e-posta),
- * her türden en çok 5. Sipariş ve kişi yalnız Sistem Yöneticisine; moderatörde boş döner.
+ * her türden en çok 5. Kişinin göremediği tür boş döner (karar #104).
  */
 export const adminSearchQuerySchema = z.object({
   q: z.string().trim().min(2, 'En az 2 harf yazın').max(100, 'Arama en fazla 100 karakter olabilir'),

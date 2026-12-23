@@ -6,6 +6,7 @@ import { BackgroundJobs } from '../common/background-jobs.js';
 import { Mailer } from '../mail/mailer.js';
 import { LoginAttempts, loginLocked } from './login-attempts.js';
 import { verifyPassword } from './password.js';
+import { staffAccess } from './permissions.js';
 import { hashToken, newToken } from './session.js';
 
 /** Aynı hesaba en fazla bu sıklıkta doğrulama e-postası gider (karar #62). */
@@ -84,7 +85,8 @@ export class EmailVerificationService {
     });
 
     const { id, email, firstName, lastName, role } = user;
-    return { user: { id, email, firstName, lastName, role }, verifiedPasswordHash: user.passwordHash };
+    const access = await staffAccess(this.prisma, { id, role });
+    return { user: { id, email, firstName, lastName, role, ...access }, verifiedPasswordHash: user.passwordHash };
   }
 
   private async sendLink(email: string): Promise<void> {

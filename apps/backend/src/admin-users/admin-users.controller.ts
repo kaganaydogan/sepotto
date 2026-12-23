@@ -13,43 +13,48 @@ import {
   type ReasonRequiredInput,
   type SuspendUserInput,
 } from '@sepotto/shared';
-import { CurrentUser, RecentAuth, Roles, type AuthUser } from '../auth/decorators.js';
+import { CurrentUser, RecentAuth, Can, Roles, type AuthUser } from '../auth/decorators.js';
 import { AdminUsersService } from './admin-users.service.js';
 
 /**
  * Yönetim › Kullanıcılar.
- * Bütün uçlar YALNIZ Sistem Yöneticisine açık (karar #19); moderatör ve üye 403 alır.
+ * Her uç kendi yetkisiyle açılır (karar #104); rol değiştirmek YALNIZ Sistem Yöneticisinde. Ekip üyesinin hesabına yalnız Sistem
+ * Yöneticisi işlem yapar.
  * Kayıtları silen veya işlem geçmişini değiştiren bir uç bilerek YOK (karar #24).
  */
-@Roles('ADMIN')
 @Controller('admin/users')
 export class AdminUsersController {
   constructor(private readonly users: AdminUsersService) {}
 
   /** GET /admin/users?q=ayşe&status=PENDING&openRequest=1&page=2 */
+  @Can('user.view')
   @Get()
   list(@Query({ schema: adminUserListQuerySchema }) query: AdminUserListQuery) {
     return this.users.list(query);
   }
 
   /** GET /admin/users/summary — yönetim paneli sayaçları ve bildirim zili (":id"den önce tanımlı olmalı) */
+  @Can('user.view')
   @Get('summary')
-  summary() {
-    return this.users.summary();
+  summary(@CurrentUser() viewer: AuthUser) {
+    return this.users.summary(viewer);
   }
 
   /** GET /admin/users/history?page=1&userId=… — kullanıcı işlemleri (":id"den önce tanımlı olmalı) */
+  @Can('user.view')
   @Get('history')
-  history(@Query({ schema: adminAuditQuerySchema }) query: AdminAuditQuery) {
-    return this.users.history(query.page, query.userId);
+  history(@CurrentUser() viewer: AuthUser, @Query({ schema: adminAuditQuerySchema }) query: AdminAuditQuery) {
+    return this.users.history(viewer, query.page, query.userId);
   }
 
+  @Can('user.view')
   @Get(':id')
-  detail(@Param('id', { schema: userIdSchema }) id: string) {
-    return this.users.detail(id);
+  detail(@CurrentUser() viewer: AuthUser, @Param('id', { schema: userIdSchema }) id: string) {
+    return this.users.detail(viewer, id);
   }
 
   /** Bekleyen başvuruyu onayla → hesap giriş yapabilir. */
+  @Can('user.registration')
   @Post(':id/approve')
   @HttpCode(200)
   approve(@CurrentUser() actor: AuthUser, @Param('id', { schema: userIdSchema }) id: string) {
@@ -57,6 +62,7 @@ export class AdminUsersController {
   }
 
   /** Bekleyen başvuruyu gerekçeyle reddet. */
+  @Can('user.registration')
   @Post(':id/reject')
   @HttpCode(200)
   reject(
@@ -68,6 +74,7 @@ export class AdminUsersController {
   }
 
   /** Aktif hesabı gerekçeyle askıya al → bütün oturumları kapanır; istenirse kargoya verilmemiş satışları iptal edilir (karar #92). */
+  @Can('user.suspend')
   @Post(':id/suspend')
   @RecentAuth()
   @HttpCode(200)
@@ -80,6 +87,7 @@ export class AdminUsersController {
   }
 
   /** Karar #91 · Üyenin silme talebini uygula (kişisel veriler silinir, geri alınamaz). */
+  @Can('user.deletion')
   @Post(':id/deletion/apply')
   @RecentAuth()
   @HttpCode(200)
@@ -88,6 +96,7 @@ export class AdminUsersController {
   }
 
   /** Silme talebini gerekçeyle reddet: hesap yeniden açılır, üyeye e-posta gider. */
+  @Can('user.deletion')
   @Post(':id/deletion/reject')
   @HttpCode(200)
   rejectDeletion(
@@ -99,6 +108,7 @@ export class AdminUsersController {
   }
 
   /** Karar #94 · Rolü değiştir (gerekçe zorunlu, şifre doğrulaması; son aktif Sistem Yöneticisi korunur). */
+  @Roles('ADMIN')
   @Post(':id/role')
   @RecentAuth()
   @HttpCode(200)
@@ -107,10 +117,11 @@ export class AdminUsersController {
     @Param('id', { schema: userIdSchema }) id: string,
     @Body({ schema: changeRoleSchema }) body: ChangeRoleInput,
   ) {
-    return this.users.changeRole(actor, id, body.role, body.reason);
+    return this.users.changeRole(actor, id, body);
   }
 
   /** Askıdaki hesabı yeniden etkinleştir (gerekçe isteğe bağlı). */
+  @Can('user.suspend')
   @Post(':id/activate')
   @HttpCode(200)
   activate(

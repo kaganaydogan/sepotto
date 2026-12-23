@@ -105,6 +105,7 @@ export const ACCOUNT_EVENT_TYPES = [
   'DELETION_REQUESTED',
   'DATA_EXPORTED',
   'ROLE_CHANGED',
+  'PERMISSIONS_CHANGED',
 ] as const;
 export type AccountEventType = (typeof ACCOUNT_EVENT_TYPES)[number];
 
@@ -122,6 +123,7 @@ export const ACCOUNT_EVENT_LABELS: Record<AccountEventType, string> = {
   DELETION_REQUESTED: 'Hesap silme talebi',
   DATA_EXPORTED: 'Veriler indirildi',
   ROLE_CHANGED: 'Rol değişti',
+  PERMISSIONS_CHANGED: 'Yönetim yetkileri değişti',
 };
 
 export interface AccountEventItem {
