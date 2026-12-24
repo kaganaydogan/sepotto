@@ -7,6 +7,48 @@
 .admin-shell {
   background: var(--background);
 }
+/* "Menüsünü gör" açıkken üst şeridin altındaki satır */
+.admin-as {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 1rem;
+  background: var(--dk-gold);
+  color: var(--dk-on-gold);
+  font-size: 0.875rem;
+  animation: admin-rise 0.24s var(--admin-ease);
+}
+.admin-as svg {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+}
+.admin-as span {
+  flex: 1;
+}
+.admin-as button {
+  flex: none;
+  padding: 0.15rem 0.6rem;
+  border-radius: 5px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.admin-as button:hover {
+  background: oklch(0 0 0 / 0.08);
+}
+.admin-as button:focus-visible {
+  outline: 2px solid currentColor;
+}
+/* Masa ekranın kalanını doldurur: satır açıkken onun payı kadar kısalır */
+@media (min-width: 64rem) {
+  .admin-as {
+    height: 2.5rem;
+  }
+  .admin-shell:has(.admin-as) {
+    --admin-as: 2.5rem;
+  }
+}
 /* Karar #105: yan menü iki temada da koyu petrol; içindeki renk değişkenleri menüye göre değişir (telefondaki çekmece dahil) */
 .admin-side,
 .admin-sheet {

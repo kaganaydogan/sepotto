@@ -90,9 +90,12 @@ html.dark:has(.admin-shell) {
 .dk {
   display: grid;
   /* Üst şerit 3.5rem + 1 px çizgi */
-  height: calc(100svh - 3.5rem - 1px);
+  height: calc(100svh - 3.5rem - 1px - var(--admin-as, 0px));
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   background: var(--dk-pane);
+  /* Hareket eden ya da mutlak konumlu parça sayfayı uzatıp kaydırma çubuğu çıkarmasın */
+  position: relative;
+  overflow: clip;
 }
 .dk-three {
   grid-template-columns: 15rem minmax(0, 1fr) 18rem;
@@ -145,6 +148,7 @@ html.dark:has(.admin-shell) {
   font-size: 0.8125rem;
 }
 .dk-items {
+  position: relative;
   flex: 0 1 auto;
   min-height: 9rem;
   overflow-y: auto;
@@ -165,8 +169,9 @@ html.dark:has(.admin-shell) {
   inset: 0 auto 0 0;
   width: 3px;
   background: var(--dk-petrol);
+  /* Seçilince eski satırdan buraya kayar (desk-motion.ts) */
   transform: scaleY(0);
-  transition: transform 0.26s var(--dk-ease);
+  transform-origin: top;
 }
 .dk-list a[aria-current] {
   background: var(--dk-petrol-tint);
@@ -272,9 +277,6 @@ html.dark:has(.admin-shell) {
   container-type: inline-size;
   /* Yalnız ekran okuyucuya yazılanlar (mutlak konumlu) sayfayı uzatmasın */
   position: relative;
-}
-.dk-body > * {
-  animation: dk-in 0.26s var(--dk-ease) backwards;
 }
 .dk-back {
   display: none;
@@ -777,10 +779,6 @@ label:active > .dk-check:enabled {
   border-left: 1px solid var(--dk-line);
   background: var(--dk-ground);
 }
-.dk-side > *,
-.dk-side form > * {
-  animation: dk-in 0.24s var(--dk-ease);
-}
 .dk-side > form {
   display: flex;
   flex-direction: column;
@@ -793,6 +791,8 @@ label:active > .dk-check:enabled {
   box-shadow: inset 0 3px 0 var(--dk-petrol);
 }
 .dk-side-body {
+  /* Yalnız ekran okuyucuya yazılanlar kendi bölmesinde kalsın */
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -1014,8 +1014,9 @@ form > .dk-side-body {
   height: 2.5px;
   border-radius: 2px 2px 0 0;
   background: var(--dk-petrol);
+  /* Seçilince eski sekmeden buraya kayar (desk-motion.ts) */
   transform: scaleX(0);
-  transition: transform 0.26s var(--dk-ease);
+  transform-origin: left;
 }
 .dk-tabs [aria-current] {
   color: var(--dk-petrol-ink);
@@ -1023,6 +1024,14 @@ form > .dk-side-body {
 }
 .dk-tabs [aria-current]::after {
   transform: none;
+}
+/* Windows Yüksek Karşıtlık zemin renklerini siler: seçili sekme ve seçili düğme orada çizgiyle ayrışır (karar #80) */
+@media (forced-colors: active) {
+  .dk-tabs [aria-current]:not(:focus-visible),
+  .dk-seg :is([aria-current], [aria-pressed='true'], :has(:checked)):not(:focus-visible) {
+    outline: 1px solid CanvasText;
+    outline-offset: -2px;
+  }
 }
 .dk-tabs span {
   font-size: 0.8rem;
@@ -1362,7 +1371,7 @@ form > .dk-side-body {
   grid-template-columns: auto 1fr;
   background: var(--dk-pane);
 }
-.dk-facts > * {
+.dk-facts :is(dt, dd) {
   padding: 0.5rem 1rem;
   border-bottom: 1px solid var(--dk-line);
 }
@@ -1875,6 +1884,7 @@ section + section > .dk-band {
   color: var(--dk-soft);
 }
 .dk-queue nav {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -1991,6 +2001,10 @@ section + section > .dk-band {
   height: 100%;
   object-fit: contain;
   animation: dk-in 0.24s var(--dk-ease);
+  transition: transform 0.4s var(--dk-ease);
+}
+.dk-photos > button:hover img {
+  transform: scale(1.025);
 }
 .dk-photos ul {
   display: flex;
@@ -2635,9 +2649,6 @@ a.dk-person:hover {
 }
 .dk-glance a:hover {
   color: var(--dk-petrol-ink);
-}
-.dk-order-body {
-  animation: dk-in 0.24s var(--dk-ease);
 }
 /* Aşamalar: çizgi, geçilen yere kadar dolu */
 .dk-track {
@@ -3660,6 +3671,11 @@ label:has(:checked) .dk-delta i:not([data-off]) {
   color: var(--dk-red);
 }
 
+/* Seçenekleri sunucudan gelen kutu, liste gelince genişleyip yanındakileri itmesin */
+.dk-head .dk-select select {
+  width: 11rem;
+}
+
 /* ---------- Hareket: kısa (160–280 ms), bilerek her durumda çalışır ---------- */
 
 @keyframes dk-in {
@@ -3689,7 +3705,7 @@ label:has(:checked) .dk-delta i:not([data-off]) {
 @media (max-width: 68.75rem) {
   .dk {
     height: auto;
-    min-height: calc(100svh - 3.5rem - 1px);
+    min-height: calc(100svh - 3.5rem - 1px - var(--admin-as, 0px));
   }
   .dk:not(.dk-topped) {
     grid-template-rows: 1fr;
@@ -3786,13 +3802,40 @@ label:has(:checked) .dk-delta i:not([data-off]) {
   }
   .dk-side:is([data-pending], [data-sheet])[data-open] {
     transform: none;
+    /* Hemen görünür: odak açılırken içine girebilsin */
     visibility: visible;
+    transition: transform 0.3s var(--dk-ease);
   }
   .dk-scrim {
     position: fixed;
     inset: 0;
     z-index: 35;
     background: oklch(0.2 0.03 195 / 0.5);
+  }
+}
+/* Tablet: bölme daralınca tablo yana kaymaz, sütunlar sıkışır */
+@media (min-width: 48rem) {
+  @container (max-width: 56rem) {
+    .dk-tight :is(th, td):not(:first-child, :last-child) {
+      padding-inline: 0.42rem;
+    }
+    .dk-tight .dk-item :is(b, small) {
+      max-width: 12rem;
+    }
+    .dk-tight .dk-cut {
+      max-width: 8.75rem;
+    }
+    .dk-tight .dk-reasons {
+      white-space: normal;
+    }
+    .dk-tight :is(.dk-go, thead th:last-child:empty) {
+      display: none;
+    }
+  }
+  @container (max-width: 42rem) {
+    .dk-cats .dk-fields {
+      display: none;
+    }
   }
 }
 /* Tablo sığsın diye liste önce, tablo sonra açılır (telefondaki gibi) */
@@ -3819,6 +3862,10 @@ label:has(:checked) .dk-delta i:not([data-off]) {
   }
 }
 @media (max-width: 47.99rem) {
+  /* Üstteki geri bağlantısının (2rem) payı: kısa sayfa boşuna kaymasın */
+  .dk-crumb ~ .dk {
+    min-height: calc(100svh - 5.5rem - 1px - var(--admin-as, 0px));
+  }
   .dk:is(.dk-three, .dk-list-main) {
     grid-template-columns: minmax(0, 1fr);
   }

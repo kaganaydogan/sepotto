@@ -399,6 +399,17 @@ describe('Yönetim › Kullanıcılar (e2e)', () => {
     }
   });
 
+  it('hesap talebi: listede türü ve ne zaman istendiği görünür, talep süzgecine girer', async () => {
+    const createdAt = new Date(Date.now() - 3 * 86_400_000);
+    const { id } = await prisma.accountRequest.create({ data: { userId: ids.aktif2!, type: 'DELETE', createdAt }, select: { id: true } });
+    const find = async (query: string) =>
+      ((await as('yonetici').get(`?q=${encodeURIComponent(testEmail('aktif2'))}${query}`).expect(200)).body.items as Record<string, unknown>[])[0];
+    expect(await find('&openRequest=1')).toMatchObject({ id: ids.aktif2, openRequest: 'DELETE', openRequestAt: createdAt.toISOString() });
+    await prisma.accountRequest.delete({ where: { id } });
+    expect(await find('&openRequest=1')).toBeUndefined();
+    expect(await find('')).toMatchObject({ openRequest: null, openRequestAt: null });
+  });
+
   it('yönetim paneli özeti: sayılar filtreli listeyle aynı, yalnız ADMIN görür', async () => {
     const [summary, list, requests] = await Promise.all([
       as('yonetici').get('/summary').expect(200),

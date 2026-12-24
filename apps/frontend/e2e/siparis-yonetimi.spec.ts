@@ -82,11 +82,20 @@ test.describe('yönetici', () => {
     await page.goto('/yonetim/siparisler')
     await expect(page.getByRole('heading', { name: 'Siparişler', level: 1 })).toBeVisible()
     await page.getByLabel(/Sipariş numarası/).fill(number)
-    await page.getByRole('search').getByRole('button', { name: 'Ara', exact: true }).click()
+    // Yazınca süzülür (karar #105)
     await expect(page).toHaveURL(new RegExp(`ara=${number}`))
-    await page.getByRole('link', { name: number, exact: true }).first().click()
+    await page.getByRole('link', { name: `${number}, ${l.title}` }).click()
     await expect(page.getByRole('heading', { name: number, level: 1 })).toBeVisible()
     await expect(page.getByText('•••• 4242')).toBeVisible()
+
+    // Kısa ekranda yalnız bölmeler kayar; sayfanın kendisi uzayıp altta boşluk bırakmaz
+    const size = page.viewportSize()!
+    await page.setViewportSize({ width: 1366, height: 650 })
+    await expect
+      .poll(() => page.locator('.dk-side-body').evaluate((e) => e.scrollHeight - e.clientHeight))
+      .toBeGreaterThan(100)
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0)
+    await page.setViewportSize(size)
 
     // İç not: yalnız yönetimde
     await page.getByLabel('Not', { exact: true }).fill('Satıcıyı aradım, bugün kargolayacak.')
@@ -99,7 +108,7 @@ test.describe('yönetici', () => {
     await dialog.getByRole('button', { name: 'Paketi iptal et' }).click()
     await expect(dialog.getByText('Bir gerekçe seçin')).toBeVisible()
     await expect(dialog.getByText('Gerekçeyi en az 5 karakterle yazın')).toBeVisible()
-    await dialog.getByText('Alıcının talebi').click()
+    await dialog.getByRole('radio', { name: 'Alıcının talebi' }).check()
     await dialog.getByLabel(/Açıklama/).fill('Alıcı destek hattından iptal istedi.')
     await dialog.getByRole('button', { name: 'Paketi iptal et' }).click()
     await confirmPassword(page, dialog)
@@ -118,17 +127,17 @@ test.describe('yönetici', () => {
     await buyer.close()
   })
 
-  test('genel bakışta Siparişler paneli süzülmüş listeye götürür', async ({ page }) => {
-    await page.goto('/yonetim')
-    const panel = page.getByRole('region', { name: 'Siparişler' })
-    await expect(panel).toBeVisible()
-    await panel.getByRole('link', { name: /Kargo süresi geçen/ }).click()
-    await expect(page).toHaveURL(/\/yonetim\/siparisler\?dikkat=gecikme/)
-    // Karar #93: dikkat süzgeci özet kutusunda seçili görünür
-    await expect(page.getByRole('group', { name: 'Özet' }).getByRole('link', { name: /Kargo süresi geçen/ })).toHaveAttribute(
-      'aria-current',
-      'true',
-    )
+  test('özet sayılar listeyi süzer, seçili olan işaretlidir, yeniden basınca süzgeç kalkar', async ({ page }) => {
+    await page.goto('/yonetim/siparisler')
+    const late = page.getByRole('group', { name: 'Özet' }).getByRole('link', { name: /^Kargo süresi geçen/ })
+    await expect(late).not.toHaveAttribute('aria-current')
+    await late.click()
+    await expect(page).toHaveURL(/\/yonetim\/siparisler\?dikkat=gecikme$/)
+    await expect(late).toHaveAttribute('aria-current', 'true')
+    await expect(page.getByRole('link', { name: 'Kargo süresi geçen Süzgeci kaldır' })).toBeVisible()
+    await late.click()
+    await expect(page).toHaveURL('/yonetim/siparisler')
+    await expect(late).not.toHaveAttribute('aria-current')
   })
 })
 
@@ -181,11 +190,11 @@ test.describe('iade itirazı', () => {
     await sort.selectOption('yeni')
     await expect(adminPage).toHaveURL(/sirala=yeni/)
     await expect(sort).toHaveValue('yeni')
-    await adminPage.getByRole('link', { name: number, exact: true }).first().click()
+    await adminPage.getByRole('link', { name: `${number}, ${l.title}` }).click()
     await adminPage.getByRole('button', { name: 'İtirazı karara bağla' }).click()
     const decide = adminPage.getByRole('dialog', { name: 'İtirazı karara bağla' })
     await expect(decide.getByText('Kutu açılır açılmaz kırık çıktı, fotoğrafı var.')).toBeVisible()
-    await decide.getByText('Satıcı haklı: red geçerli').click()
+    await decide.getByRole('radio', { name: /^Satıcı haklı/ }).check()
     await decide.getByLabel(/Açıklama/).fill('Gönderim videosu ürünü sağlam gösteriyor.')
     await decide.getByRole('button', { name: 'Kararı kaydet' }).click()
     await confirmPassword(adminPage, decide)

@@ -509,6 +509,7 @@ function SiteView({ listing }: { listing: AdminListingDetail }) {
       caption={listing.status === 'PUBLISHED' ? 'Alıcılar ilanı böyle görüyor' : 'Onaylanırsa alıcılar böyle görecek'}
       address={`${location.host}/ilan/${listing.number}`}
       width={1180}
+      phones
     >
       <ListingSitePreview listing={preview.data} />
     </SiteFrame>

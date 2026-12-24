@@ -11,46 +11,34 @@ import { fullName, runData, sessionFile } from './support/run-data.ts'
 
 const bell = (page: Page) => page.getByRole('banner').getByRole('button', { name: /^Bildirimler/ })
 const side = (page: Page) => page.locator('#yonetim-menu')
-/**
- * Öğenin gölgesindeki `spread` px'lik halkanın (hap kenarı 1 px, odak halkası 2 px) arkasındaki zemine kontrastı (WCAG 1.4.11
- * için en az 3). Halkanın saydamlığı zemine karıştırılır: görünmez halka 1:1 verir. Zemin: `'box'` öğenin içinde durduğu kutu,
- * verilmezse yönetimin gri zemini.
- */
-const ringContrast = (el: Locator, spread: number, backdrop: 'canvas' | 'box' = 'canvas') =>
-  el.evaluate(
-    (node, [spread, backdrop]) => {
-      const cv = document.createElement('canvas')
-      cv.width = cv.height = 1
-      const cx = cv.getContext('2d', { willReadFrequently: true })!
-      const rgba = (c: string) => {
-        cx.clearRect(0, 0, 1, 1)
-        cx.fillStyle = '#000'
-        cx.fillStyle = c
-        cx.fillRect(0, 0, 1, 1)
-        return [...cx.getImageData(0, 0, 1, 1).data]
-      }
-      const lum = (c: number[]) => {
-        const f = (v: number) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
-        return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2])
-      }
-      const shadow = getComputedStyle(node).boxShadow
-      const layer = shadow.split(/,(?![^(]*\))/).find((l) => l.includes(`0px 0px 0px ${spread}px`))
-      if (!layer) return 0
-      const ring = rgba(
-        layer
-          .replace(/\s*-?[\d.]+px/g, '')
-          .replace('inset', '')
-          .trim(),
-      )
-      const behind = backdrop === 'box' ? node.closest('.admin-box') : document.querySelector('.admin-shell')
-      const back = rgba(getComputedStyle(behind!).backgroundColor)
-      const a = ring[3] / 255
-      const mix = ring.map((v, i) => v * a + back[i] * (1 - a))
-      const [hi, lo] = [lum(mix), lum(back)].sort((x, y) => y - x)
-      return (hi + 0.05) / (lo + 0.05)
-    },
-    [spread, backdrop] as const,
-  )
+/** Öğenin çizgisinin (`outline`: odak halkası, `line`: seçili sekmenin alt çizgisi) arkasındaki zemine kontrastı (WCAG 1.4.11: en az 3) */
+const contrast = (el: Locator, part: 'outline' | 'line') =>
+  el.evaluate((node, part) => {
+    const cv = document.createElement('canvas')
+    cv.width = cv.height = 1
+    const cx = cv.getContext('2d', { willReadFrequently: true })!
+    const rgba = (c: string) => {
+      cx.clearRect(0, 0, 1, 1)
+      cx.fillStyle = '#000'
+      cx.fillStyle = c
+      cx.fillRect(0, 0, 1, 1)
+      return [...cx.getImageData(0, 0, 1, 1).data]
+    }
+    const lum = (c: number[]) => {
+      const f = (v: number) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+      return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2])
+    }
+    // Zemin: öğenin dışındaki ilk dolu renk
+    let behind = node.parentElement!
+    while (behind.parentElement && rgba(getComputedStyle(behind).backgroundColor)[3] < 255) behind = behind.parentElement
+    const back = rgba(getComputedStyle(behind).backgroundColor)
+    const line = rgba(part === 'outline' ? getComputedStyle(node).outlineColor : getComputedStyle(node, '::after').backgroundColor)
+    const a = line[3] / 255
+    const [hi, lo] = [lum(line.map((v, i) => v * a + back[i] * (1 - a))), lum(back)].sort((x, y) => y - x)
+    return (hi + 0.05) / (lo + 0.05)
+  }, part)
+const outline = (l: Locator) => l.evaluate((n) => [getComputedStyle(n).outlineStyle, getComputedStyle(n).outlineWidth])
+
 const inbox = async (page: Page) => (await (await page.request.get('/api/v1/admin/inbox')).json()) as StaffInbox
 
 test.describe('yönetici', () => {
@@ -118,36 +106,54 @@ test.describe('yönetici', () => {
     await expect(bell(page)).toHaveAccessibleName('Bildirimler: yeni iş yok')
   })
 
-  test('Genel bakış: kuyruk sayısı İlanlar ekranındaki "Onay bekleyen" sayısıyla aynı; sayılar süzülmüş listeye götürür', async ({
+  test('Genel bakış: bekleyen işler tek kuyrukta, türüne göre daralır; sayılar menüyle ve süzülmüş listeyle aynı', async ({
     page,
     createListing,
   }) => {
-    await createListing({ title: `Kuyruk sayısı ${uniq()}`, to: 'PENDING_REVIEW' })
+    const title = `Kuyruk sayısı ${uniq()}`
+    await createListing({ title, to: 'PENDING_REVIEW' })
     await page.goto('/yonetim')
-    const pending = (await inbox(page)).listings!.pending
-    const queue = page.getByRole('region', { name: 'Onay bekleyen ilanlar' })
-    await expect(queue.getByRole('heading', { level: 2 })).toHaveText(`Onay bekleyen ilanlar${pending}`)
+    const { listings, reports, requests, orders, permissionRequests } = await inbox(page)
+    const pending = listings!.pending
+    const queue = page.getByRole('region', { name: 'Bekleyen işler' })
+    const kinds = queue.getByRole('group', { name: 'İşin türü' })
+    const total = pending + reports!.open + requests!.open + orders!.attention + permissionRequests!.open
+    await expect(kinds.getByRole('button', { name: /^Hepsi/ })).toHaveText(`Hepsi ${total}`)
+    await expect(kinds.getByRole('button', { name: /^Hepsi/ })).toHaveAttribute('aria-pressed', 'true')
+
+    // Tür seçilince yalnız o işler kalır, altta o türün listesine giden bağlantı çıkar
+    await kinds.getByRole('button', { name: /^İlan/ }).click()
+    await expect(kinds.getByRole('button', { name: /^İlan/ })).toHaveText(`İlan ${pending}`)
+    await expect(queue.locator('tbody tr').first()).toContainText('İlan onayı')
+    await expect(queue.locator('tbody tr').filter({ hasNotText: 'İlan onayı' })).toHaveCount(0)
+    await expect(queue).toContainText(`${pending} iş`)
     await queue.getByRole('link', { name: 'Bütün kuyruk' }).click()
     await expect(page).toHaveURL('/yonetim/ilanlar')
-    await expect(page.getByRole('link', { name: /^Onay bekleyen/ })).toContainText(String(pending))
+    await expect(page.getByRole('navigation', { name: 'İlan durumu' }).getByRole('link', { name: /^Onay bekleyen/ })).toContainText(String(pending))
 
     // "İncelemeye başla" kuyruğun en eskisini açar
-    await page.goto('/yonetim')
-    await queue.getByRole('link', { name: 'İncelemeye başla' }).click()
+    await page.getByRole('link', { name: 'İncelemeye başla' }).click()
     await expect(page).toHaveURL(/\/yonetim\/ilanlar\/[0-9a-f-]{36}$/)
 
-    // Hesaplar bölümündeki satır ilgili sekmeyi açar
+    // Özet sayılar ve dağılım satırları süzülmüş listeyi açar
     await page.goto('/yonetim')
-    await page.getByRole('link', { name: /^Askıda/ }).click()
-    await expect(page).toHaveURL('/yonetim/kullanicilar?durum=askida')
+    const kpis = page.getByRole('group', { name: 'Özet' })
+    await expect(kpis.getByRole('link', { name: /^Onay bekleyen ilan/ })).toHaveAttribute('href', '/yonetim/ilanlar')
+    await expect(kpis.getByRole('link', { name: /^İade itirazı/ })).toHaveAttribute('href', '/yonetim/siparisler?dikkat=itiraz')
+    await kpis.getByRole('link', { name: /^Kargo gecikti/ }).click()
+    await expect(page).toHaveURL('/yonetim/siparisler?dikkat=gecikme')
+    await page.goto('/yonetim')
+    await page.getByRole('region', { name: 'İlanlar', exact: true }).getByRole('link', { name: /^Yayında/ }).click()
+    await expect(page).toHaveURL('/yonetim/ilanlar?durum=yayinda')
   })
 
   test('ilan onaylanınca Genel bakış yenilenince bekleyen bir azalır, yayındaki bir artar', async ({ page, createListing }) => {
     const l = await createListing({ title: `Onay sayısı ${uniq()}`, to: 'PENDING_REVIEW' })
     /** Genel bakış › İlanlar'daki "Yayında" sayısı (satır, süzülmüş listeye giden bağlantıdır) */
     const publishedCount = async () => {
-      const text = await page.getByRole('main').locator('a[href="/yonetim/ilanlar?durum=yayinda"] .tabular-nums').last().innerText()
-      return Number(text.replaceAll('.', ''))
+      const count = page.getByRole('region', { name: 'İlanlar', exact: true }).getByRole('link', { name: /^Yayında/ }).locator('b')
+      await expect(count).toHaveText(/\d/)
+      return Number((await count.innerText()).replaceAll('.', ''))
     }
     await page.goto('/yonetim')
     const before = { pending: (await inbox(page)).listings!.pending, published: await publishedCount() }
@@ -155,18 +161,14 @@ test.describe('yönetici', () => {
     await page.goto(`/yonetim/ilanlar/${l.id}`)
     const decision = page.getByRole('form', { name: 'Karar' })
     await decision.getByRole('radio', { name: /^Onayla/ }).check()
-    await decision.getByRole('checkbox', { name: 'Karardan sonra sıradaki ilanı aç' }).uncheck()
-    await decision.getByRole('button', { name: /^Onayla( ve sıradakine geç)?$/ }).click()
+    await decision.getByRole('checkbox', { name: 'Sonrakine geç' }).uncheck()
+    await decision.getByRole('button', { name: 'Onayla', exact: true }).click()
     await expect(page.getByText('İlan onaylandı ve yayına alındı.')).toBeVisible()
 
     await page.goto('/yonetim')
     await expect.poll(publishedCount).toBe(before.published + 1)
     expect((await inbox(page)).listings!.pending).toBe(before.pending - 1)
-    // Başlıkta sayı 0 iken yazılmaz
-    const left = before.pending - 1
-    await expect(page.getByRole('region', { name: 'Onay bekleyen ilanlar' }).getByRole('heading', { level: 2 })).toHaveText(
-      `Onay bekleyen ilanlar${left > 0 ? left : ''}`,
-    )
+    await expect(page.getByRole('group', { name: 'İşin türü' }).getByRole('button', { name: /^İlan/ })).toHaveText(`İlan ${before.pending - 1}`)
   })
 
   test('yan menü: ☰ ile daralır (içerik genişler), üzerine gelince içeriğin üstüne açılır; tercih hatırlanır', async ({ page }) => {
@@ -293,9 +295,7 @@ test.describe('yönetici', () => {
     expect((await counts()).gecis).toBe(before + 1)
   })
 
-  test('yönetim görünümü yalnız yönetimde (karar #80, #93): beyaz içerik, açık nane yan menü, seçili öğe kayan hap, odak halkası görünür; site renkleri değişmez', async ({
-    page,
-  }) => {
+  test('yönetim görünümü yalnız yönetimde (karar #105): koyu petrol yan menü, seçili öğe kayan kutu; site renkleri değişmez', async ({ page }) => {
     const bg = (sel: string) =>
       page
         .locator(sel)
@@ -314,38 +314,21 @@ test.describe('yönetici', () => {
     await page.goto('/yonetim/ilanlar')
     await expect(page.getByRole('heading', { level: 1, name: 'İlanlar' })).toBeVisible()
     const canvas = await bg('.admin-shell')
-    const card = await bg('main .admin-box')
-    // Karar #93: içerik alanı sitenin zemininde (beyaz), kutular çizgiyle ayrılır; yan menü açık nane (karar #97) ve ince çizgiyle ayrılır
-    expect(await bg('#yonetim-menu')).not.toBe(canvas)
-    expect(await side(page).evaluate((el) => getComputedStyle(el.closest('.admin-side') ?? el).borderRightWidth)).toBe('1px')
+    const menu = await bg('#yonetim-menu')
+    expect(menu).not.toBe(canvas)
     // Sayfa gövdesi de aynı zeminde (kısa sayfada / telefonda iskeletin altında şerit kalmaz)
     expect(await bg('body')).toBe(canvas)
-    // Yönetimin değişkenleri yalnız iskelette: sitenin kökündeki yan menü değerleri yönetimdekinden farklı
-    const shellVars = await page
-      .locator('.admin-shell')
-      .evaluate((el) => ['--sidebar', '--sidebar-accent'].map((v) => getComputedStyle(el).getPropertyValue(v).trim()))
-    expect(before[2]).not.toBe(shellVars[0])
-    expect(before[3]).not.toBe(shellVars[1])
-    // Seçili menü öğesi ve seçili durum sekmesi: arkalarında kayan kutu rengi hap (bağlantının kendisi saydam)
-    expect(await bg('#yonetim-menu .admin-nav-pill')).toBe(card)
-    const tabs = page.getByRole('navigation', { name: 'İlan durumu' })
-    expect(await tabs.locator('.admin-tabs-pill').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(card)
-    expect(
-      await tabs
-        .locator('a:not([aria-current])')
-        .first()
-        .evaluate((el) => getComputedStyle(el).backgroundColor),
-    ).not.toBe(card)
-
-    // Hap, klavye odak halkasını gizlemez (hap gölgesi yardımcı sınıfların altında kalır, WCAG 2.4.7)
-    const activeTab = tabs.locator('a[aria-current="page"]')
-    const shadow = () => activeTab.evaluate((el) => getComputedStyle(el).boxShadow)
-    const resting = await shadow()
-    await activeTab.focus()
-    await expect(activeTab).toBeFocused()
-    expect(await shadow()).not.toBe(resting)
-    // Halka yalnız "var" değil, görünür: zemine karşı en az 3:1 (saydam halka geçemez)
-    expect(await ringContrast(activeTab, 2)).toBeGreaterThanOrEqual(3)
+    // Yönetimin değişkenleri yalnız menüde: sitenin kökündeki yan menü değerleri yönetimdekinden farklı
+    const menuVars = await side(page).evaluate((el) =>
+      ['--sidebar', '--sidebar-accent'].map((v) => getComputedStyle(el).getPropertyValue(v).trim()),
+    )
+    expect(before[2]).not.toBe(menuVars[0])
+    expect(before[3]).not.toBe(menuVars[1])
+    // Seçili menü öğesinin arkasında kayan kutu; simgesi ve yazısı beyaz
+    expect(await bg('#yonetim-menu .admin-nav-pill')).not.toBe(menu)
+    const on = side(page).locator('a[aria-current="page"]')
+    await expect(on).toHaveAccessibleName(/^İlanlar/)
+    await expect(on.locator('svg')).toHaveCSS('color', 'rgb(255, 255, 255)')
 
     // Siteye dönünce yönetimin renkleri kalmaz: site değişkenleri ve zemini girmeden önceki gibi
     await side(page).getByRole('link', { name: 'Siteye dön' }).click()
@@ -354,7 +337,7 @@ test.describe('yönetici', () => {
     expect(await siteColors()).toEqual(before)
   })
 
-  test('görünüm C erişilebilirlik (karar #80 denetimi): seçili sekme kalın ve 3:1 kenarlı, Genel bakış satırında görünür odak, telefonda son sekme solmaz; iki temada', async ({
+  test('erişilebilirlik (karar #80 denetimi): seçili sekme kalın ve 3:1 çizgili, klavye odağı görünür, telefonda son sekme solmaz; iki temada', async ({
     page,
   }) => {
     for (const theme of ['acik', 'koyu'] as const) {
@@ -362,7 +345,7 @@ test.describe('yönetici', () => {
       await page.evaluate((t) => localStorage.setItem('sepotto-panel-tema', t === 'koyu' ? 'dark' : 'light'), theme)
       await page.setViewportSize({ width: 1366, height: 800 })
 
-      // Seçili sekme: odak başka yerdeyken de yazı kalın ve hap kenarı zemine karşı en az 3:1 (WCAG 1.4.11); menüdeki seçili öğe de
+      // Seçili sekme: yazı kalın ve altındaki çizgi zemine karşı en az 3:1 (WCAG 1.4.11)
       await page.goto('/yonetim/ilanlar')
       await expect(page.getByRole('heading', { level: 1, name: 'İlanlar' })).toBeVisible()
       const tabs = page.getByRole('navigation', { name: 'İlan durumu' })
@@ -370,48 +353,45 @@ test.describe('yönetici', () => {
       const weight = (l: Locator) => l.evaluate((el) => Number(getComputedStyle(el).fontWeight))
       expect(await weight(active), theme).toBeGreaterThanOrEqual(600)
       expect(await weight(tabs.locator('a:not([aria-current])').first()), theme).toBeLessThan(600)
-      // Karar #93: seçili hap ve menüdeki seçili kutu kayan öğelerdir (bağlantının arkasında): halka onlarda ölçülür
-      expect(await ringContrast(tabs.locator('.admin-tabs-pill'), 1), theme).toBeGreaterThanOrEqual(3)
-      expect(await ringContrast(side(page).locator('.admin-nav-pill'), 1), theme).toBeGreaterThanOrEqual(3)
-      const listH1 = await page.locator('main h1').evaluate((el) => getComputedStyle(el).fontSize)
+      expect(await contrast(active, 'line'), theme).toBeGreaterThanOrEqual(3)
+      // Klavye odağı: 2 px çizgi, zemine karşı en az 3:1 (WCAG 2.4.7)
+      await page.keyboard.press('Tab')
+      await active.focus()
+      expect(await outline(active), theme).toEqual(['solid', '2px'])
+      expect(await contrast(active, 'outline'), theme).toBeGreaterThanOrEqual(3)
 
-      // Genel bakış: sayı satırına Tab ile gelince kutunun içinde, kutuya karşı en az 3:1 halka; başlık ortak ölçüde
+      // Genel bakış: dağılım satırında da
       await page.goto('/yonetim')
-      const row = page.locator('main li a[href*="durum=aktif"]').first()
+      const row = page.getByRole('region', { name: 'İlanlar', exact: true }).getByRole('link', { name: /^Yayında/ })
       await expect(row).toBeVisible()
-      expect(await page.locator('main h1').evaluate((el) => getComputedStyle(el).fontSize), theme).toBe(listH1)
+      await page.keyboard.press('Tab')
       await row.focus()
-      await expect(row).toBeFocused()
-      expect(await ringContrast(row, 2, 'box'), theme).toBeGreaterThanOrEqual(3)
+      expect(await outline(row), theme).toEqual(['solid', '2px'])
+      expect(await contrast(row, 'outline'), theme).toBeGreaterThanOrEqual(3)
 
       // Telefon: devamı varken sağ kenar solar, sona kaydırınca solma kalkar (son sekme tam kontrastla okunur)
       await page.setViewportSize({ width: 390, height: 844 })
       await page.goto('/yonetim/ilanlar')
       const strip = page.getByRole('navigation', { name: 'İlan durumu' })
-      const mask = () => strip.evaluate((el) => getComputedStyle(el).maskImage)
-      await expect.poll(mask).not.toBe('none')
+      const fade = () => strip.evaluate((el) => parseFloat(getComputedStyle(el).getPropertyValue('--scroll-fade-e')))
+      await expect.poll(fade).toBeGreaterThan(0)
       await strip.evaluate((el) => el.scrollTo({ left: el.scrollWidth }))
-      await expect.poll(mask).toBe('none')
+      await expect.poll(fade).toBe(0)
       await strip.evaluate((el) => el.scrollTo({ left: 0 }))
-      await expect.poll(mask).not.toBe('none')
+      await expect.poll(fade).toBeGreaterThan(0)
     }
 
-    // Windows Yüksek Karşıtlık gölgeleri siler: kutu ve seçili hap orada gerçek çizgiyle ayrışır
+    // Windows Yüksek Karşıtlık zeminleri siler: seçili sekme, seçili düğme ve seçili menü öğesi orada gerçek çizgiyle ayrışır
     await page.setViewportSize({ width: 1366, height: 800 })
     await page.emulateMedia({ forcedColors: 'active' })
+    await page.goto('/yonetim')
+    const kind = page.getByRole('group', { name: 'İşin türü' }).getByRole('button', { name: /^Hepsi/ })
+    await expect.poll(() => outline(kind)).toEqual(['solid', '1px'])
     await page.goto('/yonetim/ilanlar')
-    await expect(page.getByRole('heading', { level: 1, name: 'İlanlar' })).toBeVisible()
-    for (const el of [
-      page.locator('main .admin-box').first(),
-      page.getByRole('navigation', { name: 'İlan durumu' }).locator('a[aria-current="page"]'),
-    ]) {
-      await expect
-        .poll(() => el.evaluate((n) => [getComputedStyle(n).outlineStyle, getComputedStyle(n).outlineWidth]))
-        .toEqual(['solid', '1px'])
-    }
-    // ...ve klavye odağı orada da görünür: gölge (ring) silinse de odaklanan öğe 2 px çizgi alır (sekme, seçili sekme, menü, Genel bakış satırı)
-    const outline = (l: Locator) => l.evaluate((n) => [getComputedStyle(n).outlineStyle, getComputedStyle(n).outlineWidth])
     const strip = page.getByRole('navigation', { name: 'İlan durumu' })
+    await expect.poll(() => outline(strip.locator('a[aria-current="page"]'))).toEqual(['solid', '1px'])
+    await expect.poll(() => outline(side(page).locator('a[aria-current="page"]'))).toEqual(['solid', '1px'])
+    // ...ve klavye odağı orada da görünür (sekme, seçili sekme, menü, Genel bakış satırı)
     await page.keyboard.press('Tab') // klavye kipi: sonraki odaklar :focus-visible sayılır
     for (const el of [
       strip.getByRole('link', { name: /^Yayında/ }),
@@ -422,7 +402,7 @@ test.describe('yönetici', () => {
       await expect.poll(() => outline(el)).toEqual(['solid', '2px'])
     }
     await page.goto('/yonetim')
-    const row = page.locator('main li a[href*="durum=aktif"]').first()
+    const row = page.getByRole('region', { name: 'İlanlar', exact: true }).getByRole('link', { name: /^Yayında/ })
     await expect(row).toBeVisible()
     await page.keyboard.press('Tab')
     await row.focus()
@@ -437,19 +417,12 @@ test.describe('yönetici', () => {
     await expect.poll(() => outline(drawerLink)).toEqual(['solid', '2px'])
   })
 
-  test('ilan inceleme: geniş ekranda kayan sağ sütun kutuların kenarını kırpmaz (karar #80 denetimi)', async ({ page, createListing }) => {
-    const listing = await createListing({ title: `Kenar denemesi ${uniq()}`, to: 'PENDING_REVIEW' })
-    await page.setViewportSize({ width: 1366, height: 800 })
-    await page.goto(`/yonetim/ilanlar/${listing.id}`)
-    const aside = page.getByRole('complementary', { name: 'Karar ve satıcı' })
-    await expect(aside.locator('.admin-box').first()).toBeVisible()
-    // Kutunun dışa çizilen 1 px kenarı kaydırma alanının içinde kalmalı (sol, sağ ve üstte en az 1 px pay)
-    const gap = await aside.evaluate((el) => {
-      const a = el.getBoundingClientRect()
-      const b = el.querySelector('.admin-box')!.getBoundingClientRect()
-      return Math.min(b.left - a.left, a.right - b.right, b.top - a.top)
-    })
-    expect(gap).toBeGreaterThanOrEqual(1)
+  test('yönetimde olmayan adres: menü durur, "Sayfa bulunamadı" ve Genel bakışa dönüş', async ({ page }) => {
+    await page.goto('/yonetim/boyle-bir-sayfa-yok')
+    await expect(page.locator('main').getByText('Sayfa bulunamadı')).toBeVisible()
+    await expect(side(page).getByRole('link', { name: /^İlanlar/ })).toBeVisible()
+    await page.getByRole('link', { name: 'Genel bakışa dön' }).click()
+    await expect(page).toHaveURL('/yonetim')
   })
 
   test('konum yolu üst çubukta; telefonda yerine bir üst sayfaya geri bağlantısı', async ({ page }) => {
@@ -478,36 +451,45 @@ test.describe('yönetici · kullanıcılar (karar #78)', () => {
     const owner = runData().accounts.owner
     await page.goto(`/yonetim/kullanicilar?durum=aktif&ara=${encodeURIComponent(owner.email)}`)
     await page
-      .getByRole('region', { name: 'Kullanıcı listesi' })
+      .getByRole('region', { name: 'Kullanıcılar listesi' })
       .getByRole('link', { name: new RegExp(fullName(owner)) })
       .click()
     await expect(page.getByRole('heading', { level: 1, name: fullName(owner) })).toBeVisible()
     return owner
   }
 
-  test('detaydaki "İlanları" yalnız o hesabın bütün ilanlarını açar (hesap kimliğiyle; Tümü sekmesi)', async ({ page, createListing }) => {
+  test('detaydaki "İlanları" yalnız o hesabın ilanlarını gösterir; İlanlar ekranında hesap kimliğiyle süzülü açılır', async ({ page, createListing }) => {
     const tag = uniq()
     await createListing({ title: `Sahibin ilanı ${tag}`, to: 'PENDING_REVIEW' })
     await createListing({ title: `Başkasının ilanı ${tag}`, to: 'PENDING_REVIEW', owner: 'other' })
     const owner = await openMember(page)
-    await page.getByRole('link', { name: `${fullName(owner)} hesabının ilanları` }).click()
+    await page.getByRole('navigation', { name: 'Bölümler' }).getByRole('link', { name: /^İlanları/ }).click()
+    await expect(page).toHaveURL(/\?bolum=ilanlar$/)
+    const mine = page.getByRole('link', { name: `Sahibin ilanı ${tag}` })
+    const others = page.getByRole('link', { name: `Başkasının ilanı ${tag}` })
+    await expect(mine).toBeVisible()
+    await expect(others).toHaveCount(0)
+
+    await page.getByRole('link', { name: 'İlanlar ekranında aç' }).click()
     await expect(page).toHaveURL(
       (url) => url.pathname === '/yonetim/ilanlar' && !!url.searchParams.get('sahip') && url.searchParams.get('durum') === 'tumu',
     )
-    await expect(page.getByRole('link', { name: `Yalnız: ${fullName(owner)} Hesap süzgecini kaldır` })).toBeVisible()
-    await expect(page.getByRole('link', { name: new RegExp(`Sahibin ilanı ${tag}`) })).toBeVisible()
-    await expect(page.getByRole('link', { name: new RegExp(`Başkasının ilanı ${tag}`) })).toHaveCount(0)
+    await expect(mine).toBeVisible()
+    await expect(others).toHaveCount(0)
+    // Süzgeç üstte yazılıdır ve kaldırılabilir
+    await page.getByRole('link', { name: `Satıcı: ${fullName(owner)} Süzgeci kaldır` }).click()
+    await expect(page).toHaveURL('/yonetim/ilanlar?durum=tumu')
   })
 
   test('askıya alma penceresinde hazır gerekçe kutuya yazılır; vazgeçince hesap değişmez', async ({ page }) => {
     await openMember(page)
-    await page.getByRole('button', { name: 'Askıya Al' }).click()
+    await page.getByRole('button', { name: 'Askıya al' }).click()
     const dialog = page.getByRole('dialog', { name: 'Hesabı askıya al' })
-    await expect(dialog.getByText('açık oturumları hemen kapanır')).toBeVisible()
-    await dialog.getByRole('group', { name: 'Hazır gerekçeler' }).getByRole('button', { name: 'Kurallara aykırı ilan paylaşımı.' }).click()
-    const reason = dialog.getByRole('textbox', { name: /Askı gerekçesi/ })
-    await expect(reason).toHaveValue('Kurallara aykırı ilan paylaşımı.')
-    await expect(reason).toBeFocused()
+    await expect(dialog).toContainText('Açık oturumları hemen kapanır')
+    const preset = dialog.getByRole('group', { name: 'Hazır gerekçeler' }).getByRole('button', { name: 'Kurallara aykırı ilan' })
+    await preset.click()
+    await expect(preset).toHaveAttribute('aria-pressed', 'true')
+    await expect(dialog.getByRole('textbox', { name: 'Gerekçe' })).toHaveValue('Kurallara aykırı ilan paylaşımı.')
     await dialog.getByRole('button', { name: 'Vazgeç' }).click()
     await expect(dialog).toBeHidden()
     await expect(page.getByRole('heading', { level: 1 }).locator('..').getByText('Aktif', { exact: true })).toBeVisible()
@@ -515,7 +497,7 @@ test.describe('yönetici · kullanıcılar (karar #78)', () => {
 
   test('kullanıcı listesinde J / K yalnız bir satırdayken gezer (başka yerde odağı taşımaz), Enter hesabı açar', async ({ page }) => {
     await page.goto('/yonetim/kullanicilar?durum=tumu')
-    const rows = page.getByRole('region', { name: 'Kullanıcı listesi' }).locator('a[data-row]')
+    const rows = page.getByRole('region', { name: 'Kullanıcılar listesi' }).locator('a[data-row]')
     await expect(rows.first()).toBeVisible()
     // Odak üst şeritteyken J hiçbir şey yapmaz (WCAG 2.1.4: tek harfli kısayol yalnız ilgili bileşende)
     await bell(page).focus()
@@ -573,17 +555,53 @@ test.describe('yönetici · araçlar (karar #93)', () => {
     await expect(palette).toBeHidden()
   })
 
-  test('"Hareketi azalt" açıkken yönetimde hareket yok: sayfa ve kayan haplar anında yerinde (WCAG 2.3.3)', async ({ page }) => {
+  test('geçişler "hareketi azalt" açıkken de sürer (karar #60, #105): sayfa yumuşayarak döner, sekme çizgisi ve menüdeki kutu kayar', async ({
+    page,
+  }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.addInitScript(() => {
+      const w = window as unknown as { hareket: string[] }
+      w.hareket = []
+      const start = document.startViewTransition.bind(document)
+      document.startViewTransition = ((update: () => void) => {
+        w.hareket.push('sayfa')
+        return start(update)
+      }) as typeof document.startViewTransition
+      const animate = Element.prototype.animate
+      Element.prototype.animate = function (frames, options) {
+        if (typeof options === 'object' && options.pseudoElement && this.closest('.dk-tabs, .dk-list')) w.hareket.push(options.pseudoElement)
+        return animate.call(this, frames, options)
+      }
+    })
+    const moves = () => page.evaluate(() => (window as unknown as { hareket: string[] }).hareket.splice(0))
     await page.goto('/yonetim/ilanlar')
     await expect(page.getByRole('heading', { level: 1, name: 'İlanlar' })).toBeVisible()
-    const durations = await page.evaluate(() =>
-      ['main > div > *', '.admin-tabs-pill', '.admin-nav-pill'].map((sel) => {
-        const cs = getComputedStyle(document.querySelector(`.admin-shell ${sel}`)!)
-        return Math.max(parseFloat(cs.animationDuration) || 0, ...cs.transitionDuration.split(',').map((d) => parseFloat(d) || 0))
-      }),
-    )
-    for (const d of durations) expect(d).toBeLessThan(0.01)
+    const seconds = (sel: string, prop: 'animationDuration' | 'transitionDuration') =>
+      page
+        .locator(`.admin-shell ${sel}`)
+        .first()
+        .evaluate((el, prop) => Math.max(...getComputedStyle(el)[prop].split(',').map((d) => parseFloat(d) || 0)), prop)
+    expect(await seconds('.admin-nav-pill', 'transitionDuration')).toBeGreaterThan(0.1)
+
+    await moves()
+    await page.getByRole('navigation', { name: 'İlan durumu' }).getByRole('link', { name: /^Yayında/ }).click()
+    await expect(page).toHaveURL(/durum=/)
+    expect(await moves()).toEqual(['sayfa'])
+    // Başka sayfa, sonra tarayıcının geri düğmesi
+    await side(page).getByRole('link', { name: /^Kullanıcılar/ }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Kullanıcılar' })).toBeVisible()
+    expect(await moves()).toEqual(['sayfa'])
+    await page.goBack()
+    await expect(page.getByRole('heading', { level: 1, name: 'İlanlar' })).toBeVisible()
+    expect(await moves()).toEqual(['sayfa'])
+    // Soldaki listede başka satır
+    await page.goto('/yonetim/roller')
+    const roles = page.getByRole('navigation', { name: 'Roller' })
+    await expect(roles.locator('a[aria-current]')).toBeVisible()
+    await moves()
+    await roles.getByRole('link', { name: /^Sistem Yöneticisi/ }).click()
+    await expect(page).toHaveURL(/roller\/yonetici/)
+    expect(await moves()).toEqual(['sayfa'])
   })
 
   test('"?" kısayolları gösterir (yazı alanındayken açılmaz); sekme başlığında bekleyen iş sayısı', async ({ page }) => {
@@ -599,7 +617,9 @@ test.describe('yönetici · araçlar (karar #93)', () => {
     await page.keyboard.press('Escape')
     await expect(keys).toBeHidden()
 
-    const n = await inbox(page).then((b) => b.listings!.pending + b.reports!.open + (b.requests?.open ?? 0) + (b.orders?.attention ?? 0))
+    const n = await inbox(page).then(
+      (b) => b.listings!.pending + b.reports!.open + (b.requests?.open ?? 0) + (b.orders?.attention ?? 0) + (b.permissionRequests?.open ?? 0),
+    )
     if (n > 0) await expect(page).toHaveTitle(new RegExp(`^\\(${n}\\) `))
     else await expect(page).not.toHaveTitle(/^\(\d+\) /)
     // Siteye dönünce sayı kalkar
@@ -626,11 +646,15 @@ test.describe('moderatör', () => {
     expect(body.users).toEqual([])
   })
 
-  test('zilde hesap talebi yok; Genel bakışta yalnız ilan kuyruğu ve ilanlar', async ({ page }) => {
+  test('zilde hesap talebi yok; Genel bakışta yalnız kendi alanlarının işi ve sayıları', async ({ page }) => {
     await page.goto('/yonetim')
-    expect((await inbox(page)).requests).toBeNull()
-    await expect(page.getByRole('region', { name: 'Onay bekleyen ilanlar' })).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Hesaplar' })).toHaveCount(0)
-    await expect(page.getByRole('heading', { name: /^Doğrulama bekleyen/ })).toHaveCount(0)
+    const own = await inbox(page)
+    expect([own.requests, own.orders, own.permissionRequests]).toEqual([null, null, null])
+    const kinds = page.getByRole('group', { name: 'İşin türü' })
+    await expect(kinds.getByRole('button')).toHaveText([/^Hepsi/, /^İlan/, /^Şikâyet/])
+    const kpis = page.getByRole('group', { name: 'Özet' })
+    await expect(kpis.getByRole('link', { name: /^Onay bekleyen ilan/ })).toBeVisible()
+    await expect(kpis.getByRole('link', { name: /^(Kargo gecikti|Bugünkü sipariş|Son 7 gün yeni üye)/ })).toHaveCount(0)
+    await expect(page.getByRole('region', { name: 'Son 14 gün' })).toHaveCount(0)
   })
 })

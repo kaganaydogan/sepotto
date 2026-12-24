@@ -16,17 +16,19 @@ const reviewUrl = (id: string) => `/yonetim/ilanlar/${id}`
 const side = (page: Page) => page.getByRole('complementary', { name: 'Karar ve satıcı' })
 /** Karar paneli (masaüstü) */
 const panel = (page: Page) => page.getByRole('form', { name: 'Karar' })
+type Decision = 'Onayla' | 'Düzeltme iste' | 'Yayından kaldır'
 /** Karar seçeneği: adında altındaki açıklama da var ("Onayla Yayına alınır, …") */
-const option = (page: Page, label: 'Onayla' | 'Reddet' | 'Yayından Kaldır') =>
-  panel(page).getByRole('radio', { name: new RegExp(`^${label}`) })
-/** Gönder düğmesi seçilen kararın adını taşır; sıradakine geçilecekse sonuna "ve sıradakine geç" eklenir (karar #93) */
-const submit = (page: Page, label: 'Onayla' | 'Reddet' | 'Yayından kaldır') =>
-  panel(page).getByRole('button', { name: new RegExp(`^${label}( ve sıradakine geç)?$`) })
+const option = (page: Page, label: Decision) => panel(page).getByRole('radio', { name: new RegExp(`^${label}`) })
+/** Gönder düğmesi seçilen kararın adını taşır (karar #105) */
+const submit = (page: Page, label: Decision) => panel(page).getByRole('button', { name: label, exact: true })
 /** Testte karardan sonra aynı ilanda kalınsın (kuyruk başka testlerin ilanlarıyla dolu) */
-const stayHere = (page: Page) => panel(page).getByRole('checkbox', { name: 'Karardan sonra sıradaki ilanı aç' }).uncheck()
-/** Başlığıyla bulunan kart ("İlan bilgileri", "Durum geçmişi") */
-const section = (page: Page, title: string) =>
-  page.locator('section').filter({ has: page.getByRole('heading', { name: title, level: 2 }) })
+const stayHere = (page: Page) => panel(page).getByRole('checkbox', { name: 'Sonrakine geç' }).uncheck()
+/** Başlık şeridiyle bulunan bölüm ("İlan bilgileri", "Son karar") */
+const section = (page: Page, title: string) => page.getByRole('region', { name: title, exact: true })
+/** Ortadaki bölmenin başlığı: ad, fiyat, durum */
+const head = (page: Page) => page.getByRole('region', { name: 'İlan', exact: true }).locator('header')
+const timeline = (page: Page) => page.getByRole('list', { name: 'Durum geçmişi' })
+const openHistory = (page: Page) => page.getByRole('navigation', { name: 'Görünüm' }).getByRole('link', { name: /^Geçmiş/ }).click()
 
 test('bekleyen ilan kuyrukta; açınca fotoğrafları, ürün bilgileri, otomatik denetim ve sahibiyle doğru ilan görünür', async ({ page, createListing, myListing }) => {
   const l = await createListing({
@@ -45,17 +47,15 @@ test('bekleyen ilan kuyrukta; açınca fotoğrafları, ürün bilgileri, otomati
 
   // Kuyrukta ara (başlıkla); satırda ürün bilgisi; klavyeyle (satıra gel, Enter) aç
   await page.goto('/yonetim/ilanlar')
-  const list = page.getByRole('region', { name: 'İlan listesi' })
-  await list.getByRole('search').getByRole('textbox').fill(l.title)
-  await list.getByRole('search').getByRole('button', { name: 'Ara', exact: true }).click()
+  const list = page.getByRole('region', { name: 'İlanlar listesi' })
+  const box = page.getByRole('search').getByRole('textbox')
+  await box.fill(l.title)
   const row = list.getByRole('link', { name: new RegExp(l.title) })
   // Bağlantı yalnız başlıktır (karar #93, satırın tamamına yayılır); bilgiler satırda
-  const line = list.getByRole('listitem').filter({ has: page.getByRole('link', { name: new RegExp(l.title) }) })
-  // Ürün durumu başlığın yanında etiket (karar #93), marka ve şehir ürün satırında
-  await expect(line.getByText('İkinci el', { exact: true })).toBeVisible()
-  await expect(line).toContainText('Lenovo · İzmir')
+  const line = list.getByRole('row').filter({ has: page.getByRole('link', { name: new RegExp(l.title) }) })
+  await expect(line).toContainText(`No ${l.number}, İkinci el, Lenovo, 2 fotoğraf`)
   await expect(line).toContainText('3.200 TL')
-  await list.getByRole('search').getByRole('textbox').blur()
+  await box.blur()
   // Arama sonucu gelsin (liste daralsın), sonra satıra gelinir (J/K yalnız listedeyken çalışır, WCAG 2.1.4)
   await expect(list.locator('a[data-row]')).toHaveCount(1)
   await row.focus()
@@ -67,32 +67,48 @@ test('bekleyen ilan kuyrukta; açınca fotoğrafları, ürün bilgileri, otomati
 
   // Başlık: durum, ad, fiyat, ürün bilgisi
   await expect(page.getByRole('heading', { name: l.title, level: 1 })).toBeVisible()
-  await expect(page.getByRole('main').locator('header').getByText('Onay bekliyor', { exact: true })).toBeVisible()
-  await expect(page.getByText('3.200 TL').first()).toBeVisible()
+  await expect(head(page)).toContainText('3.200 TL, ikinci el, İzmir')
+  // Solda kuyruk: bu ilan seçili
+  await expect(page.getByRole('navigation', { name: 'Kuyruk' }).locator('a[aria-current="page"]')).toContainText(l.title)
   const seller = section(page, 'Satıcı')
   await expect(seller.getByText(fullName(accounts.owner))).toBeVisible()
   await expect(seller.getByText(accounts.owner.email)).toBeVisible()
 
-  // Fotoğraflar: ikisi birden görünür, kapak bu ilanın ilk fotoğrafı; tıklayınca tam ekran
+  // Fotoğraflar: kapak büyük, küçüğüne basınca o büyür; büyüğe basınca tam ekran
   const photos = page.getByRole('region', { name: 'Fotoğraflar' })
-  await expect(photos.getByAltText(`${l.title} — 1. fotoğraf`)).toHaveAttribute('src', new RegExp(saved.photos[0].id))
-  await expect(photos.getByAltText(`${l.title} — 2. fotoğraf`)).toHaveAttribute('src', new RegExp(saved.photos[1].id))
+  await expect(photos.getByAltText(`${l.title}, 1. fotoğraf`)).toHaveAttribute('src', new RegExp(saved.photos[0].id))
+  await photos.getByRole('button', { name: '2. fotoğraf', exact: true }).click()
+  await expect(photos.getByAltText(`${l.title}, 2. fotoğraf`)).toHaveAttribute('src', new RegExp(saved.photos[1].id))
   await photos.getByRole('button', { name: '2. fotoğrafı tam ekran aç' }).click()
   await expect(page.getByRole('dialog', { name: `${l.title} — fotoğraflar` })).toBeVisible()
   await page.keyboard.press('Escape')
 
   // Otomatik denetim: sorun yok satırları
   const checks = section(page, 'Otomatik denetim')
-  await expect(checks).toContainText('Fotoğraf: 2 adet')
+  await expect(checks).toContainText('2 fotoğraf')
   await expect(checks).toContainText('İletişim bilgisi yok')
   await expect(checks).toContainText('Kategori açık')
 
   // Bilgiler (ürün bilgisi dahil) ve geçmiş
   const info = section(page, 'İlan bilgileri')
   await expect(info.getByText(`${category.parentName} › Telefon`)).toBeVisible()
-  for (const text of ['İkinci el', 'Lenovo', 'İzmir', 'Hafıza', '128 GB', '2 adet']) await expect(info.getByText(text, { exact: true })).toBeVisible()
-  await expect(info.getByText(saved.description)).toBeVisible()
-  await expect(section(page, 'Durum geçmişi')).toContainText('onaya gönderdi')
+  for (const text of ['İkinci el', 'Lenovo', 'İzmir', 'Hafıza', '128 GB', '1 adet']) await expect(info.getByText(text, { exact: true })).toBeVisible()
+  await expect(section(page, 'Açıklama')).toContainText(saved.description)
+  await openHistory(page)
+  await expect(timeline(page)).toContainText('Onaya gönderdi')
+
+  // Sitede görünümü: alıcının göreceği sayfa, sitenin kendi parçalarıyla
+  await page.getByRole('link', { name: 'Sitede görünümü' }).click()
+  await expect(page).toHaveURL(/gorunum=site/)
+  await expect(page.getByText('Onaylanırsa alıcılar böyle görecek')).toBeVisible()
+  // Telefon düğmesi: sitenin telefon düzeni kendi genişliğinde çizilir, içindekilere basılamaz
+  const screens = page.getByRole('group', { name: 'Ekran' })
+  await screens.getByRole('button', { name: 'Telefon' }).click()
+  const phone = page.locator('iframe[title="Telefonda görünümü"]')
+  await expect(phone).toHaveJSProperty('offsetWidth', 390)
+  await expect(phone.contentFrame().locator('[inert]')).toContainText(l.title)
+  await screens.getByRole('button', { name: 'Bilgisayar' }).click()
+  await expect(phone).toHaveCount(0)
 })
 
 test('ilan onaylanır: durum Yayında, geçmişe onay kaydı yazılır', async ({ page, api, createListing, myListing }) => {
@@ -101,23 +117,25 @@ test('ilan onaylanır: durum Yayında, geçmişe onay kaydı yazılır', async (
 
   await page.goto(reviewUrl(l.id))
   // Seçmeden gönderilemez; seçmek göndermez
-  await expect(panel(page).getByRole('button', { name: 'Bir karar seçin' })).toBeDisabled()
+  await expect(panel(page).getByRole('button', { name: 'Kararı ver' })).toBeDisabled()
   // Fareyle seçilen seçenekte (odak radyo düğmesinde) 1/2/3 kısayolları yine çalışır
   await option(page, 'Onayla').check()
   await page.keyboard.press('2')
-  await expect(option(page, 'Reddet')).toBeChecked()
+  await expect(option(page, 'Düzeltme iste')).toBeChecked()
   await option(page, 'Onayla').check()
   await stayHere(page)
   await submit(page, 'Onayla').click()
 
   await expect(page.getByText('İlan onaylandı ve yayına alındı.')).toBeVisible()
   await expect(page.getByRole('status').filter({ hasText: 'Karar kaydedildi.' })).toBeVisible()
-  await expect(page.getByRole('main').getByText('Yayında', { exact: true }).first()).toBeVisible()
-  await expect(option(page, 'Onayla')).toHaveCount(0) // yayındaki ilanda yalnız "Yayından Kaldır" kalır
+  await expect(head(page).getByText('Yayında', { exact: true })).toBeVisible()
+  await expect(option(page, 'Onayla')).toHaveCount(0) // yayındaki ilanda yalnız "Yayından kaldır" kalır
   // Aynı ilanda kalındı: verilen karar seçili kalmaz, ikinci basış eski kararı göndermez
-  await expect(panel(page).getByRole('button', { name: 'Bir karar seçin' })).toBeDisabled()
-  await expect(option(page, 'Yayından Kaldır')).not.toBeChecked()
-  await expect(section(page, 'Durum geçmişi').getByRole('listitem').first()).toContainText(`${moderator} Yönetim onayladı`)
+  await expect(panel(page).getByRole('button', { name: 'Kararı ver' })).toBeDisabled()
+  await expect(option(page, 'Yayından kaldır')).not.toBeChecked()
+  await openHistory(page)
+  await expect(timeline(page).getByRole('listitem').first()).toContainText('Onayladı')
+  await expect(timeline(page).getByRole('listitem').first()).toContainText(`${moderator}, yönetim`)
 
   // Sunucuda: sahibi Yayında görür; geçmişin ilk satırı moderatörün onayı
   expect((await myListing(l.id)).status).toBe('PUBLISHED')
@@ -125,44 +143,46 @@ test('ilan onaylanır: durum Yayında, geçmişe onay kaydı yazılır', async (
   expect(detail.history[0]).toMatchObject({ fromStatus: 'PENDING_REVIEW', toStatus: 'PUBLISHED', actor: { name: moderator } })
 })
 
-test('gerekçesiz ret yapılamaz; gerekçeyle ret kaydedilir ve ilan sahibi gerekçeyi görür', async ({ page, browser, baseURL, createListing, myListing }) => {
+test('gerekçesiz düzeltme istenemez; gerekçeyle kaydedilir ve ilan sahibi gerekçeyi görür', async ({ page, browser, baseURL, createListing, myListing }) => {
   const l = await createListing({ title: `Elektrikli süpürge ${uniq()}`, to: 'PENDING_REVIEW' })
   const decisions: string[] = []
   page.on('request', (r) => r.method() === 'POST' && /\/admin\/listings\/[^/]+\/reject$/.test(r.url()) && decisions.push(r.url()))
 
   await page.goto(reviewUrl(l.id))
-  await expect(option(page, 'Reddet')).toBeVisible()
-  // Klavye: 2 "Reddet"i seçer ve gerekçe kutusuna odaklanır; Ctrl+Enter gönderir (boşken hata, istek yok)
+  await expect(option(page, 'Düzeltme iste')).toBeVisible()
+  // Klavye: 2 "Düzeltme iste"yi seçer ve gerekçe kutusuna odaklanır; Ctrl+Enter gönderir (boşken hata, istek yok)
   await page.keyboard.press('2')
-  await expect(option(page, 'Reddet')).toBeChecked()
-  const reason = panel(page).getByLabel('Ret gerekçesi')
+  await expect(option(page, 'Düzeltme iste')).toBeChecked()
+  const reason = panel(page).getByRole('textbox', { name: 'Gerekçe' })
   await expect(reason).toBeFocused()
   await stayHere(page)
   await reason.focus()
   await page.keyboard.press('Control+Enter')
   await expect(reason).toHaveAttribute('aria-invalid', 'true')
-  await expect(reason).toHaveAccessibleDescription(/^Gerekçe zorunlu/)
+  await expect(reason).toHaveAccessibleDescription(/^En az 5 karakter yazın/)
   // Çok kısa
   await reason.fill('Yok')
-  await submit(page, 'Reddet').click()
-  await expect(reason).toHaveAccessibleDescription(/^Gerekçe en az 5 karakter olmalı/)
+  await submit(page, 'Düzeltme iste').click()
+  await expect(reason).toHaveAccessibleDescription(/^En az 5 karakter yazın/)
   expect(decisions).toEqual([])
   expect((await myListing(l.id)).status).toBe('PENDING_REVIEW')
 
   // Hazır gerekçe kutuya yazılır, moderatör düzenleyebilir; gönderilince kaydedilir
   await reason.fill('')
-  await panel(page).getByRole('group', { name: 'Hazır gerekçeler' }).getByRole('button', { name: /^Açıklama yetersiz/ }).click()
+  await panel(page).getByRole('group', { name: 'Hazır gerekçeler' }).getByRole('button', { name: 'Açıklama' }).click()
   const text = 'Açıklama yetersiz; ürünün durumunu ve önemli özelliklerini yazın.'
   await expect(reason).toHaveValue(text)
-  await submit(page, 'Reddet').click()
-  await expect(page.getByText('İlan reddedildi. Sahibi gerekçeyi görecek.')).toBeVisible()
+  await submit(page, 'Düzeltme iste').click()
+  await expect(page.getByText('Düzeltme istendi. Satıcı gerekçeyi görecek.')).toBeVisible()
   expect(decisions).toHaveLength(1)
 
-  // Son karar kartında ve geçmişte gerekçe
+  // Son kararda ve geçmişte gerekçe
   const final = section(page, 'Son karar')
-  await expect(final.getByText('Reddedildi', { exact: true }).first()).toBeVisible()
-  await expect(final.locator('blockquote')).toContainText(text)
-  await expect(section(page, 'Durum geçmişi')).toContainText(text)
+  await expect(final).toContainText('Düzeltme istendi')
+  await expect(final).toContainText(text)
+  await expect(head(page).getByText('Reddedildi', { exact: true })).toBeVisible()
+  await openHistory(page)
+  await expect(timeline(page).getByRole('listitem').first()).toContainText(text)
   expect(await myListing(l.id)).toMatchObject({ status: 'REJECTED', statusReason: text })
 
   // İlan sahibi kendi ekranında gerekçeyi görür
@@ -189,22 +209,23 @@ test('yayındaki ilan gerekçeyle kaldırılır; gerekçe ve karar veren saklan�
   expect(res.status()).toBe(403)
   expect((await myListing(other.id)).status).toBe('PUBLISHED')
 
-  // Moderatör: yayındaki ilanda yalnız "Yayından Kaldır" vardır; sıradakini açma seçeneği yok (kuyrukta değil)
+  // Moderatör: yayındaki ilanda yalnız "Yayından kaldır" vardır; sıradakini açma seçeneği yok (kuyrukta değil)
   await page.goto(reviewUrl(l.id))
-  await expect(option(page, 'Yayından Kaldır')).toBeVisible()
+  await expect(option(page, 'Yayından kaldır')).toBeVisible()
   await expect(option(page, 'Onayla')).toHaveCount(0)
-  await expect(option(page, 'Reddet')).toHaveCount(0)
+  await expect(option(page, 'Düzeltme iste')).toHaveCount(0)
   await expect(panel(page).getByRole('checkbox')).toHaveCount(0)
-  await option(page, 'Yayından Kaldır').check()
+  await option(page, 'Yayından kaldır').check()
   await expect(panel(page).getByText(/Kesin karar/)).toBeVisible()
-  await panel(page).getByLabel('Kaldırma gerekçesi').fill(text)
+  await panel(page).getByRole('textbox', { name: 'Gerekçe' }).fill(text)
   await submit(page, 'Yayından kaldır').click()
   await expect(page.getByText('İlan yayından kaldırıldı.')).toBeVisible()
 
   const final = section(page, 'Son karar')
-  await expect(final).toContainText(`Yayından kaldırıldı · ${moderator}`)
+  await expect(final).toContainText('Yayından kaldırıldı')
+  await expect(final).toContainText(moderator)
   await expect(page).toHaveURL(reviewUrl(l.id)) // yayındaki ilanı kaldırmak kuyruk işi değil: sayfada kalınır
-  await expect(final.locator('blockquote')).toContainText(text)
+  await expect(final).toContainText(text)
 
   const detail = (await (await (await api('moderator')).get(`/api/v1/admin/listings/${l.id}`)).json()) as AdminListingDetail
   expect(detail).toMatchObject({ status: 'REMOVED', statusReason: text, allowedActions: [] })
@@ -217,11 +238,11 @@ test('moderatör kendi ilanı hakkında karar veremez', async ({ page, api, crea
   // Kuyrukta "Sizin ilanınız" işareti
   await page.goto(`/yonetim/ilanlar?ara=${encodeURIComponent(own.title)}`)
   await expect(
-    page.getByRole('listitem').filter({ has: page.getByRole('link', { name: new RegExp(own.title) }) }),
+    page.getByRole('row').filter({ has: page.getByRole('link', { name: new RegExp(own.title) }) }),
   ).toContainText('Sizin ilanınız')
 
   await page.goto(reviewUrl(own.id))
-  await expect(side(page).getByText('Kendi ilanınız hakkında karar veremezsiniz.')).toBeVisible()
+  await expect(side(page).getByText('Kendi ilanınız hakkında karar veremezsiniz')).toBeVisible()
   await expect(panel(page)).toHaveCount(0)
 
   // Doğrudan istek de reddedilir
@@ -235,7 +256,7 @@ test('moderatör kendi ilanı hakkında karar veremez', async ({ page, api, crea
 test('iki moderatör aynı anda karar verirse ikinci karar uygulanmaz, güncel hâl gösterilir', async ({ page, api, createListing, myListing }) => {
   const l = await createListing({ title: `Bebek telsizi ${uniq()}`, to: 'PENDING_REVIEW' })
   await page.goto(reviewUrl(l.id))
-  await expect(option(page, 'Reddet')).toBeVisible()
+  await expect(option(page, 'Düzeltme iste')).toBeVisible()
 
   // Bu sırada başka bir moderatör (sayfa açıkken) ilanı onaylar
   const mod = await api('moderator')
@@ -243,16 +264,16 @@ test('iki moderatör aynı anda karar verirse ikinci karar uygulanmaz, güncel h
   expect((await mod.post(`/api/v1/admin/listings/${l.id}/approve`, { data: { version } })).ok()).toBe(true)
 
   // Ekranda eski hâl duruyor; reddetmeye çalışınca sunucu kabul etmez
-  await option(page, 'Reddet').check()
+  await option(page, 'Düzeltme iste').check()
   await stayHere(page)
-  await panel(page).getByLabel('Ret gerekçesi').fill('Fotoğraflar ürünü net göstermiyor.')
-  await submit(page, 'Reddet').click()
+  await panel(page).getByRole('textbox', { name: 'Gerekçe' }).fill('Fotoğraflar ürünü net göstermiyor.')
+  await submit(page, 'Düzeltme iste').click()
 
   // Sunucu önce durumu denetler: ilan artık onay beklemiyor. Neden kararın yanında yazar, ekran güncel hâle yenilenir
   await expect(panel(page).getByRole('alert')).toContainText('Bu ilan "Yayında" durumunda; bu işlem yapılamaz.')
   await expect(panel(page).getByRole('alert')).toContainText('Ekran güncel hâliyle yenilendi')
-  await expect(page.getByRole('main').getByText('Yayında', { exact: true }).first()).toBeVisible()
-  expect((await myListing(l.id)).status).toBe('PUBLISHED') // ret uygulanmadı
+  await expect(head(page).getByText('Yayında', { exact: true })).toBeVisible()
+  expect((await myListing(l.id)).status).toBe('PUBLISHED') // düzeltme isteği uygulanmadı
 })
 
 test('otomatik denetim iletişim bilgisini ve satıcının geçmişini uyarır; karardan sonra sıradaki ilan açılır', async ({ page, api, createListing, myListing }) => {
@@ -267,27 +288,27 @@ test('otomatik denetim iletişim bilgisini ve satıcının geçmişini uyarır; 
 
   // Listede satıcının geçmişi satırda yazar
   await page.goto(`/yonetim/ilanlar?ara=${encodeURIComponent(l.title)}`)
-  await expect(page.getByRole('listitem').filter({ has: page.getByRole('link', { name: new RegExp(tag) }) })).toContainText(
+  await expect(page.getByRole('row').filter({ has: page.getByRole('link', { name: new RegExp(tag) }) })).toContainText(
     /ilanı kaldırılmış/,
   )
 
   await page.goto(reviewUrl(l.id))
   const checks = section(page, 'Otomatik denetim')
-  await expect(checks).toContainText('İlan metninde iletişim bilgisi olabilir')
+  await expect(checks).toContainText('İletişim bilgisi olabilir')
   await expect(checks).toContainText('Başlık: telefon')
   // Bulunduğu yerde işaretlenir: başlıktaki numara başlığın içinde
   await expect(page.getByRole('heading', { level: 1 }).locator('mark')).toHaveText('0500 000 57 45')
   await expect(checks).toContainText(/Satıcının \d+ ilanı kaldırılmış/)
   await expect(section(page, 'Satıcı').getByRole('definition').last()).not.toHaveText('0')
 
-  // "Karardan sonra sıradaki ilanı aç" açık (varsayılan): reddedince başka bir bekleyen ilana geçilir
-  await option(page, 'Reddet').check()
-  await panel(page).getByRole('group', { name: 'Hazır gerekçeler' }).getByRole('button', { name: /^İlanda telefon/ }).click()
-  await submit(page, 'Reddet').click()
-  await expect(page.getByText('İlan reddedildi. Sahibi gerekçeyi görecek.')).toBeVisible()
+  // "Sonrakine geç" açık (varsayılan): karardan sonra başka bir bekleyen ilana geçilir
+  await option(page, 'Düzeltme iste').check()
+  await panel(page).getByRole('group', { name: 'Hazır gerekçeler' }).getByRole('button', { name: 'İletişim bilgisi' }).click()
+  await submit(page, 'Düzeltme iste').click()
+  await expect(page.getByText('Düzeltme istendi. Satıcı gerekçeyi görecek.')).toBeVisible()
   await expect(page).not.toHaveURL(reviewUrl(l.id))
   await expect(page).toHaveURL(/\/yonetim\/ilanlar\/[0-9a-f-]{36}$/)
-  await expect(page.getByRole('main').locator('header').getByText('Onay bekliyor', { exact: true })).toBeVisible()
+  await expect(head(page)).toContainText(/bekliyor|az önce geldi/)
   expect((await myListing(l.id)).status).toBe('REJECTED')
 })
 

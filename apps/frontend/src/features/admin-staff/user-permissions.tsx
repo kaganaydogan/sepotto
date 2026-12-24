@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { LockIcon, UserCogIcon } from 'lucide-react'
+import { EyeIcon, LockIcon, UserCogIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   permissionLabel,
@@ -14,12 +14,14 @@ import {
   SearchBox,
   TermField,
   TimeLeft,
+  fullName,
   UnsavedGuard,
   openTerm,
   termUntil,
   useDeskDialogs,
   useSaveKey,
 } from '@/features/admin/desk'
+import { useShowMenu } from '@/features/admin/chrome'
 import { formatDay } from '@/features/admin/days'
 import { LoadError } from '@/features/admin/page-parts'
 import { Ago } from '@/features/admin/ui'
@@ -67,6 +69,7 @@ function Editor({
   state?: unknown
 }) {
   const dialogs = useDeskDialogs()
+  const showMenu = useShowMenu()
   const fromRole = useMemo(() => new Set(access.rolePermissions), [access.rolePermissions])
   // Rolüne sonradan eklenen yetki ek olarak kayıtlı kalabilir: rolden gelen sayılır, listede tekrar etmez
   const extras = useMemo(() => access.extras.filter((e) => !fromRole.has(e.permission)), [access.extras, fromRole])
@@ -140,10 +143,16 @@ function Editor({
               {lockNote}
             </span>
           ) : (
-            <DeskButton onClick={() => dialogs.show((close) => <RoleDialog person={person} role={access.role} onClose={close} />)}>
-              <UserCogIcon aria-hidden />
-              Rolü değiştir
-            </DeskButton>
+            <>
+              <DeskButton onClick={() => showMenu({ name: fullName(user), permissions: [...access.rolePermissions, ...saved] })}>
+                <EyeIcon aria-hidden />
+                Menüsünü gör
+              </DeskButton>
+              <DeskButton onClick={() => dialogs.show((close) => <RoleDialog person={person} role={access.role} onClose={close} />)}>
+                <UserCogIcon aria-hidden />
+                Rolü değiştir
+              </DeskButton>
+            </>
           )
         }
         filter={

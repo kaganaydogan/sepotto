@@ -22,6 +22,13 @@ async function sweep(page: Page, paths: string[], check: (page: Page, where: str
   }
 }
 
+/** Yönetim tablosu kendi bölmesinde de yana kaymaz (bölme kayabildiği için sayfa taşması bunu görmez) */
+const desk = async (page: Page, where: string) => {
+  await expectNoHorizontalOverflow(page, where)
+  const over = await page.evaluate(() => Math.max(0, ...[...document.querySelectorAll('.dk-body')].map((b) => b.scrollWidth - b.clientWidth)))
+  expect.soft(over, `${where}: tablo bölmesine sığar`).toBeLessThanOrEqual(1)
+}
+
 const everything = async (page: Page, where: string) => {
   await expectNoHorizontalOverflow(page, where)
   await expectNoBrokenWords(page, where)
@@ -128,7 +135,7 @@ test.describe('yönetim', () => {
   test.describe('moderatör', () => {
     test.use({ storageState: sessionFile('moderator') })
     test('moderatör ekranları yana taşmaz', async ({ page }) => {
-      await sweep(page, ['/yonetim'], expectNoHorizontalOverflow)
+      await sweep(page, ['/yonetim', '/yonetim/sikayetler?durum=tumu', '/yonetim/yetkilerim'], desk)
       await sweep(page, ['/yonetim/ilanlar?durum=tumu'], everything)
     })
 
@@ -147,13 +154,22 @@ test.describe('yönetim', () => {
         await route.fulfill({ response, json: body })
       })
       await page.goto(`/yonetim/ilanlar/${listing.id}`)
-      const info = page.locator('section').filter({ has: page.getByRole('heading', { name: 'İlan bilgileri', level: 2 }) })
+      const info = page.getByRole('region', { name: 'İlan bilgileri' })
       await expect(info.getByText('Kulaklık, şarj aleti, koruyucu kılıf')).toBeVisible()
       for (const width of [...WIDTHS, 360, 1060, 1100]) {
         await page.setViewportSize({ width, height: 900 })
         await everything(page, `İlan inceleme @ ${width} px`)
         // Değer en az bir kelimelik yer bulur: dar sütunda harf harf alt alta dizilmez
-        const tallest = await info.locator('dd').evaluateAll((all) => Math.max(...all.map((dd) => dd.getBoundingClientRect().height)))
+        const tallest = await info.locator('dd').evaluateAll((all) =>
+          Math.max(
+            // Yazının kendi boyu: hücre, uzun etiketin yanında esneyebilir
+            ...all.map((dd) => {
+              const range = document.createRange()
+              range.selectNodeContents(dd)
+              return range.getBoundingClientRect().height
+            }),
+          ),
+        )
         expect.soft(tallest, `${width} px: değer en çok iki satır`).toBeLessThanOrEqual(45)
         // İki sütun yalnız yer varsa: hücreler sıkışmaz
         const narrowest = await info.locator('dl > div').evaluateAll((all) => Math.min(...all.map((cell) => cell.getBoundingClientRect().width)))
@@ -161,19 +177,22 @@ test.describe('yönetim', () => {
       }
     })
 
-    test('ilan listesi: tablet ve üstünde bütün durum sekmeleri görünür', async ({ page }) => {
+    test('ilan listesi: dizüstünde bütün durum sekmeleri görünür, dar ekranda seçili sekme kendiliğinden görünür yere kayar', async ({ page }) => {
       await page.goto('/yonetim/ilanlar')
       const tabs = page.getByRole('navigation', { name: 'İlan durumu' })
       await expect(tabs.getByRole('link')).toHaveCount(7)
-      for (const width of [768, 820, 1024, 1100, 1180, 1280, 1920]) {
+      const last = tabs.getByRole('link', { name: 'Tümü' })
+      for (const width of [1280, 1366, 1920]) {
         await page.setViewportSize({ width, height: 800 })
-        for (const name of ['Tamamlanan', 'Tümü']) {
-          await expect.soft(tabs.getByRole('link', { name }), `${width} px: ${name}`).toBeInViewport({ ratio: 1 })
-        }
+        await expect.soft(last, `${width} px: Tümü`).toBeInViewport({ ratio: 1 })
       }
-      await page.setViewportSize({ width: 768, height: 800 })
-      await tabs.getByRole('link', { name: 'Tümü' }).click()
-      await expect(page).toHaveURL(/durum=tumu/)
+      for (const width of [768, 390]) {
+        await page.setViewportSize({ width, height: 800 })
+        await page.goto('/yonetim/ilanlar?durum=tumu')
+        await expect(last).toHaveAttribute('aria-current', 'page')
+        // Kaydırma tam piksele yuvarlanır: kenarda pikselin kesri kalabilir
+        await expect.soft(last, `${width} px: seçili Tümü`).toBeInViewport({ ratio: 0.98 })
+      }
     })
 
     // Yan menü 1024 px'te açılır, listeye 700 px kalır: düzen ekrana değil listenin genişliğine göre değişir
@@ -190,18 +209,24 @@ test.describe('yönetim', () => {
       await page.goto(`/yonetim/ilanlar?durum=yayinda&ara=${encodeURIComponent(listing.title)}`)
       // Bağlantı yalnız başlık (karar #93); satıcı, fiyat ve durum satırda
       const row = page
-        .getByRole('region', { name: 'İlan listesi' })
-        .getByRole('listitem')
+        .getByRole('region', { name: 'İlanlar listesi' })
+        .getByRole('row')
         .filter({ has: page.getByRole('link', { name: new RegExp(listing.title) }) })
       const title = row.getByText(listing.title, { exact: true })
       await expect(title).toBeVisible()
 
       for (const width of [320, 360, 768, 820, 900, 1024, 1100, 1180, 1280, 1366, 1920]) {
         await page.setViewportSize({ width, height: 800 })
-        // Kap sorgusu (@container) düzeni yeni genişliğe bir sonraki karede geçer: ölçmeden önce iki kare bekle (yük altında tur yavaş)
+        // Düzen yeni genişliğe bir sonraki karede geçer: ölçmeden önce iki kare bekle (yük altında tur yavaş)
         await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
         const where = `${width} px`
-        const hidden = await title.evaluate((el) => Math.max(el.scrollHeight - el.clientHeight, el.scrollWidth - el.clientWidth))
+        // Ad kısaltılmışsa onu kırpan üst öğenin içeriği kendisinden büyüktür
+        const hidden = await title.evaluate((el) => {
+          let most = 0
+          for (let e: Element | null = el; e && e.tagName !== 'TD'; e = e.parentElement)
+            if (getComputedStyle(e).overflow !== 'visible') most = Math.max(most, e.scrollHeight - e.clientHeight, e.scrollWidth - e.clientWidth)
+          return most
+        })
         // 360 px altında en uzun adlar iki satırdan sonra kısalabilir
         if (width >= 360) expect.soft(hidden, `${where}: ad kesilmez`).toBeLessThanOrEqual(1)
         // Fiyat dar düzende başlığın altında, geniş tabloda kendi sütununda: görünen hangisiyse
@@ -221,8 +246,9 @@ test.describe('yönetim', () => {
         expect.soft(p.lines, `${where}: fiyat tek satır`).toBe(1)
         const overlap = Math.min(p.right, n.right) > Math.max(p.left, n.left) && Math.min(p.bottom, n.bottom) > Math.max(p.top, n.top)
         expect.soft(overlap, `${where}: fiyat satıcının üstüne binmez`).toBe(false)
-        // Dört sütun yalnız sığdığında: satıcı simgesi de fiyattan ayrı durur
-        if (n.left > p.left + 100) expect.soft(n.left - p.right, `${where}: fiyat ile satıcı arasında simge kadar yer`).toBeGreaterThan(40)
+        // Yan yana sütunlarda arada boşluk kalır
+        const sameLine = p.top < n.bottom && n.top < p.bottom
+        if (sameLine && n.left > p.left) expect.soft(n.left - p.right, `${where}: fiyat ile satıcı arasında boşluk`).toBeGreaterThanOrEqual(8)
       }
     })
   })
@@ -230,7 +256,22 @@ test.describe('yönetim', () => {
   test.describe('yönetici', () => {
     test.use({ storageState: sessionFile('admin') })
     test('yönetici ekranları yana taşmaz', async ({ page }) => {
-      await sweep(page, ['/yonetim/kullanicilar', '/yonetim/kategoriler', '/yonetim/raporlar?onceki=1'], expectNoHorizontalOverflow)
+      await sweep(
+        page,
+        [
+          '/yonetim',
+          '/yonetim/kullanicilar?durum=tumu',
+          '/yonetim/siparisler',
+          '/yonetim/kategoriler',
+          '/yonetim/raporlar?onceki=1',
+          '/yonetim/islem-gecmisi',
+          '/yonetim/ayarlar',
+          '/yonetim/roller',
+          '/yonetim/roller?gorunum=ozel',
+          '/yonetim/roller?gorunum=istekler',
+        ],
+        desk,
+      )
     })
   })
 })

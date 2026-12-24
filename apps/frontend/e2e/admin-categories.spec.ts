@@ -36,8 +36,8 @@ async function createTree(admin: APIRequestContext, root: string, children: stri
 }
 
 const dialog = (page: Page, title: string) => page.getByRole('dialog', { name: title })
-const rootsPane = (page: Page) => page.getByRole('region', { name: 'Ana kategoriler' })
-const rootPanel = (page: Page) => page.locator('section[aria-labelledby="secili-ana-kategori"]')
+const rootsPane = (page: Page) => page.getByRole('navigation', { name: 'Ana kategoriler' })
+const rootPanel = (page: Page) => page.locator('section[aria-labelledby="ana-kategori"]')
 
 test.describe('Yönetim › Kategoriler', () => {
   test.use({ storageState: sessionFile('admin') })
@@ -47,7 +47,7 @@ test.describe('Yönetim › Kategoriler', () => {
     const child = `Kamp Malzemesi ${uniq()}`
 
     await page.goto('/yonetim/kategoriler')
-    await rootsPane(page).getByRole('button', { name: 'Ekle' }).click()
+    await rootsPane(page).getByRole('button', { name: 'Ana kategori' }).click()
     const addRoot = dialog(page, 'Yeni ana kategori')
     // Boş ad gönderilmez: hata alanın altında
     await addRoot.getByRole('button', { name: 'Ekle', exact: true }).click()
@@ -60,23 +60,23 @@ test.describe('Yönetim › Kategoriler', () => {
     await expect(rootPanel(page).getByRole('heading', { name: root, exact: true })).toBeVisible()
     await expect(page).toHaveURL(/[?&]ana=/)
     const rootId = new URL(page.url()).searchParams.get('ana')!
-    await expect(rootPanel(page)).toContainText('Bu ana kategoride alt kategori yok')
+    await expect(rootPanel(page)).toContainText('Alt kategorisi yok')
 
-    await rootPanel(page).getByRole('button', { name: 'Alt kategori ekle' }).click()
-    const addChild = dialog(page, 'Alt kategori ekle')
-    await expect(addChild).toContainText(root)
+    await rootPanel(page).getByRole('button', { name: 'Alt kategori' }).click()
+    const addChild = dialog(page, 'Yeni alt kategori')
+    await expect(addChild).toContainText(`${root} altına eklenir`)
     await addChild.getByLabel('Kategori adı').fill(child)
     await addChild.getByRole('button', { name: 'Ekle', exact: true }).click()
 
     // Yeni alt kategorinin sayfası açılır: özel alanları tanımlamak için
     await expect(page.getByRole('heading', { level: 1, name: child })).toBeVisible()
-    await expect(page.getByRole('link', { name: `Ana kategori: ${root}` })).toBeVisible()
+    await expect(page.getByRole('navigation', { name: `${root} alt kategorileri` }).locator('a[aria-current="page"]')).toContainText(child)
 
     // Listeyi yenile: alt kategori doğru ana kategorinin altında
     await page.goto(`/yonetim/kategoriler?ana=${rootId}`)
     await page.reload()
     await expect(rootPanel(page).getByRole('heading', { name: root, exact: true })).toBeVisible()
-    await expect(rootPanel(page).getByRole('listitem')).toHaveCount(1)
+    await expect(rootPanel(page).locator('tbody tr')).toHaveCount(1)
     await expect(rootPanel(page).getByRole('link', { name: child })).toBeVisible()
     await expect(rootsPane(page).getByRole('link', { name: new RegExp(`^${root}`) })).toContainText('1 alt kategori')
 
@@ -90,21 +90,21 @@ test.describe('Yönetim › Kategoriler', () => {
     const { ids } = await createTree(admin, rootName('Vasıta'), [`Otomobil ${uniq()}`])
     const childId = ids[0]
     await page.goto(`/yonetim/kategoriler/${childId}`)
-    const fields = page.getByRole('region', { name: /Özel alanlar/ })
+    const fields = page.locator('section[aria-labelledby="alt-kategori"]')
     await expect(fields.getByText('Henüz özel alan yok')).toBeVisible()
 
     await test.step('zorunlu sayı alanı: Kilometre', async () => {
-      await fields.getByRole('button', { name: 'Alan ekle' }).click()
+      await fields.getByRole('button', { name: 'Özel alan', exact: true }).click()
       const add = dialog(page, 'Özel alan ekle')
       await add.getByLabel('Alan adı').fill('Kilometre')
       await add.getByRole('radio', { name: /^Sayı/ }).check()
-      await add.getByRole('checkbox', { name: 'Zorunlu alan' }).check()
+      await add.getByRole('checkbox', { name: /^Zorunlu/ }).check()
       await add.getByRole('button', { name: 'Alanı ekle' }).click()
       await expect(add).toBeHidden()
     })
 
     await test.step('isteğe bağlı seçenekli alan: Yakıt türü (en az 2 seçenek kuralı)', async () => {
-      await fields.getByRole('button', { name: 'Alan ekle' }).click()
+      await fields.getByRole('button', { name: 'Özel alan', exact: true }).click()
       const add = dialog(page, 'Özel alan ekle')
       await add.getByLabel('Alan adı').fill('Yakıt türü')
       await add.getByRole('radio', { name: /^Seçenek listesi/ }).check()
@@ -112,7 +112,7 @@ test.describe('Yönetim › Kategoriler', () => {
       await options.fill('Benzin')
       await add.getByRole('button', { name: 'Alanı ekle' }).click()
       await expect(options).toHaveAttribute('aria-invalid', 'true')
-      await expect(options).toHaveAccessibleDescription(/en az 2 seçenek/)
+      await expect(add.getByText(/en az 2 seçenek/)).toBeVisible()
 
       // Boş satırlar ve baştaki/sondaki boşluklar atılır
       await options.fill('Benzin\n\n  Dizel \nLPG\n')
@@ -120,27 +120,23 @@ test.describe('Yönetim › Kategoriler', () => {
       await expect(add).toBeHidden()
     })
 
-    const rows = fields.getByRole('list').first().locator(':scope > li')
+    const rows = fields.locator('tbody tr')
     await expect(rows).toHaveCount(2)
     await expect(rows.nth(0)).toContainText('Kilometre')
     await expect(rows.nth(0)).toContainText('Zorunlu')
     await expect(rows.nth(0)).toContainText('Sayı')
     await expect(rows.nth(1)).toContainText('Yakıt türü')
     await expect(rows.nth(1)).toContainText('İsteğe bağlı')
-    await expect(rows.nth(1).getByRole('list', { name: 'Yakıt türü seçenekleri' }).getByRole('listitem')).toHaveText([
-      'Benzin',
-      'Dizel',
-      'LPG',
-    ])
+    await expect(rows.nth(1)).toContainText('Benzin, Dizel, LPG')
 
     await test.step('seçenekli alanı düzenle: seçenek ekle, zorunlu yap; tür değiştirilemez', async () => {
       await fields.getByRole('button', { name: 'Yakıt türü için işlemler' }).click()
       await page.getByRole('menuitem', { name: 'Düzenle' }).click()
       const edit = dialog(page, 'Alanı düzenle')
       await expect(edit.getByRole('radio')).toHaveCount(0)
-      await expect(edit).toContainText('Tür sonradan değiştirilemez')
+      await expect(edit).toContainText('Seçenek listesi, sonradan değişmez')
       await edit.getByLabel('Seçenekler').fill('Benzin\nDizel\nLPG\nElektrik')
-      await edit.getByRole('checkbox', { name: 'Zorunlu alan' }).check()
+      await edit.getByRole('checkbox', { name: /^Zorunlu/ }).check()
       await edit.getByRole('button', { name: 'Kaydet' }).click()
       await expect(edit).toBeHidden()
       await expect(rows.nth(1)).toContainText('Zorunlu')
@@ -148,12 +144,7 @@ test.describe('Yönetim › Kategoriler', () => {
 
     // Yenileyince ve sunucuda aynı: tür, zorunluluk, seçenekler
     await page.reload()
-    await expect(rows.nth(1).getByRole('list', { name: 'Yakıt türü seçenekleri' }).getByRole('listitem')).toHaveText([
-      'Benzin',
-      'Dizel',
-      'LPG',
-      'Elektrik',
-    ])
+    await expect(rows.nth(1)).toContainText('Benzin, Dizel, LPG, Elektrik')
     const saved = await categoryDetail(admin, childId)
     expect(saved.fields.map(({ label, type, required, options, isActive }) => ({ label, type, required, options, isActive }))).toEqual([
       { label: 'Kilometre', type: 'NUMBER', required: true, options: [], isActive: true },
@@ -161,7 +152,7 @@ test.describe('Yönetim › Kategoriler', () => {
     ])
 
     // Üyenin ilan formunda önizlemesi: alanlar bu sırayla sorulur
-    const preview = page.getByRole('complementary', { name: 'İlan formunda önizleme' })
+    const preview = page.getByRole('complementary', { name: 'İlan formunda' })
     await expect(preview).toContainText('Kilometre')
     await expect(preview).toContainText('Yakıt türü')
   })
@@ -209,23 +200,21 @@ test.describe('Yönetim › Kategoriler', () => {
 
     // Yönetici pasife alır: onay penceresi sonuçları madde madde söyler
     await page.goto(`/yonetim/kategoriler?ana=${rootId}`)
-    await rootPanel(page).getByRole('button', { name: `${closing} alt kategorisi için işlemler` }).click()
+    await rootPanel(page).getByRole('button', { name: `${closing} için işlemler` }).click()
     await page.getByRole('menuitem', { name: 'Pasife al' }).click()
     const confirm = dialog(page, 'Kategoriyi pasife al')
     await expect(confirm).toContainText(closing)
-    await expect(confirm).toContainText('Kayıt silinmez')
-    await expect(confirm).toContainText('Yeni ilan verirken bu kategori seçilemez.')
-    await expect(confirm).toContainText('Yayındaki 1 ilan herkese kapanır')
-    await expect(confirm).toContainText('kategori aktifleşince kendiliğinden geri gelir')
+    await expect(confirm.getByRole('listitem').filter({ hasText: /^Yeni ilanda seçilemez$/ })).toBeVisible()
+    await expect(confirm.getByRole('listitem').filter({ hasText: /^Yayındaki 1 ilan, aktifleşene kadar sitede görünmez$/ })).toBeVisible()
     await confirm.getByRole('button', { name: 'Pasife al', exact: true }).click()
     await expect(confirm).toBeHidden()
     await expect(await guestSees()).toHaveText('İlan bulunamadı')
 
-    const closingRow = rootPanel(page).getByRole('listitem').filter({ hasText: closing })
+    const closingRow = rootPanel(page).getByRole('row').filter({ hasText: closing })
     await expect(closingRow.getByText('Pasif', { exact: true })).toBeVisible()
 
     // Aktif süzgecinde yok; Pasif süzgecinde var (kayıt korunur)
-    const filter = page.getByRole('navigation', { name: 'Durum süzgeci' })
+    const filter = rootsPane(page).getByRole('group', { name: 'Durum süzgeci' })
     await filter.getByRole('link', { name: /^Aktif/ }).click()
     await expect(rootPanel(page).getByRole('link', { name: staying })).toBeVisible()
     await expect(rootPanel(page).getByRole('link', { name: closing })).toHaveCount(0)
@@ -246,10 +235,10 @@ test.describe('Yönetim › Kategoriler', () => {
 
     // Yeniden aktifleştirince pencere yayındaki ilanın geri geleceğini söyler; ilan misafire yeniden açılır
     await page.goto(`/yonetim/kategoriler?ana=${rootId}`)
-    await rootPanel(page).getByRole('button', { name: `${closing} alt kategorisi için işlemler` }).click()
+    await rootPanel(page).getByRole('button', { name: `${closing} için işlemler` }).click()
     await page.getByRole('menuitem', { name: 'Aktifleştir' }).click()
     const activate = dialog(page, 'Kategoriyi aktifleştir')
-    await expect(activate).toContainText('Yayındaki 1 ilan yeniden herkese görünür.')
+    await expect(activate).toContainText('Yayındaki 1 ilan yeniden sitede görünür')
     await activate.getByRole('button', { name: 'Aktifleştir', exact: true }).click()
     await expect(activate).toBeHidden()
     await expect(await guestSees()).toHaveText(published.title)

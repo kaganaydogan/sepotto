@@ -48,14 +48,17 @@ export interface DeskTab {
 export function DeskTabs({ label, tabs, state, replace }: { label: string; tabs: DeskTab[]; state?: unknown; replace?: boolean }) {
   const ref = useRef<HTMLElement>(null)
   const active = tabs.find((t) => t.active)?.key
+  // Sayılar sonradan gelip sekmeleri genişletir: yer yeniden hesaplansın
+  const counted = tabs.some((t) => t.count !== undefined)
   // Dar ekranda sekmeler yana kayar: seçili olan görünür yerde dursun
   useLayoutEffect(() => {
     const nav = ref.current
     const on = nav?.querySelector<HTMLElement>('[aria-current]')
     if (nav && on) nav.scrollLeft = on.offsetLeft - nav.offsetLeft - 24
-  }, [active])
+  }, [active, counted])
   return (
-    <nav ref={ref} className="dk-tabs" aria-label={label}>
+    // Sığmayan sekmeler varken sağ kenar solar, sona gelince solma kalkar (karar #80)
+    <nav ref={ref} className="dk-tabs scroll-fade-e scroll-fade-e-8" aria-label={label}>
       {tabs.map((t) => (
         <Link key={t.key} to={t.href} state={state} replace={replace} aria-current={t.active ? 'page' : undefined}>
           {t.label}

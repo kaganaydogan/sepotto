@@ -133,7 +133,7 @@ function subjectLine(c: ReportCaseItem): string {
 function CaseTable({ items, tab, listSearch }: { items: ReportCaseItem[]; tab: TabStatus; listSearch: string }) {
   const state: CaseListState = { listSearch }
   return (
-    <table className="dk-table">
+    <table className="dk-table dk-tight">
       <thead>
         <tr>
           <th>Konu</th>
@@ -165,7 +165,7 @@ function CaseTable({ items, tab, listSearch }: { items: ReportCaseItem[]; tab: T
                   </span>
                 </span>
               </td>
-              <td className="dk-full">
+              <td className="dk-full dk-reasons">
                 {c.reasons.slice(0, 2).map((r) => (
                   <span key={r.reason} className={`block ${URGENT_REASONS.includes(r.reason) ? 'dk-soon' : ''}`}>
                     {REPORT_REASON_LABELS[r.reason]}

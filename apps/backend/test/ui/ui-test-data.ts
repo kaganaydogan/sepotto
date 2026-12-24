@@ -528,6 +528,12 @@ async function cleanupRun(m: Manifest) {
   });
   const listingIds = listings.map((l) => l.id);
   const categoryIds = verified.categoryIds;
+  // Turun yöneticisinin ekrandan açtığı roller (karar #104): yerleşik rol ve başka hesabın taşıdığı rol silinmez
+  const roles = await prisma.auditLog.findMany({
+    where: { actorId: { in: userIds }, action: 'role.create' },
+    select: { targetId: true },
+  });
+  const roleIds = roles.map((r) => r.targetId);
   // Değerlendirmeler (karar #87) sipariş satırıyla silinir; fotoğraf klasörleri `reviews/<değerlendirme>/`
   const reviews = await prisma.review.findMany({
     where: { OR: [{ authorId: { in: userIds } }, { sellerId: { in: userIds } }, { listingId: { in: listingIds } }] },
@@ -568,7 +574,7 @@ async function cleanupRun(m: Manifest) {
       where: {
         OR: [
           { actorId: { in: userIds } },
-          { targetId: { in: [...listingIds, ...userIds, ...categoryIds] } },
+          { targetId: { in: [...listingIds, ...userIds, ...categoryIds, ...roleIds] } },
         ],
       },
     }),
@@ -585,6 +591,7 @@ async function cleanupRun(m: Manifest) {
     }),
     prisma.listing.deleteMany({ where: { id: { in: listingIds } } }),
     prisma.user.deleteMany({ where: { id: { in: userIds } } }),
+    prisma.staffRole.deleteMany({ where: { id: { in: roleIds }, builtIn: false, users: { none: {} } } }),
     prisma.category.deleteMany({ where: { id: { in: categoryIds } } }),
   ]);
 

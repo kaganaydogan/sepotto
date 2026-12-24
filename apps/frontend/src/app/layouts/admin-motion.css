@@ -14,12 +14,89 @@
     transform: translateY(8px);
   }
 }
-/* Sayfa değişince yeni sayfa hafifçe yükselerek gelir (sayfanın kökü yeniden kurulur) */
-/* Dolgu yalnız başlangıçta (backwards): animasyon bitince transform kalmaz. Kalırsa öğe "fixed" çocukları için kap olur ve telefondaki
-   sabit "Karar ver" çubuğu ekrana değil sayfanın sonuna yapışır. */
-.admin-shell main > div > * {
-  animation: admin-rise 0.38s var(--admin-ease) backwards;
+/*
+ * Sayfadan sayfaya (karar #105): önizlemedeki değerlerin aynısı. Geçişi `features/admin/page-transition.ts` başlatır ve <html>'e
+ * `data-gecis` yazar. Adlar yalnız o sırada verilir; tema geçişini ve sitenin kendi geçişlerini etkilemez.
+ */
+@keyframes admin-out {
+  to {
+    opacity: 0;
+  }
 }
+@keyframes admin-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes admin-in-side {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+}
+.admin-shell .dk-body {
+  view-transition-name: admin-is;
+}
+.admin-shell .admin-side {
+  view-transition-name: admin-menu;
+}
+.admin-shell :is(.dk-items, .dk-links, .dk-queue nav) a[aria-current]::before {
+  view-transition-name: admin-isaret;
+}
+/* Siparişte iki sekme satırı olabilir: ad tektir, alttaki kayar */
+.admin-shell .dk-top:not(:has(.dk-tabrow ~ .dk-tabrow)) .dk-tabs a[aria-current]::after,
+.admin-shell .dk-tabrow ~ .dk-tabrow .dk-tabs a[aria-current]::after,
+.admin-shell .dk-main .dk-tabs a[aria-current]::after {
+  view-transition-name: admin-cizgi;
+}
+/* Dar ekranda sayfa üst şeridin altından kayar: geçişte de şerit üstte kalsın */
+@media (max-width: 63.98rem) {
+  .admin-shell .admin-bar {
+    view-transition-name: admin-bar;
+  }
+}
+body:has(.admin-shell) [data-sonner-toaster] {
+  view-transition-name: admin-toast;
+}
+:root[data-gecis]::view-transition {
+  pointer-events: none;
+}
+:root[data-gecis]::view-transition-group(*) {
+  animation-duration: 0.3s;
+  animation-timing-function: cubic-bezier(0.22, 0.8, 0.24, 1);
+}
+:root[data-gecis]::view-transition-old(root),
+:root[data-gecis]::view-transition-new(root) {
+  animation-duration: 0.2s;
+}
+:root[data-gecis]::view-transition-old(admin-is) {
+  animation: admin-out 0.1s ease-in both;
+}
+:root[data-gecis]::view-transition-new(admin-is) {
+  animation: admin-in 0.26s cubic-bezier(0.22, 0.8, 0.24, 1) 0.04s both;
+}
+:root[data-gecis='sekme']::view-transition-new(admin-is) {
+  animation-name: admin-in-side;
+}
+/* Daraltılmış menü içeriğin üstüne açılır: geçişte de hiçbir parça önüne geçmez */
+:root[data-gecis]::view-transition-group(admin-menu),
+:root[data-gecis]::view-transition-group(admin-bar),
+:root[data-gecis]::view-transition-group(admin-toast) {
+  z-index: 1;
+}
+/* Menü ve üst şerit canlı kalır: menüdeki kutu kendi hareketiyle kayar */
+:root[data-gecis]::view-transition-old(admin-menu),
+:root[data-gecis]::view-transition-old(admin-bar),
+:root[data-gecis]::view-transition-old(admin-toast) {
+  display: none;
+}
+:root[data-gecis]::view-transition-new(admin-menu),
+:root[data-gecis]::view-transition-new(admin-bar),
+:root[data-gecis]::view-transition-new(admin-toast) {
+  animation: none;
+}
+/* Dolgu yalnız başlangıçta (backwards): animasyon bitince transform kalmaz, yoksa öğe "fixed" çocukları için kap olur */
 .admin-rise {
   animation: admin-rise 0.35s var(--admin-ease) backwards;
 }
@@ -182,11 +259,11 @@
 .admin-theme-switching::view-transition {
   pointer-events: none;
 }
-.admin-theme-switching::view-transition-old(root) {
+.admin-theme-switching::view-transition-old(*) {
   animation: none;
   mix-blend-mode: normal;
 }
-.admin-theme-switching::view-transition-new(root) {
+.admin-theme-switching::view-transition-new(*) {
   animation: admin-theme-in 0.32s cubic-bezier(0.4, 0, 0.2, 1) both;
   mix-blend-mode: normal;
 }

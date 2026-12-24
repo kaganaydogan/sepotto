@@ -466,6 +466,10 @@ describe('Karar #92 · Yönetim › Siparişler ve iade itirazı (e2e)', () => {
     const shipped = await order(l.number);
     await as('satici').post(`/api/v1/my/sales/${shipped.id}/ship`, SHIP).expect(204);
     expect(await stockOf(l.id)).toBe(2);
+    // Listenin kargo sütunu (karar #105): firmanın adı ve takip numarası; kargolanmamış pakette ikisi de boş
+    const kargo = async (number: string) => (await adminList(`q=${number}`)).items.map((i) => [i.carrier, i.trackingNo]);
+    expect(await kargo(shipped.number)).toEqual([[expect.stringMatching(/aras/i), expect.stringMatching(/^4021/)]]);
+    expect(await kargo(open.number)).toEqual([[null, null]]);
 
     await as('yonetici')
       .post(`/api/v1/admin/users/${userId.satici}/suspend`, { reason: 'Sahte ilan şüphesi inceleniyor.', cancelOpenSales: true })

@@ -1,6 +1,6 @@
 import { MinusIcon, PlusIcon, TriangleAlertIcon, Undo2Icon, XIcon } from 'lucide-react'
 import { PERMISSION_AREAS, permissionLabel } from '@sepotto/shared'
-import { DeskButton, ReasonBox } from '@/features/admin/desk'
+import { DeskButton, ReasonBox, useSheet } from '@/features/admin/desk'
 import type { PermissionDraft } from './draft'
 
 const PERSONAL = new Set(PERMISSION_AREAS.flatMap((a) => a.items.filter((i) => i.personal).map((i) => i.key)))
@@ -41,6 +41,7 @@ export function ChangePane({
   children?: React.ReactNode
 }) {
   const personal = draft.added.filter((k) => PERSONAL.has(k))
+  const sheet = useSheet(open, () => onOpenChange(false))
   return (
     <>
       {open && <div className="dk-scrim" aria-hidden onClick={() => onOpenChange(false)} />}
@@ -49,7 +50,7 @@ export function ChangePane({
         data-pending
         data-open={open || undefined}
         aria-label="Kaydedilmemiş değişiklikler"
-        onKeyDown={(e) => e.key === 'Escape' && onOpenChange(false)}
+        {...sheet}
       >
         <form
           noValidate

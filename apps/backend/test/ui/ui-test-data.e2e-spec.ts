@@ -312,6 +312,10 @@ describe('Arayüz testi verisi: test hedefi ve tur izolasyonu', () => {
     await prisma.auditLog.create({
       data: { actorId: adminA.id, action: CATEGORY_AUDIT.CREATE, targetType: 'category', targetId: adminCategory },
     });
+    // Yöneticinin "arayüzden" açtığı rol (karar #104): turla gider; yerleşik Moderatör rolü kalır
+    const roleName = `Temizlik rolü ${path.basename(a)}`;
+    const adminRole = (await prisma.staffRole.create({ data: { name: roleName, nameKey: roleName, permissions: ['listing.view'] }, select: { id: true } })).id;
+    await prisma.auditLog.create({ data: { actorId: adminA.id, action: 'role.create', targetType: 'role', targetId: adminRole } });
 
     // 1. deneme: ilk fotoğraf klasörü silindikten sonra hata (Windows'un kilitlediği dosya gibi)
     expect(() => script(`cleanup "${a}"`, { UI_TEST_DATA_FAULT: 'after-first-photo-dir' })).toThrow();
@@ -328,7 +332,9 @@ describe('Arayüz testi verisi: test hedefi ve tur izolasyonu', () => {
     expect(listingsA.filter((id) => existsSync(photoDir(id)))).toHaveLength(0);
     expect(await prisma.listing.count({ where: { id: { in: listingsA } } })).toBe(0);
     expect(await categoriesLeft([...ma.categoryIds, adminCategory])).toBe(0);
-    expect(await prisma.auditLog.count({ where: { targetId: adminCategory } })).toBe(0);
+    expect(await prisma.auditLog.count({ where: { targetId: { in: [adminCategory, adminRole] } } })).toBe(0);
+    expect(await prisma.staffRole.count({ where: { id: adminRole } })).toBe(0);
+    expect(await prisma.staffRole.count({ where: { builtIn: true } })).toBe(1);
     expect(await usersLeft(ma.userIds)).toBe(0);
     expect(existsSync(a)).toBe(false);
     // B'ye dokunulmadı

@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
 import { Link, Navigate, Outlet, useLocation, useNavigation } from 'react-router'
 import {
   ArrowLeftIcon,
   ChartColumnIcon,
   ClipboardCheckIcon,
+  EyeIcon,
   FlagIcon,
   FolderTreeIcon,
   HistoryIcon,
@@ -19,12 +20,16 @@ import {
   UsersIcon,
   type LucideIcon,
 } from 'lucide-react'
+import { toast } from 'sonner'
 import { can, homePathFor, isStaff, type Permission, type SessionUser } from '@sepotto/shared'
 import { useMe } from '@/features/auth/use-me'
 import type { LoginRedirectState } from '@/features/auth/redirect'
 import { NotificationBell } from '@/features/notifications/notification-bell'
 import { useStaffInbox, waitingCount } from '@/features/admin/inbox'
-import { CrumbSlotContext } from '@/features/admin/chrome'
+import { CrumbSlotContext, ShowMenuContext, type MenuOwner } from '@/features/admin/chrome'
+import { useDeskMotion } from '@/features/admin/desk-motion'
+import type { PanelWarmup } from '@/features/admin/panel-warmup'
+import { pageDrawn, pageLoading } from '@/features/admin/page-transition'
 import { usePanelMenu, usePanelTheme, type ThemePref } from '@/features/admin/panel-prefs'
 import { BrandLogo } from '@/components/brand-logo'
 import { Button } from '@/components/ui/button'
@@ -205,6 +210,22 @@ function switchTheme(apply: () => void) {
   })
 }
 
+/** Öteki ekranların ilk verisi: açılan ekran yerleştikten sonra, bir kez */
+function useWarmup() {
+  const [Warmup, setWarmup] = useState<typeof PanelWarmup | null>(null)
+  useEffect(() => {
+    const t = setTimeout(() => {
+      import('@/features/admin/panel-warmup').then(
+        (m) => setWarmup(() => m.PanelWarmup),
+        () => {}, // yalnız hız içindir; ekranlar verisini kendisi de ister
+      )
+    }, 400)
+    return () => clearTimeout(t)
+  }, [])
+  const done = useCallback(() => setWarmup(null), [])
+  return { Warmup, done }
+}
+
 function AdminShell({ me }: { me: SessionUser }) {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
@@ -216,122 +237,152 @@ function AdminShell({ me }: { me: SessionUser }) {
   const theme = { ...panelTheme, setPref: (next: ThemePref) => switchTheme(() => panelTheme.setPref(next)) }
   const menu = usePanelMenu()
   // Yeni ekranın kodu yüklenirken (rotalar parça parça yüklenir) üst çubukta ince çizgi
-  const busy = useNavigation().state !== 'idle'
+  const loading = useSyncExternalStore(pageLoading.subscribe, pageLoading.get)
+  const busy = useNavigation().state !== 'idle' || loading
+  const { Warmup, done } = useWarmup()
+  const page = useRef<HTMLDivElement>(null)
+  useDeskMotion(page)
+  // Başka sayfaya geçince kendi menüsüne döner
+  const [shown, setShown] = useState<{ owner: MenuOwner; at: string } | null>(null)
+  const { pathname, key } = useLocation()
+  useLayoutEffect(() => pageDrawn(key), [key])
+  const owner = shown?.at === pathname ? shown.owner : null
+  const showMenu = (next: MenuOwner) => {
+    setShown({ owner: next, at: pathname })
+    // Dar ekranda menü çekmecededir
+    if (!window.matchMedia('(min-width: 64rem)').matches) setMobileOpen(true)
+  }
 
   return (
     <CrumbSlotContext.Provider value={crumbSlot}>
-      <div className="admin-shell flex min-h-svh" data-collapsed={menu.collapsed || undefined}>
-        {/* Klavye kullanıcıları menüyü atlayıp doğrudan içeriğe geçebilsin */}
-        <a
-          href="#icerik"
-          className="sr-only z-50 rounded-md bg-card px-3 py-2 text-sm font-medium shadow focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
-        >
-          İçeriğe geç
-        </a>
-
-        {/* Geniş ekran: sabit yan menü. Yeri (slot) sabit kalır; dar hâlde menü üzerine gelince içeriğin üstüne açılır. */}
-        <div className="admin-rail-slot sticky top-0 z-30 hidden h-svh w-60 shrink-0 lg:block">
-          <aside
-            id="yonetim-menu"
-            className="admin-side absolute inset-y-0 left-0 w-full overflow-hidden bg-sidebar text-sidebar-foreground"
+      <ShowMenuContext.Provider value={showMenu}>
+        <div className="admin-shell flex min-h-svh" data-collapsed={menu.collapsed || undefined}>
+          {/* Klavye kullanıcıları menüyü atlayıp doğrudan içeriğe geçebilsin */}
+          <a
+            href="#icerik"
+            className="sr-only z-50 rounded-md bg-card px-3 py-2 text-sm font-medium shadow focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
           >
-            <Sidebar
-              me={me}
-              account={<AdminAccountMenu me={me} placement="sidebar" theme={theme.pref} onTheme={theme.setPref} />}
-            />
-          </aside>
-        </div>
+            İçeriğe geç
+          </a>
 
-        {/* Telefon/tablet: soldan açılan çekmece */}
-        <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-          <SheetContent side="left" className="admin-sheet w-72 text-sidebar-foreground">
-            <SheetTitle className="sr-only">Yönetim menüsü</SheetTitle>
-            <SheetDescription className="sr-only">Yönetim bölümleri arasında geçiş yapın.</SheetDescription>
-            <Sidebar me={me} onNavigate={() => setMobileOpen(false)} />
-          </SheetContent>
-        </Sheet>
+          {/* Geniş ekran: sabit yan menü. Yeri (slot) sabit kalır; dar hâlde menü üzerine gelince içeriğin üstüne açılır. */}
+          <div className="admin-rail-slot sticky top-0 z-30 hidden h-svh w-60 shrink-0 lg:block">
+            <aside
+              id="yonetim-menu"
+              className="admin-side absolute inset-y-0 left-0 w-full overflow-hidden bg-sidebar text-sidebar-foreground"
+            >
+              <Sidebar
+                me={me}
+                owner={owner}
+                account={<AdminAccountMenu me={me} placement="sidebar" theme={theme.pref} onTheme={theme.setPref} />}
+              />
+            </aside>
+          </div>
 
-        <ReauthHost />
-        <CommandPalette me={me} open={paletteOpen} onOpenChange={setPaletteOpen} />
-        <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <header className="admin-bar sticky top-0 z-20 backdrop-blur">
-            <div className="relative flex h-14 items-center gap-2 px-4 sm:px-6 lg:px-9">
-              <Button
-                variant="ghost"
-                size="icon-lg"
-                className="-ml-2 lg:hidden"
-                aria-label="Yönetim menüsünü aç"
-                onClick={() => setMobileOpen(true)}
-              >
-                <MenuIcon className="size-5" aria-hidden />
-              </Button>
-              <Link to="/yonetim" className="mr-2 lg:hidden" aria-label="Yönetim paneli">
-                <BrandLogo className="h-8" tone={theme.dark ? 'inverse' : 'default'} />
-              </Link>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="-ml-2 hidden text-muted-foreground hover:text-foreground lg:inline-flex"
-                aria-controls="yonetim-menu"
-                aria-expanded={!menu.collapsed}
-                aria-label={menu.collapsed ? 'Menüyü genişlet' : 'Menüyü daralt'}
-                title={menu.collapsed ? 'Menüyü genişlet' : 'Menüyü daralt'}
-                onClick={menu.toggle}
-              >
-                <MenuIcon className="size-5" aria-hidden />
-              </Button>
-              {/* Konum yolu sayfadan buraya taşınır (features/admin/page-parts.tsx › Breadcrumb) */}
-              <div ref={setCrumbSlot} className="hidden min-w-0 flex-1 md:flex" />
+          {/* Telefon/tablet: soldan açılan çekmece */}
+          <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
+            <SheetContent side="left" className="admin-sheet w-72 text-sidebar-foreground">
+              <SheetTitle className="sr-only">Yönetim menüsü</SheetTitle>
+              <SheetDescription className="sr-only">Yönetim bölümleri arasında geçiş yapın.</SheetDescription>
+              <Sidebar me={me} owner={owner} onNavigate={() => setMobileOpen(false)} />
+            </SheetContent>
+          </Sheet>
 
-              <div className="ml-auto flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => setPaletteOpen(true)}
-                  className="mr-1 hidden h-8 w-56 items-center gap-2 rounded-md border bg-muted/40 px-2.5 text-[0.8125rem] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground lg:flex xl:w-72"
+          <ReauthHost />
+          <CommandPalette me={me} open={paletteOpen} onOpenChange={setPaletteOpen} />
+          <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+          <div className="flex min-w-0 flex-1 flex-col">
+            <header className="admin-bar sticky top-0 z-20 backdrop-blur">
+              <div className="relative flex h-14 items-center gap-2 px-4 sm:px-6 lg:px-9">
+                <Button
+                  variant="ghost"
+                  size="icon-lg"
+                  className="-ml-2 lg:hidden"
+                  aria-label="Yönetim menüsünü aç"
+                  onClick={() => setMobileOpen(true)}
                 >
-                  <SearchIcon className="size-3.5" aria-hidden />
-                  <span className="flex-1 text-left">Ara…</span>
-                  <Kbd>Ctrl K</Kbd>
-                </button>
+                  <MenuIcon className="size-5" aria-hidden />
+                </Button>
+                <Link to="/yonetim" className="mr-2 lg:hidden" aria-label="Yönetim paneli">
+                  <BrandLogo className="h-8" tone={theme.dark ? 'inverse' : 'default'} />
+                </Link>
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="text-muted-foreground lg:hidden"
-                  aria-label="Ara"
-                  onClick={() => setPaletteOpen(true)}
+                  className="-ml-2 hidden text-muted-foreground hover:text-foreground lg:inline-flex"
+                  aria-controls="yonetim-menu"
+                  aria-expanded={!menu.collapsed}
+                  aria-label={menu.collapsed ? 'Menüyü genişlet' : 'Menüyü daralt'}
+                  title={menu.collapsed ? 'Menüyü genişlet' : 'Menüyü daralt'}
+                  onClick={menu.toggle}
                 >
-                  <SearchIcon className="size-[1.15rem]" aria-hidden />
+                  <MenuIcon className="size-5" aria-hidden />
                 </Button>
-                <a
-                  href="/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="admin-ext mr-1 hidden h-8 items-center rounded-md border px-2.5 text-[0.8125rem] font-medium text-foreground/80 transition-colors hover:bg-muted hover:text-foreground sm:inline-flex"
-                >
-                  Siteyi aç<span className="sr-only"> (yeni sekmede açılır)</span>
-                </a>
-                <NotificationBell me={me} />
-                {/* Dar telefonda tema düğmesi hesap menüsünde (üst çubuk 320 px'e sığsın) */}
-                <div className="hidden sm:contents">
-                  <ThemeToggle dark={theme.dark} onChange={(dark) => theme.setPref(dark ? 'dark' : 'light')} />
-                </div>
-                <div className="lg:hidden">
-                  <AdminAccountMenu me={me} placement="header" theme={theme.pref} onTheme={theme.setPref} />
-                </div>
-              </div>
-              {busy && <span className="admin-topline" role="progressbar" aria-label="Sayfa yükleniyor" />}
-            </div>
-          </header>
+                {/* Konum yolu sayfadan buraya taşınır (features/admin/page-parts.tsx › Breadcrumb) */}
+                <div ref={setCrumbSlot} className="hidden min-w-0 flex-1 md:flex" />
 
-          {/* Panelin temel yazısı 14 px (karar #78): yoğun yönetim ekranı; geniş ekranda içerik 100rem'e kadar açılır. Kenar boşluğu C (#80). */}
-          <main id="icerik" tabIndex={-1} className="flex-1 px-4 py-5 text-sm outline-none sm:px-6 lg:px-9 lg:py-8">
-            <div className="mx-auto w-full max-w-[100rem]">
+                <div className="ml-auto flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setPaletteOpen(true)}
+                    className="mr-1 hidden h-8 w-56 items-center gap-2 rounded-md border bg-muted/40 px-2.5 text-[0.8125rem] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground lg:flex xl:w-72"
+                  >
+                    <SearchIcon className="size-3.5" aria-hidden />
+                    <span className="flex-1 text-left">Ara…</span>
+                    <Kbd>Ctrl K</Kbd>
+                  </button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="text-muted-foreground lg:hidden"
+                    aria-label="Ara"
+                    onClick={() => setPaletteOpen(true)}
+                  >
+                    <SearchIcon className="size-[1.15rem]" aria-hidden />
+                  </Button>
+                  <a
+                    href="/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="admin-ext mr-1 hidden h-8 items-center rounded-md border px-2.5 text-[0.8125rem] font-medium text-foreground/80 transition-colors hover:bg-muted hover:text-foreground sm:inline-flex"
+                  >
+                    Siteyi aç<span className="sr-only"> (yeni sekmede açılır)</span>
+                  </a>
+                  <NotificationBell me={me} />
+                  {/* Dar telefonda tema düğmesi hesap menüsünde (üst çubuk 320 px'e sığsın) */}
+                  <div className="hidden sm:contents">
+                    <ThemeToggle dark={theme.dark} onChange={(dark) => theme.setPref(dark ? 'dark' : 'light')} />
+                  </div>
+                  <div className="lg:hidden">
+                    <AdminAccountMenu me={me} placement="header" theme={theme.pref} onTheme={theme.setPref} />
+                  </div>
+                </div>
+                {busy && <span className="admin-topline" role="progressbar" aria-label="Sayfa yükleniyor" />}
+              </div>
+            </header>
+
+            {owner && (
+              <div role="status" className="admin-as">
+                <EyeIcon aria-hidden />
+                <span>
+                  Yan menüyü <b>{owner.name}</b> gibi görüyorsunuz
+                </span>
+                <button type="button" onClick={() => setShown(null)}>
+                  Kapat
+                </button>
+              </div>
+            )}
+
+            {/* Panelin temel yazısı 14 px (karar #78): yoğun yönetim ekranı; geniş ekranda içerik 100rem'e kadar açılır. Kenar boşluğu C (#80). */}
+            <main id="icerik" tabIndex={-1} className="flex-1 px-4 py-5 text-sm outline-none sm:px-6 lg:px-9 lg:py-8">
+              {Warmup && <Warmup isAdmin={me.role === 'ADMIN'} onDone={done} />}
+            <div ref={page} className="mx-auto w-full max-w-[100rem]">
               <Outlet />
             </div>
-          </main>
+            </main>
+          </div>
         </div>
-      </div>
+      </ShowMenuContext.Provider>
     </CrumbSlotContext.Provider>
   )
 }
@@ -339,10 +390,13 @@ function AdminShell({ me }: { me: SessionUser }) {
 /** Yan menünün içeriği (geniş ekranda sabit menü, telefonda çekmece). Sayılar zilin isteğinden gelir (tek istek). */
 function Sidebar({
   me,
+  owner,
   account,
   onNavigate,
 }: {
   me: SessionUser
+  /** Menüsü gösterilen kişi: öğeler onun yetkileriyle süzülür, basılınca bir yere gidilmez */
+  owner: MenuOwner | null
   account?: React.ReactNode
   onNavigate?: () => void
 }) {
@@ -356,7 +410,7 @@ function Sidebar({
     permissionRequests: inbox?.permissionRequests?.open ?? 0,
   }
 
-  const sections = SECTIONS.map((s) => ({ ...s, items: s.items.filter((i) => (!i.permission || can(me, i.permission)) && (!i.adminOnly || me.role === 'ADMIN')) })).filter(
+  const sections = SECTIONS.map((s) => ({ ...s, items: s.items.filter((i) => (!i.permission || can(owner ?? me, i.permission)) && (!i.adminOnly || (!owner && me.role === 'ADMIN'))) })).filter(
     (s) => s.items.length > 0,
   )
 
@@ -398,7 +452,7 @@ function Sidebar({
     })
     ro.observe(nav)
     return () => ro.disconnect()
-  }, [pathname])
+  }, [pathname, owner])
 
   return (
     <div className="flex h-full flex-col">
@@ -430,13 +484,17 @@ function Sidebar({
             )}
             <ul className="space-y-0.5">
               {section.items.map(({ to, label, icon: Icon, isActive, count }) => {
-                const active = isActive(pathname)
+                const active = !owner && isActive(pathname)
                 const n = count ? counts[count] : 0
                 return (
                   <li key={to}>
                     <Link
                       to={to}
-                      onClick={onNavigate}
+                      onClick={(e) => {
+                        if (!owner) return onNavigate?.()
+                        e.preventDefault()
+                        toast.info(`${owner.name} bu menüyü görüyor; gezinmek için görünümü kapatın`)
+                      }}
                       title={label}
                       aria-current={active ? 'page' : undefined}
                       className={cn(

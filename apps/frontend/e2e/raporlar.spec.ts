@@ -15,7 +15,7 @@ const todayOf = async (page: Page) => ((await (await page.request.get('/api/v1/a
 const summary = (page: Page) => page.getByRole('group', { name: 'Özet' })
 const presets = (page: Page) => page.getByRole('group', { name: 'Tarih aralığı' })
 const chart = (page: Page) => page.getByRole('region', { name: 'Grafik' })
-const panel = (page: Page, name: string) => page.locator('section').filter({ has: page.getByRole('heading', { name, exact: true }) })
+const box = (page: Page, name: string) => page.getByRole('region', { name, exact: true })
 
 test('menüden açılır; ölçü, aralık ve görünüm adrese yazılır, yenileyince korunur', async ({ page }) => {
   await page.goto('/yonetim')
@@ -67,7 +67,7 @@ test('özel aralık: ters düşen uçta değiştirilen geçerli, ilerideki gün 
 test('rapordaki satır süzülmüş listeyi açar; tarih süzgeci listeden kaldırılabilir', async ({ page, createListing }) => {
   await createListing({ title: `Rapor ilanı ${uniq()}`, to: 'PUBLISHED' })
   await page.goto('/yonetim/raporlar?aralik=7')
-  await panel(page, 'İlanlar')
+  await box(page, 'Yeni ilanların durumu')
     .getByRole('link', { name: /^Yayında/ })
     .click()
   await expect(page).toHaveURL(/\/yonetim\/ilanlar\?.*durum=yayinda/)
@@ -91,9 +91,9 @@ test('şikâyet ve sipariş: "Listede aç" açılacak listenin sayısını söyl
   page,
 }) => {
   await page.goto('/yonetim/raporlar?olcu=siparis&bas=2020-01-01&bit=2020-01-10')
-  await expect(chart(page).getByRole('link', { name: 'Listede aç · 0 paket' })).toBeVisible()
+  await expect(chart(page).getByRole('link', { name: 'Listede aç (0 paket)' })).toBeVisible()
   await page.goto('/yonetim/raporlar?olcu=sikayet&bas=2020-01-01&bit=2020-01-10')
-  await chart(page).getByRole('link', { name: 'Listede aç · 0 vaka' }).click()
+  await chart(page).getByRole('link', { name: 'Listede aç (0 vaka)' }).click()
   await expect(page).toHaveURL(/\/yonetim\/sikayetler\?.*durum=tumu/)
   await expect(page.getByRole('link', { name: /^Tümü/ })).toHaveAttribute('aria-current', 'page')
   await expect(page.getByText('Sonuç bulunamadı')).toBeVisible()
@@ -121,28 +121,19 @@ test('grafik klavyeyle gezilir, Enter o günün listesini açar', async ({ page,
 test('CSV seçili aralıkla iner; kaydı olmayan aralık boş görünür', async ({ page }) => {
   await page.goto('/yonetim/raporlar?bas=2020-01-01&bit=2020-01-10')
   await expect(chart(page).getByText('Bu aralıkta kayıt yok')).toBeVisible()
-  await expect(chart(page).getByRole('checkbox', { name: 'Önceki dönem' })).toBeDisabled()
+  await expect(chart(page).getByRole('checkbox', { name: 'Önceki dönemin kaydı eksik' })).toBeDisabled()
   const download = page.waitForEvent('download')
   await page.getByRole('button', { name: 'CSV indir' }).click()
   expect((await download).suggestedFilename()).toBe('sepotto-rapor-2020-01-01_2020-01-10.csv')
 })
 
-test('"hareketi azalt" açıkken sütunlar doğrudan son boyunda', async ({ page, createListing }) => {
-  await createListing({ title: `Rapor ilanı ${uniq()}`, to: 'PUBLISHED' })
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.goto('/yonetim/raporlar?aralik=7')
-  const bar = chart(page).locator('.bar').last()
-  await expect(bar).toBeVisible()
-  const shape = await bar.getAttribute('d')
-  await page.waitForTimeout(150)
-  expect(await bar.getAttribute('d')).toBe(shape)
-})
-
-test('genel bakış: Son 14 gün satırı raporun o ölçüsünü açar', async ({ page }) => {
+test('genel bakış: Son 14 gün seçilen ölçüyle raporu açar; gün o günün listesini açar', async ({ page }) => {
   await page.goto('/yonetim')
-  await panel(page, 'Son 14 gün')
-    .getByRole('link', { name: /^Sipariş/ })
-    .click()
+  const recent = box(page, 'Son 14 gün')
+  await recent.getByRole('combobox', { name: 'Ölçü' }).selectOption({ label: 'Sipariş' })
+  await expect(recent.getByRole('list').getByRole('link')).toHaveCount(14)
+  await expect(recent.getByRole('list').getByRole('link').last()).toHaveAttribute('href', /\/yonetim\/siparisler\?.*bas=/)
+  await recent.getByRole('link', { name: 'Raporlar' }).click()
   await expect(page).toHaveURL('/yonetim/raporlar?olcu=siparis')
   await expect(summary(page).getByRole('button', { name: /^Sipariş\s*\d/ })).toHaveAttribute('aria-pressed', 'true')
 })

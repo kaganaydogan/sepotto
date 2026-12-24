@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test'
+import type { StaffRolesResponse } from '@sepotto/shared'
 import { expect, test, uniq } from './support/fixtures.ts'
 import { expectNoBrokenWords, expectNoHorizontalOverflow } from './support/layout.ts'
 import { actionBar, photoInput, pickCategory } from './support/listing-form.ts'
@@ -195,29 +196,46 @@ test.describe('yatay taşma yok', () => {
         attributes: { hafiza: '64 GB', garanti: true },
         photos: 2,
       })
-      for (const path of ['/yonetim', '/yonetim/ilanlar', '/yonetim/ilanlar?durum=tumu', `/yonetim/ilanlar/${pending.id}`]) {
+      for (const path of [
+        '/yonetim',
+        '/yonetim/ilanlar',
+        '/yonetim/ilanlar?durum=tumu',
+        '/yonetim/sikayetler?durum=tumu',
+        '/yonetim/yetkilerim',
+        `/yonetim/ilanlar/${pending.id}`,
+      ]) {
         await visit(page, path)
       }
       await page.getByRole('button', { name: 'Karar ver', exact: true }).tap()
-      const sheet = page.getByRole('dialog', { name: 'Karar ver' })
+      const sheet = page.getByRole('complementary', { name: 'Karar ve satıcı' })
       await expect(sheet).toBeVisible()
-      await sheet.getByRole('radio', { name: /^Reddet/ }).check()
-      await expect(sheet.getByLabel('Ret gerekçesi')).toBeVisible()
+      await sheet.getByRole('radio', { name: /^Düzeltme iste/ }).check()
+      await expect(sheet.getByRole('textbox', { name: 'Gerekçe' })).toBeVisible()
       await sheet.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
-      await expectNoHorizontalOverflow(page, 'İlan inceleme › karar paneli (Reddet)')
+      await expectNoHorizontalOverflow(page, 'İlan inceleme › karar levhası (Düzeltme iste)')
     })
   })
 
   test.describe('yönetici', () => {
     test.use({ storageState: sessionFile('admin') })
 
-    test('kullanıcılar, kullanıcı ayrıntısı, işlem geçmişi ve kategoriler', async ({ page, api }) => {
+    test('kullanıcılar, siparişler, roller, raporlar, işlem geçmişi ve kategoriler', async ({ page, api }) => {
       const { accounts, category } = runData()
-      const res = await (await api('admin')).get(`/api/v1/admin/users?q=${encodeURIComponent(accounts.owner.email)}`)
-      const ownerId = ((await res.json()) as { items: { id: string }[] }).items[0].id
+      const admin = await api('admin')
+      const idOf = async (email: string) =>
+        ((await (await admin.get(`/api/v1/admin/users?q=${encodeURIComponent(email)}`)).json()) as { items: { id: string }[] }).items[0].id
+      const [ownerId, moderatorId] = [await idOf(accounts.owner.email), await idOf(accounts.moderator.email)]
+      const roleId = ((await (await admin.get('/api/v1/admin/roles')).json()) as StaffRolesResponse).roles[0].id
       for (const path of [
         '/yonetim/kullanicilar',
-        `/yonetim/kullanicilar/${ownerId}`,
+        ...['', '?bolum=ilanlar', '?bolum=siparisler', '?bolum=guvenlik', '?bolum=gecmis'].map((s) => `/yonetim/kullanicilar/${ownerId}${s}`),
+        `/yonetim/kullanicilar/${moderatorId}?bolum=yetkiler`,
+        '/yonetim/siparisler',
+        '/yonetim/roller',
+        `/yonetim/roller/${roleId}`,
+        '/yonetim/roller?gorunum=karsilastir',
+        '/yonetim/roller?gorunum=ozel',
+        '/yonetim/roller?gorunum=istekler',
         '/yonetim/raporlar?onceki=1',
         '/yonetim/raporlar?gorunum=tablo&olcu=tutar',
         '/yonetim/islem-gecmisi',
@@ -229,7 +247,7 @@ test.describe('yatay taşma yok', () => {
       }
 
       // İşlem pencereleri (yalnız açılır, gönderilmez): alan ekleme ve hesap askıya alma
-      await openDialog(page, 'Alan ekle', 'Özel alan ekle')
+      await openDialog(page, 'Özel alan', 'Özel alan ekle')
       // Önce ad (gerçek kullanımdaki gibi): boş ad alanından çıkınca uyarı belirip seçenekleri aşağı kaydırır
       await page.getByRole('dialog').getByLabel('Alan adı').fill('Yakıt türü')
       await page.getByRole('dialog').getByRole('radio', { name: /^Seçenek listesi/ }).check()
@@ -238,7 +256,7 @@ test.describe('yatay taşma yok', () => {
       await page.keyboard.press('Escape')
 
       await visit(page, `/yonetim/kullanicilar/${ownerId}`)
-      await openDialog(page, 'Askıya Al', 'Hesabı askıya al')
+      await openDialog(page, 'Askıya al', 'Hesabı askıya al')
       await expectNoHorizontalOverflow(page, 'Kullanıcı › Askıya al penceresi')
       await page.keyboard.press('Escape')
     })
@@ -525,15 +543,15 @@ test.describe('moderatör, telefonda', () => {
     const open = page.getByRole('button', { name: 'Karar ver', exact: true })
     await expect(open).toBeInViewport()
     await open.tap()
-    const sheet = page.getByRole('dialog', { name: 'Karar ver' })
+    const sheet = page.getByRole('complementary', { name: 'Karar ve satıcı' })
     await expect(sheet).toBeVisible()
     await sheet.getByRole('radio', { name: /^Onayla/ }).check()
     // Testte aynı ilanda kalınsın (kuyrukta başka testlerin ilanları var)
-    await sheet.getByRole('checkbox', { name: 'Karardan sonra sıradaki ilanı aç' }).uncheck()
-    await expectNoHorizontalOverflow(page, 'İlan inceleme › karar paneli (Onayla)')
+    await sheet.getByRole('checkbox', { name: 'Sonrakine geç' }).uncheck()
+    await expectNoHorizontalOverflow(page, 'İlan inceleme › karar levhası (Onayla)')
     await sheet.getByRole('button', { name: 'Onayla', exact: true }).tap()
     await expect(page.getByText('İlan onaylandı ve yayına alındı.')).toBeVisible()
-    await expect(sheet).toHaveCount(0)
+    await expect(sheet).toBeHidden()
     expect((await myListing(l.id)).status).toBe('PUBLISHED')
     await expect(page.getByRole('main').getByText('Yayında', { exact: true }).first()).toBeVisible()
   })

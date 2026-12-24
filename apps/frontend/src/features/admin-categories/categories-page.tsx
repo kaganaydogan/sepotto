@@ -236,7 +236,7 @@ function RootDesk({
               <tr>
                 {canReorder && <th>Sıra</th>}
                 <th>Alt kategori</th>
-                <th>Özel alanlar</th>
+                <th className="dk-fields">Özel alanlar</th>
                 <th>Taksit</th>
                 <th className="dk-num">İlan</th>
                 <th className="dk-num">Yayında</th>
@@ -265,7 +265,7 @@ function RootDesk({
                       <b>{c.name}</b>
                     </Link>
                   </td>
-                  <td className="dk-wrap" title={c.fieldLabels.join(', ') || undefined}>
+                  <td className="dk-wrap dk-fields" title={c.fieldLabels.join(', ') || undefined}>
                     {c.fieldLabels.length > 0 ? fieldSummary(c.fieldLabels) : <span className="dk-zero">Özel alan yok</span>}
                   </td>
                   <td data-label="Taksit">{installmentText(c.maxInstallments, root.maxInstallments)}</td>

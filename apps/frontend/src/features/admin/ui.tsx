@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router'
+import { createPortal } from 'react-dom'
+import { MonitorIcon, SmartphoneIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { formatRelative } from '@/features/admin-users/format'
 
@@ -192,18 +194,22 @@ export function KpiStrip({ items, label = 'Özet' }: { items: KpiItem[]; label?:
  * Karar #93 · sitenin kendi parçasını yönetimde göstermek ("Alıcının ekranı", "Sitede nasıl görünecek"): basılamaz (inert). Sitenin
  * düzeni ekran genişliğine baktığı için geniş ekranda parça sitedeki genişlikte (`width`) çizilir ve kutuya sığacak kadar orantılı
  * küçültülür; dar ekranda site de telefon düzenindedir, olduğu gibi gösterilir. `address`: üstte tarayıcı çubuğu gibi adres.
+ * `phones`: geniş ekranda "Bilgisayar / Telefon" düğmeleri çıkar.
  */
 export function SiteFrame({
   caption,
   address,
   width = 980,
+  phones = false,
   children,
 }: {
   caption: React.ReactNode
   address?: string
   width?: number
+  phones?: boolean
   children: React.ReactNode
 }) {
+  const [phone, setPhone] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const [scale, setScale] = useState(0)
   useLayoutEffect(() => {
@@ -217,8 +223,26 @@ export function SiteFrame({
   }, [width])
   return (
     <div className="admin-zoom bg-muted/50 p-3">
-      <p className="mb-2.5 px-1 text-xs text-muted-foreground">{caption}</p>
-      <div ref={box} className="overflow-hidden rounded-[0.625rem] border bg-card shadow-sm">
+      <div className="mb-2.5 flex items-center gap-3 px-1">
+        <p className="flex-1 text-xs text-muted-foreground">{caption}</p>
+        {phones && scale > 0 && (
+          <div className="dk-seg" role="group" aria-label="Ekran">
+            <button type="button" aria-pressed={!phone} onClick={() => setPhone(false)}>
+              <MonitorIcon className="size-3.5" aria-hidden />
+              Bilgisayar
+            </button>
+            <button type="button" aria-pressed={phone} onClick={() => setPhone(true)}>
+              <SmartphoneIcon className="size-3.5" aria-hidden />
+              Telefon
+            </button>
+          </div>
+        )}
+      </div>
+      <div
+        ref={box}
+        className="mx-auto overflow-hidden rounded-[0.625rem] border bg-card shadow-sm transition-[max-width] duration-300 ease-out"
+        style={{ maxWidth: phone && scale > 0 ? PHONE_WIDTH + 2 : '100%' }}
+      >
         {address && (
           <div aria-hidden className="flex h-7 items-center gap-1.5 border-b bg-muted/60 px-3">
             <i className="size-2 rounded-full bg-border" />
@@ -227,11 +251,66 @@ export function SiteFrame({
             <span className="ml-2.5 rounded-full bg-card px-2.5 text-[0.6875rem] leading-4.5 text-muted-foreground">{address}</span>
           </div>
         )}
-        <div inert style={scale ? { width, zoom: scale } : undefined}>
-          {children}
-        </div>
+        {phone && scale > 0 ? (
+          <PhoneScreen>{children}</PhoneScreen>
+        ) : (
+          <div inert style={scale ? { width, zoom: scale } : undefined}>
+            {children}
+          </div>
+        )}
       </div>
     </div>
+  )
+}
+
+const PHONE_WIDTH = 390
+
+/**
+ * Sitenin telefon düzeni ekran genişliğine bağlıdır; geniş ekranda görmek için içerik 390 px'lik bir çerçevenin içine çizilir (aynı
+ * React ağacı, sitenin kendi stilleriyle). Dışarıdan adres açılmaz; içindekilere basılamaz.
+ */
+function PhoneScreen({ children }: { children: React.ReactNode }) {
+  const frame = useRef<HTMLIFrameElement>(null)
+  const [body, setBody] = useState<HTMLElement | null>(null)
+  const [height, setHeight] = useState(640)
+  // Bazı tarayıcılar boş çerçevenin belgesini yüklenince yeniler: içerik yeni belgeye kurulur
+  const [loads, setLoads] = useState(0)
+  useEffect(() => {
+    const doc = frame.current?.contentDocument
+    if (!doc) return
+    // Tema çerçeve açıkken değişirse içi de değişir
+    const theme = () => (doc.documentElement.className = document.documentElement.className)
+    theme()
+    const mo = new MutationObserver(theme)
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
+    doc.documentElement.lang = 'tr'
+    doc.head.replaceChildren(...[...document.head.querySelectorAll('style, link[rel=stylesheet]')].map((n) => doc.importNode(n, true)))
+    const root = doc.createElement('div')
+    root.inert = true
+    doc.body.replaceChildren(root)
+    doc.body.style.overflow = 'hidden'
+    const ro = new ResizeObserver(() => setHeight(Math.ceil(root.getBoundingClientRect().height)))
+    ro.observe(root)
+    setBody(root)
+    return () => {
+      ro.disconnect()
+      mo.disconnect()
+    }
+  }, [loads])
+  return (
+    <>
+      <iframe
+        ref={frame}
+        title="Telefonda görünümü"
+        tabIndex={-1}
+        className="block border-0"
+        style={{ width: PHONE_WIDTH, height }}
+        onLoad={() => {
+          if (body && body.ownerDocument !== frame.current?.contentDocument) setLoads((n) => n + 1)
+        }}
+      />
+      {body && createPortal(children, body)}
+    </>
   )
 }
 

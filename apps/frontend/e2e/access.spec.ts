@@ -25,7 +25,7 @@ test.describe('giriş yapmamış ziyaretçi', () => {
 test.describe('üye', () => {
   test.use({ storageState: sessionFile('owner') })
 
-  for (const path of ['/yonetim', '/yonetim/ilanlar', '/yonetim/kullanicilar', '/yonetim/kategoriler', '/yonetim/siparisler']) {
+  for (const path of ['/yonetim', '/yonetim/ilanlar', '/yonetim/kullanicilar', '/yonetim/kategoriler', '/yonetim/siparisler', '/yonetim/roller', '/yonetim/yetkilerim']) {
     test(`${path} açılmaz`, async ({ page }) => {
       await page.goto(path)
       await expect(page.getByRole('heading', { name: 'Bu sayfaya erişim yetkiniz yok' })).toBeVisible()
@@ -40,6 +40,9 @@ test.describe('üye', () => {
       '/api/v1/admin/users',
       '/api/v1/admin/categories',
       '/api/v1/admin/orders',
+      '/api/v1/admin/roles',
+      '/api/v1/admin/staff',
+      '/api/v1/admin/permission-requests/mine',
     ]) {
       expect((await page.request.get(path)).status(), path).toBe(403)
     }
@@ -56,7 +59,7 @@ test.describe('yönetici', () => {
   test('bütün yönetim alanlarına girer: yan menüde ilanlar, kullanıcılar ve kategoriler', async ({ page }) => {
     await page.goto('/yonetim')
     const menu = page.getByRole('navigation', { name: 'Yönetim menüsü' })
-    for (const name of [/^İlanlar/, /^Kullanıcılar/, /^İşlem geçmişi/, /^Kategoriler/, /^Siparişler/]) {
+    for (const name of [/^İlanlar/, /^Kullanıcılar/, /^İşlem geçmişi/, /^Kategoriler/, /^Siparişler/, /^Roller ve yetkiler/]) {
       await expect(menu.getByRole('link', { name })).toBeVisible()
     }
     for (const path of ['/yonetim/kullanicilar', '/yonetim/kategoriler', '/yonetim/siparisler']) {
@@ -80,6 +83,7 @@ test.describe('moderatör', () => {
     await expect(menu.getByRole('link', { name: /^Siparişler/ })).toHaveCount(0)
     await expect(menu.getByRole('link', { name: /^Ayarlar/ })).toHaveCount(0)
     await expect(menu.getByRole('link', { name: /^Raporlar/ })).toHaveCount(0)
+    await expect(menu.getByRole('link', { name: /^Roller ve yetkiler/ })).toHaveCount(0)
     await expect(page.getByRole('heading', { name: 'Son 14 gün' })).toHaveCount(0)
   })
 
@@ -90,6 +94,8 @@ test.describe('moderatör', () => {
     '/yonetim/ayarlar',
     '/yonetim/kategoriler',
     '/yonetim/siparisler',
+    '/yonetim/roller',
+    '/yonetim/roller?gorunum=istekler',
   ]) {
     test(`yöneticiye ait ${path} açılmaz`, async ({ page }) => {
       await page.goto(path)
@@ -107,6 +113,10 @@ test.describe('moderatör', () => {
       '/api/v1/admin/statistics',
       '/api/v1/admin/statistics/recent',
       '/api/v1/admin/statistics/export',
+      '/api/v1/admin/roles',
+      '/api/v1/admin/staff',
+      '/api/v1/admin/staff/permissions',
+      '/api/v1/admin/permission-requests',
     ]) {
       expect((await mod.get(path)).status(), path).toBe(403)
     }

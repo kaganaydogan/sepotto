@@ -1,4 +1,4 @@
-import { Navigate, Outlet, ScrollRestoration, createBrowserRouter, useSearchParams } from 'react-router'
+import { Navigate, Outlet, ScrollRestoration, createBrowserRouter, useSearchParams, type RouteObject } from 'react-router'
 import { AppLayout } from './layouts/app-layout'
 import { AuthLayout } from './layouts/auth-layout'
 import { AdminLayout } from './layouts/admin-layout'
@@ -6,6 +6,7 @@ import { GuestOnly } from './guards/guest-only'
 import { RequireAuth } from './guards/require-auth'
 import { RouteErrorPage } from './route-error'
 import { AdminNotFoundPage } from '@/features/admin/page-parts'
+import { preloadPanel, withPanelTransitions } from '@/features/admin/page-transition'
 import { LEGAL_LINKS } from './layouts/legal-links'
 
 /**
@@ -28,7 +29,7 @@ import { LEGAL_LINKS } from './layouts/legal-links'
  * düğmeye basıp İlanlarım'a dönünce sayfa ortadan açılmasın), geri tuşunda eski konuma dönülür. Aynı sayfadaki
  * sekme/arama gibi geçişlerde konumun korunması için bağlantıya `preventScrollReset` verilir.
  */
-export const router = createBrowserRouter([
+const routes: RouteObject[] = [
   {
     element: (
       <>
@@ -401,7 +402,17 @@ export const router = createBrowserRouter([
       },
     ],
   },
-])
+]
+
+export const router = withPanelTransitions(routes, () => createBrowserRouter(routes))
+
+let preloaded = false
+router.subscribe(({ location }) => preload(location.pathname))
+function preload(pathname: string) {
+  if (preloaded || !pathname.startsWith('/yonetim')) return
+  preloaded = true
+  preloadPanel(routes[0].children?.find((r) => r.path === '/yonetim')?.children ?? [])
+}
 
 /** Karar #94 · /yonetim/kullanicilar/islem-gecmisi?kullanici=… → /yonetim/islem-gecmisi?hedef=… (eski yer imleri çalışsın) */
 function LegacyHistoryRedirect() {

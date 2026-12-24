@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { TriangleAlertIcon, XIcon } from 'lucide-react'
 import { REASON_MAX, REASON_MIN } from '@sepotto/shared'
-import { Check, DeskButton, FieldNote } from './desk'
+import { Check, DESK_WIDE, DeskButton, FieldNote, useSheet } from './desk'
 
 /**
  * Karar bölmesi (karar #75, #89, #105): ilan incelemesinde ve şikâyet dosyasında aynı. Seçenekler, gerekçe ve gönder düğmesi içeriğin
@@ -28,8 +28,6 @@ export interface DecideOption<K extends string> {
 
 /** `null`: karar kaydedildi · `undefined`: vazgeçildi (şifre penceresi) · `reset`: içerik değişti, yeniden seçilsin */
 export type DecideResult = { message: string; reset?: boolean } | null | undefined
-
-const WIDE = '(min-width: 68.76rem)'
 
 export function DecidePane<K extends string>({
   label,
@@ -65,7 +63,6 @@ export function DecidePane<K extends string>({
   const [open, setOpen] = useState(false)
   const uid = useId()
   const form = useRef<HTMLFormElement>(null)
-  const opener = useRef<HTMLButtonElement>(null)
   const option = options.find((o) => o.key === picked && !o.off)
   const wants = option?.reason
   const text = reason.trim()
@@ -84,10 +81,8 @@ export function DecidePane<K extends string>({
     clear()
     setPicked(o.key)
   }
-  const close = () => {
-    setOpen(false)
-    opener.current?.focus()
-  }
+  const close = () => setOpen(false)
+  const sheet = useSheet(open, close)
 
   const submit = async () => {
     if (!option || busy) return
@@ -114,7 +109,7 @@ export function DecidePane<K extends string>({
   }
 
   const onKey = useEffectEvent((e: KeyboardEvent) => {
-    if (!window.matchMedia(WIDE).matches || document.querySelector('[role="dialog"]')) return
+    if (!window.matchMedia(DESK_WIDE).matches || document.querySelector('[role="dialog"]')) return
     const t = e.target as HTMLElement | null
     // Seçenek ve onay kutusu yazı alanı değildir: fareyle seçtikten sonra da 1/2/3 çalışır
     const choice = t instanceof HTMLInputElement && (t.type === 'radio' || t.type === 'checkbox')
@@ -167,7 +162,7 @@ export function DecidePane<K extends string>({
         data-sheet
         data-open={open || undefined}
         aria-label={label}
-        onKeyDown={(e) => open && e.key === 'Escape' && close()}
+        {...sheet}
       >
         <form
           ref={form}
@@ -282,7 +277,7 @@ export function DecidePane<K extends string>({
             Atla
           </Link>
         )}
-        <button ref={opener} type="button" className="dk-btn" data-kind="main" onClick={() => setOpen(true)}>
+        <button type="button" className="dk-btn" data-kind="main" onClick={() => setOpen(true)}>
           Karar ver
         </button>
       </div>

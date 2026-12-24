@@ -47,7 +47,7 @@ test.describe('yarım kalmış metin yok', () => {
     // Deneme verisi (ilan başlığı, e-posta) değil, sitenin kendi yazıları ölçülür
     const text = await page.evaluate(() => {
       const copy = document.body.cloneNode(true) as HTMLElement
-      for (const el of copy.querySelectorAll('article, [data-suggestion], .category-panel, main li')) el.remove()
+      for (const el of copy.querySelectorAll('article, [data-suggestion], .category-panel, main li, main tbody, main .dk-items')) el.remove()
       return `${document.title} ${copy.textContent} ${[...document.querySelectorAll('img')].map((i) => i.src + i.alt).join(' ')}`
     })
     expect(text.replace(/\S+@\S+/g, ''), path).not.toMatch(/lorem ipsum|undefined|\[object Object\]/i)
@@ -69,7 +69,8 @@ test.describe('yarım kalmış metin yok', () => {
   test.describe('yönetici', () => {
     test.use({ storageState: sessionFile('admin') })
     test('yönetim ekranları', async ({ page }) => {
-      for (const path of ['/yonetim', '/yonetim/ilanlar?durum=tumu', '/yonetim/kategoriler']) await clean(page, path)
+      for (const path of ['/yonetim', '/yonetim/ilanlar?durum=tumu', '/yonetim/kategoriler', '/yonetim/roller', '/yonetim/yetkilerim', '/yonetim/ayarlar'])
+        await clean(page, path)
     })
   })
 })

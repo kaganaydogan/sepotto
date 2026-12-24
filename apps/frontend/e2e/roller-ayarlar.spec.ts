@@ -27,10 +27,18 @@ test('ayarlar: sınır kaydedilir, satıcıya yansır, işlem geçmişinde eski 
   const next = before === 9 ? 10 : 9
   await page.goto('/yonetim/ayarlar')
   await expect(page.getByRole('heading', { level: 1, name: 'Ayarlar' })).toBeVisible()
-  const field = page.getByLabel('İlan başına fotoğraf')
+  const field = page.getByRole('textbox', { name: 'İlan başına fotoğraf' })
   await expect(field).toHaveValue(String(before))
+  // Kaydet çubuğu yalnız değişiklik varken görünür (karar #105)
   const save = page.getByRole('button', { name: 'Kaydet' })
-  await expect(save).toBeDisabled()
+  const bar = page.locator('.dk-savebar')
+  await expect(bar).toHaveJSProperty('inert', true)
+  await page.getByRole('button', { name: 'İlan başına fotoğraf: artır' }).click()
+  await expect(field).toHaveValue(String(before + 1))
+  await expect(page.getByText('1 değişiklik')).toBeVisible()
+  await page.getByRole('button', { name: 'Vazgeç' }).click()
+  await expect(field).toHaveValue(String(before))
+  await expect(bar).toHaveJSProperty('inert', true)
 
   // Aralık dışı değer kaydedilmez
   await field.fill('31')
@@ -41,13 +49,14 @@ test('ayarlar: sınır kaydedilir, satıcıya yansır, işlem geçmişinde eski 
   await save.click()
   await confirmIfAsked(page, page.getByText('Ayarlar kaydedildi'))
   await expect(page.getByText('Ayarlar kaydedildi')).toBeVisible()
-  await expect(save).toBeDisabled()
+  await expect(bar).toHaveJSProperty('inert', true)
+  await expect(page.getByRole('complementary', { name: 'Son değişiklikler' })).toContainText(`Fotoğraf sayısı ${before} → ${next}`)
   const limits = (await (await page.request.get('/api/v1/my/listings/limits')).json()) as ListingLimits
   expect(limits.maxPhotos).toBe(next)
 
   // İşlem geçmişi: Ayarlar alanında eski → yeni
   await page.goto('/yonetim/islem-gecmisi?alan=ayar')
-  const records = page.getByRole('region', { name: 'İşlem kayıtları' })
+  const records = page.getByRole('region', { name: 'İşlem geçmişi listesi' })
   await expect(records.getByRole('row').nth(2)).toContainText(`Fotoğraf sayısı ${before} → ${next}`)
   // CSV aynı süzgeçle iner
   const download = page.waitForEvent('download')
@@ -56,23 +65,23 @@ test('ayarlar: sınır kaydedilir, satıcıya yansır, işlem geçmişinde eski 
 
   // Geri al
   await page.goto('/yonetim/ayarlar')
-  await page.getByLabel('İlan başına fotoğraf').fill(String(before))
-  await page.getByRole('button', { name: 'Kaydet' }).click()
+  await field.fill(String(before))
+  // Ctrl + S da kaydeder
+  await page.keyboard.press('Control+s')
   await expect(page.getByText('Ayarlar kaydedildi')).toBeVisible()
   await expectNoHorizontalOverflow(page, 'Ayarlar')
 })
 
-test('rol penceresi: şu anki rol seçilemez, gerekçesiz gönderilmez, vazgeçince hiçbir şey değişmez', async ({ page }) => {
+test('ekibe alma penceresi: rol ve gerekçe olmadan gönderilmez, vazgeçince hiçbir şey değişmez', async ({ page }) => {
   const { accounts } = runData()
   const res = await page.request.get(`/api/v1/admin/users?q=${encodeURIComponent(accounts.other.email)}`)
   const id = ((await res.json()) as { items: { id: string }[] }).items[0].id
   await page.goto(`/yonetim/kullanicilar/${id}`)
   await expect(page.getByRole('heading', { level: 1, name: fullName(accounts.other) })).toBeVisible()
-  await page.getByRole('button', { name: 'Rolü değiştir' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Rolü değiştir' })
-  await expect(dialog.getByRole('radio', { name: /^Üye/ })).toBeDisabled()
+  await page.getByRole('button', { name: 'Ekibe al' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Ekibe al' })
   await dialog.getByRole('radio', { name: /^Moderatör/ }).check()
-  await dialog.getByRole('button', { name: 'Rolü değiştir' }).click()
+  await dialog.getByRole('button', { name: 'Ekibe al' }).click()
   await expect(dialog.getByText('Gerekçe zorunlu')).toBeVisible()
   await dialog.getByRole('button', { name: 'Vazgeç' }).click()
   await expect(dialog).toBeHidden()
@@ -84,25 +93,30 @@ test('rol penceresi: şu anki rol seçilemez, gerekçesiz gönderilmez, vazgeçi
   const me = await page.request.get(`/api/v1/admin/users?q=${encodeURIComponent(accounts.admin.email)}`)
   await page.goto(`/yonetim/kullanicilar/${((await me.json()) as { items: { id: string }[] }).items[0].id}`)
   await expect(page.getByRole('heading', { level: 1, name: fullName(accounts.admin) })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Rolü değiştir' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^(Rolü değiştir|Ekibe al)$/ })).toHaveCount(0)
 })
 
-test('kategori taksit sınırı: BDDK hazır seçeneğiyle kaydedilir, düğme yeni sınırı söyler; sonra kaldırılır', async ({ page }) => {
+test('kategori taksit sınırı: BDDK hazır seçeneğiyle kaydedilir, sayfa yeni sınırı söyler; sonra kaldırılır', async ({ page }) => {
   const { category } = runData()
   // Telefon'da taksit yasak (0); sınırı olmayan Kitap'ta denenir, sonunda eski hâline döner
   await page.goto(`/yonetim/kategoriler/${category.children.kitap.id}`)
-  const button = page.getByRole('main').getByRole('button', { name: /taksit/i })
-  await expect(button).toContainText('Taksit sınırı yok')
-  await button.click()
-  const dialog = page.getByRole('dialog', { name: /^Taksit sınırı/ })
-  await dialog.getByRole('button', { name: 'Tablet 6' }).click()
-  await expect(dialog.getByRole('radio', { name: '6' })).toHaveAttribute('aria-checked', 'true')
+  const main = page.getByRole('main')
+  const openLimit = async () => {
+    await main.getByRole('button', { name: / için işlemler$/ }).first().click()
+    await page.getByRole('menuitem', { name: 'Taksit sınırı' }).click()
+  }
+  await expect(main.getByText('taksit sınırı yok')).toBeVisible()
+  await openLimit()
+  const dialog = page.getByRole('dialog', { name: 'Taksit sınırı' })
+  await dialog.getByRole('button', { name: 'Tablet, 6' }).click()
+  await expect(dialog.getByRole('radio', { name: '6', exact: true })).toBeChecked()
   await dialog.getByRole('button', { name: 'Kaydet' }).click()
   await expect(dialog).toBeHidden()
-  await expect(button).toContainText('En çok 6 taksit')
+  await expect(main.getByText('en çok 6 taksit')).toBeVisible()
 
-  await button.click()
-  await dialog.getByRole('radio', { name: 'Sınır yok' }).click()
+  await openLimit()
+  await dialog.getByText('Sınır yok', { exact: true }).click()
+  await expect(dialog.getByRole('radio', { name: 'Sınır yok' })).toBeChecked()
   await dialog.getByRole('button', { name: 'Kaydet' }).click()
-  await expect(button).toContainText('Taksit sınırı yok')
+  await expect(main.getByText('taksit sınırı yok')).toBeVisible()
 })

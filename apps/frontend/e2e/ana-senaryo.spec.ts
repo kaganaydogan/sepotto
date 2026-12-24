@@ -71,21 +71,20 @@ async function search(page: Page, text: string) {
 }
 
 /** Moderatör ilanı kuyrukta arar, açar ve kararını verir */
-async function decide(page: Page, title: string, decision: 'Onayla' | 'Reddet', reason?: string) {
+async function decide(page: Page, title: string, decision: 'Onayla' | 'Düzeltme iste', reason?: string) {
   await page.goto('/yonetim/ilanlar')
-  const list = page.getByRole('region', { name: 'İlan listesi' })
-  await list.getByRole('search').getByRole('textbox').fill(title)
-  await list.getByRole('search').getByRole('button', { name: 'Ara', exact: true }).click()
+  const list = page.getByRole('region', { name: 'İlanlar listesi' })
+  await page.getByRole('main').getByRole('search').getByRole('textbox').fill(title)
   await expect(list.locator('a[data-row]')).toHaveCount(1)
   await list.getByRole('link', { name: new RegExp(title) }).click()
   await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
 
   const panel = page.getByRole('form', { name: 'Karar' })
   await panel.getByRole('radio', { name: new RegExp(`^${decision}`) }).check()
-  if (reason) await panel.getByLabel('Ret gerekçesi').fill(reason)
+  if (reason) await panel.getByRole('textbox', { name: 'Gerekçe' }).fill(reason)
   // Sıradakine geçerse başka testin ilanı açılır
-  await panel.getByRole('checkbox', { name: 'Karardan sonra sıradaki ilanı aç' }).uncheck()
-  await panel.getByRole('button', { name: new RegExp(`^${decision}( ve sıradakine geç)?$`) }).click()
+  await panel.getByRole('checkbox', { name: 'Sonrakine geç' }).uncheck()
+  await panel.getByRole('button', { name: decision, exact: true }).click()
 }
 
 const summary = (page: Page) => page.getByRole('complementary', { name: 'İlan özeti' })
@@ -159,8 +158,8 @@ test('ana senaryo: iki yeni üye, bir ilan, bir satış; kayıttan şikâyetle k
   })
 
   await test.step('moderatör gerekçeyle geri çevirir', async () => {
-    await decide(moderator, title, 'Reddet', rejectReason)
-    await expect(moderator.getByText('İlan reddedildi. Sahibi gerekçeyi görecek.')).toBeVisible()
+    await decide(moderator, title, 'Düzeltme iste', rejectReason)
+    await expect(moderator.getByText('Düzeltme istendi. Satıcı gerekçeyi görecek.')).toBeVisible()
   })
 
   await test.step('satıcı bildirimden gerekçeyi görür, düzeltir, yeniden gönderir', async () => {
@@ -343,9 +342,11 @@ test('ana senaryo: iki yeni üye, bir ilan, bir satış; kayıttan şikâyetle k
     await moderator.goto(`/yonetim/sikayetler?ara=${number}`)
     await moderator.getByRole('link', { name: new RegExp(title) }).click()
     await expect(moderator.getByRole('heading', { level: 1, name: title })).toBeVisible()
-    await moderator.getByText('Yayından kaldır', { exact: true }).click()
-    await moderator.getByRole('textbox', { name: 'Gerekçe' }).fill(removeReason)
-    await moderator.getByRole('button', { name: 'Yayından kaldır' }).click()
+    const panel = moderator.getByRole('form', { name: 'Karar' })
+    await panel.getByRole('radio', { name: /^Yayından kaldır/ }).check()
+    await panel.getByRole('textbox', { name: 'Gerekçe' }).fill(removeReason)
+    await panel.getByRole('checkbox', { name: 'Sonrakine geç' }).uncheck()
+    await panel.getByRole('button', { name: 'Yayından kaldır' }).click()
     await expect(moderator.getByText('İlan yayından kaldırıldı.')).toBeVisible()
   })
 

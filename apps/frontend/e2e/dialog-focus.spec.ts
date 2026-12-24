@@ -59,14 +59,26 @@ test.describe('üye', () => {
 test.describe('moderatör', () => {
   test.use({ storageState: sessionFile('moderator') })
 
-  test('telefonda karar paneli "Karar ver" düğmesine döner (masaüstünde karar yan panelde, pencere yok)', async ({ page, createListing }) => {
+  test('telefonda karar levhası: odak içine girer ve içinde döner, Escape "Karar ver" düğmesine döndürür (masaüstünde karar yan bölmede)', async ({ page, createListing }) => {
     const listing = await createListing({ title: `Masa lambası ${uniq()}`, to: 'PENDING_REVIEW' })
     await page.setViewportSize({ width: 390, height: 800 })
     await page.goto(`/yonetim/ilanlar/${listing.id}`)
     const button = page.getByRole('button', { name: 'Karar ver', exact: true })
+    const sheet = page.getByRole('complementary', { name: 'Karar ve satıcı' })
+    const inside = () => sheet.evaluate((el) => el.contains(document.activeElement))
     for (let i = 0; i < 2; i++) {
       await openWithKeyboard(page, button)
-      await closeAndExpectFocus(page, button)
+      await expect(sheet.getByRole('radio').first()).toBeFocused()
+      // Arkadaki sayfaya kaçmaz: kapat düğmesi ile son düğme arasında döner
+      await sheet.getByRole('button', { name: 'Kapat' }).focus()
+      await page.keyboard.press('Shift+Tab')
+      await expect.poll(inside).toBe(true)
+      await expect(sheet.getByRole('button', { name: 'Kapat' })).not.toBeFocused()
+      await page.keyboard.press('Tab')
+      await expect(sheet.getByRole('button', { name: 'Kapat' })).toBeFocused()
+      await page.keyboard.press('Escape')
+      await expect(sheet).toBeHidden()
+      await expect(button).toBeFocused()
     }
   })
 })
@@ -74,9 +86,9 @@ test.describe('moderatör', () => {
 test.describe('yönetici', () => {
   test.use({ storageState: sessionFile('admin') })
 
-  test('alanı kendiliğinden odaklanan form penceresi Ekle düğmesine döner', async ({ page }) => {
+  test('alanı kendiliğinden odaklanan form penceresi açan düğmeye döner', async ({ page }) => {
     await page.goto('/yonetim/kategoriler')
-    const add = page.getByRole('region', { name: 'Ana kategoriler' }).getByRole('button', { name: 'Ekle' })
+    const add = page.getByRole('navigation', { name: 'Ana kategoriler' }).getByRole('button', { name: 'Ana kategori' })
     await openWithKeyboard(page, add)
     await expect(page.getByRole('dialog').getByRole('textbox').first()).toBeFocused()
     await closeAndExpectFocus(page, add)

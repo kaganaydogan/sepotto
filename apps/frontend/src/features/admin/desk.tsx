@@ -311,6 +311,40 @@ export function UnsavedGuard({ count }: { count: number }) {
   )
 }
 
+/** Bölmelerin yan yana durduğu genişlik (desk.css'teki sınırla aynı); altında karar ve onay bölmeleri alttan açılan levhadır */
+export const DESK_WIDE = '(min-width: 68.76rem)'
+
+/**
+ * Dar ekrandaki levhanın klavyesi: açılınca odak içine girer, Tab içinde döner, Escape kapatır, kapanınca odak açan düğmeye geri gelir.
+ * Geniş ekranda bölme zaten yandadır, hiçbir şey yapmaz.
+ */
+export function useSheet(open: boolean, onClose: () => void) {
+  const ref = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const sheet = ref.current
+    if (!open || !sheet || window.matchMedia(DESK_WIDE).matches) return
+    const opener = document.activeElement
+    const first = ['input[type=radio]:checked', 'input:enabled', 'button'].map((s) => sheet.querySelector<HTMLElement>(s)).find(Boolean)
+    first?.focus({ preventScroll: true })
+    return () => {
+      if (opener instanceof HTMLElement) opener.focus({ preventScroll: true })
+    }
+  }, [open])
+  const onKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
+    if (!open || window.matchMedia(DESK_WIDE).matches) return
+    if (e.key === 'Escape') return onClose()
+    if (e.key !== 'Tab') return
+    const stops = [...e.currentTarget.querySelectorAll<HTMLElement>('a[href], :is(button, input, textarea, select):enabled')].filter(
+      (el) => el.offsetParent !== null,
+    )
+    const [from, to] = e.shiftKey ? [stops[0], stops.at(-1)] : [stops.at(-1), stops[0]]
+    if (document.activeElement !== from) return
+    e.preventDefault()
+    to?.focus()
+  }
+  return { ref, onKeyDown }
+}
+
 /** Ctrl / ⌘ + S: değişiklik varken kaydet */
 export function useSaveKey(active: boolean, save: () => void) {
   const latest = useRef(save)

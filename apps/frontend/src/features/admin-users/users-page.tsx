@@ -103,7 +103,7 @@ function UserTable({ items, listSearch }: { items: AdminUserListRow[]; listSearc
   const state: UserListState = { listSearch }
   const seesOrders = items.some((u) => u.orders !== null)
   return (
-    <table className="dk-table">
+    <table className="dk-table dk-tight">
       <thead>
         <tr>
           <th>Kullanıcı</th>
