@@ -122,7 +122,9 @@ describe('Canlı ilk kurulum ve koruma (e2e, karar #106)', () => {
     const { code, output } = run(PRISMA, command.split(' ').slice(1), env);
     expect(output).toContain('Durduruldu:');
     expect(code).not.toBe(0);
-    expect(output).not.toContain(url.password);
+    // Veritabanı adresi (ve içindeki parola) hata metnine sızmaz. GitHub'daki geçici veritabanının parolası yoktur.
+    expect(output).not.toContain('postgresql://');
+    if (url.password) expect(output).not.toContain(url.password);
     expect(await counts()).toEqual(before);
   }, 60_000);
 
