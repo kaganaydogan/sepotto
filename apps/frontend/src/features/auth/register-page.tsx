@@ -177,7 +177,7 @@ function RegisterSuccess({ email, from }: { email: string; from?: string }) {
         title="E-postanızı kontrol edin"
         description={
           <>
-            <strong className="break-all text-foreground">{email}</strong> adresine doğrulama bağlantısı gönderdik.
+            <strong className="break-all text-foreground">{email}</strong> adresine bir bağlantı gönderdik.
             Bağlantıyı açıp şifrenizi girince hesabınız hazır.
           </>
         }

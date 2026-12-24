@@ -3,6 +3,7 @@ import { Link, NavLink } from 'react-router'
 import { CircleAlertIcon } from 'lucide-react'
 import { useMenuBand } from '@/app/layouts/menu-band'
 import { Button } from '@/components/ui/button'
+import { useDocumentTitle } from '@/lib/document-title'
 import { cn } from '@/lib/utils'
 import './account.css'
 
@@ -150,6 +151,7 @@ export function AccountPage({
   counts?: Partial<Record<string, number>>
   children: ReactNode
 }) {
+  useDocumentTitle(title)
   return (
     <>
       <AccountBand label="Hesabım başlığı">

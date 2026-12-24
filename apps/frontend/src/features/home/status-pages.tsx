@@ -1,6 +1,7 @@
 import { Link } from 'react-router'
 import { CompassIcon, HomeIcon, SearchIcon, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { useDocumentTitle } from '@/lib/document-title'
 
 /** Ortak boş sayfa düzeni: simge + başlık + açıklama + düğmeler. */
 function StatusPage({
@@ -16,6 +17,7 @@ function StatusPage({
   text: string
   children?: React.ReactNode
 }) {
+  useDocumentTitle(title)
   return (
     <div className="mx-auto flex max-w-lg flex-col items-center py-12 text-center sm:py-20">
       <span className="grid size-16 place-items-center rounded-2xl bg-card text-primary shadow-sm ring-1 ring-border">

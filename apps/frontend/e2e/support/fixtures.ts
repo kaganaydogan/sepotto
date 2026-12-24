@@ -9,7 +9,8 @@ import { NO_SESSION, photoFile, runData, sessionFile, type CategoryKey, type Who
  *  - `api(who)`: o rolün oturumuyla API istemcisi (deneme verisini arayüze girmeden, gerçek uçlardan kurmak için)
  *  - `createListing(...)`: ilanı istenen duruma getirir (taslak → foto → onaya gönder → moderatör kararı)
  *  - `openPage(who?)`: aynı testte ikinci bir kişi, kendi tarayıcısıyla (rol verilmezse oturumsuz)
- *  - Her testte otomatik: API'den 5xx veya 429 dönerse test başarısız olur (arayüz hatayı yutsa bile görülsün)
+ *  - Her testte otomatik: API'den 5xx veya 429 dönerse ya da sayfa içerik kuralını (CSP, security-headers.ts) ihlal ederse test
+ *    başarısız olur (arayüz hatayı yutsa bile görülsün)
  */
 
 export type ListingTarget = 'DRAFT' | 'PENDING_REVIEW' | 'PUBLISHED' | 'REJECTED' | 'REMOVED' | 'INACTIVE'
@@ -173,9 +174,9 @@ async function ok(res: APIResponse, what: string): Promise<Record<string, unknow
   return res.status() === 204 ? {} : ((await res.json()) as Record<string, unknown>)
 }
 
-const API_PROBLEM = 'Test sırasında sunucu hatası veya istek sınırı yanıtı geldi'
+const API_PROBLEM = 'Test sırasında sunucu hatası, istek sınırı yanıtı ya da içerik kuralı ihlali oldu'
 
-/** Sayfanın API yanıtlarını izler: 5xx ve 429 dönen dizide birikir (test sonunda boş olmalı) */
+/** Sayfayı izler: 5xx ve 429 yanıtlar ile tarayıcının engellediği içerik dizide birikir (test sonunda boş olmalı) */
 async function watchApi(page: Page, expected: string[]): Promise<string[]> {
   // Veritabanındaki deneme ilanlarının fotoğrafları istenmez: kaç deneme ilanı olursa olsun tur, fotoğraf istek
   // sınırına (karar #51) takılmasın. `page.route` değil CDP: tarayıcının önbelleği açık kalır.
@@ -183,6 +184,12 @@ async function watchApi(page: Page, expected: string[]): Promise<string[]> {
   await cdp.send('Network.enable')
   await cdp.send('Network.setBlockedURLs', { urls: runData().otherPhotos.map((id) => `*/listing-photos/${id}/*`) })
   const problems: string[] = []
+  // İhlali tarayıcı konsola yazar (çerçevelerinki de gelir): yeni eklenen bir özellik kurala takılırsa burada görünür
+  page.on('console', (m) => {
+    // Playwright iz tutarken fotoğraf önizlemesini (blob:) kendisi yeniden ister; o istek kaynak dosyasız gelir. Sitenin kodundan gelen ihlalin dosyası bellidir.
+    if (/^Connecting to 'blob:/.test(m.text()) && !m.location().url) return
+    if (m.type() === 'error' && /Content Security Policy/i.test(m.text())) problems.push(`İçerik kuralı: ${m.text().slice(0, 300)}`)
+  })
   page.on('response', (res) => {
     const { pathname } = new URL(res.url())
     if (res.url().includes('/api/') && !expected.includes(pathname) && (res.status() >= 500 || res.status() === 429)) {

@@ -15,6 +15,9 @@ import { configureApp } from '../src/app.setup.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { REGISTER_THROTTLE } from '../src/auth/auth.controller.js';
 import { LEGAL_VERSION } from '@sepotto/shared';
+import { workSettled } from '../src/common/background-jobs.js';
+import { Mailer } from '../src/mail/mailer.js';
+import { TestMailbox } from './test-mailbox.js';
 
 loadEnv();
 // Test .env içeriğine bağlı kalmasın: isteğe bağlı alan adı kısıtlaması burada açılır (karar #62; kısıtlamasız kayıt
@@ -34,8 +37,10 @@ const form = (name: string) => ({
   termsVersion: LEGAL_VERSION, // formun gösterdiği yasal metin sürümü (karar #77)
 });
 
+const mailbox = new TestMailbox();
+
 async function createApp() {
-  const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+  const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).overrideProvider(Mailer).useValue(mailbox).compile();
   const app = configureApp(moduleRef.createNestApplication());
   await app.init();
   return app;
@@ -80,20 +85,36 @@ describe('Kayıt Ol (e2e)', () => {
     expect(user.termsAcceptedAt!.getTime()).toBeLessThanOrEqual(Date.now() + 1000);
   });
 
-  it('2. aynı e-postayla tekrar kayıt → ikinci hesap oluşmaz, hata e-posta alanında', async () => {
-    await register(form('tekrar')).expect(201);
-    const res = await register({ ...form('tekrar'), email: testEmail('tekrar').toUpperCase() }).expect(409);
+  it('2. kayıtlı e-postayla kayıt: yanıt yeni kayıttakiyle aynı, hesaba dokunulmaz, gerçeği yalnız sahibi e-postayla öğrenir (karar #107)', async () => {
+    const first = await register(form('tekrar')).expect(201);
+    await workSettled(5_000);
+    const before = await prisma.user.findUniqueOrThrow({ where: { email: testEmail('tekrar') } });
+    const res = await register({
+      ...form('tekrar'),
+      email: testEmail('tekrar').toUpperCase(),
+      firstName: 'Başkası',
+      password: 'Baska12345',
+      passwordConfirm: 'Baska12345',
+    }).expect(201);
+    await workSettled(5_000);
 
-    expect(res.body.code).toBe('EMAIL_TAKEN');
-    expect(res.body.fieldErrors.email).toHaveLength(1);
-    expect(await countByEmail(testEmail('tekrar'))).toBe(1);
+    expect(res.body).toEqual(first.body);
+    expect(Object.keys(res.headers).sort()).toEqual(Object.keys(first.headers).sort());
+    expect(await prisma.user.findUniqueOrThrow({ where: { email: testEmail('tekrar') } })).toEqual(before);
+    // İçinde bağlantı kodu ya da denenen ad yok (art arda denemede tek e-posta: hesap-kilidi.e2e-spec.ts)
+    const notices = mailbox.inbox(testEmail('tekrar')).filter((m) => m.subject.includes('zaten'));
+    expect(notices).toHaveLength(1);
+    expect(notices[0].text).toContain('/sifremi-unuttum');
+    expect(notices[0].text).not.toMatch(/Başkası|#/);
   });
 
   it('2. aynı e-postayla aynı anda iki istek → yalnız biri kaydedilir', async () => {
     const results = await Promise.all([register(form('ayni-anda')), register(form('ayni-anda'))]);
 
-    expect(results.map((r) => r.status).sort((a, b) => a - b)).toEqual([201, 409]);
-    expect(results.find((r) => r.status === 409)?.body.code).toBe('EMAIL_TAKEN');
+    expect(results.map((r) => [r.status, r.body])).toEqual([
+      [201, { status: 'PENDING' }],
+      [201, { status: 'PENDING' }],
+    ]);
     expect(await countByEmail(testEmail('ayni-anda'))).toBe(1);
   });
 
@@ -104,12 +125,12 @@ describe('Kayıt Ol (e2e)', () => {
     // Ön kontrol "kayıt yok" desin: iki isteğin aynı anda geçtiği durumu birebir taklit eder
     const spy = vi.spyOn(prisma.user, 'findUnique').mockResolvedValueOnce(null);
 
-    const res = await register(form('yaris')).expect(409);
-    // Ön kontrol gerçekten atlandı mı? Atlanmadıysa 409 ön kontrolden gelmiştir, test bir şey kanıtlamaz.
+    const res = await register(form('yaris')).expect(201);
+    // Ön kontrol gerçekten atlandı mı? Atlanmadıysa yanıt ön kontrolden gelmiştir, test bir şey kanıtlamaz.
     expect(spy).toHaveBeenCalledOnce();
     spy.mockRestore();
 
-    expect(res.body.code).toBe('EMAIL_TAKEN');
+    expect(res.body).toEqual({ status: 'PENDING' });
     expect(await countByEmail(testEmail('yaris'))).toBe(1);
   });
 

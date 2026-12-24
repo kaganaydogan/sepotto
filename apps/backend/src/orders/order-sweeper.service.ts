@@ -1,7 +1,7 @@
 import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { AUTO_DELIVER_DAYS, autoCancelDay, istanbulDay } from '@sepotto/shared';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { errorText } from '../common/background-jobs.js';
+import { errorText, trackWork } from '../common/background-jobs.js';
 import { applyDueTransition, isDisputeOpen, lockPackage, notifyParty } from './package-workflow.js';
 import { dbDay, isoDay } from './package-view.js';
 
@@ -44,7 +44,7 @@ export class OrderSweeper implements OnModuleInit, OnModuleDestroy {
     if (this.running) return this.running;
     if (Date.now() - this.lastRun < MINUTE) return;
     this.lastRun = Date.now();
-    const run = this.sweep()
+    const run = trackWork(this.sweep())
       .then(() => undefined)
       .catch((e: unknown) => this.logger.error(`Kendiliğinden geçiş taraması başarısız: ${errorText(e)}`))
       .finally(() => {

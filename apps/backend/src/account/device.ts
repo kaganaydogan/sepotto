@@ -1,6 +1,6 @@
 import type { AccountEventType } from '@sepotto/shared';
 import type { Prisma } from '../generated/prisma/client.js';
-import { hashToken, newToken } from '../auth/session.js';
+import { hashToken, isHttpsSite, newToken } from '../auth/session.js';
 
 type Db = Pick<Prisma.TransactionClient, 'knownDevice' | 'accountEvent'>;
 
@@ -12,7 +12,7 @@ export function deviceCookieOptions() {
   return {
     httpOnly: true,
     sameSite: 'lax' as const,
-    secure: process.env.WEB_URL?.startsWith('https://') ?? false,
+    secure: isHttpsSite(),
     path: '/',
     maxAge: DEVICE_COOKIE_DAYS * 24 * 60 * 60 * 1000,
   };
@@ -74,6 +74,14 @@ export async function recordEvent(
   count?: number,
 ): Promise<void> {
   await db.accountEvent.create({ data: { userId, type, device: device?.slice(0, 60) ?? null, count: count ?? null }, select: { id: true } });
+}
+
+/**
+ * Şifre değişti ya da yenilendi (karar #107): eski şifreyle tanınmış cihazlar ayrı giriş sayacını kaybeder. Eski şifreyi bilen birinin
+ * tarayıcısı fazladan deneme hakkıyla kalmasın. `keep`: değişikliği yapan tarayıcının çerezi.
+ */
+export async function forgetDevices(db: Pick<Prisma.TransactionClient, 'knownDevice'>, userId: string, keep?: string | null): Promise<void> {
+  await db.knownDevice.deleteMany({ where: { userId, ...(keep && { deviceHash: { not: hashToken(keep) } }) } });
 }
 
 /**

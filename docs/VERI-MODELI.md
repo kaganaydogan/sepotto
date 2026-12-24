@@ -224,7 +224,7 @@ erDiagram
     }
 ```
 
-Diyagramda olmayan iki tablo: `AuditLog` (yönetim işlemleri geçmişi) ve `SystemSetting` (sistem ayarları). Başka tabloya
+Diyagramda olmayan iki tablo: `AuditLog` (yönetim işlemleri geçmişi) ve `SystemSetting` (sistem ayarları; canlı veritabanında kurulum damgası `liveSince` da burada, #106). Başka tabloya
 ilişkileri yoktur; kim ve hangi kayıt bilgisi kimlik olarak saklanır.
 
 Diyagramda yalnız ilişkisi çizilen tabloların öne çıkan sütunları (tamamı şemada):

@@ -2,23 +2,11 @@ import { Injectable, Logger } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { isLocalWebUrl } from '../live/live.js';
 import { Mailer, type Mail } from './mailer-base.js';
 import { SmtpMailer, readSmtpConfig, smtpSend } from './smtp-mailer.js';
 
-export { Mailer, type Mail };
-
-/**
- * Site yerel bilgisayarda mı çalışıyor? (.env → WEB_URL: localhost / 127.0.0.1 / [::1])
- * WEB_URL tanımlı değilse veya başka bir adresse "hayır": güvenli taraf varsayılır.
- */
-export function isLocalWebUrl(webUrl = process.env.WEB_URL): boolean {
-  if (!webUrl) return false;
-  try {
-    return ['localhost', '127.0.0.1', '[::1]'].includes(new URL(webUrl).hostname);
-  } catch {
-    return false;
-  }
-}
+export { Mailer, isLocalWebUrl, type Mail };
 
 /**
  * Geliştirme postacısı: e-postayı göndermez, terminale yazdırır.

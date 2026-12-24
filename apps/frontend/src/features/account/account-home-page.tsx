@@ -18,6 +18,7 @@ import { usePendingReviews } from '@/features/reviews/queries'
 import { ItemReview } from '@/features/reviews/review-dialog'
 import { formatRating } from '@/features/reviews/rating-format'
 import { ApiRequestError } from '@/lib/api'
+import { useDocumentTitle } from '@/lib/document-title'
 import { cn } from '@/lib/utils'
 import { AccountBand, LINK, LoadFailed, Skeleton } from './account-shell'
 import { useAccountOverview } from './queries'
@@ -28,6 +29,7 @@ import { dateShort, phoneText } from './format'
  * o bölümün gerçek bilgisi) ve değerlendirme bekleyen ürünler. Boş kalan bölüm çıkmaz.
  */
 export function AccountHomePage() {
+  useDocumentTitle('Hesabım')
   const overview = useAccountOverview()
   const logout = useLogout()
   const o = overview.data

@@ -22,6 +22,7 @@ import {
   type UnavailableFavorite,
 } from '@sepotto/shared'
 import { Button } from '@/components/ui/button'
+import { useDocumentTitle } from '@/lib/document-title'
 import { cn } from '@/lib/utils'
 import { formatDate, formatRelative } from '@/features/admin-users/format'
 import { ListingTile, ListingTileSkeleton } from '@/features/search/listing-tile'
@@ -69,6 +70,7 @@ const MATCHERS: Record<FilterSlug, (f: AvailableFavorite) => boolean> = {
 }
 
 export function FavoritesPage() {
+  useDocumentTitle('Favorilerim')
   const list = useFavoriteList()
   const { hidden, remove } = useUndoableRemoval()
   const [params, setParams] = useSearchParams()

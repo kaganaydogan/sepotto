@@ -44,7 +44,7 @@ export const pageDrawn = (locationKey: string) => {
 }
 
 let run = 0
-function play(router: DataRouter, kind: Move & string, go: () => Promise<void> | void) {
+function play(router: DataRouter, kind: Move & string, go: () => Promise<void> | void, drawnNew?: () => void) {
   const root = document.documentElement
   const from = router.state.location
   const id = ++run
@@ -60,6 +60,7 @@ function play(router: DataRouter, kind: Move & string, go: () => Promise<void> |
     while ((fetching() || document.querySelector(LOADING)) && performance.now() - start < WAIT) await sleep(4)
     await sleep(0)
   })
+  if (drawnNew) transition.updateCallbackDone.finally(drawnNew).catch(() => {})
   transition.ready.catch(() => {}) // yeni geçiş eskisini atladı ya da sekme gizli
   void transition.finished.finally(() => {
     if (id === run) delete root.dataset.gecis
@@ -111,6 +112,7 @@ export function withPanelTransitions(routes: RouteObject[], create: () => DataRo
   window.addEventListener('popstate', (e) => {
     if (handed) return
     asked++
+    leaving = null // geri dönülen ekran artık çıkılan ekran değil: araması yine yazılabilmeli
     if (loading) setLoading(false)
     if (!canPlay()) return
     const kind = moveKind(router.state.location, window.location)
@@ -128,24 +130,33 @@ export function withPanelTransitions(routes: RouteObject[], create: () => DataRo
   const navigate = router.navigate.bind(router) as (to: unknown, opts?: object) => Promise<void>
   /** Son istenen gezinme: kodu beklerken başka yere basılırsa önceki düşer */
   let asked = 0
+  /** Çıkılmakta olan ekran: yeni ekran çizilene kadar */
+  let leaving: { id: number; pathname: string } | null = null
   router.navigate = (async (to: unknown, opts?: object) => {
+    const here = router.state.location
+    const target = typeof to === 'number' || to === null ? null : typeof to === 'string' ? new URL(to, window.location.href) : { ...here, search: '', hash: '', ...(to as Partial<Place>) }
+    // Çıkılan ekranın gecikmeli yazdığı arama ya da süzgeç, açılmakta olan ekranı iptal etmesin
+    if (leaving && opts && 'replace' in opts && opts.replace && target?.pathname === leaving.pathname) return
     const id = ++asked
+    leaving = null
     // Kodu beklenen önceki gezinme düştü: çizgisi de kalksın
     if (loading) setLoading(false)
-    if (typeof to === 'number' || to === null) return navigate(to, opts)
-    const here = router.state.location
-    const target = typeof to === 'string' ? new URL(to, window.location.href) : { ...here, search: '', hash: '', ...(to as Partial<Place>) }
+    if (!target) return navigate(to, opts)
     const kind = moveKind(here, target)
     if (!kind) return navigate(to, opts)
+    if (here.pathname !== target.pathname) leaving = { id, pathname: here.pathname }
+    const stay = () => {
+      if (leaving?.id === id) leaving = null
+    }
     const code = missing(routes, target)
     if (code) {
       setLoading(true)
       await code
-      if (id !== asked) return
+      if (id !== asked) return // `leaving`'i araya giren gezinme değiştirdi
     }
     if (loading) setLoading(false)
-    if (!canPlay()) return navigate(to, opts)
-    play(router, kind, () => navigate(to, { ...opts, flushSync: true }))
+    if (!canPlay()) return navigate(to, opts).finally(stay)
+    play(router, kind, () => navigate(to, { ...opts, flushSync: true }), stay)
   }) as DataRouter['navigate']
   return router
 }

@@ -4,7 +4,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { ApiException } from '../common/api-exception.js';
 import { BackgroundJobs } from '../common/background-jobs.js';
 import { Mailer } from '../mail/mailer.js';
-import { LoginAttempts, loginLocked } from './login-attempts.js';
+import { LoginAttempts, attemptKey, loginLocked } from './login-attempts.js';
 import { verifyPassword } from './password.js';
 import { staffAccess } from './permissions.js';
 import { hashToken, newToken } from './session.js';
@@ -50,20 +50,22 @@ export class EmailVerificationService {
    * Bağlantı + şifre doğruysa hesabı etkinleştirir ve kullanıcıyı döner (oturumu controller açar).
    * `verifiedPasswordHash`: doğrulanan şifrenin özeti; oturum açılırken hâlâ aynı mı diye bakılır (`AuthService.openSession`).
    * YANITA YAZILMAZ: yalnız sunucu içinde kalır.
-   * Yanlış şifre giriş denemesi sayılır: bağlantıyı ele geçiren, şifreyi sınırsız deneyemez (#17).
+   * Yanlış şifreler bağlantı başına sayılır: bağlantıyı ele geçiren, şifreyi sınırsız deneyemez (#17); giriş ekranında yanlış
+   * deneyen yabancı da doğrulamayı kilitleyemez (#107).
    */
   async confirm(input: VerifyEmailInput): Promise<{ user: SessionUser; verifiedPasswordHash: string }> {
     const link = await this.findUsableLink(input.token);
     const { user } = link;
 
-    const lockedMs = this.attempts.lockedFor(user.email);
+    const attempt = attemptKey(user.email, `link:${link.id}`);
+    const lockedMs = this.attempts.lockedFor(attempt);
     if (lockedMs > 0) throw loginLocked(lockedMs);
     if (!(await verifyPassword(user.passwordHash, input.password))) {
-      this.attempts.recordFailure(user.email);
+      this.attempts.recordFailure(attempt);
       const message = 'Şifre hatalı. Kayıt olurken belirlediğiniz şifreyi girin.';
       throw new ApiException(400, 'WRONG_PASSWORD', message, { password: [message] });
     }
-    this.attempts.reset(user.email);
+    this.attempts.reset(attempt);
 
     await this.prisma.$transaction(async (tx) => {
       const now = new Date();

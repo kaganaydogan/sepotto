@@ -354,9 +354,9 @@ describe('Favorilerim (e2e)', () => {
   });
 
   it(`üst sınır: ${FAVORITES_LIMIT} favoriden sonra yenisi 409; var olanı tekrar eklemek ve çıkarmak serbest`, async () => {
-    // Sınıra kadar doldurmak için doğrudan kayıt (her biri ayrı ilan olmalı; içerikleri önemsiz taslaklar)
+    // Sınıra kadar doldurmak için doğrudan kayıt (her biri ayrı ilan olmalı; içerikleri önemsiz taslaklar. Satıcının değil: açık ilan sınırına takılırdı)
     const fillers = await prisma.listing.createManyAndReturn({
-      data: Array.from({ length: FAVORITES_LIMIT }, () => ({ ownerId: userId.satici })),
+      data: Array.from({ length: FAVORITES_LIMIT }, () => ({ ownerId: userId.dolu })),
       select: { id: true },
     });
     await prisma.favorite.createMany({ data: fillers.map((f) => ({ userId: userId.dolu, listingId: f.id })) });

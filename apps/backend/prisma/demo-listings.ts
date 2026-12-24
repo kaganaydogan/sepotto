@@ -10,6 +10,7 @@
  *
  * Çalıştır:  pnpm db:demo            → eksik deneme ilanlarını kurar (tekrar çalıştırmak güvenli, kopya oluşmaz)
  *            pnpm db:demo --sifirla  → deneme ilanlarını silip baştan kurar (tarihler yeniden "bugün"e göre ayarlanır)
+ * Canlı veritabanında çalışmaz (karar #106).
  * Önce:      pnpm db:seed (hesaplar ve kategoriler; eski kurulumda ürün bilgisi kategori ağacı Yönetim › Kategoriler'den kurulur)
  *
  * Fotoğraflar gerçek yükleme hattından geçer (PhotoStorage: içerik doğrulama + WEBP'ye yeniden kodlama).
@@ -24,6 +25,7 @@ import path from 'node:path';
 import { Prisma, PrismaClient, type ListingStatus } from '../src/generated/prisma/client.js';
 import { PhotoStorage } from '../src/listings/photo-storage.js';
 import { brandKeyOf, cityByName, listingSearchText } from '@sepotto/shared';
+import { assertNotLive } from './not-live.js';
 
 try {
   process.loadEnvFile(new URL('../.env', import.meta.url));
@@ -346,6 +348,7 @@ async function photosOf(d: Demo): Promise<Buffer[]> {
 }
 
 async function main() {
+  await assertNotLive(prisma, 'db:demo');
   const people = await prisma.user.findMany({
     where: { email: { in: ['uye@sepotto.test', 'uye2@sepotto.test', 'moderator@sepotto.test'] } },
     select: { id: true, email: true, firstName: true, lastName: true },

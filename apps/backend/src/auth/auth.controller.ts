@@ -140,6 +140,7 @@ export class AuthController {
     const { token, expiresAt, user } = await this.auth.login(body, {
       userAgent: req.headers['user-agent'],
       previousToken: req.cookies?.[SESSION_COOKIE],
+      device: readDeviceToken(req.cookies?.[DEVICE_COOKIE]),
     });
     res.cookie(SESSION_COOKIE, token, { ...sessionCookieOptions(), expires: expiresAt });
     await this.afterSignIn(req, res, user);
@@ -162,6 +163,7 @@ export class AuthController {
     const { token, expiresAt, user } = await this.auth.reopen(body, {
       userAgent: req.headers['user-agent'],
       previousToken: req.cookies?.[SESSION_COOKIE],
+      device: readDeviceToken(req.cookies?.[DEVICE_COOKIE]),
     });
     res.cookie(SESSION_COOKIE, token, { ...sessionCookieOptions(), expires: expiresAt });
     await this.afterSignIn(req, res, user);

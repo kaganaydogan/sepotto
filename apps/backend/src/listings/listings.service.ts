@@ -14,6 +14,7 @@ import {
   type CategoryFieldOption,
   type Currency,
   type FieldErrors,
+  type ListingContentPatch,
   type ListingDraftData,
   type UpdateListingData,
   type ListingPhotoView,
@@ -29,6 +30,7 @@ import { CATEGORY_WRITE_LOCK, CategoriesService } from '../categories/categories
 import { SettingsService } from '../settings/settings.service.js';
 import { PhotoStorage, type PhotoSize } from './photo-storage.js';
 import { PUBLIC_VISIBILITY_SELECT, isPubliclyVisible } from './listing-visibility.js';
+import { CONTENT_SELECT, asRecord, completeContent, type FullContent, type SavedContent } from './complete-content.js';
 
 export type Tx = Prisma.TransactionClient;
 
@@ -40,6 +42,15 @@ export interface UploadedPhoto {
   buffer: Buffer;
   size: number;
 }
+
+/**
+ * Karar #108 · Bir hesap diski ve onay kuyruğunu dolduramasın. Açık: hiç yayına çıkmamış, sahibinin elindeki ilan
+ * (yayındaki ilanın düzenlemesi onay beklerken sayılmaz). Günlük: son 24 saatte
+ * açılıp hiç yayımlanmamış ilan (silinenin fotoğrafları diskte kaldığı için silinen de sayılır). Yayımlanan ilan ikisine de girmez.
+ */
+export const OPEN_LISTINGS_MAX = 50;
+export const NEW_LISTINGS_PER_DAY = 100;
+const OPEN_STATUSES: readonly ListingStatus[] = ['DRAFT', 'PENDING_REVIEW', 'REJECTED'];
 
 export const PHOTO_ORDER: Prisma.ListingPhotoOrderByWithRelationInput[] = [{ sortOrder: 'asc' }, { id: 'asc' }];
 
@@ -93,15 +104,20 @@ export class ListingsService {
 
   /**
    * Yeni taslak. Aynı `createKey` ile gelen ikinci istek (çift tıklama, ağ hatasında yeniden deneme)
-   * yeni ilan açmaz; ilk oluşturulanı döndürür. Bunu veritabanındaki tekil indeks garanti eder.
+   * yeni ilan açmaz; ilk oluşturulanı döndürür. Hesap satırı kilitlenir: aynı anda gelen istekler sıraya girer, ikincisi ilkinin
+   * ilanını görür ve sınırlar aşılamaz. (Aynı anahtarla iki ilanı veritabanındaki tekil indeks de engeller.)
    */
   async create(user: AuthUser, input: ListingDraftData & { createKey: string }): Promise<MyListing> {
     const existing = await this.findByCreateKey(user.id, input.createKey);
     if (existing) return this.mine(user, existing);
 
     const data = await this.prepareContent(input);
-    try {
-      const { id } = await this.prisma.listing.create({
+    const id = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 AS locked FROM "User" WHERE "id" = ${user.id}::uuid FOR UPDATE`;
+      const same = await this.findByCreateKey(user.id, input.createKey, tx);
+      if (same) return same;
+      await assertCanOpenListing(tx, user.id);
+      const created = await tx.listing.create({
         data: {
           ...data,
           stock: input.stock,
@@ -111,20 +127,15 @@ export class ListingsService {
         },
         select: { id: true },
       });
-      return this.mine(user, id);
-    } catch (e) {
-      // Aynı anahtarla iki istek aynı anda geldiyse ikincisi tekil indekse takılır → ilkini döndür
-      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
-        const id = await this.findByCreateKey(user.id, input.createKey);
-        if (id) return this.mine(user, id);
-      }
-      throw e;
-    }
+      return created.id;
+    });
+    return this.mine(user, id);
   }
 
   /**
-   * Taslak kaydet (eksik alan serbest). Yalnız düzenlenebilir durumdaki kendi ilanı. Stok gönderilmediyse yazılmaz
-   * (Prisma `undefined`ı atlar): açık formun kaydı başka yerden değiştirilmiş stoğu ezmez.
+   * Taslak kaydet (eksik alan serbest). Yalnız düzenlenebilir durumdaki kendi ilanı. Gönderilmeyen alan kayıtlı hâliyle kalır
+   * (karar #108): kayıtlı hâl, istekteki sürümle okunur; UPDATE de aynı sürümü şart koştuğu için arada değişmiş olamaz. Stok
+   * gönderilmediyse yazılmaz (Prisma `undefined`ı atlar): açık formun kaydı başka yerden değiştirilmiş stoğu ezmez.
    * İçerik sürümü (`contentVersion`, zorunlu) aynı UPDATE'in koşuludur (yarış olmaz) ve kayıtla bir artar: ilan bu arada başka
    * sekmede kaydedildiyse hiçbir alan yazılmaz, 409. Fotoğraf ve stok işlemleri sürümü değiştirmez (karar #73).
    * Yanıt, AYNI transaction'da okunur: UPDATE'in tuttuğu satır kilidi commit'e kadar sürer, başka bir kayıt araya giremez. Yanıt
@@ -132,10 +143,17 @@ export class ListingsService {
    * o içeriği ezerdi).
    */
   async update(user: AuthUser, id: string, input: UpdateListingData): Promise<MyListing> {
-    const data = await this.prepareContent(input);
-    const saved = await this.prisma.$transaction(async (tx) => {
+    const editable = {
+      id,
+      ownerId: user.id,
+      status: { in: [...OWNER_EDITABLE_STATUSES] },
+      contentVersion: input.contentVersion,
+    } satisfies Prisma.ListingWhereInput;
+    const current = await this.prisma.listing.findFirst({ where: editable, select: CONTENT_SELECT });
+    const data = current && (await this.prepareSaved(current, input)).data;
+    const saved = !data ? null : await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.listing.updateMany({
-        where: { id, ownerId: user.id, status: { in: [...OWNER_EDITABLE_STATUSES] }, contentVersion: input.contentVersion },
+        where: editable,
         data: { ...data, stock: input.stock, contentVersion: { increment: 1 } },
       });
       return count === 0 ? null : tx.listing.findUniqueOrThrow({ where: { id }, select: MY_LISTING_SELECT });
@@ -407,7 +425,7 @@ export class ListingsService {
    * (ör. kategori değiştiyse eskisinin alanları) atılır.
    * Stok içerik değildir, burada yoktur: taslak kaydı ayrıca yazar, yayındaki ilanın düzenlemesi hiç yazmaz (karar #69).
    */
-  async prepareContent(input: Omit<ListingDraftData, 'stock'>) {
+  async prepareContent(input: FullContent) {
     const errors: FieldErrors = {};
     let fields: CategoryFieldOption[] = [];
     if (input.categoryId) {
@@ -447,6 +465,12 @@ export class ListingsService {
     };
   }
 
+  /** Var olan ilanın kaydı: gönderilmeyen alanlar kayıtlı hâlinden tamamlanır, sonuç `prepareContent` ile denetlenir (karar #108) */
+  async prepareSaved(saved: SavedContent, sent: ListingContentPatch) {
+    const content = completeContent(saved, sent);
+    return { content, data: await this.prepareContent(content) };
+  }
+
   /**
    * Güncelleme hiçbir satıra uymadıysa sebebi: başkasının/silinmiş ilan 404, durum uygun değil 409. `editable` verildiyse ve
    * durum ona uyuyorsa hata atılmaz (çağıran başka sebebi, ör. sürüm farkını bildirir).
@@ -457,12 +481,30 @@ export class ListingsService {
     if (!editable?.includes(row.status)) throw stateConflict(row.status);
   }
 
-  private async findByCreateKey(ownerId: string, createKey: string): Promise<string | null> {
-    const row = await this.prisma.listing.findUnique({
+  private async findByCreateKey(ownerId: string, createKey: string, db: Tx = this.prisma): Promise<string | null> {
+    const row = await db.listing.findUnique({
       where: { ownerId_createKey: { ownerId, createKey } },
       select: { id: true },
     });
     return row?.id ?? null;
+  }
+}
+
+/** Hesap satırı kilitliyken çağrılır (yoksa aynı anda gelen istekler sınırı aşar) */
+async function assertCanOpenListing(tx: Tx, ownerId: string): Promise<void> {
+  const open = await tx.listing.count({ where: { ownerId, publishedAt: null, status: { in: [...OPEN_STATUSES] } } });
+  if (open >= OPEN_LISTINGS_MAX) {
+    throw new ApiException(
+      409,
+      'OPEN_LISTINGS_LIMIT',
+      `Yayına çıkmamış en fazla ${OPEN_LISTINGS_MAX} ilanınız olabilir. Yeni ilan için taslaklarınızdan birini silin ya da onaya gidenlerin yayımlanmasını bekleyin.`,
+    );
+  }
+  const today = await tx.listing.count({
+    where: { ownerId, publishedAt: null, createdAt: { gt: new Date(Date.now() - 24 * 3_600_000) } },
+  });
+  if (today >= NEW_LISTINGS_PER_DAY) {
+    throw new ApiException(409, 'NEW_LISTINGS_LIMIT', 'Bugün çok sayıda yeni ilan açtınız. Yarın yeniden deneyin.');
   }
 }
 
@@ -498,10 +540,6 @@ export function touch(tx: Tx, id: string) {
 /** Para tutarı veritabanına metinden çevrilir: 0.1 + 0.2 gibi kayan nokta hataları tutara yansımaz */
 function decimalOrNull(n: number | null) {
   return n === null ? null : new Prisma.Decimal(n.toFixed(2));
-}
-
-export function asRecord(value: Prisma.JsonValue): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 }
 
 export function listingNotFound() {

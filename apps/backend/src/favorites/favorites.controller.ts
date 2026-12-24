@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Header, HttpCode, Param, Post, Put } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put } from '@nestjs/common';
 import {
   listingNumberSchema,
   removeFavoritesSchema,
@@ -19,14 +19,12 @@ export class FavoritesController {
 
   /** GET /my/favorites — bütün liste, son eklenen önce */
   @Get()
-  @Header('Cache-Control', 'private, no-cache')
   list(@CurrentUser() user: AuthUser): Promise<FavoriteListResponse> {
     return this.favorites.list(user);
   }
 
   /** GET /my/favorites/numbers — kalplerin durumu için yalnız ilan numaraları; `:no`dan önce durmalı */
   @Get('numbers')
-  @Header('Cache-Control', 'private, no-cache')
   numbers(@CurrentUser() user: AuthUser): Promise<FavoriteNumbersResponse> {
     return this.favorites.numbers(user);
   }

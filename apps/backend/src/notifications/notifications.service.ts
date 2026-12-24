@@ -16,7 +16,7 @@ import {
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ApiException } from '../common/api-exception.js';
-import { errorText } from '../common/background-jobs.js';
+import { errorText, trackWork } from '../common/background-jobs.js';
 import type { AuthUser } from '../auth/decorators.js';
 import { PUBLIC_VISIBILITY_SELECT, isPubliclyVisible } from '../listings/listing-visibility.js';
 import { PUBLIC_REVIEW_WHERE } from '../reviews/review-view.js';
@@ -68,7 +68,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit(): void {
     this.timer = setInterval(() => {
-      this.cleanUp().catch((e: unknown) => this.logger.error(`Eski bildirim temizliği başarısız: ${errorText(e)}`));
+      trackWork(this.cleanUp()).catch((e: unknown) => this.logger.error(`Eski bildirim temizliği başarısız: ${errorText(e)}`));
     }, 6 * HOUR);
     this.timer.unref();
   }

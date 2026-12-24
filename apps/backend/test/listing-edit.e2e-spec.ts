@@ -25,6 +25,7 @@ import { PrismaService } from '../src/prisma/prisma.service.js';
 import { hashPassword } from '../src/auth/password.js';
 import { SESSION_COOKIE } from '../src/auth/session.js';
 import { PhotoStorage } from '../src/listings/photo-storage.js';
+import { expectNoMetadata, gpsPhoto } from './gps-photo.js';
 import { ListingsService } from '../src/listings/listings.service.js';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../src/generated/prisma/client.js';
@@ -695,5 +696,25 @@ describe('İlan Düzenle (e2e)', () => {
     const both = await Promise.all([me.post(`${MY}/${l.id}/submit`), me.post(`${MY}/${l.id}/submit`)]);
     expect(both.map((r) => r.status).sort((x, y) => x - y)).toEqual([200, 409]);
     expect((await history(l.id)).filter((h) => h.toStatus === 'PENDING_REVIEW')).toHaveLength(1);
+  });
+
+  it('6. düzenlemede yüklenen fotoğrafta konum kalmaz: ne beklerken ne yayına girince (karar #108)', async () => {
+    const l = await listing('Konumlu düzenleme');
+    const staged = (await me.upload(stagedPath(l), await gpsPhoto()).expect(201)).body as ListingPhotoView;
+    for (const u of [staged.url, staged.thumbUrl]) await expectNoMetadata(me.get(u));
+    await me.post(`${MY}/${l.id}/edit`, editBody(l, { photoOrder: [staged.id, ...l.photos.map((p) => p.id)] })).expect(200);
+    for (const u of [staged.url, staged.thumbUrl]) await expectNoMetadata(me.get(u));
+  });
+
+  it('6. yayındaki ilanın düzenlemesinde gönderilmeyen alan yayındaki hâliyle kalır (karar #108)', async () => {
+    const l = await listing('Eski sekme düzenlemesi');
+    await prisma.listing.update({ where: { id: l.id }, data: { brand: 'Bisan', brandKey: 'bisan', hasInvoice: true, warranty: 'ACTIVE', shippingPayer: 'BUYER', shippingFee: 120 } });
+    const current = await mine(l.id);
+    const base = { version: current.updatedAt, photoOrder: current.photos.map((p) => p.id), editSession: SESSION };
+    // Yalnız eski alanları bilen sekme: başka bir şey değişmediyse ilan yayından çekilmez
+    expect((await me.post(`${MY}/${l.id}/edit`, { ...base, title: current.title }).expect(400)).body.code).toBe('NO_CHANGES');
+    const saved = (await me.post(`${MY}/${l.id}/edit`, { ...base, price: 4000 }).expect(200)).body as MyListing;
+    expect(saved).toMatchObject({ status: 'PENDING_REVIEW', price: 4000, title: current.title, brand: 'Bisan', hasInvoice: true, warranty: 'ACTIVE', shippingPayer: 'BUYER', shippingFee: 120, city: 'İstanbul' });
+    expect((await history(l.id)).at(-1)?.reason).toMatch(/^Fiyat[^,]*$/); // başka hiçbir şey değişmedi
   });
 });

@@ -5,7 +5,7 @@
  * Çalıştır:  pnpm db:demo:history            → kurar (kuruluysa hiçbir şey yapmaz)
  *            pnpm db:demo:history --sifirla  → kendi kayıtlarını silip bugüne göre yeniden kurar
  *            pnpm db:demo:history --sil      → yalnız siler
- * Önce:      pnpm db:seed (kategoriler ve moderatör hesabı). Canlı veritabanında çalıştırılmaz.
+ * Önce:      pnpm db:seed (kategoriler ve moderatör hesabı). Canlı veritabanında çalışmaz (karar #106).
  *
  * Kayıtlar `ornek-NNN@sepotto.test` hesaplarına bağlıdır: şifreleri rastgele üretilip atılır (giriş yapılamaz), `.test` adresine e-posta
  * gitmez. Var olan hesap, ilan ve siparişlere dokunulmaz. İlanların çoğu tamamlanmış ya da kapanmıştır (vitrin dolmasın); onay kuyruğuna ve
@@ -36,13 +36,13 @@ import {
   type ReportReason,
 } from '../src/generated/prisma/client.js';
 import { PhotoStorage } from '../src/listings/photo-storage.js';
+import { assertNotLive } from './not-live.js';
 
 try {
   process.loadEnvFile(new URL('../.env', import.meta.url));
 } catch {
   // ortam değişkenleri kullanılır
 }
-if (process.env.NODE_ENV === 'production') throw new Error('Örnek kayıtlar canlı veritabanına kurulmaz.');
 
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
 const storage = new PhotoStorage();
@@ -643,6 +643,7 @@ async function build() {
 }
 
 async function main() {
+  await assertNotLive(prisma, 'db:demo:history');
   const onlyRemove = process.argv.includes('--sil');
   if (onlyRemove || process.argv.includes('--sifirla')) console.log(`Silinen örnek hesap: ${await removeAll()}`);
   if (onlyRemove) return;

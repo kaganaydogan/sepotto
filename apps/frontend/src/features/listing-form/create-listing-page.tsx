@@ -4,6 +4,7 @@ import { LISTING_TITLE_MAX, canOwnerEdit } from '@sepotto/shared'
 import { useCategoryOptions } from '@/features/catalog/queries'
 import { Button } from '@/components/ui/button'
 import { EditorTopBar } from './editor-shell'
+import { useDocumentTitle } from '@/lib/document-title'
 import { ApiRequestError } from '@/lib/api'
 import { ListingEditor } from './listing-editor'
 import { useListingLimits, useMyListing } from './queries'
@@ -33,6 +34,7 @@ export function EditListingPage() {
 }
 
 function ListingFormPage({ editRoute }: { editRoute: boolean }) {
+  useDocumentTitle(editRoute ? 'İlanı Düzenle' : 'İlan Ver')
   const { id } = useParams()
   const location = useLocation()
   const categories = useCategoryOptions()

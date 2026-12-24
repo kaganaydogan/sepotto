@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link, useLocation, useSearchParams } from 'react-router'
 import { CalendarIcon, ChevronLeftIcon, ChevronRightIcon, ClipboardListIcon, SearchIcon, SearchXIcon, XIcon } from 'lucide-react'
 import { isIsoDay } from '@sepotto/shared'
 import { cn } from '@/lib/utils'
@@ -17,6 +17,7 @@ type Changes = Record<string, string | null | undefined>
 /** Adresteki süzgeçler: `hrefWith({ durum: 'aktif' })` ötekileri korur, ilk sayfaya döner */
 export function useListParams() {
   const [params, setParams] = useSearchParams()
+  const [home] = useState(useLocation().pathname)
   const n = Number(params.get('sayfa'))
   const hrefWith = (changes: Changes) => {
     const next = new URLSearchParams(params)
@@ -33,7 +34,10 @@ export function useListParams() {
     page: Number.isInteger(n) && n >= 1 ? n : 1,
     hrefWith,
     hrefForPage: (p: number) => hrefWith({ sayfa: p > 1 ? String(p) : null }),
-    go: (changes: Changes) => setParams(hrefWith(changes), { replace: true }),
+    go: (changes: Changes) => {
+      // Başka ekrana geçildi, liste birazdan kalkacak: gecikmeli arama yeni ekranın adresine yazılmasın
+      if (window.location.pathname === home) setParams(hrefWith(changes), { replace: true })
+    },
   }
 }
 

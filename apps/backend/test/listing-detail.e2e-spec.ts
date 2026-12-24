@@ -317,12 +317,12 @@ describe('İlan Detay (e2e)', () => {
     // Küçük boyun kendi ETag'i var: büyük boyun ETag'iyle 304 alınmaz
     await as('alici').get(photo.thumbUrl).set('If-None-Match', etag).expect(200);
 
-    // Dosyası diskte olmayan fotoğraf: 404, önbellek başlığı ve ETag taşımaz (ETag ile sorulsa da 304 değil)
+    // Dosyası diskte olmayan fotoğraf: 404, saklanmaz ve ETag taşımaz (ETag ile sorulsa da 304 değil)
     const { thumbKey } = await prisma.listingPhoto.findUniqueOrThrow({ where: { id: photo.id } });
     await rm(storage.absolute(thumbKey), { force: true });
     const missing = await as('alici').get(photo.thumbUrl).set('If-None-Match', `"${photo.id}-sm"`).expect(404);
     expect(missing.body.code).toBe('PHOTO_NOT_FOUND');
-    expect(missing.headers['cache-control']).toBeUndefined();
+    expect(missing.headers['cache-control']).toBe('private, no-store'); // varsayılan başlık (karar #106)
     expect(missing.headers.etag ?? '').not.toContain(photo.id);
   });
 

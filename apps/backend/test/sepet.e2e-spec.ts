@@ -124,7 +124,7 @@ describe('Karar #83 · Sepet (e2e)', () => {
     await request(app.getHttpServer()).post(`/api/v1/my/cart/items/${l.number}`).send({ quantity: 1 }).expect(401);
     expect(await cart('a1')).toMatchObject({ lines: [], unavailable: [], summary: { itemCount: 0, total: 0 }, limit: CART_LIMIT });
     const res = await as('a1').get('/api/v1/my/cart').expect(200);
-    expect(res.headers['cache-control']).toBe('private, no-cache');
+    expect(res.headers['cache-control']).toBe('private, no-store');
   });
 
   it('2. ekleme kuralları: tek satır, stok sınırı, kendi / kapalı / tükenen / TL dışı ilan, adet doğrulaması, istekte fiyat yok', async () => {

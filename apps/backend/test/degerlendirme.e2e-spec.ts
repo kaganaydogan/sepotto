@@ -39,6 +39,7 @@ import { hashPassword } from '../src/auth/password.js';
 import { SESSION_COOKIE } from '../src/auth/session.js';
 import { Mailer, type Mail } from '../src/mail/mailer-base.js';
 import { PhotoStorage } from '../src/listings/photo-storage.js';
+import { expectNoMetadata, gpsPhoto } from './gps-photo.js';
 
 loadEnv();
 
@@ -293,6 +294,22 @@ describe('Karar #87 · Değerlendirme (e2e)', () => {
       .expect(400)
       .expect((r) => expect(r.body.code).toBe('PHOTO_INVALID'));
     expect(await prisma.review.count({ where: { orderItemId: b.itemId } })).toBe(0);
+  });
+
+  it('3. değerlendirme fotoğrafında konum kalmaz: büyük ve küçük boy (karar #108)', async () => {
+    const l = await listing();
+    const { itemId } = await bought('alici', l.number);
+    const photo = await gpsPhoto();
+    const res = await as('alici')
+      .post('/api/v1/my/reviews')
+      .field('orderItemId', itemId)
+      .field('rating', '5')
+      .field('comment', COMMENT)
+      .attach('photos', photo, { filename: 'telefon.jpg', contentType: 'image/jpeg' })
+      .expect(201);
+    const review = res.body as MyReview;
+    createdReviewIds.push(review.id);
+    for (const u of [review.photos[0]!.url, review.photos[0]!.thumbUrl]) await expectNoMetadata(anon().get(u));
   });
 
   it('4. yazar düzenler (çıkan fotoğrafın dosyası silinir) ve siler; başkası 404', async () => {

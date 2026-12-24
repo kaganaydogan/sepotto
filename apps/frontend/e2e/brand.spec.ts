@@ -10,8 +10,8 @@ const drawing = (page: Page) => logo(page).locator('svg').filter({ visible: true
 
 test('başlık, sekme simgesi ve logo; logo ana sayfaya götürür', async ({ page, request }) => {
   await page.goto('/ilanlar')
-  await expect(page).toHaveTitle(/Sepotto/)
-  for (const href of ['/sepotto-simge.svg', '/favicon.svg', '/favicon.png', '/apple-touch-icon.png']) {
+  await expect(page).toHaveTitle('Tüm ilanlar · Sepotto')
+  for (const href of ['/sepotto-simge.svg', '/favicon.svg', '/favicon.png', '/apple-touch-icon.png', '/paylasim.png']) {
     const res = await request.get(href)
     expect(res.headers()['content-type'], href).toMatch(/^image\//)
   }

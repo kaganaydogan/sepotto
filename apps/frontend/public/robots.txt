@@ -1,0 +1,17 @@
+# Kişisel ve yönetim sayfaları aranmaz. /api kapatılmaz: arama motoru ilanları ve fotoğrafları oradan görür.
+User-agent: *
+Disallow: /yonetim
+Disallow: /hesabim
+Disallow: /ilanlarim
+Disallow: /ilan-ver
+Disallow: /favorilerim
+Disallow: /mesajlar
+Disallow: /bildirimler
+Disallow: /siparislerim
+Disallow: /siparis/
+Disallow: /satislarim
+Disallow: /sepetim
+Disallow: /odeme
+Disallow: /yeni-sifre
+Disallow: /eposta-dogrula
+Disallow: /eposta-degistir

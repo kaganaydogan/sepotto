@@ -196,15 +196,17 @@ test.describe('Kayıt Ol', () => {
     await expect(page).toHaveURL('/giris')
   })
 
-  test('kayıtlı e-postayla ikinci kayıt olmaz, hata e-posta alanının altında', async ({ page }) => {
-    const { accounts } = runData()
-    await fillForm(page, { email: accounts.owner.email, password: 'Kayit1234' })
+  test('kayıtlı e-postayla kayıt: ekran kimin üye olduğunu söylemez, sahibine "zaten hesabınız var" e-postası gider (karar #107)', async ({ page }) => {
+    const { email } = runData().accounts.owner
+    await fillForm(page, { email, password: 'Kayit1234' })
     await submit(page)
 
-    const email = page.getByLabel('E-posta')
-    await expect(email).toHaveAttribute('aria-invalid', 'true')
-    await expect(email).toHaveAccessibleDescription(/daha önce kayıt olunmuş/)
-    await expect(page.getByRole('heading', { name: 'E-postanızı kontrol edin' })).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'E-postanızı kontrol edin' })).toBeVisible()
+    await expect(page.getByText(email)).toBeVisible()
+    await expect(page.getByText(/kayıtlı|zaten|daha önce/)).toHaveCount(0)
+    const mail = await waitForMail(email, 'Bu adresle zaten bir Sepotto hesabınız var')
+    expect(mail.text).toContain('/giris')
+    expect(mail.text).toContain('/sifremi-unuttum')
   })
 
   test('metin güncellendiyse (eski sekme) hesap açılmaz; onay kutusu boşalır, hata altında (karar #77)', async ({ page }) => {
@@ -274,7 +276,7 @@ test.describe('giriş ekranlarının düzeni', () => {
     await expect(page).toHaveTitle('Kayıt Ol · Sepotto')
     await page.getByRole('link', { name: 'Sepotto – Ana Sayfa' }).click()
     await expect(page).toHaveURL('/')
-    await expect(page).not.toHaveTitle(/Kayıt Ol/)
+    await expect(page).toHaveTitle('Sepotto · Güvenle al, kolayca sat')
   })
 
   test('Kayıt Ol: şifre kuralları yazdıkça işaretlenir', async ({ page }) => {

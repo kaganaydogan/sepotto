@@ -11,6 +11,8 @@ import { fullName, runData, sessionFile } from './support/run-data.ts'
 const WIDTHS = [320, 600, 768, 1024, 1180, 1280, 1536, 1920]
 
 async function sweep(page: Page, paths: string[], check: (page: Page, where: string) => Promise<void>) {
+  // Otomatik kontrol makinesi yavaş (film.spec.ts › SLOW): çok sayfalı tarama orada varsayılan 30 saniyeye sığmayabilir
+  if (process.env.CI) test.setTimeout(120_000)
   for (const path of paths) {
     await page.goto(path)
     await page.locator('main').first().waitFor()

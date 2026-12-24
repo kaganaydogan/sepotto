@@ -447,6 +447,7 @@ export function ListingEditor({ formKey, startTitle = '', initial, categories, l
       // Bu formun kendi içerik kaydı: sunucu sürümü bir artırdı, sonraki kayıt onunla gider
       contentVersionRef.current = saved.contentVersion
       applyServer(saved)
+      setFormError(null)
       setSavedAt(new Date(saved.updatedAt))
       stockBase.current = saved.stock
       // "Kaydedilmiş hâl" sunucunun stoğuyla: stok başka yerde değiştiyse ekran da ona eşitlenir (aşağıda)

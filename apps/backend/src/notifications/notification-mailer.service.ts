@@ -1,7 +1,7 @@
 import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import type { NotificationType } from '@sepotto/shared';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { errorText } from '../common/background-jobs.js';
+import { errorText, trackWork } from '../common/background-jobs.js';
 import { Mailer } from '../mail/mailer.js';
 import { webUrl } from '../account/account-mail.js';
 
@@ -56,8 +56,8 @@ interface DueRow {
 /**
  * Karar #91 · Bildirim e-postaları. Bildirim satırı olayın işleminde "e-postası gidecek" diye yazılır (tercih o anki hâliyle); bu iş
  * dakikada bir işlenmiş (commit edilmiş) satırları alır, önce "gitti" diye işaretler (iki tur aynısını göndermesin), sonra gönderir.
- * Gönderilemezse işaret geri alınır ve artan aralıklarla yeniden denenir (karar #96). Sunucu tam gönderim anında kapanırsa e-posta
- * yeniden gönderilmez: bildirim sitede durur, aynı e-posta iki kez gitmez. Kuyruk yok
+ * Gönderilemezse işaret geri alınır ve artan aralıklarla yeniden denenir (karar #96). Sunucu tam gönderim anında ÇÖKERSE e-posta
+ * yeniden gönderilmez (düzgün kapanışta kalanlar kuyruğa döner): bildirim sitede durur, aynı e-posta iki kez gitmez. Kuyruk yok
  * (sipariş taramasındaki gibi sunucu içinde zamanlayıcı). Etkin olmayan hesaba gitmez; bu arada sitede okunan bildirimin e-postası da
  * gitmez. Yalnız e-postayla istenen fiyat düşüşü sitede hiç okunamaz: gönderilince okundu sayılır ki sonraki düşüş yeni e-posta olsun
  * (mesajda konuşma açılınca okunur).
@@ -67,6 +67,7 @@ export class NotificationMailer implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger('NotificationMail');
   private timer: NodeJS.Timeout | null = null;
   private running: Promise<number> | null = null;
+  private stopping = false;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -78,13 +79,15 @@ export class NotificationMailer implements OnModuleInit, OnModuleDestroy {
     this.timer.unref();
   }
 
+  /** Kapanış: süren turda sıradaki e-posta tamamlanır, kalanlar kuyruğa geri döner (hiç denenmemiş gibi) */
   onModuleDestroy(): void {
+    this.stopping = true;
     if (this.timer) clearInterval(this.timer);
   }
 
   /** Gidecek e-postaları gönderir; gönderilen sayısını döner. Aynı anda iki tur çalışmaz. Testler `now` verir. */
   sendDue(now = new Date()): Promise<number> {
-    this.running ??= this.run(now).finally(() => {
+    this.running ??= trackWork(this.run(now)).finally(() => {
       this.running = null;
     });
     return this.running;
@@ -105,6 +108,10 @@ export class NotificationMailer implements OnModuleInit, OnModuleDestroy {
       RETURNING n."id", n."emailAttempts" AS attempts, n."type"::text AS type, n."subject", u."email", u."firstName", u."status"::text AS status`;
     let sent = 0;
     for (const r of rows) {
+      if (this.stopping) {
+        await this.notSent(r, true, true);
+        continue;
+      }
       if (r.status !== 'ACTIVE') {
         await this.notSent(r, false);
         continue;
@@ -137,12 +144,13 @@ export class NotificationMailer implements OnModuleInit, OnModuleDestroy {
 
   /**
    * E-posta gitmedi: "gitti" işareti geri alınır; `retry` yoksa bir daha denenmez. Gönderilirken okundu sayılan fiyat düşüşü yeniden
-   * okunmamış olur (arada yeni düşüş geldiyse onun satırı geçerlidir).
+   * okunmamış olur (arada yeni düşüş geldiyse onun satırı geçerlidir). `untried`: hiç denenmedi, deneme hakkından düşmez.
    */
-  private async notSent(r: DueRow, retry: boolean): Promise<void> {
+  private async notSent(r: DueRow, retry: boolean, untried = false): Promise<void> {
     try {
       await this.prisma.$executeRaw`
         UPDATE "Notification" n SET "emailedAt" = NULL, "emailPending" = n."emailPending" AND ${retry},
+          "emailAttempts" = n."emailAttempts" - ${untried ? 1 : 0},
           "readAt" = CASE WHEN n."silent" AND n."type" = 'PRICE_DROPPED' AND NOT EXISTS (
             SELECT 1 FROM "Notification" o WHERE o."userId" = n."userId" AND o."type" = n."type" AND o."targetId" = n."targetId"
               AND o."readAt" IS NULL AND o."id" <> n."id") THEN NULL ELSE n."readAt" END

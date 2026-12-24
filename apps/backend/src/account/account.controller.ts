@@ -29,6 +29,7 @@ import {
 import { CurrentUser, Public, type AuthUser } from '../auth/decorators.js';
 import { SESSION_COOKIE, sessionCookieOptions } from '../auth/session.js';
 import { AccountService } from './account.service.js';
+import { DEVICE_COOKIE, readDeviceToken } from './device.js';
 
 /** Şifre doğrulayan uçlar (şifre, e-posta, dondurma, silme): IP başına 15 dakikada 20 (hesap başına ayrıca giriş kilidi) */
 export const ACCOUNT_SECRET_THROTTLE = { limit: 20, ttl: 15 * 60_000 };
@@ -71,7 +72,7 @@ export class AccountController {
   @HttpCode(204)
   @Post('my/account/password')
   async changePassword(@CurrentUser() user: AuthUser, @Body({ schema: changePasswordSchema }) body: ChangePasswordInput, @Req() req: Request) {
-    await this.account.changePassword(user, body, req.headers['user-agent']);
+    await this.account.changePassword(user, body, req.headers['user-agent'], readDeviceToken(req.cookies?.[DEVICE_COOKIE]));
   }
 
   @Throttle({ default: ACCOUNT_MAIL_THROTTLE })

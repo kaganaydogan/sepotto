@@ -13,6 +13,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { Throttle } from '@nestjs/throttler';
 import {
   createListingSchema,
   editSessionSchema,
@@ -44,6 +45,12 @@ import { ListingsService, type UploadedPhoto } from './listings.service.js';
 import { MyListingsService } from './my-listings.service.js';
 import { PublishedEditService } from './published-edit.service.js';
 import { PriceHintService } from './price-hint.js';
+
+/**
+ * Fotoğraf yükleme (karar #108): her yükleme sunucuda yeniden kodlanır (işlemci) ve diske yazılır. On ilanın 30'ar fotoğrafı 15
+ * dakikaya sığar; betikle sürekli yükleme sığmaz.
+ */
+export const PHOTO_UPLOAD_THROTTLE = { limit: 300, ttl: 15 * 60_000 };
 
 /**
  * Oturumdaki kullanıcının KENDİ ilanları: İlan Ver, İlanlarım, İlan Düzenle. Her uç ilan sahipliğini
@@ -143,6 +150,7 @@ export class MyListingsController {
    * `:session`: düzenleme ekranının (sekmenin) oturumu; fotoğraf ona bağlanır, başka sekme silemez.
    */
   @Post(':id/edit-photos/:session')
+  @Throttle({ default: PHOTO_UPLOAD_THROTTLE })
   @UseInterceptors(FileInterceptor('photo', { limits: { fileSize: PHOTO_SIZE_HARD_LIMIT_MB * 1024 * 1024, files: 1 } }))
   addStagedPhoto(
     @CurrentUser() user: AuthUser,
@@ -229,6 +237,7 @@ export class MyListingsController {
    * buradaki sınır yalnız sunucu belleğini koruyan üst sınırdır.
    */
   @Post(':id/photos')
+  @Throttle({ default: PHOTO_UPLOAD_THROTTLE })
   @UseInterceptors(FileInterceptor('photo', { limits: { fileSize: PHOTO_SIZE_HARD_LIMIT_MB * 1024 * 1024, files: 1 } }))
   addPhoto(
     @CurrentUser() user: AuthUser,

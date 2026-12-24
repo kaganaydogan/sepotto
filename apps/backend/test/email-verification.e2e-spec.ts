@@ -116,7 +116,7 @@ describe('E-posta doğrulama (e2e, karar #62)', () => {
     expect((await post('verification/confirm', { token, password: PASSWORD }).expect(429)).body.code).toBe('LOGIN_LOCKED');
     expect((await userOf('yanlis')).status).toBe('PENDING');
 
-    app.get(LoginAttempts).reset(testEmail('yanlis'));
+    app.get(LoginAttempts).resetAll(testEmail('yanlis'));
     await post('verification/confirm', { token, password: PASSWORD }).expect(200);
   });
 
@@ -166,7 +166,8 @@ describe('E-posta doğrulama (e2e, karar #62)', () => {
     const attackersLink = await pending('calinan', 'Saldirgan1');
     // Aynı e-postayla yeniden kayıt bekleyen hesabın şifresini değiştiremez
     const form = { firstName: 'Gerçek', lastName: 'Sahip', password: 'Sahip12345', passwordConfirm: 'Sahip12345', acceptTerms: true, termsVersion: LEGAL_VERSION };
-    await post('register', { ...form, email: testEmail('calinan') }).expect(409);
+    await post('register', { ...form, email: testEmail('calinan') }).expect(201); // yanıt kayıtlı olduğunu söylemez (karar #107)
+    await post('login', { email: testEmail('calinan'), password: 'Sahip12345' }).expect(401);
 
     reset.requestLink(testEmail('calinan'));
     await reset.whenIdle();

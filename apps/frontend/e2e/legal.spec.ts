@@ -42,7 +42,7 @@ test('dört belge oturumsuz açılır; her birinde başlık, son güncelleme, K�
     const titles = await toc(page).getByRole('link').allTextContents()
     expect(titles.length, title).toBeGreaterThanOrEqual(5)
     await expect(sectionHeadings(page)).toHaveText(titles.map((t, i) => `${i + 1}.${t}`))
-    await expect(page).toHaveTitle(/Sepotto/)
+    await expect(page).toHaveTitle(`${title} · Sepotto`)
   }
 })
 

@@ -14,6 +14,7 @@ import {
 } from '@sepotto/shared'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { useDocumentTitle } from '@/lib/document-title'
 import { cn } from '@/lib/utils'
 import { LoadError } from '@/features/admin/page-parts'
 import { useCategoryOptions } from '@/features/catalog/queries'
@@ -53,6 +54,7 @@ export function SearchPage() {
   const navigate = useNavigate()
   const categoryQuery = useCategoryOptions()
   const categories = categoryQuery.data
+  useDocumentTitle(pageTitle(filters, categories))
   const results = useListingSearch(filters)
   const [sheetOpen, setSheetOpen] = useState(false)
   const header = useSiteHeader()

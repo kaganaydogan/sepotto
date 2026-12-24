@@ -1,10 +1,13 @@
 /**
  * Deneme verisi (deneme hesapları).
- * Çalıştır: pnpm db:seed   — tekrar çalıştırmak güvenlidir (upsert).
+ * Çalıştır: pnpm db:seed   — tekrar çalıştırmak güvenlidir (upsert). Canlı veritabanında çalışmaz (karar #106); canlının ilk
+ * kurulumu ayrı komuttur: `src/live/setup-live.ts`.
  */
 import argon2 from 'argon2';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { PrismaClient, type FieldType } from '../src/generated/prisma/client.js';
+import { PrismaClient } from '../src/generated/prisma/client.js';
+import { installBaseData } from '../src/live/base-data.js';
+import { assertNotLive } from './not-live.js';
 
 try {
   process.loadEnvFile(new URL('../.env', import.meta.url));
@@ -40,52 +43,9 @@ const pendingUsers = [
   { email: 'bekleyen2@sepotto.test', firstName: 'Elif', lastName: 'Başvuru' },
 ];
 
-type FieldSeed = { key: string; label: string; type: FieldType; required?: boolean; options?: string[] };
-
-const SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
-
-/**
- * Pazaryeri kategori ağacı (karar #69). Ürün durumu (Sıfır / İkinci el), marka, şehir ve stok her ilanda ortak
- * alandır: kategoriye özel alan olarak tanımlanmaz. Vasıta ve Emlak sepetli satışa uymadığı için yoktur (karar #64);
- * eski kurulumlarda pasife alınmış olarak durur (silinmez, karar #32).
- */
-const categories: { name: string; children: { name: string; maxInstallments?: number; fields?: FieldSeed[] }[] }[] = [
-  {
-    name: 'Elektronik',
-    // Kredi kartına taksit sınırı (BDDK, karar #81): cep telefonu yok, elektronik eşya 4, tablet 6; bilgisayar genel sınır (12)
-    children: [
-      { name: 'Telefon', maxInstallments: 0 },
-      { name: 'Bilgisayar' },
-      { name: 'Tablet', maxInstallments: 6 },
-      { name: 'Kulaklık ve Ses', maxInstallments: 4 },
-      { name: 'Akıllı Saat', maxInstallments: 4 },
-    ],
-  },
-  // Mobilya ve elektrikli eşyada en çok 9 taksit (BDDK)
-  { name: 'Ev ve Yaşam', children: [{ name: 'Mobilya', maxInstallments: 9 }, { name: 'Beyaz Eşya', maxInstallments: 9 }, { name: 'Ev Dekorasyonu' }] },
-  {
-    name: 'Moda',
-    children: [
-      { name: 'Kadın Giyim', fields: [{ key: 'beden', label: 'Beden', type: 'SELECT', required: true, options: SIZES }] },
-      { name: 'Erkek Giyim', fields: [{ key: 'beden', label: 'Beden', type: 'SELECT', required: true, options: SIZES }] },
-      { name: 'Ayakkabı', fields: [{ key: 'numara', label: 'Numara', type: 'NUMBER', required: true }] },
-      { name: 'Çanta ve Aksesuar' },
-    ],
-  },
-  { name: 'Spor ve Outdoor', children: [{ name: 'Bisiklet' }, { name: 'Spor Ekipmanı' }, { name: 'Kamp' }] },
-  { name: 'Diğer', children: [{ name: 'Kitap' }, { name: 'Bebek ve Çocuk' }] },
-];
-
-const settings: Record<string, unknown> = {
-  maxPhotos: 8,
-  maxPhotoSizeMb: 5,
-  allowedPhotoTypes: ['image/jpeg', 'image/png', 'image/webp'],
-  maxDescriptionLength: 3000,
-  listingDurationDays: 0, // 0 = süresiz
-};
-
 async function main() {
   await assertExpectedDatabase();
+  await assertNotLive(prisma, 'db:seed');
   const passwordHash = await argon2.hash(TEST_PASSWORD);
   for (const u of users) {
     await prisma.user.upsert({
@@ -103,26 +63,7 @@ async function main() {
     });
   }
 
-  if ((await prisma.category.count()) === 0) {
-    for (const [i, c] of categories.entries()) {
-      const parent = await prisma.category.create({ data: { name: c.name, sortOrder: i } });
-      for (const [j, child] of c.children.entries()) {
-        await prisma.category.create({
-          data: {
-            name: child.name,
-            sortOrder: j,
-            parentId: parent.id,
-            maxInstallments: child.maxInstallments ?? null,
-            fields: { create: (child.fields ?? []).map((f, k) => ({ ...f, sortOrder: k })) },
-          },
-        });
-      }
-    }
-  }
-
-  for (const [key, value] of Object.entries(settings)) {
-    await prisma.systemSetting.upsert({ where: { key }, update: {}, create: { key, value: value as never } });
-  }
+  await installBaseData(prisma);
 
   console.log(`Seed tamam. Deneme hesapları (şifre: ${TEST_PASSWORD}):`);
   for (const u of users) console.log(`  ${u.role.padEnd(9)} ${u.email}`);

@@ -6,7 +6,6 @@ import {
   canTransition,
   checkListingForSubmit,
   describeListingChanges,
-  shippingFeeFor,
   type EditSessionStatus,
   type ListingPhotoView,
   type ListingStatus,
@@ -23,12 +22,13 @@ import { PhotoStorage } from './photo-storage.js';
 import {
   ListingsService,
   PHOTO_ORDER,
-  asRecord,
+  listingNotFound,
   lockOwnListing,
   stateConflict,
   toPhotoView,
   type UploadedPhoto,
 } from './listings.service.js';
+import { CONTENT_SELECT, asRecord } from './complete-content.js';
 
 /** Bekleyen fotoğraf yalnız yayındaki ilana yüklenir (diğer durumlarda fotoğraf doğrudan ilana eklenir). */
 const PUBLISHED_ONLY: readonly ListingStatus[] = ['PUBLISHED'];
@@ -72,9 +72,17 @@ export class PublishedEditService {
    * fotoğraf listesi güncel değil 409 · değişiklik yok 400 · eksik/hatalı alan 400 (alan adlarıyla).
    */
   async save(user: AuthUser, id: string, input: PublishedEditData): Promise<MyListing> {
-    const data = await this.listings.prepareContent(input);
-    // Karşılaştırma ve onay kontrolü sayıyla yapılır (`data` veritabanına giden ondalığı taşır)
-    const shippingFee = shippingFeeFor(input.shippingPayer, input.shippingFee);
+    // Gönderilmeyen alan yayındaki hâliyle kalır (karar #108). Okunan hâl istekteki sürümdür; kilit altında sürüme yeniden bakılır
+    const saved = await this.prisma.listing.findFirst({
+      where: { id, ownerId: user.id, status: { not: 'DELETED' } },
+      select: { ...CONTENT_SELECT, status: true, updatedAt: true },
+    });
+    if (!saved) throw listingNotFound();
+    if (!canTransition('EDIT_PUBLISHED', saved.status)) throw stateConflict(saved.status);
+    if (saved.updatedAt.getTime() !== new Date(input.version).getTime()) throw changedMeanwhile();
+    // Karşılaştırma ve onay kontrolü sayıyla yapılır: `content` sayıları, `data` veritabanına giden ondalığı taşır
+    const { content, data } = await this.listings.prepareSaved(saved, input);
+    const { price, shippingFee } = content;
     const limits = await this.settings.listingLimits();
     const filesToRemove: string[] = [];
 
@@ -89,19 +97,7 @@ export class PublishedEditService {
         where: { id },
         select: {
           updatedAt: true,
-          categoryId: true,
-          title: true,
-          description: true,
-          price: true,
-          currency: true,
-          condition: true,
-          brand: true,
-          city: true,
-          shippingPayer: true,
-          shippingFee: true,
-          hasInvoice: true,
-          warranty: true,
-          attributes: true,
+          ...CONTENT_SELECT,
           photos: { orderBy: PHOTO_ORDER, select: { id: true, storageKey: true, thumbKey: true } },
           // Yalnız BU düzenleme oturumunun bekleyen fotoğrafları: başka sekmenin yüklediği bu kayda giremez, silinmez de
           stagedPhotos: {
@@ -112,13 +108,7 @@ export class PublishedEditService {
       });
       // Form açıldıktan sonra ilan değiştiyse (ör. başka sekmede pasife alınıp düzenlenip yeniden onaylandı)
       // eski hâlin üstüne yazılmaz
-      if (current.updatedAt.getTime() !== new Date(input.version).getTime()) {
-        throw new ApiException(
-          409,
-          'LISTING_CHANGED',
-          'İlan siz düzenlerken değişti. Sayfayı yenileyip güncel hâli üzerinden düzenleyin.',
-        );
-      }
+      if (current.updatedAt.getTime() !== new Date(input.version).getTime()) throw changedMeanwhile();
 
       // Fotoğraf listesi: yalnız bu ilanın mevcut ve bekleyen fotoğrafları, her biri bir kez
       const order = input.photoOrder;
@@ -137,7 +127,7 @@ export class PublishedEditService {
           attributes: asRecord(current.attributes),
           photoIds: current.photos.map((p) => p.id),
         },
-        { ...data, price: input.price, shippingFee, photoIds: order },
+        { ...data, price, shippingFee, photoIds: order },
         (fields ?? []).map((f) => f.key),
       );
       if (changes.length === 0) {
@@ -146,7 +136,7 @@ export class PublishedEditService {
 
       // Onaya gönderilen ilanın bütün kuralları: eksik ilan yeniden onaya gidemez
       const errors = checkListingForSubmit(
-        { ...data, price: input.price, shippingFee, photoCount: order.length },
+        { ...data, price, shippingFee, photoCount: order.length },
         fields,
         limits,
       );
@@ -326,4 +316,8 @@ export class PublishedEditService {
     });
     await this.storage.remove(removed.flatMap((p) => [p.storageKey, p.thumbKey]));
   }
+}
+
+function changedMeanwhile() {
+  return new ApiException(409, 'LISTING_CHANGED', 'İlan siz düzenlerken değişti. Sayfayı yenileyip güncel hâli üzerinden düzenleyin.');
 }

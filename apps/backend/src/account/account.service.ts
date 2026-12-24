@@ -28,16 +28,16 @@ import {
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ApiException } from '../common/api-exception.js';
-import { BackgroundJobs, errorText } from '../common/background-jobs.js';
+import { BackgroundJobs, errorText, trackWork } from '../common/background-jobs.js';
 import { Mailer } from '../mail/mailer.js';
 import type { AuthUser } from '../auth/decorators.js';
-import { LoginAttempts, loginLocked } from '../auth/login-attempts.js';
+import { LoginAttempts, attemptKey, loginLocked } from '../auth/login-attempts.js';
 import { hashPassword, verifyPassword } from '../auth/password.js';
 import { hashToken, newToken } from '../auth/session.js';
 import { photoUrl } from '../listings/listings.service.js';
 import { ratingSummary } from '../reviews/review-view.js';
 import { accountMail, webUrl } from './account-mail.js';
-import { deviceLabel, recordEvent } from './device.js';
+import { deviceLabel, forgetDevices, recordEvent } from './device.js';
 import { openPackagesOf } from '../orders/open-packages.js';
 
 const MINUTE = 60_000;
@@ -78,7 +78,7 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit(): void {
     this.timer = setInterval(() => {
-      this.cleanUp().catch((e: unknown) => this.logger.error(`Hesap hareketi temizliği başarısız: ${errorText(e)}`));
+      trackWork(this.cleanUp()).catch((e: unknown) => this.logger.error(`Hesap hareketi temizliği başarısız: ${errorText(e)}`));
     }, 6 * HOUR);
     this.timer.unref();
   }
@@ -119,7 +119,7 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
    * işlemde özet hâlâ aynıysa yazılır (aynı anda iki değişiklikte ikincisi 409), bu oturum dışındaki oturumlar, şifre yenileme
    * ve bekleyen e-posta değişikliği bağlantıları silinir.
    */
-  async changePassword(user: AuthUser, input: ChangePasswordInput, userAgent: string | undefined): Promise<void> {
+  async changePassword(user: AuthUser, input: ChangePasswordInput, userAgent: string | undefined, deviceToken: string | null): Promise<void> {
     const current = await this.checkPassword(user, input.currentPassword, 'currentPassword');
     const passwordHash = await hashPassword(input.newPassword);
     const device = deviceLabel(userAgent);
@@ -133,6 +133,7 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
       await tx.passwordResetToken.deleteMany({ where: { userId: user.id } });
       // Şifreyi bilen başka birinin başlattığı e-posta değişikliği de düşer (bağlantı oturumsuz açılır, hesabı alabilirdi)
       await tx.emailChangeToken.deleteMany({ where: { userId: user.id, usedAt: null } });
+      await forgetDevices(tx, user.id, deviceToken);
       await recordEvent(tx, user.id, 'PASSWORD_CHANGED', device, sessions.count);
     });
     const mail = accountMail.passwordChanged(user.email, user.firstName, new Date(), device);
@@ -516,7 +517,7 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
    * tahmin edilemesin). Doğruysa özet döner (işlemde "hâlâ aynı mı" diye denetlenir).
    */
   /**
-   * Karar #93 · hassas işlem için şifre doğrulaması: şifre denetlenir (yanlış denemeler girişle aynı sayaca, kilitlenir), yalnız bu
+   * Karar #93 · hassas işlem için şifre doğrulaması: şifre denetlenir (yanlış denemeler bu oturumun sayacına, kilitlenir), yalnız bu
    * oturuma `REAUTH_MINUTES` dakikalık süre yazılır.
    */
   async confirmPassword(user: AuthUser, password: string): Promise<{ until: string }> {
@@ -527,13 +528,15 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async checkPassword(user: AuthUser, plain: string, field: string): Promise<string> {
-    const lockedMs = this.attempts.lockedFor(user.email);
+    const attempt = attemptKey(user.email, `session:${user.sessionId}`);
+    const lockedMs = this.attempts.lockedFor(attempt);
     if (lockedMs > 0) throw loginLocked(lockedMs);
     const u = await this.prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: { passwordHash: true } });
     if (!(await verifyPassword(u.passwordHash, plain))) {
-      this.attempts.recordFailure(user.email);
+      this.attempts.recordFailure(attempt);
       throw wrongPassword(field);
     }
+    this.attempts.reset(attempt);
     return u.passwordHash;
   }
 

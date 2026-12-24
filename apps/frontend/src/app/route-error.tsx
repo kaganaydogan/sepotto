@@ -3,6 +3,7 @@ import { useRouteError } from 'react-router'
 import { HomeIcon, RotateCwIcon, TriangleAlertIcon } from 'lucide-react'
 import { BrandLogo } from '@/components/brand-logo'
 import { Button } from '@/components/ui/button'
+import { useDocumentTitle } from '@/lib/document-title'
 
 /**
  * Bir sayfa çizilirken yakalanmamış hata olursa (beklenmeyen yanıt biçimi, yüklenemeyen sayfa kodu vb.) bütün uygulama boş
@@ -17,6 +18,8 @@ export function RouteErrorPage() {
   }, [error])
   // Yeni sürüm yayınlanınca eski sayfa parçası bulunamaz: yenilemek yeter
   const stale = error instanceof Error && /dynamically imported module|Importing a module script failed/i.test(error.message)
+
+  useDocumentTitle(stale ? 'Site güncellendi' : 'Sayfa açılamadı')
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-lg flex-col items-center justify-center px-4 py-12 text-center">

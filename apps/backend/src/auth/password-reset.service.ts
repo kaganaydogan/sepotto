@@ -14,7 +14,7 @@ import { Mailer } from '../mail/mailer.js';
 import { hashPassword } from './password.js';
 import { LoginAttempts } from './login-attempts.js';
 import { hashToken, newToken } from './session.js';
-import { recordEvent } from '../account/device.js';
+import { forgetDevices, recordEvent } from '../account/device.js';
 
 /** Aynı hesaba en fazla bu sıklıkta bağlantı gönderilir (karar tablosu #27): posta kutusunu doldurma girişimine karşı. */
 export const RESET_RESEND_COOLDOWN_MS = 60_000;
@@ -99,11 +99,12 @@ export class PasswordResetService {
       await tx.passwordResetToken.deleteMany({ where: { userId: link.userId, usedAt: null } });
       // Eski şifreyi bilen birinin başlattığı e-posta değişikliği de düşer (bağlantı oturumsuz açılır)
       await tx.emailChangeToken.deleteMany({ where: { userId: link.userId, usedAt: null } });
+      await forgetDevices(tx, link.userId);
       await recordEvent(tx, link.userId, 'PASSWORD_RESET', null);
     });
 
     // Hatalı denemelerle kilitlenmiş hesap, şifre yenilenince hemen açılır (giriş kilidi mesajı bunu önerir)
-    this.attempts.reset(link.user.email);
+    this.attempts.resetAll(link.user.email);
 
     // Hesabın gerçek sahibine haber: şifreyi başkası değiştirdiyse hemen fark etsin (karar tablosu #29).
     // Gönderim başarısız olsa da şifre değişikliği geri alınmaz; hata yalnız log'a yazılır.

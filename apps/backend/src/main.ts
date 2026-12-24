@@ -2,11 +2,29 @@ import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
 import { configureApp } from './app.setup.js';
 import { listenHost, loadEnv } from './env.js';
+import { assertDatabaseMatches, assertLiveConfig } from './live/live-config.js';
+import { PrismaService } from './prisma/prisma.service.js';
 
-loadEnv();
+/** Kapanış bu sürede bitmezse (ör. yanıt vermeyen bir bağlantı) süreç yine de kapanır */
+const SHUTDOWN_LIMIT_MS = 20_000;
 
 async function bootstrap() {
+  loadEnv();
+  assertLiveConfig();
   const app = configureApp(await NestFactory.create(AppModule));
+  // İstek almadan ve zamanlı işler başlamadan önce (onlar `listen` ile başlar)
+  await assertDatabaseMatches(app.get(PrismaService));
+
+  app.enableShutdownHooks();
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+    process.once(signal, () => {
+      setTimeout(() => {
+        console.error('Kapanış zamanında bitmedi; süreç kapatılıyor.');
+        process.exit(1);
+      }, SHUTDOWN_LIMIT_MS).unref();
+    });
+  }
+
   const port = Number(process.env.PORT ?? 3000);
   try {
     await app.listen(port, listenHost());

@@ -6,6 +6,7 @@ import { useMenuBand } from '@/app/layouts/menu-band'
 import { useSiteHeader } from '@/features/search/search-motion'
 import { Button } from '@/components/ui/button'
 import { BRAND } from '@/lib/brand'
+import { useDocumentTitle } from '@/lib/document-title'
 import { cn } from '@/lib/utils'
 import { LegalArticle } from './legal-article'
 import { LEGAL_DOCS, LEGAL_UPDATED, type LegalDoc } from './legal-content'
@@ -24,6 +25,7 @@ export function LegalDocPage() {
     .map((m) => (m.handle as { legalPath?: string } | undefined)?.legalPath)
     .find(Boolean)
   const doc = LEGAL_DOCS.find((d) => d.path === path) ?? LEGAL_DOCS[0]
+  useDocumentTitle(doc.title)
   // Belge değişince her şey baştan kurulur: "Bu sayfada" işareti ilk bölümden, paylaşılan bölüm adresi yeniden uygulanır
   return <LegalDocument key={doc.path} doc={doc} />
 }

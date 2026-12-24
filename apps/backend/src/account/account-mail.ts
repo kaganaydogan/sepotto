@@ -96,6 +96,26 @@ export const accountMail = {
     ].join('\n'),
   }),
 
+  /** Karar #107 · kayıtlı adresle yeniden kayıt denendi. Kim denediği bilinmez; hesapta hiçbir şey değişmedi */
+  alreadyRegistered: (to: string): Mail => ({
+    to,
+    subject: 'Bu adresle zaten bir Sepotto hesabınız var',
+    text: [
+      'Merhaba,',
+      '',
+      'Bu e-posta adresiyle yeni bir hesap açılmak istendi. Zaten bir hesabınız olduğu için yenisi açılmadı, hesabınızda hiçbir şey değişmedi.',
+      '',
+      'Giriş yapmak için:',
+      webUrl('/giris'),
+      '',
+      'Şifrenizi hatırlamıyorsanız yenileyin:',
+      webUrl('/sifremi-unuttum'),
+      '',
+      'Bunu siz yapmadıysanız bir şey yapmanız gerekmez.',
+      ...SIGN,
+    ].join('\n'),
+  }),
+
   /** Yeni adres başka bir hesapta kayıtlı: bağlantı yerine bu gider (değişikliği isteyen ekranda fark görmez) */
   emailAlreadyUsed: (to: string): Mail => ({
     to,

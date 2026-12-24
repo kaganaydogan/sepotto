@@ -6,13 +6,14 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { ApiException } from '../common/api-exception.js';
 import { dummyPasswordHash, hashPassword, verifyPassword } from './password.js';
 import { EmailVerificationService } from './email-verification.service.js';
-import { LoginAttempts, loginLocked } from './login-attempts.js';
+import { LoginAttempts, attemptKey, loginLocked } from './login-attempts.js';
 import { staffAccess } from './permissions.js';
 import { hashToken, newToken, sessionExpiry } from './session.js';
 import { BackgroundJobs } from '../common/background-jobs.js';
 import { Mailer } from '../mail/mailer.js';
 import { deviceLabel, recordEvent, registerDevice } from '../account/device.js';
-import { longDate, webUrl } from '../account/account-mail.js';
+import { accountMail, longDate, webUrl } from '../account/account-mail.js';
+import { Cooldown } from '../common/cooldown.js';
 
 /** Şifre doğru ama hesap aktif değil: kullanıcıya ne olduğunu söyle (bekleyen hesap uyarısı). */
 const INACTIVE_ACCOUNT: Record<Exclude<UserStatus, 'ACTIVE'>, [code: string, message: string]> = {
@@ -25,8 +26,20 @@ const INACTIVE_ACCOUNT: Record<Exclude<UserStatus, 'ACTIVE'>, [code: string, mes
   DELETED: ['INVALID_CREDENTIALS', 'E-posta veya şifre hatalı'],
 };
 
+/** Girişin geldiği yer. `device`: cihaz çerezindeki değer (tanınan tarayıcı mı) */
+interface SignInMeta {
+  userAgent?: string;
+  previousToken?: string;
+  device?: string | null;
+}
+
+/** "Zaten hesabınız var" e-postası aynı adrese bu sürede bir kez gider: başkasının posta kutusu doldurulamaz */
+const REGISTERED_NOTICE_MS = 10 * 60_000;
+
 @Injectable()
 export class AuthService {
+  private readonly registeredNotice = new Cooldown(REGISTERED_NOTICE_MS);
+
   /** İsteğe bağlı kısıtlama: yalnız bu alan adlarıyla kayıt (.env → ALLOWED_EMAIL_DOMAINS). Boşsa her e-posta (karar #62). */
   private readonly allowedDomains = parseDomains(process.env.ALLOWED_EMAIL_DOMAINS);
   private readonly jobs = new BackgroundJobs(new Logger('Auth'));
@@ -51,13 +64,13 @@ export class AuthService {
     if (input.termsVersion !== LEGAL_VERSION) throw termsOutdated();
     this.assertAllowedDomain(input.email);
 
-    // Önce ucuz kontrol: kayıtlı e-posta için pahalı parola özetini hiç hesaplama.
     // Doğrulanmamış hesabın da üzerine yazılmaz: başkası, sizin bekleyen kaydınızın şifresini değiştiremesin.
     // Reddedilmiş kayıt da burada yakalanır (karar tablosu #9).
     const existing = await this.prisma.user.findUnique({ where: { email: input.email }, select: { id: true } });
-    if (existing) throw emailTaken();
-
+    // Özet her durumda hesaplanır: yanıtın süresi e-postanın kayıtlı olup olmadığını ele vermesin
     const passwordHash = await hashPassword(input.password);
+    if (existing) return this.alreadyRegistered(input.email);
+
     // Satıcı adresi (`sellerHandle`, karar #81) veritabanında rastgele üretilir ve benzersizdir: çok düşük olasılıkla başka bir
     // hesabınkiyle çakışabilir. Benzersizlik hatası yalnız e-posta gerçekten kayıtlıysa "e-posta kayıtlı" sayılır; değilse yeni
     // adresle yeniden denenir (her denemede veritabanı yeni değer üretir).
@@ -68,11 +81,22 @@ export class AuthService {
       } catch (e) {
         if (!(e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002')) throw e;
         // Aynı e-postayla iki istek aynı anda ön kontrolü geçerse veritabanının benzersizlik kuralı yakalar.
-        if ((await this.prisma.user.count({ where: { email: input.email } })) > 0) throw emailTaken();
+        if ((await this.prisma.user.count({ where: { email: input.email } })) > 0) return this.alreadyRegistered(input.email);
         if (attempt >= 3) throw e;
       }
     }
     this.verification.requestLink(input.email);
+    return { status: 'PENDING' };
+  }
+
+  /**
+   * E-posta kayıtlı (karar #107): yanıt yeni kayıttakiyle aynıdır, kimin üye olduğu öğrenilemez. Gerçeği yalnız adresin sahibi,
+   * e-postayla öğrenir. Hesaba dokunulmaz.
+   */
+  private alreadyRegistered(email: string): RegisterResponse {
+    if (this.registeredNotice.take(email)) {
+      this.jobs.run(() => this.mailer.send(accountMail.alreadyRegistered(email)), 'Kayıtlı hesap e-postası gönderilemedi');
+    }
     return { status: 'PENDING' };
   }
 
@@ -101,19 +125,20 @@ export class AuthService {
    */
   async login(
     input: LoginInput,
-    meta: { userAgent?: string; previousToken?: string } = {},
+    meta: SignInMeta = {},
   ): Promise<{ token: string; expiresAt: Date; user: SessionUser }> {
-    const lockedMs = this.attempts.lockedFor(input.email);
+    const attempt = await this.attemptOf(input.email, meta.device);
+    const lockedMs = this.attempts.lockedFor(attempt);
     if (lockedMs > 0) throw loginLocked(lockedMs);
 
     const user = await this.prisma.user.findUnique({ where: { email: input.email } });
     // Hesap yoksa da bir özet kontrol edilir: yanıt süresi hesabın varlığını ele vermesin.
     const passwordOk = await verifyPassword(user?.passwordHash ?? (await dummyPasswordHash()), input.password);
     if (!user || !passwordOk) {
-      this.attempts.recordFailure(input.email);
+      this.attempts.recordFailure(attempt);
       throw new ApiException(401, 'INVALID_CREDENTIALS', 'E-posta veya şifre hatalı');
     }
-    this.attempts.reset(input.email);
+    this.attempts.reset(attempt);
 
     if (user.status === 'FROZEN') throw await this.frozenError(user.id);
     if (user.status !== 'ACTIVE') {
@@ -161,23 +186,35 @@ export class AuthService {
   }
 
   /**
+   * Bu denemenin sayacı: hesabın daha önce girdiği tarayıcıysa kendi sayacı, değilse e-postanın ortak sayacı (karar #107). Hesap olsun
+   * olmasın aynı sorgu çalışır; süre farkı hesabın varlığını ele vermez.
+   */
+  private async attemptOf(email: string, device: string | null | undefined): Promise<string> {
+    if (!device) return attemptKey(email);
+    const deviceHash = hashToken(device);
+    const known = await this.prisma.knownDevice.findFirst({ where: { deviceHash, user: { email } }, select: { id: true } });
+    return attemptKey(email, known && `device:${deviceHash}`);
+  }
+
+  /**
    * Karar #91 · Dondurulmuş hesabı aç: girişteki e-posta ve şifre yeniden gelir. Kilit ve şifre girişteki gibi denetlenir; hesap
    * DONDURULMUŞ ve şifre aynıyken, satır kilitlenerek ETKİN yapılır, açık silme talebi "vazgeçildi" olur ve oturum açılır.
    * Hesap zaten etkinse bu bir giriştir.
    */
   async reopen(
     input: ReopenAccountInput,
-    meta: { userAgent?: string; previousToken?: string },
+    meta: SignInMeta,
   ): Promise<{ token: string; expiresAt: Date; user: SessionUser }> {
-    const lockedMs = this.attempts.lockedFor(input.email);
+    const attempt = await this.attemptOf(input.email, meta.device);
+    const lockedMs = this.attempts.lockedFor(attempt);
     if (lockedMs > 0) throw loginLocked(lockedMs);
     const user = await this.prisma.user.findUnique({ where: { email: input.email } });
     const passwordOk = await verifyPassword(user?.passwordHash ?? (await dummyPasswordHash()), input.password);
     if (!user || !passwordOk) {
-      this.attempts.recordFailure(input.email);
+      this.attempts.recordFailure(attempt);
       throw new ApiException(401, 'INVALID_CREDENTIALS', 'E-posta veya şifre hatalı');
     }
-    this.attempts.reset(input.email);
+    this.attempts.reset(attempt);
     if (user.status === 'ACTIVE') return this.login(input, meta);
     if (user.status !== 'FROZEN') {
       const [code, message] = INACTIVE_ACCOUNT[user.status];
@@ -272,14 +309,6 @@ export class AuthService {
       throw new ApiException(400, 'VALIDATION_ERROR', 'Formda hatalı alanlar var', { email: [message] });
     }
   }
-}
-
-/**
- * Hesabın durumu (doğrulanmamış, reddedildi, askıda) yanıtta belli edilmez; hepsi için aynı mesaj.
- */
-function emailTaken() {
-  const message = 'Bu e-posta adresiyle daha önce kayıt olunmuş. Giriş yapmayı deneyin ya da Şifremi Unuttum’u kullanın.';
-  return new ApiException(409, 'EMAIL_TAKEN', message, { email: [message] });
 }
 
 /**

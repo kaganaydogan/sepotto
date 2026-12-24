@@ -13,8 +13,13 @@ export function hashToken(token: string): string {
 }
 
 export function sessionExpiry(now = new Date()): Date {
-  const days = Number(process.env.SESSION_DAYS ?? 7);
+  const days = Number(process.env.SESSION_DAYS?.trim() || 7); // boş satır da varsayılandır (0 gün değil)
   return new Date(now.getTime() + days * 24 * 60 * 60 * 1000);
+}
+
+/** Site HTTPS ile mi yayında? Adres çözümlenerek bakılır: "HTTPS://…" ya da başındaki boşluk korumayı sessizce kapatmasın. */
+export function isHttpsSite(webUrl = process.env.WEB_URL): boolean {
+  return webUrl !== undefined && URL.canParse(webUrl) && new URL(webUrl).protocol === 'https:';
 }
 
 /**
@@ -26,7 +31,7 @@ export function sessionCookieOptions() {
     httpOnly: true, // JavaScript okuyamaz
     sameSite: 'lax' as const, // başka sitelerden gelen POST isteklerinde gönderilmez
     // Site HTTPS ile yayındaysa cookie yalnız HTTPS üzerinden gönderilir
-    secure: process.env.WEB_URL?.startsWith('https://') ?? false,
+    secure: isHttpsSite(),
     path: '/',
   };
 }

@@ -1,5 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import cookieParser from 'cookie-parser';
+import type { NextFunction, Request, Response } from 'express';
+import { isHttpsSite } from './auth/session.js';
 import { ApiExceptionFilter } from './common/api-exception.filter.js';
 import { createValidationPipe } from './common/validation.js';
 
@@ -10,14 +12,40 @@ import { createValidationPipe } from './common/validation.js';
 export function configureApp(app: INestApplication) {
   // Ters proxy (nginx vb.) arkasında gerçek istemci IP'si X-Forwarded-For'dan okunur. Ayarlanmazsa
   // herkes proxy'nin IP'si görünür ve IP başına istek sınırı (giriş, kayıt) bütün kullanıcıları birlikte keser.
+  const server = app.getHttpAdapter().getInstance();
   const trustProxy = parseTrustProxy(process.env.TRUST_PROXY);
-  if (trustProxy !== undefined) app.getHttpAdapter().getInstance().set('trust proxy', trustProxy);
+  if (trustProxy !== undefined) server.set('trust proxy', trustProxy);
+  server.disable('x-powered-by');
+  app.use(securityHeaders(process.env.WEB_URL));
 
   app.setGlobalPrefix('api/v1');
   app.use(cookieParser());
   app.useGlobalPipes(createValidationPipe());
   app.useGlobalFilters(new ApiExceptionFilter());
   return app;
+}
+
+/**
+ * Her API yanıtının başlıkları (karar #106). Sitenin kendi başlıkları: `apps/frontend/security-headers.ts`.
+ * - Önbellek: varsayılan "hiç saklama". Saklanabilen uç bunu kendi başlığıyla gevşetir (`@Header`, fotoğraflar); yeni eklenen
+ *   kişisel bir uçta başlık unutulsa da yanıt saklanmaz.
+ * - İçerik kuralı: API sayfa sunmaz; adres tarayıcıda açılsa da betik çalışmaz. Fotoğraf tek başına sekmede açılabilir.
+ * - HSTS yalnız site HTTPS ile yayındaysa.
+ */
+export function securityHeaders(webUrl: string | undefined) {
+  const headers: Record<string, string> = {
+    'Cache-Control': 'private, no-store',
+    'Content-Security-Policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    'Cross-Origin-Resource-Policy': 'same-origin',
+    'Referrer-Policy': 'no-referrer',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    ...(isHttpsSite(webUrl) ? { 'Strict-Transport-Security': 'max-age=31536000' } : {}),
+  };
+  return (_req: Request, res: Response, next: NextFunction) => {
+    res.set(headers);
+    next();
+  };
 }
 
 /**

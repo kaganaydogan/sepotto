@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation, useNavigation } from 'react-router'
 import { SearchIcon, TriangleAlertIcon, XIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { useDocumentTitle } from '@/lib/document-title'
 import { cn } from '@/lib/utils'
 import { FIELD } from './list-page-styles'
 import { AccountBand } from '@/features/account/account-shell'
@@ -25,6 +26,7 @@ export function PageHead({
   /** Karar #91 · hesap sayfaları (Siparişlerim, Satışlarım, İlanlarım): Hesabım'daki vitrin bandı; rota `fullBleed`, gövde kendi kapsayıcısında */
   band?: boolean
 }) {
+  useDocumentTitle(title)
   if (band) {
     return (
       <AccountBand label={`${title} başlığı`}>
@@ -117,6 +119,12 @@ export function ListSearch({
   const [synced, setSynced] = useState(value)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
+  // Başka sayfaya geçilirken (kodu inerken) bekleyen arama yazılmaz: açılmakta olan sayfayı iptal ederdi
+  const { pathname } = useLocation()
+  const next = useNavigation().location?.pathname
+  useEffect(() => {
+    if (next !== undefined && next !== pathname) clearTimeout(timer.current)
+  }, [next, pathname])
   if (value !== synced) {
     setSynced(value)
     if (value.trim() !== text.trim()) setText(value)
@@ -124,7 +132,7 @@ export function ListSearch({
   const push = (v: string, now = false) => {
     clearTimeout(timer.current)
     if (now) return onChange(v)
-    timer.current = setTimeout(() => onChange(v), 350)
+    timer.current = setTimeout(() => window.location.pathname === pathname && onChange(v), 350)
   }
   return (
     <label className={cn(FIELD, 'min-w-0 flex-1 px-3 lg:w-[19rem] lg:flex-none')}>

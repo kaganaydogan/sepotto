@@ -115,9 +115,12 @@ test('ne kadar hızlı kaydırılırsa kaydırılsın sahneler atlanmaz, dört y
   const titles = ['Senin ritmin.', 'Senin zamanın.', 'Senin adımın.', 'Senin köşen.']
   expect(labels.filter((l) => titles.includes(l))).toEqual(titles)
   for (const title of titles) {
+    // Duruş iki kare arasında başlar ve biter: önceki kareden sonraki kareye ölçülür (yavaş makinede kareler seyrek)
     const still = new Map<number, number[]>()
-    for (const s of seen.filter((x) => x.label === title)) still.set(s.at, [...(still.get(s.at) ?? []), s.t])
-    const longest = Math.max(...[...still.values()].map((t) => t.at(-1)! - t[0]))
+    seen.forEach((s, i) => {
+      if (s.label === title) still.set(s.at, [...(still.get(s.at) ?? []), i])
+    })
+    const longest = Math.max(...[...still.values()].map((i) => (seen[i.at(-1)! + 1] ?? seen[i.at(-1)!]).t - (seen[i[0] - 1] ?? seen[i[0]]).t))
     expect(longest, title).toBeGreaterThan(600)
   }
 })

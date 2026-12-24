@@ -152,47 +152,67 @@ const attributeValue = z.union([z.string().max(LISTING_TEXT_FIELD_MAX), z.number
   error: 'Geçersiz değer',
 });
 
-/** PATCH /my/listings/:id — taslak kaydet. Eksik alan serbest; yazılanın biçimi doğru olmalı. */
-export const listingDraftSchema = z.object({
-  categoryId: z.uuid({ error: 'Geçersiz kategori' }).nullable().default(null),
+/** İlanın içerik alanları: yalnız biçim kuralları, varsayılan yok */
+const contentFields = {
+  categoryId: z.uuid({ error: 'Geçersiz kategori' }).nullable(),
   title: z
     .string({ error: 'Başlık yazı olmalı' })
     .trim()
-    .max(LISTING_TITLE_MAX, `Başlık en fazla ${LISTING_TITLE_MAX} karakter olabilir`)
-    .default(''),
+    .max(LISTING_TITLE_MAX, `Başlık en fazla ${LISTING_TITLE_MAX} karakter olabilir`),
   description: z
     .string({ error: 'Açıklama yazı olmalı' })
     .trim()
-    .max(LISTING_DESCRIPTION_HARD_MAX, `Açıklama en fazla ${LISTING_DESCRIPTION_HARD_MAX} karakter olabilir`)
-    .default(''),
+    .max(LISTING_DESCRIPTION_HARD_MAX, `Açıklama en fazla ${LISTING_DESCRIPTION_HARD_MAX} karakter olabilir`),
   price: z
     .number({ error: 'Fiyat sayı olmalı' })
     // Taslakta 0 kalabilir (karar #69 öncesinin "Ücretsiz" taslakları kaydedilebilsin); en az 1 TL onaya gönderirken aranır
     .min(0, 'Fiyat eksi olamaz')
     .max(LISTING_PRICE_MAX, 'Fiyat çok yüksek')
     .refine(hasAtMostTwoDecimals, 'Fiyatta en fazla iki ondalık hane olabilir')
-    .nullable()
-    .default(null),
-  currency: z.literal(LISTING_CURRENCY, { error: 'Fiyat yalnız Türk lirası olarak girilir' }).default(LISTING_CURRENCY),
-  condition: z.enum(ITEM_CONDITIONS, { error: 'Ürün durumunu seçin' }).nullable().default(null),
-  brand: brandField.default(null),
-  city: z.enum(CITY_NAMES, { error: 'Listeden bir şehir seçin' }).nullable().default(null),
-  shippingPayer: z.enum(SHIPPING_PAYERS, { error: 'Kargoyu kimin ödeyeceğini seçin' }).default('SELLER'),
+    .nullable(),
+  currency: z.literal(LISTING_CURRENCY, { error: 'Fiyat yalnız Türk lirası olarak girilir' }),
+  condition: z.enum(ITEM_CONDITIONS, { error: 'Ürün durumunu seçin' }).nullable(),
+  brand: brandField,
+  city: z.enum(CITY_NAMES, { error: 'Listeden bir şehir seçin' }).nullable(),
+  shippingPayer: z.enum(SHIPPING_PAYERS, { error: 'Kargoyu kimin ödeyeceğini seçin' }),
   /** Yalnız alıcı öderken saklanır (`shippingFeeFor`); onaya gönderirken alıcı öderse zorunlu */
   shippingFee: z
     .number({ error: 'Kargo ücreti sayı olmalı' })
     .min(SHIPPING_FEE_MIN, `Kargo ücreti en az ${SHIPPING_FEE_MIN} TL olmalı`)
     .max(SHIPPING_FEE_MAX, `Kargo ücreti en fazla ${SHIPPING_FEE_MAX.toLocaleString('tr-TR')} TL olabilir`)
     .refine(hasAtMostTwoDecimals, 'Kargo ücretinde en fazla iki ondalık hane olabilir')
-    .nullable()
-    .default(null),
-  hasInvoice: z.boolean({ error: 'Fatura var ya da yok olmalı' }).nullable().default(null),
-  warranty: z.enum(WARRANTY_STATUSES, { error: 'Garanti durumunu listeden seçin' }).nullable().default(null),
+    .nullable(),
+  hasInvoice: z.boolean({ error: 'Fatura var ya da yok olmalı' }).nullable(),
+  warranty: z.enum(WARRANTY_STATUSES, { error: 'Garanti durumunu listeden seçin' }).nullable(),
+  attributes: z.record(z.string().max(60), attributeValue, { error: 'Özel alanlar geçersiz' }),
+};
+
+/** Yeni taslak: eksik alan serbest (varsayılanı yazılır); yazılanın biçimi doğru olmalı. */
+export const listingDraftSchema = z.object({
+  categoryId: contentFields.categoryId.default(null),
+  title: contentFields.title.default(''),
+  description: contentFields.description.default(''),
+  price: contentFields.price.default(null),
+  currency: contentFields.currency.default(LISTING_CURRENCY),
+  condition: contentFields.condition.default(null),
+  brand: contentFields.brand.default(null),
+  city: contentFields.city.default(null),
+  shippingPayer: contentFields.shippingPayer.default('SELLER'),
+  shippingFee: contentFields.shippingFee.default(null),
+  hasInvoice: contentFields.hasInvoice.default(null),
+  warranty: contentFields.warranty.default(null),
   /** Taslakta da yazılır. Yayındaki ilanın stoğu formdan değil, ayrı uçtan değişir (`updateStockSchema`). */
   stock: stockField.default(1),
-  attributes: z.record(z.string().max(60), attributeValue, { error: 'Özel alanlar geçersiz' }).default({}),
+  attributes: contentFields.attributes.default({}),
 });
 export type ListingDraftData = z.output<typeof listingDraftSchema>;
+
+/**
+ * Var olan ilanın kaydı (karar #108): her alan isteğe bağlıdır ve varsayılanı YOKTUR. Gönderilmeyen alan kayıtlı hâliyle kalır
+ * (sunucuda `completeContent`); boşaltmak için açıkça boş değer gönderilir.
+ */
+const contentPatchSchema = z.object(contentFields).partial();
+export type ListingContentPatch = z.output<typeof contentPatchSchema>;
 
 /**
  * POST /my/listings — yeni taslak. `createKey` formun açılışında üretilen tek seferlik anahtardır:
@@ -209,11 +229,11 @@ export type CreateListingInput = z.input<typeof createListingSchema>;
  * (`PATCH /my/listings/:id/stock`) değiştirilmiş stoğu eski değerle ezmesin (ör. "tükendi" yapılan ilan geri satışa çıkmasın).
  *
  * `contentVersion` ZORUNLU (iyimser eşzamanlılık denetimi, karar #73): formun bildiği içerik sürümü (`MyListing.contentVersion`).
- * Kayıt bütün içeriği yazdığı için sürümsüz kayıt kabul edilmez: ilan bu arada başka sekmede / cihazda kaydedildiyse hiçbir alan
+ * Sürümsüz kayıt kabul edilmez: ilan bu arada başka sekmede / cihazda kaydedildiyse hiçbir alan
  * yazılmaz, 409 `LISTING_CHANGED`. Sürüm yalnız içerik yazımında artar; fotoğraf ekleme/kaldırma/sıralama ve stok değişikliği
  * artırmaz. Bu yüzden fotoğraf işleminin yanıtı eski bir forma "güncel" sürüm veremez, fotoğraf işlemi de açık formun kaydını düşürmez.
  */
-export const updateListingSchema = listingDraftSchema.extend({
+export const updateListingSchema = contentPatchSchema.extend({
   stock: stockField.optional(),
   contentVersion: z.int({ error: 'İçerik sürümü gerekli' }).min(0, 'Geçersiz içerik sürümü'),
 });
@@ -239,7 +259,7 @@ export type ReorderPhotosInput = z.infer<typeof reorderPhotosSchema>;
  *   düzenlemede yüklenen bekleyen fotoğraflar (`/edit-photos`) listedeyse ilana eklenir.
  * - Stok burada YOK: stok içerik değildir, değişince ilan yeniden onaya düşmez (`updateStockSchema`, karar #69).
  */
-export const publishedEditSchema = listingDraftSchema.omit({ stock: true }).extend({
+export const publishedEditSchema = contentPatchSchema.extend({
   version: z.iso.datetime({ error: 'Geçersiz sürüm' }),
   photoOrder: z.array(photoIdSchema).min(1, 'En az bir fotoğraf ekleyin').max(50),
   /** Düzenleme ekranının oturumu: yalnız bu oturumda yüklenen bekleyen fotoğraflar ilana girer (`editSessionSchema`) */

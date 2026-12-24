@@ -30,6 +30,48 @@ const head = (page: Page) => page.getByRole('region', { name: 'İlan', exact: tr
 const timeline = (page: Page) => page.getByRole('list', { name: 'Durum geçmişi' })
 const openHistory = (page: Page) => page.getByRole('navigation', { name: 'Görünüm' }).getByRole('link', { name: /^Geçmiş/ }).click()
 
+test('arama yazılıp hemen bir ilana basılınca ilan açılır: gecikmeli arama geçişi iptal etmez', async ({ page, createListing }) => {
+  const l = await createListing({ title: `Hızlı açılan ${uniq()}`, to: 'PENDING_REVIEW' })
+  await page.goto(`/yonetim/ilanlar?ara=${encodeURIComponent(l.title)}`)
+  const row = page.getByRole('region', { name: 'İlanlar listesi' }).getByRole('link', { name: new RegExp(l.title) })
+  await expect(row).toBeVisible()
+  // Aramanın yazıldığı an geçişin neresine denk gelirse gelsin: kutu ekranda kaldıkça yeni arama gönderilir
+  const sent = await row.evaluate(async (link: HTMLElement) => {
+    const box = document.querySelector<HTMLInputElement>('form[role=search] input')!
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    const wait = () => new Promise((r) => setTimeout(r, 0))
+    link.click()
+    let count = 0
+    for (const end = performance.now() + 1500; box.isConnected && performance.now() < end; count++) {
+      setValue.call(box, `Hızlı ${count}`)
+      box.dispatchEvent(new Event('input', { bubbles: true }))
+      await wait()
+      box.form?.requestSubmit()
+      await wait()
+    }
+    return count
+  })
+  expect(sent).toBeGreaterThan(0)
+  await expect(page).toHaveURL(reviewUrl(l.id))
+  await expect(page.getByRole('heading', { name: l.title }).first()).toBeVisible()
+})
+
+test('ilanın kodu inerken geri dönülürse liste araması çalışmaya devam eder', async ({ page, createListing }) => {
+  const l = await createListing({ title: `Yarım kalan ${uniq()}`, to: 'PENDING_REVIEW' })
+  const published = await createListing({ title: `Yayındaki ${uniq()}` })
+  // İnceleme ekranının kodu bekletilir
+  await page.route('**/assets/listing-review-page-*.js', () => {})
+  await page.goto('/yonetim/ilanlar')
+  await page.getByRole('navigation', { name: 'İlan durumu' }).getByRole('link', { name: /^Yayında/ }).click()
+  await expect(page).toHaveURL(/durum=/)
+  await page.getByRole('region', { name: 'İlanlar listesi' }).getByRole('link', { name: new RegExp(published.title) }).click()
+  await page.goBack()
+  await expect(page).not.toHaveURL(/durum=/)
+  await page.getByRole('search').getByRole('textbox').fill(l.title)
+  await expect(page).toHaveURL(/[?&]ara=/)
+  await expect(page.getByRole('link', { name: new RegExp(l.title) })).toBeVisible()
+})
+
 test('bekleyen ilan kuyrukta; açınca fotoğrafları, ürün bilgileri, otomatik denetim ve sahibiyle doğru ilan görünür', async ({ page, createListing, myListing }) => {
   const l = await createListing({
     title: `Tablet ${uniq()}`,

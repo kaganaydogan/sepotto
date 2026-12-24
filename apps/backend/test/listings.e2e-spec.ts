@@ -21,6 +21,9 @@ import { SESSION_COOKIE } from '../src/auth/session.js';
 import { PhotoStorage } from '../src/listings/photo-storage.js';
 import { DEFAULT_THROTTLE } from '../src/app.module.js';
 import { PHOTO_THROTTLE } from '../src/listings/listing-photos.controller.js';
+import { NEW_LISTINGS_PER_DAY, OPEN_LISTINGS_MAX } from '../src/listings/listings.service.js';
+import { PHOTO_UPLOAD_THROTTLE } from '../src/listings/my-listings.controller.js';
+import { expectNoMetadata, gpsPhoto } from './gps-photo.js';
 
 loadEnv();
 
@@ -37,10 +40,9 @@ function sidFrom(res: request.Response): string {
   return sid;
 }
 
-/** Deneme fotoğrafı: düz renkli JPEG/PNG; istenirse içine konum (GPS) bilgisi yazılır. */
-async function image(format: 'jpeg' | 'png', color: string, withGps = false): Promise<Buffer> {
-  let img = sharp({ create: { width: 900, height: 600, channels: 3, background: color } });
-  if (withGps) img = img.withExif({ IFD0: { Make: 'TestTelefon', Model: 'GizliModel' }, IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '39/1 56/1 0/1' } });
+/** Deneme fotoğrafı: düz renkli JPEG/PNG */
+async function image(format: 'jpeg' | 'png', color: string): Promise<Buffer> {
+  const img = sharp({ create: { width: 900, height: 600, channels: 3, background: color } });
   return format === 'jpeg' ? img.jpeg().toBuffer() : img.png().toBuffer();
 }
 
@@ -66,6 +68,7 @@ describe('Yeni İlan Oluştur (e2e)', () => {
       ['moderator', 'MODERATOR'],
       ['uye', 'MEMBER'],
       ['baska', 'MEMBER'],
+      ['cok', 'MEMBER'],
     ] as const;
     for (const [name, role] of accounts) {
       const u = await prisma.user.create({
@@ -208,6 +211,56 @@ describe('Yeni İlan Oluştur (e2e)', () => {
     expect(await prisma.listingStatusHistory.count({ where: { listingId: draft.id } })).toBe(1); // DRAFT kaydı
   });
 
+  it('2. gönderilmeyen alan kayıtlı hâliyle kalır: eski sekmenin kaydı sonradan eklenen bilgiyi silmez (karar #108)', async () => {
+    const full = { title: 'Eski sekme', description: 'Az kullanıldı', price: 1250.5, condition: 'USED', brand: 'Bisan', city: 'Bursa', shippingPayer: 'BUYER', shippingFee: 120, hasInvoice: true, warranty: 'ACTIVE', attributes: { kilometre: 1200, yakit: 'Dizel' } };
+    const l = await newDraft({ categoryId: c.car, ...full });
+    const patch = async (version: number, body: object) =>
+      (await me.patch(`${API}/${l.id}`, { ...body, contentVersion: version }).expect(200)).body as MyListing;
+
+    const titled = await patch(l.contentVersion, { title: 'Yeni başlık', attributes: { kilometre: 1300 } });
+    expect(titled).toMatchObject({ ...full, category: { id: c.car }, title: 'Yeni başlık', attributes: { kilometre: 1300, yakit: 'Dizel' } });
+    // Arama metni de tamamlanmış hâlden kurulur
+    expect((await prisma.listing.findUniqueOrThrow({ where: { id: l.id } })).searchText).toBe('yeni başlik bisan az kullanildi');
+
+    const cleared = await patch(titled.contentVersion, { brand: null, shippingPayer: 'SELLER' });
+    expect(cleared).toMatchObject({ brand: null, shippingPayer: 'SELLER', shippingFee: null, city: 'Bursa', price: 1250.5 });
+    // Kategori değişince eskisinin özellikleri taşınmaz
+    expect((await patch(cleared.contentVersion, { categoryId: c.flat })).attributes).toEqual({});
+  });
+
+  it('2. ilan sınırları: açık ilan ve günlük yeni ilan; aynı anda gelen istekler de aşamaz; yayımlanan sayılmaz (karar #108)', async () => {
+    const many = as('cok');
+    const rows = (count: number, data: object) =>
+      prisma.listing.createMany({ data: Array.from({ length: count }, () => ({ ownerId: ids.cok, title: 'Sınır', ...data })) });
+    const open = () => many.post(API, { createKey: randomUUID(), title: 'Sınır' });
+    await rows(60, { status: 'PUBLISHED', publishedAt: new Date() });
+    await rows(OPEN_LISTINGS_MAX, { status: 'PENDING_REVIEW', publishedAt: new Date() }); // yayındayken düzenlenmiş, onay bekliyor
+    await rows(OPEN_LISTINGS_MAX - 3, { status: 'DRAFT' });
+    await rows(1, { status: 'REJECTED' });
+
+    // Son iki yer için dört istek aynı anda
+    const race = await Promise.all([open(), open(), open(), open()]);
+    expect(race.map((r) => r.status).sort()).toEqual([201, 201, 409, 409]);
+    expect(race.find((r) => r.status === 409)?.body.code).toBe('OPEN_LISTINGS_LIMIT');
+    expect(await prisma.listing.count({ where: { ownerId: ids.cok, status: { in: ['DRAFT', 'REJECTED'] } } })).toBe(OPEN_LISTINGS_MAX);
+    // Yer kalmasa da aynı anahtarla yeniden deneme ilk ilanı verir
+    const key = (await prisma.listing.findFirstOrThrow({ where: { ownerId: ids.cok, createKey: { not: null } } })).createKey;
+    await many.post(API, { createKey: key, title: 'Sınır' }).expect(201);
+
+    // Silip yeniden açarak günlük sınır aşılamaz; ertesi gün açılır
+    await prisma.listing.updateMany({ where: { ownerId: ids.cok, status: 'DRAFT' }, data: { status: 'DELETED' } });
+    await rows(NEW_LISTINGS_PER_DAY - OPEN_LISTINGS_MAX, { status: 'DELETED' });
+    expect((await open().expect(409)).body.code).toBe('NEW_LISTINGS_LIMIT');
+    await prisma.listing.updateMany({ where: { ownerId: ids.cok }, data: { createdAt: new Date(Date.now() - 25 * 3_600_000) } });
+    await open().expect(201);
+  });
+
+  it('3. yüklemenin ayrı istek sınırı var (karar #108)', async () => {
+    const l = await newDraft({ title: 'Yükleme sınırı' });
+    const res = await me.upload(`${API}/${l.id}/photos`, await image('jpeg', '#112233')).expect(201);
+    expect(res.headers['x-ratelimit-limit']).toBe(String(PHOTO_UPLOAD_THROTTLE.limit));
+  });
+
   it('2. aynı createKey ile çift tıklama tek taslak açar (aynı anda gelen istekler dahil)', async () => {
     const createKey = randomUUID();
     const [a, b] = await Promise.all([me.post(API, { createKey, title: 'Masa' }), me.post(API, { createKey, title: 'Masa' })]);
@@ -302,14 +355,13 @@ describe('Yeni İlan Oluştur (e2e)', () => {
 
   it('3. fotoğraf yeniden kodlanır, konum (EXIF) bilgisi silinir; erişim yalnız izinli kişilere', async () => {
     const l = await newDraft({ title: 'Konumlu fotoğraf' });
-    const up = (await me.upload(`${API}/${l.id}/photos`, await image('jpeg', '#445566', true)).expect(201)).body as MyListing;
+    const up = (await me.upload(`${API}/${l.id}/photos`, await gpsPhoto()).expect(201)).body as MyListing;
     const { url, thumbUrl } = up.photos[0];
 
-    const file = await me.get(url).buffer(true).expect(200);
-    expect(file.headers['content-type']).toBe('image/webp');
-    const meta = await sharp(file.body as Buffer).metadata();
-    expect(meta.format).toBe('webp');
-    expect(meta.exif).toBeUndefined();
+    // Deneme fotoğrafında gerçekten konum var (yoksa test bir şey kanıtlamaz); büyük ve küçük boyda yok
+    expect((await sharp(await gpsPhoto()).metadata()).exif?.toString('latin1')).toContain('GizliModel');
+    await expectNoMetadata(me.get(url).expect('Content-Type', 'image/webp'));
+    await expectNoMetadata(me.get(thumbUrl));
 
     const thumb = await me.get(thumbUrl).buffer(true).expect(200);
     expect((await sharp(thumb.body as Buffer).metadata()).width).toBeLessThanOrEqual(480);

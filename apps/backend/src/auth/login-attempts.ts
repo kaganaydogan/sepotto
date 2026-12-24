@@ -11,6 +11,14 @@ interface Entry {
 }
 
 /**
+ * Sayacın anahtarı: e-posta ve (varsa) denemenin geldiği güvenilir yer. Yabancı, yanlış şifre deneyerek hesabın sahibini
+ * kilitleyemesin diye (karar #107) şunlar kendi sayacını kullanır, hepsinde sınır aynıdır:
+ *   - giriş: hesabın daha önce girdiği tarayıcı (cihaz çerezinin özeti)
+ *   - şifre doğrulama: açık oturum · e-posta doğrulama: e-postadaki bağlantı
+ */
+export const attemptKey = (email: string, scope?: string | null) => (scope ? `${email}\n${scope}` : email);
+
+/**
  * E-posta başına hatalı giriş sayacı (deneme sayısını sınırla).
  * IP sınırı (@Throttle) tek bilgisayardan gelen saldırıyı keser; bu sayaç ise farklı adreslerden
  * aynı hesabın şifresini tahmin etmeyi keser.
@@ -21,7 +29,7 @@ interface Entry {
 export class LoginAttempts {
   private readonly entries = new Map<string, Entry>();
 
-  /** Kilitliyse kalan süre (ms), değilse 0. */
+  /** Kilitliyse kalan süre (ms), değilse 0. `email`: `attemptKey` */
   lockedFor(email: string, now = Date.now()): number {
     const entry = this.current(email, now);
     return entry && entry.failures >= LOGIN_LOCK.maxFailures ? entry.resetAt - now : 0;
@@ -46,9 +54,15 @@ export class LoginAttempts {
     if (this.entries.size >= LOGIN_LOCK.maxTracked) this.entries.delete(this.entries.keys().next().value!);
   }
 
-  /** Doğru şifre girilince sayaç silinir. */
-  reset(email: string) {
+  /** Doğru şifre girilince yalnız o sayaç silinir (sahibinin girişi, yabancının denemelerini sıfırlamaz). */
+  reset(key: string) {
+    this.entries.delete(key);
+  }
+
+  /** Şifre yenilenince hesabın bütün sayaçları silinir. */
+  resetAll(email: string) {
     this.entries.delete(email);
+    for (const key of this.entries.keys()) if (key.startsWith(`${email}\n`)) this.entries.delete(key);
   }
 
   /** Süresi dolmuş kaydı siler; geçerli kaydı döner. */
@@ -62,7 +76,7 @@ export class LoginAttempts {
   }
 }
 
-/** Kilit hatası: giriş ve e-posta doğrulama aynı sayacı ve aynı mesajı kullanır. */
+/** Kilit hatası: sayaçlar ayrı olsa da (karar #107) mesaj her yerde aynıdır. */
 export function loginLocked(lockedMs: number) {
   const minutes = Math.ceil(lockedMs / 60_000);
   return new ApiException(

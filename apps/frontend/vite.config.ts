@@ -3,6 +3,7 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { createLogger, defineConfig } from 'vite'
 import { homePreload } from './home-preload.ts'
+import { SITE_HEADERS, contentSecurity, socialCard } from './security-headers.ts'
 
 /**
  * Backend henüz açılmadıysa (pnpm dev'in ilk saniyeleri) veya kod değişince yeniden derleniyorsa, Vite her /api
@@ -34,7 +35,7 @@ const apiProxy = { '/api': process.env.API_PROXY_TARGET ?? 'http://localhost:300
 
 export default defineConfig({
   customLogger: logger,
-  plugins: [react(), tailwindcss(), homePreload()],
+  plugins: [react(), tailwindcss(), socialCard(), homePreload(), contentSecurity()],
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
@@ -61,6 +62,7 @@ export default defineConfig({
   },
   // `vite preview` (derlenmiş uygulama): arayüz testleri bunun üzerinde çalışır, aynı proxy gerekir
   preview: {
+    headers: SITE_HEADERS,
     strictPort: true,
     proxy: apiProxy,
   },

@@ -14,7 +14,7 @@ import { CartService } from './cart.service.js';
 
 /**
  * Sepet (karar #83). Oturum ister (varsayılan). Adreste kullanıcı kimliği yoktur: herkes yalnız kendi sepetini okur ve
- * değiştirir. İlan, adreste numarasıyla anılır. Yanıtlar kişiye özel: `private, no-cache`.
+ * değiştirir. İlan, adreste numarasıyla anılır. Yanıtlar kişiye özeldir, saklanmaz (varsayılan başlık, `app.setup.ts`).
  */
 @Controller('my/cart')
 export class CartController {
@@ -22,14 +22,12 @@ export class CartController {
 
   /** GET /my/cart — satırlar, satın alınamayanlar ve sunucunun hesapladığı toplam */
   @Get()
-  @Header('Cache-Control', 'private, no-cache')
   get(@CurrentUser() user: AuthUser): Promise<CartResponse> {
     return this.cart.get(user);
   }
 
   /** GET /my/cart/count — üst menüdeki rozet */
   @Get('count')
-  @Header('Cache-Control', 'private, no-cache')
   count(@CurrentUser() user: AuthUser): Promise<CartCountResponse> {
     return this.cart.count(user);
   }
