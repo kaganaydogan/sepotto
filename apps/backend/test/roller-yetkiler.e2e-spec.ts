@@ -296,6 +296,25 @@ describe('Karar #104 · Roller ve kişiye özel yetkiler (e2e)', () => {
     expect(audit.items[0]).toMatchObject({ action: 'permission.revoke', detail: 'Siparişleri gör, İç not yaz' });
   });
 
+  it('4a. kısa süreli yetki, elde süresiz duran ön koşulu kısaltmaz; tek başına istenince kısaltır', async () => {
+    await clearExtras('moderator');
+    const terms = async () => {
+      const view = (await admin().get(`/staff/${userId.moderator}/permissions`).expect(200)).body as UserPermissionsView;
+      return Object.fromEntries(view.extras.map((e) => [e.permission, e.until]));
+    };
+    const [day3, day7] = [addDays(today, 3), addDays(today, 7)];
+    await grant({ userIds: [userId.moderator], permissions: ['order.view', 'order.note'] }).expect(204);
+    // Pencere ön koşulu da işaretler: ikisi birlikte gelir
+    await grant({ userIds: [userId.moderator], permissions: ['order.view', 'order.cancel'], until: day7 }).expect(204);
+    expect(await terms()).toEqual({ 'order.view': null, 'order.note': null, 'order.cancel': day7 });
+    await grant({ userIds: [userId.moderator], permissions: ['order.view'], until: day3 }).expect(204);
+    expect((await terms())['order.view']).toBe(day3);
+    // Daha uzunu istenince uzar
+    await grant({ userIds: [userId.moderator], permissions: ['order.view', 'order.cancel'], until: day7 }).expect(204);
+    expect((await terms())['order.view']).toBe(day7);
+    await clearExtras('moderator');
+  });
+
   it('4b. ek yetki kuralları: rolde olan, üye, yönetici, kendisi, geçmiş gün; toplu vermede hep ya da hiç', async () => {
     await clearExtras('moderator');
     expect(code(await grant({ userIds: [userId.moderator], permissions: ['listing.view'] }).expect(409))).toBe('ALREADY_IN_ROLE');
@@ -382,7 +401,7 @@ describe('Karar #104 · Roller ve kişiye özel yetkiler (e2e)', () => {
     await grant({ userIds: [userId.moderator], permissions: ['order.cancel'], requestId: req.id, until: addDays(today, 7) }).expect(204);
     await as('moderator').get('/orders').expect(200);
     const mine = (await as('moderator').get('/permission-requests/mine').expect(200)).body as MyStaffAccess;
-    expect(mine.requests[0]).toMatchObject({ id: req.id, status: 'APPROVED' });
+    expect(mine.requests[0]).toMatchObject({ id: req.id, status: 'APPROVED', decision: { reason: null } });
     expect(mine.extras.map((e) => e.permission).sort()).toEqual(['order.cancel', 'order.view']);
     // Kimin verdiği ve iç gerekçe kişiye gösterilmez
     expect(mine.extras[0]).not.toHaveProperty('reason');

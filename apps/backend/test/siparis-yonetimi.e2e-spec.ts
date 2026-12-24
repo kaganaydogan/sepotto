@@ -460,6 +460,14 @@ describe('Karar #92 · Yönetim › Siparişler ve iade itirazı (e2e)', () => {
     expect(card.seller!.lateCancels).toBeGreaterThanOrEqual(1);
     expect(card.seller!.openToShip).toBeGreaterThan(0);
     expect((await as('yonetici').get(`/api/v1/admin/users/${userId.alici}`).expect(200)).body.seller).toBeNull();
+    // Kullanıcıyı görebilen ama siparişi göremeyen ekip üyesine satış karnesi gitmez
+    const extra = await prisma.userPermission.create({
+      data: { userId: userId.moderator, permission: 'user.view', reason: 'Karne denemesi', grantedById: userId.yonetici },
+      select: { id: true },
+    });
+    const limited = (await as('moderator').get(`/api/v1/admin/users/${userId.satici}`).expect(200)).body as AdminUserDetail;
+    expect(limited).toMatchObject({ seller: null, activity: { sales: null, orders: null } });
+    await prisma.userPermission.delete({ where: { id: extra.id } });
 
     const l = await listing({ stock: 4 });
     const open = await order(l.number);

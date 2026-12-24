@@ -197,7 +197,7 @@ function Editor({
           onSubmit={() => void submit()}
           onDiscard={discard}
         >
-          {draft.added.length > 0 && <TermField value={term} onChange={setTerm} error={errors.grant} />}
+          {draft.added.length > 0 && <TermField value={term} onChange={setTerm} error={errors.grant ?? errors.until} />}
         </ChangePane>
       ) : (
         <aside className="dk-side" aria-label="Kişiye özel yetkiler">

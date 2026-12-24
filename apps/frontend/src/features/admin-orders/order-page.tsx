@@ -102,6 +102,8 @@ function Order({ o }: { o: AdminOrderDetail }) {
   const { hash, state } = useLocation()
   const [params] = useSearchParams()
   const dialogs = useDeskDialogs()
+  // Yazılan not, başka görünüme ya da pakete bakıp dönünce durur
+  const [note, setNote] = useState('')
   const single = o.packages.length === 1
   const p = o.packages.find((x) => hash === `#paket-${x.id}`) ?? o.packages.find((x) => x.lateDays !== null || openDispute(x)) ?? o.packages[0]!
   const view = VIEWS.find((v) => v.key === params.get('gorunum'))?.key ?? null
@@ -198,7 +200,7 @@ function Order({ o }: { o: AdminOrderDetail }) {
               <Track p={p} />
               <Statements p={p} />
               <Lines p={p} />
-              <History o={o} canNote={!o.conflict && may('order.note')} />
+              <History o={o} canNote={!o.conflict && may('order.note')} note={note} onNote={setNote} />
             </div>
           )}
           <div className="dk-narrow dk-context">{context}</div>
@@ -566,11 +568,16 @@ function entriesOf(o: AdminOrderDetail): Entry[] {
 
 const KIND_ICON: Record<Kind, LucideIcon> = { ok: CheckIcon, bad: CircleXIcon, warn: UndoIcon, note: StickyNoteIcon, mail: BellIcon }
 
-function History({ o, canNote }: { o: AdminOrderDetail; canNote: boolean }) {
+interface NoteDraft {
+  note: string
+  onNote: React.Dispatch<React.SetStateAction<string>>
+}
+
+function History({ o, canNote, note, onNote }: { o: AdminOrderDetail; canNote: boolean } & NoteDraft) {
   const [fresh, setFresh] = useState<string | null>(null)
   return (
     <Band title="Geçmiş ve notlar">
-      {canNote && <NoteComposer number={o.number} onAdded={(id) => setFresh(`note-${id}`)} />}
+      {canNote && <NoteComposer number={o.number} note={note} onNote={onNote} onAdded={(id) => setFresh(`note-${id}`)} />}
       <ol className="dk-story">
         {entriesOf(o).map((r) => {
           const Icon = r.id.endsWith('-late') ? AlertTriangleIcon : KIND_ICON[r.kind]
@@ -592,39 +599,39 @@ function History({ o, canNote }: { o: AdminOrderDetail; canNote: boolean }) {
   )
 }
 
-function NoteComposer({ number, onAdded }: { number: string; onAdded: (id: string) => void }) {
-  const [text, setText] = useState('')
+function NoteComposer({ number, note, onNote, onAdded }: { number: string; onAdded: (id: string) => void } & NoteDraft) {
   const [error, setError] = useState<string>()
   const add = useAddOrderNote(number)
   const uid = useId()
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault()
-    const t = text.trim()
+    const t = note.trim()
     if (!t) {
       setError('Notu yazın')
       return
     }
     setError(undefined)
-    add.mutate(t, {
-      onSuccess: (note) => {
-        setText('')
-        onAdded(note.id)
-        toast.success('Not eklendi')
-      },
-      onError: (err) => setError(err.message),
-    })
+    try {
+      // Yanıt gelmeden başka görünüme geçilse de not kutusu boşalır
+      const added = await add.mutateAsync(t)
+      onNote((now) => (now.trim() === t ? '' : now))
+      onAdded(added.id)
+      toast.success('Not eklendi')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Not eklenemedi')
+    }
   }
   return (
-    <form onSubmit={submit} noValidate className="dk-notebox">
+    <form onSubmit={(e) => void submit(e)} noValidate className="dk-notebox">
       <div>
         <textarea
           rows={1}
           className="dk-input"
           aria-label="Not"
-          value={text}
+          value={note}
           maxLength={1000}
           placeholder="Ekip için not yazın"
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => onNote(e.target.value)}
           aria-invalid={!!error}
           aria-describedby={error ? `${uid}-hata` : undefined}
         />

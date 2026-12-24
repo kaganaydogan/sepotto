@@ -395,7 +395,7 @@ export class AdminUsersService {
       openRequests: accountRequests.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() })),
       deletion,
       sellerHandle: (await this.prisma.user.findUniqueOrThrow({ where: { id }, select: { sellerHandle: true } })).sellerHandle,
-      seller: await sellerScorecard(this.prisma, id),
+      seller: seesOrders ? await sellerScorecard(this.prisma, id) : null,
       lastLogin: await this.prisma.accountEvent
         .findFirst({
           where: { userId: id, type: { in: ['LOGIN', 'NEW_DEVICE_LOGIN'] } },

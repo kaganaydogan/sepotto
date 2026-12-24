@@ -111,6 +111,7 @@ export function withPanelTransitions(routes: RouteObject[], create: () => DataRo
   window.addEventListener('popstate', (e) => {
     if (handed) return
     asked++
+    if (loading) setLoading(false)
     if (!canPlay()) return
     const kind = moveKind(router.state.location, window.location)
     if (!kind || missing(routes, window.location)) return
@@ -129,6 +130,8 @@ export function withPanelTransitions(routes: RouteObject[], create: () => DataRo
   let asked = 0
   router.navigate = (async (to: unknown, opts?: object) => {
     const id = ++asked
+    // Kodu beklenen önceki gezinme düştü: çizgisi de kalksın
+    if (loading) setLoading(false)
     if (typeof to === 'number' || to === null) return navigate(to, opts)
     const here = router.state.location
     const target = typeof to === 'string' ? new URL(to, window.location.href) : { ...here, search: '', hash: '', ...(to as Partial<Place>) }

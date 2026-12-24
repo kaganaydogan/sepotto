@@ -187,7 +187,11 @@ export class StaffPermissionsService {
     return {
       ...access,
       extras: access.extras.map(({ id, permission, until, grantedAt }) => ({ id, permission, until, grantedAt })),
-      requests: requests.map(requestView),
+      requests: requests.map((r) => {
+        const view = requestView(r);
+        // Reddin gerekçesi kişiye yazılır; onayınki verilen yetkinin iç notudur
+        return view.decision && view.status !== 'REJECTED' ? { ...view, decision: { ...view.decision, reason: null } } : view;
+      }),
     };
   }
 
@@ -276,7 +280,13 @@ export class StaffPermissionsService {
     const open = await tx.userPermission.findMany({ where: { userId: p.id, endedAt: null }, select: { id: true, permission: true, expiresAt: true } });
     const current = new Map(open.map((o) => [o.permission, o]));
 
-    const extra = wanted.filter((g) => !role.permissions.includes(g.permission));
+    // Bağlı yetkiyle birlikte istenen "… gör" kişide daha uzun süreyle varsa ona dokunulmaz: ona bağlı öteki yetkileri de erken kapanırdı.
+    // Süresi yalnız tek başına istenince kısalır.
+    const keepsLonger = ({ permission: key, until }: Grant) => {
+      const held = current.get(key);
+      return !!held && !shorter(held.expiresAt, until) && wanted.some((w) => w.permission !== key && permissionArea(w.permission).base === key);
+    };
+    const extra = wanted.filter((g) => !role.permissions.includes(g.permission) && !keepsLonger(g));
     const grants = new Map<Permission, Grant>(extra.map((g) => [g.permission, g]));
     for (const g of extra) {
       const { base } = permissionArea(g.permission);

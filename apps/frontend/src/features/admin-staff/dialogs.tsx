@@ -7,6 +7,7 @@ import {
   changeRoleSchema,
   createStaffRoleSchema,
   deleteStaffRoleSchema,
+  dependentPermissions,
   grantPermissionsSchema,
   permissionArea,
   permissionLabel,
@@ -443,7 +444,8 @@ export function GrantDialog({
   )
   const pick = (key: Permission, on: boolean) => {
     const { base } = permissionArea(key)
-    setKeys((s) => toggled(on && base ? toggled(s, base, true) : s, key, on))
+    // "… gör" kalkınca ona bağlılar da kalkar: işaretsiz görünen yetki verilmiş olmasın
+    setKeys((s) => (on ? toggled(base ? toggled(s, base, true) : s, key, true) : new Set([...s].filter((k) => !dependentPermissions(key).includes(k)))))
   }
   const submit = () => {
     const { data, errors } = check(grantPermissionsSchema, {
@@ -560,7 +562,7 @@ export function ExtraDialog({
         <b>{permissionLabel(permission)}</b>
         <span>{until ? `Son gün ${formatDay(until)}` : 'Süresiz'}</span>
       </p>
-      {mode === 'term' && <TermField value={term} onChange={setTerm} error={form.errors.grant} />}
+      {mode === 'term' && <TermField value={term} onChange={setTerm} error={form.errors.grant ?? form.errors.until} />}
       <ReasonBox
         value={reason}
         onChange={setReason}

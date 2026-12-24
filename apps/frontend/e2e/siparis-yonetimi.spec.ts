@@ -99,8 +99,15 @@ test.describe('yönetici', () => {
 
     // İç not: yalnız yönetimde
     await page.getByLabel('Not', { exact: true }).fill('Satıcıyı aradım, bugün kargolayacak.')
+    // Başka görünüme bakıp dönünce yazılan not durur
+    const views = page.getByRole('navigation', { name: 'Görünüm' })
+    await views.getByRole('link', { name: 'Satıcının ekranı' }).click()
+    await expect(page.getByLabel('Not', { exact: true })).toHaveCount(0)
+    await views.getByRole('link', { name: 'Paket', exact: true }).click()
+    await expect(page.getByLabel('Not', { exact: true })).toHaveValue('Satıcıyı aradım, bugün kargolayacak.')
     await page.getByRole('button', { name: 'Not ekle' }).click()
-    await expect(page.getByText('Satıcıyı aradım, bugün kargolayacak.')).toBeVisible()
+    await expect(page.getByRole('listitem').getByText('Satıcıyı aradım, bugün kargolayacak.')).toBeVisible()
+    await expect(page.getByLabel('Not', { exact: true })).toHaveValue('')
 
     // İptal: gerekçe ve açıklama zorunlu
     await page.getByRole('button', { name: 'Paketi iptal et' }).click()

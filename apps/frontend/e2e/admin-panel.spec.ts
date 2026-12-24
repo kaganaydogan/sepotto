@@ -555,6 +555,25 @@ test.describe('yönetici · araçlar (karar #93)', () => {
     await expect(palette).toBeHidden()
   })
 
+  test('ekranın kodu inerken geri dönülürse üstteki yükleniyor çizgisi kalmaz', async ({ page }) => {
+    let release = () => {}
+    const held = new Promise<void>((r) => (release = r))
+    await page.route(/statistics-page/, async (route) => {
+      await held
+      await route.continue()
+    })
+    await page.goto('/yonetim')
+    await side(page).getByRole('link', { name: /^İlanlar/ }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'İlanlar' })).toBeVisible()
+    const line = page.getByRole('progressbar', { name: 'Sayfa yükleniyor' })
+    await side(page).getByRole('link', { name: 'Raporlar' }).click()
+    await expect(line).toBeVisible()
+    await page.goBack()
+    await expect(page).toHaveURL(/\/yonetim$/)
+    await expect(line).toHaveCount(0)
+    release()
+  })
+
   test('geçişler "hareketi azalt" açıkken de sürer (karar #60, #105): sayfa yumuşayarak döner, sekme çizgisi ve menüdeki kutu kayar', async ({
     page,
   }) => {
