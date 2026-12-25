@@ -89,6 +89,8 @@ model User {
   staffRole            StaffRole?               @relation(fields: [staffRoleId], references: [id], onDelete: Restrict)
   extraPermissions     UserPermission[]
   permissionRequests   PermissionRequest[]
+  twoFactor            TwoFactor?
+  backupCodes          TwoFactorBackupCode[]
 
   @@index([status])
   @@index([staffRoleId])
@@ -112,6 +114,11 @@ enum AccountEventType {
   DATA_EXPORTED
   ROLE_CHANGED // Karar #94
   PERMISSIONS_CHANGED // Karar #104
+  TWO_FACTOR_ENABLED // Karar #110
+  TWO_FACTOR_RESET
+  TWO_FACTOR_LOCKED
+  BACKUP_CODE_USED
+  BACKUP_CODES_RENEWED
 }
 
 model AccountEvent {
@@ -193,6 +200,47 @@ model Session {
   createdAt   DateTime  @default(now())
   // Karar #93 · hassas yönetim işlemi için şifre bu ana kadar doğrulandı (15 dakika); yalnız bu oturumda geçerli
   reauthUntil DateTime?
+  // Karar #110 · bu oturumda ikinci adımın kodu en son bu an girildi; boşsa ekip üyesinin oturumu yarımdır
+  twoFactorAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// Karar #110 · Ekip üyesinin iki adımlı girişi. `enabledAt` boşsa kurulum yarımdır. Anahtarlar şifreli (AES-256-GCM, TWO_FACTOR_KEY);
+/// kodlar yalnız özetiyle durur. Satır, hesap satırı kilitliyken değişir.
+model TwoFactor {
+  userId         String    @id @db.Uuid
+  secret         String?
+  enabledAt      DateTime?
+  lastStep       Int       @default(0) // kabul edilen son 30 saniyelik adım: aynı kod ikinci kez geçmez
+  // Yanlış kodlar: 5 → 15 dakika, 10 → 1 saat, 15 ve sonrası her yanlış → 24 saat
+  failures       Int       @default(0)
+  lockedUntil    DateTime?
+  lockLiftedAt   DateTime? // şifre yenileme kilidi en çok günde bir kaldırır
+  // Süren kurulum: yalnız başlatan oturum bitirebilir
+  setupSessionId String?   @db.Uuid
+  pendingSecret  String? // e-postadaki kod doğrulanınca üretilir
+  emailCodeHash  String?
+  emailCodeUntil DateTime?
+  emailFailures  Int       @default(0)
+  emailSentAt    DateTime?
+  emailSends     Int       @default(0) // `emailWindowAt`ten beri giden kod e-postası
+  emailWindowAt  DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// Karar #110 · Telefon yokken kullanılan tek kullanımlık kodlar; yalnız özetleri saklanır
+model TwoFactorBackupCode {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  userId    String    @db.Uuid
+  codeHash  String    @unique
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

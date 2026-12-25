@@ -93,13 +93,15 @@ sitede yoktur). Bu hesaplar ve şifre yalnız yerel denemeler içindir, canlıda
 | `pnpm db:reset` | Veritabanını siler, yeniden kurar ve seed çalıştırır |
 | `pnpm db:studio` | Tabloları tarayıcıda gösterir |
 | `pnpm live:setup` | Canlı veritabanının ilk kurulumu (aşağıda) |
+| `pnpm live:two-factor-reset` | Telefonunu ve yedek kodlarını kaybeden tek yöneticinin iki adımlı girişini sunucudan sıfırlar |
 
 GitHub'a her gönderimde tip, lint, birim ve sunucu testleri, derleme ve paket açığı taraması kendiliğinden çalışır; arayüz testleri
 `main`'e girerken dört makineye bölünerek koşar (`.github/workflows/kontrol.yml`; sonuç deponun Actions sekmesinde).
 
 ## Canlı kurulum
 
-1. Sunucuda `apps/backend/.env` canlı değerlerle hazırlanır: `NODE_ENV="production"`, `WEB_URL` (HTTPS), `SMTP_*`, `MAIL_FROM`, `TRUST_PROXY`.
+1. Sunucuda `apps/backend/.env` canlı değerlerle hazırlanır: `NODE_ENV="production"`, `WEB_URL` (HTTPS), `SMTP_*`, `MAIL_FROM`, `TRUST_PROXY`,
+   `TWO_FACTOR_KEY` (iki adımlı girişin anahtarı; bir kopyası veritabanı yedeğinden ayrı yerde saklanır).
 2. Site, adresiyle derlenir (paylaşım kartı için): `SITE_URL=https://… pnpm build`.
 3. Boş veritabanında `pnpm db:deploy`, ardından `pnpm live:setup`: kategoriler, ayarlar ve ilk Sistem Yöneticisi kurulur.
 

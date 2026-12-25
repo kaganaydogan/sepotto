@@ -131,6 +131,19 @@ export class AdminUsersController {
     return this.users.sendPasswordLink(actor, id);
   }
 
+  /** Karar #110 · Ekip üyesinin iki adımlı girişini sıfırla (telefon ve yedek kodlar kayıp). Devredilemez. */
+  @Roles('ADMIN')
+  @Post(':id/two-factor/reset')
+  @RecentAuth()
+  @HttpCode(200)
+  resetTwoFactor(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', { schema: userIdSchema }) id: string,
+    @Body({ schema: reasonRequiredSchema }) body: ReasonRequiredInput,
+  ) {
+    return this.users.resetTwoFactor(actor, id, body.reason);
+  }
+
   /** Karar #94 · Rolü değiştir (gerekçe zorunlu, şifre doğrulaması; son aktif Sistem Yöneticisi korunur). */
   @Roles('ADMIN')
   @Post(':id/role')

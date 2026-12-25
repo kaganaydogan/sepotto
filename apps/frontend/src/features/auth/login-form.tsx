@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Link } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { loginSchema, type SessionUser } from '@sepotto/shared'
+import { isHalfSession, loginSchema, type SessionUser } from '@sepotto/shared'
 import { api, ApiRequestError } from '@/lib/api'
 import { applyApiErrors } from '@/lib/form-errors'
 import { FormField } from '@/components/form-field'
@@ -16,6 +16,7 @@ import { ResendVerification } from './resend-verification'
 import { DevAccounts } from './dev-accounts'
 import { FrozenAccount } from './frozen-account'
 import type { FrozenState } from './frozen-state'
+import { TWO_FACTOR_PATH, type LoginRedirectState } from './redirect'
 import { ME_QUERY_KEY } from './use-me'
 import type { ForgotPasswordState } from './forgot-password-page'
 
@@ -43,6 +44,8 @@ export function LoginForm({
   onFrozen?: (state: FrozenState) => void
 }) {
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
   const [notice, setNotice] = useState<Notice | null>(null)
   // Şifre doğru ama e-posta doğrulanmamış: bu adrese yeni bağlantı gönderilebilir (karar #62)
   const [unverified, setUnverified] = useState<string | null>(null)
@@ -68,6 +71,10 @@ export function LoginForm({
     try {
       const user = await api<SessionUser>('/auth/login', { method: 'POST', body: values })
       queryClient.setQueryData(ME_QUERY_KEY, user)
+      // Karar #110 · sepetteki form: kod ekranına gider, sonra bu sayfaya döner. Giriş Yap sayfasında GuestOnly götürür.
+      if (isHalfSession(user.twoFactor) && pathname !== '/giris') {
+        void navigate(TWO_FACTOR_PATH, { state: { from: pathname } satisfies LoginRedirectState })
+      }
     } catch (error) {
       if (error instanceof ApiRequestError && (error.code === 'ACCOUNT_FROZEN' || error.code === 'ACCOUNT_DELETION_PENDING')) {
         const showFrozen = onFrozen ?? setFrozen

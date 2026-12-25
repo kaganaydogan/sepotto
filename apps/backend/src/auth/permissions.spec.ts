@@ -102,6 +102,7 @@ describe('Yönetim uçları', () => {
     ]);
     expect(byRoles('ADMIN')).toEqual([
       'AdminUsersController.changeRole',
+      'AdminUsersController.resetTwoFactor',
       'PermissionRequestsController.list',
       'PermissionRequestsController.reject',
       'StaffMembersController.extras',

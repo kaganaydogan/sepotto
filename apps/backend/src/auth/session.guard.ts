@@ -3,9 +3,12 @@ import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ApiException } from '../common/api-exception.js';
-import { IS_PUBLIC, type AuthUser } from './decorators.js';
-import { staffAccess } from './permissions.js';
+import { isHalfSession, type TwoFactorStage } from '@sepotto/shared';
+import { CAN, HALF_SESSION, IS_PUBLIC, ROLES, type AuthUser } from './decorators.js';
+import { isAdminRoute } from './roles.guard.js';
 import { hashToken, SESSION_COOKIE } from './session.js';
+import { codeExpired, readStage, sessionAccess } from './two-factor/stage.js';
+import { codeNeeded } from './two-factor/two-factor.service.js';
 
 const STATE_CHANGING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const LAST_SEEN_STEP_MS = 5 * 60_000;
@@ -15,6 +18,8 @@ const LAST_SEEN_STEP_MS = 5 * 60_000;
  * - Oturum cookie'sini veritabanındaki oturumla eşleştirir.
  * - Hesap ACTIVE değilse (askıya alındıysa) isteği reddeder → askı açık oturumu da durdurur.
  * - Durum değiştiren isteklerde Origin kontrolü yapar (CSRF koruması).
+ * - Karar #110 · İkinci adımı eksik (yarım) oturum: herkese açık uçta misafirdir, öteki uçlarda yalnız @HalfSession açıktır. Kodun süresi
+ *   (12 saat) dolunca yönetim uçları kapanır, üyelik uçları yönetim yetkisi olmadan sürer.
  */
 @Injectable()
 export class SessionGuard implements CanActivate {
@@ -44,16 +49,26 @@ export class SessionGuard implements CanActivate {
       });
       if (session && session.expiresAt > new Date() && session.user.status === 'ACTIVE') {
         const u = session.user;
-        req.user = {
+        const stage = await readStage(this.prisma, u, session.twoFactorAt);
+        const half = isHalfSession(stage);
+        if (half && !isPublic) this.assertHalfAllowed(ctx, stage);
+        const expired = stage === 'on' && codeExpired(session.twoFactorAt);
+        if (expired && this.isStaffRoute(ctx)) throw codeNeeded();
+        const access = await sessionAccess(this.prisma, u, stage);
+        const user: AuthUser = {
           id: u.id,
           sessionId: session.id,
           email: u.email,
           firstName: u.firstName,
           lastName: u.lastName,
           role: u.role,
-          ...(await staffAccess(this.prisma, u)),
+          ...access,
+          ...(expired && { permissions: [] }),
           reauthUntil: session.reauthUntil,
+          twoFactorAt: session.twoFactorAt,
+          signedInAt: session.createdAt,
         };
+        if (!half || !isPublic) req.user = user;
         // Karar #91 · "Açık oturumlar"daki son etkinlik: en çok beş dakikada bir yazılır (her istekte yazmak gereksiz yük)
         const now = Date.now();
         if (now - session.lastSeenAt.getTime() > LAST_SEEN_STEP_MS) {
@@ -68,6 +83,19 @@ export class SessionGuard implements CanActivate {
       throw new ApiException(401, 'UNAUTHENTICATED', 'Oturum açmanız gerekiyor');
     }
     return true;
+  }
+
+  private assertHalfAllowed(ctx: ExecutionContext, stage: TwoFactorStage): void {
+    const allowed = this.reflector.getAllAndOverride<TwoFactorStage[] | undefined>(HALF_SESSION, [ctx.getHandler(), ctx.getClass()]);
+    if (allowed?.includes(stage)) return;
+    throw stage === 'setup'
+      ? new ApiException(403, 'TWO_FACTOR_SETUP', 'Devam etmek için iki adımlı girişi kurun.')
+      : new ApiException(403, 'TWO_FACTOR_PENDING', 'Girişi tamamlamak için doğrulama kodunu girin.');
+  }
+
+  private isStaffRoute(ctx: ExecutionContext): boolean {
+    const targets = [ctx.getHandler(), ctx.getClass()];
+    return [CAN, ROLES].some((key) => this.reflector.getAllAndOverride<unknown>(key, targets) !== undefined) || isAdminRoute(ctx.getClass(), ctx.getHandler());
   }
 }
 

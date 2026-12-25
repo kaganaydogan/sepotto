@@ -35,6 +35,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'user.deletion-reject': 'Silme talebini reddetti',
   'user.sessions-close': 'Oturumunu kapattı',
   'user.password-link': 'Şifre bağlantısı gönderdi',
+  'user.two-factor-reset': 'İki adımlı girişi sıfırladı',
   'user.role': 'Rolü değiştirdi',
   'role.create': 'Rol oluşturdu',
   'role.update': 'Rolün adını değiştirdi',

@@ -1,5 +1,9 @@
 import { homePathFor, isStaff, type SessionUser } from '@sepotto/shared'
 
+/** Karar #110 · girişin ikinci adımı ve kurulumu */
+export const TWO_FACTOR_PATH = '/giris/dogrulama'
+export const TWO_FACTOR_SETUP_PATH = '/iki-adimli-giris'
+
 /** Giriş Yap ekranına yönlendirilirken taşınan bilgi. */
 export interface LoginRedirectState {
   /** Korumalı sayfadan gelindiyse o sayfa: giriş sonrası oraya dönülür. */

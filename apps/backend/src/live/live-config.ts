@@ -1,4 +1,5 @@
 import { parseTrustProxy } from '../app.setup.js';
+import { parseTwoFactorKey } from '../auth/two-factor/crypto.js';
 import { readSmtpConfig } from '../mail/smtp-mailer.js';
 import { liveEnvReason, readLiveStamp, type RawReader } from './live.js';
 
@@ -32,6 +33,9 @@ export function liveConfigProblems(env: NodeJS.ProcessEnv = process.env): string
   const days = env.SESSION_DAYS?.trim();
   if (days && !(/^\d+$/.test(days) && Number(days) >= 1 && Number(days) <= MAX_SESSION_DAYS)) {
     problems.push(`SESSION_DAYS 1 ile ${MAX_SESSION_DAYS} arasında tam sayı olmalı`);
+  }
+  if (!parseTwoFactorKey(env.TWO_FACTOR_KEY)) {
+    problems.push('TWO_FACTOR_KEY eksik ya da hatalı: iki adımlı girişin anahtarı, base64 ile 32 bayt (nasıl üretileceği .env.example içinde)');
   }
   if (env.MAIL_OUTBOX_DIR) problems.push('MAIL_OUTBOX_DIR yalnız testler içindir, kaldırın');
   return problems;

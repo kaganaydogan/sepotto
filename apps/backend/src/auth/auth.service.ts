@@ -1,14 +1,14 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { LoginInput, RegisterRequest, RegisterResponse, ReopenAccountInput, SessionUser, UserStatus } from '@sepotto/shared';
-import { ACCOUNT_DELETION_DAYS, LEGAL_VERSION } from '@sepotto/shared';
+import { ACCOUNT_DELETION_DAYS, LEGAL_VERSION, isHalfSession, type Role, type TwoFactorStage } from '@sepotto/shared';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ApiException } from '../common/api-exception.js';
 import { dummyPasswordHash, hashPassword, verifyPassword } from './password.js';
 import { EmailVerificationService } from './email-verification.service.js';
 import { LoginAttempts, attemptKey, loginLocked } from './login-attempts.js';
-import { staffAccess } from './permissions.js';
-import { hashToken, newToken, sessionExpiry } from './session.js';
+import { halfSessionExpiry, hashToken, newToken, sessionExpiry } from './session.js';
+import { readStage, sessionAccess } from './two-factor/stage.js';
 import { BackgroundJobs } from '../common/background-jobs.js';
 import { Mailer } from '../mail/mailer.js';
 import { deviceLabel, recordEvent, registerDevice } from '../account/device.js';
@@ -31,6 +31,13 @@ interface SignInMeta {
   userAgent?: string;
   previousToken?: string;
   device?: string | null;
+}
+
+/** Açılan oturum; `twoFactor` ikinci adımın durumu (yetkiler buna göre gösterilir) */
+export interface OpenedSession {
+  token: string;
+  expiresAt: Date;
+  twoFactor: TwoFactorStage;
 }
 
 /** "Zaten hesabınız var" e-postası aynı adrese bu sürede bir kez gider: başkasının posta kutusu doldurulamaz */
@@ -150,7 +157,12 @@ export class AuthService {
     const session = await this.openSession(id, meta, user.passwordHash);
     // Parola doğrulandıktan sonra şifre yenilendi ya da hesap askıya alındı: eski şifreyle oturum açılmaz
     if (!session) throw new ApiException(401, 'INVALID_CREDENTIALS', 'E-posta veya şifre hatalı');
-    return { ...session, user: { id, email, firstName, lastName, role, ...(await staffAccess(this.prisma, { id, role })) } };
+    return { ...session, user: { id, email, firstName, lastName, role, ...(await sessionAccess(this.prisma, { id, role }, session.twoFactor)) } };
+  }
+
+  /** Kişiye gösterilen ekip rolü ve yetkiler; ikinci adım eksikse boş */
+  accessOf(user: { id: string; role: Role; twoFactor: TwoFactorStage }) {
+    return sessionAccess(this.prisma, user, user.twoFactor);
   }
 
   /**
@@ -163,16 +175,18 @@ export class AuthService {
     userId: string,
     meta: { userAgent?: string; previousToken?: string },
     verifiedPasswordHash: string,
-  ): Promise<{ token: string; expiresAt: Date } | null> {
+  ): Promise<OpenedSession | null> {
     // Her girişte YENİ token: önceden ele geçirilmiş bir token girişle geçerli hâle gelemez.
     const token = newToken();
-    const expiresAt = sessionExpiry();
     const opened = await this.prisma.$transaction(async (tx) => {
-      const current = await tx.$queryRaw<{ id: string }[]>`
-        SELECT id FROM "User"
+      const current = await tx.$queryRaw<{ role: Role }[]>`
+        SELECT role::text AS role FROM "User"
         WHERE id = ${userId}::uuid AND status = 'ACTIVE' AND "passwordHash" = ${verifiedPasswordHash}
         FOR UPDATE`;
-      if (current.length === 0) return false;
+      if (!current[0]) return null;
+      // Karar #110 · ikinci adım bekleniyorsa oturum kısa ömürlüdür; kod girilince uzar
+      const twoFactor = await readStage(tx, { id: userId, role: current[0].role }, null);
+      const expiresAt = isHalfSession(twoFactor) ? halfSessionExpiry() : sessionExpiry();
       // Bu tarayıcının önceki oturumu (başka hesapla açılmış olsa bile) kapanır: tarayıcı başına tek oturum
       if (meta.previousToken) await tx.session.deleteMany({ where: { tokenHash: hashToken(meta.previousToken) } });
       // Süresi dolmuş eski oturumları temizle (tablo şişmesin)
@@ -180,9 +194,9 @@ export class AuthService {
       await tx.session.create({
         data: { userId, tokenHash: hashToken(token), expiresAt, userAgent: meta.userAgent?.slice(0, 255) },
       });
-      return true;
+      return { expiresAt, twoFactor };
     });
-    return opened ? { token, expiresAt } : null;
+    return opened && { token, ...opened };
   }
 
   /**
@@ -238,7 +252,7 @@ export class AuthService {
     const session = await this.openSession(user.id, meta, user.passwordHash);
     if (!session) throw new ApiException(401, 'INVALID_CREDENTIALS', 'E-posta veya şifre hatalı');
     const { id, email, firstName, lastName, role } = user;
-    return { ...session, user: { id, email, firstName, lastName, role, ...(await staffAccess(this.prisma, { id, role })) } };
+    return { ...session, user: { id, email, firstName, lastName, role, ...(await sessionAccess(this.prisma, { id, role }, session.twoFactor)) } };
   }
 
   /**

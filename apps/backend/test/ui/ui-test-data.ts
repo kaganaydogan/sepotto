@@ -48,7 +48,8 @@ import { assertTestTarget, useTestTarget } from '../test-target.js';
  * (durumu o testte değişir, başka test etkilenmesin):
  *   pending: giriş testinde "onay bekliyor" · applicant: onaylanır · applicantReject: reddedilir ·
  *   member: askıya alınır ve etkinleştirilir · reset: şifresi yenilenir · resetExpired: süresi geçmiş bağlantı ·
- *   favorer: misafirken kalbe basıp giriş yapar (favorites.spec.ts; ortak hesapların oturumu kapanmasın)
+ *   favorer: misafirken kalbe basıp giriş yapar (favorites.spec.ts; ortak hesapların oturumu kapanmasın) ·
+ *   guarded: moderatör, iki adımlı girişi kurar (iki-adimli-giris.spec.ts)
  */
 type AccountKey =
   | 'owner'
@@ -61,7 +62,8 @@ type AccountKey =
   | 'member'
   | 'reset'
   | 'resetExpired'
-  | 'favorer';
+  | 'favorer'
+  | 'guarded';
 
 /** run.json biçimi: frontend tarafı (`e2e/support/run-data.ts`) aynı alanları okur. */
 interface UiTestRun {
@@ -254,6 +256,7 @@ async function setup(dir: string, ownerPid: number) {
       lastName: 'Erdem',
     },
     favorer: { email: email('favori'), firstName: 'Deniz', lastName: 'Akın' },
+    guarded: { email: email('korumali'), firstName: 'Selin', lastName: 'Arıkan' },
   };
   // Kayıt testleri bu adresleri formdan açar (auth.spec.ts: kayıt + "şifreler uyuşmuyor"; ana-senaryo.spec.ts: satıcı ve alıcı); temizlik onları da tam adresle bulur
   const registerEmail = email('kayit');
@@ -287,6 +290,7 @@ async function setup(dir: string, ownerPid: number) {
     reset: 'MEMBER',
     resetExpired: 'MEMBER',
     favorer: 'MEMBER',
+    guarded: 'MODERATOR',
   };
   const pending: AccountKey[] = ['pending', 'applicant', 'applicantReject'];
   for (const [key, a] of Object.entries(accounts) as [

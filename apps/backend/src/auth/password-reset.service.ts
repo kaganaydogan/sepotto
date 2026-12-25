@@ -14,6 +14,7 @@ import { Mailer } from '../mail/mailer.js';
 import { hashPassword } from './password.js';
 import { LoginAttempts } from './login-attempts.js';
 import { hashToken, newToken } from './session.js';
+import { liftLock } from './two-factor/two-factor.service.js';
 import { forgetDevices, recordEvent } from '../account/device.js';
 
 /** Aynı hesaba en fazla bu sıklıkta bağlantı gönderilir (karar tablosu #27): posta kutusunu doldurma girişimine karşı. */
@@ -100,6 +101,7 @@ export class PasswordResetService {
       // Eski şifreyi bilen birinin başlattığı e-posta değişikliği de düşer (bağlantı oturumsuz açılır)
       await tx.emailChangeToken.deleteMany({ where: { userId: link.userId, usedAt: null } });
       await forgetDevices(tx, link.userId);
+      await liftLock(tx, link.userId, verifiedAt);
       await recordEvent(tx, link.userId, 'PASSWORD_RESET', null);
     });
 

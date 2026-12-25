@@ -12,6 +12,7 @@ const LIVE = {
   SMTP_PASS: 'gizli-deger',
   MAIL_FROM: 'Sepotto <gonderen@ornek.com>',
   TRUST_PROXY: '1',
+  TWO_FACTOR_KEY: Buffer.from(Array.from({ length: 32 }, (_, i) => i)).toString('base64'),
 };
 
 /** Veritabanı yerine: tablo var mı, damga ne */
@@ -50,6 +51,8 @@ describe('canlı ayarlarının denetimi (karar #106)', () => {
     ['proxy ayarı hatalı', { TRUST_PROXY: 'true' }, /TRUST_PROXY/],
     ['oturum süresi sıfır', { SESSION_DAYS: '0' }, /SESSION_DAYS/],
     ['oturum süresi çok uzun', { SESSION_DAYS: '365' }, /SESSION_DAYS/],
+    ['iki adımlı girişin anahtarı yok', { TWO_FACTOR_KEY: '' }, /TWO_FACTOR_KEY/],
+    ['iki adımlı girişin anahtarı kısa', { TWO_FACTOR_KEY: 'YWJj' }, /TWO_FACTOR_KEY/],
     ['test posta klasörü açık kalmış', { MAIL_OUTBOX_DIR: 'posta' }, /MAIL_OUTBOX_DIR/],
   ])('%s → sunucu açılmaz, nedeni yazar', (_name, change, expected) => {
     const env = { ...LIVE, ...change };

@@ -20,6 +20,8 @@ import { FormNotice } from '@/components/form-notice'
 import { ApiRequestError } from '@/lib/api'
 import { applyApiErrors } from '@/lib/form-errors'
 import { cn } from '@/lib/utils'
+import { ReauthCancelled } from '@/features/admin/reauth-request'
+import { useMe } from '@/features/auth/use-me'
 import { NO_FILTERS, useRemoveReview, useReviews, type ReviewFilters, type ReviewScope } from './queries'
 import { PhotoViewer } from './photo-viewer'
 import { ReviewItem } from './review-item'
@@ -36,6 +38,8 @@ import { formatRating, ratingLabel } from './rating-format'
 export function ReviewSection({ scope, headingId }: { scope: ReviewScope; headingId: string }) {
   const [filters, setFilters] = useState<ReviewFilters>(NO_FILTERS)
   const query = useReviews(scope, filters)
+  // Kodun 12 saati dolunca sunucu yetkiyi göstermez; düğme yine durur, basınca kod sorulur (karar #110)
+  const mayRemove = useMe().data?.permissions.includes('review.remove')
   const [photo, setPhoto] = useState<{ review: PublicReview; index: number } | null>(null)
   const [removing, setRemoving] = useState<PublicReview | null>(null)
   const sortId = useId()
@@ -123,7 +127,7 @@ export function ReviewSection({ scope, headingId }: { scope: ReviewScope; headin
               key={r.id}
               review={r}
               onPhoto={(review, index) => setPhoto({ review, index })}
-              onRemove={first.canModerate ? setRemoving : null}
+              onRemove={first.canModerate || mayRemove ? setRemoving : null}
             />
           ))}
         </div>
@@ -325,6 +329,7 @@ function RemoveForm({
       toast.success('Değerlendirme kaldırıldı.')
       done()
     } catch (e) {
+      if (e instanceof ReauthCancelled) return
       if (e instanceof ApiRequestError && e.status === 404) {
         toast.error(e.message)
         done()

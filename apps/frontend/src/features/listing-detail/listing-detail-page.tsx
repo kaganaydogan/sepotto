@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { ApiRequestError } from '@/lib/api'
 import { useDocumentTitle } from '@/lib/document-title'
 import { LoadError } from '@/features/admin/page-parts'
+import { ReauthHost } from '@/features/admin/reauth'
 import { ListingTile } from '@/features/search/listing-tile'
 import { categorySearchHref } from '@/features/search/search-params'
 import { useListingDetail } from './queries'
@@ -77,6 +78,8 @@ function DetailView({ listing: l }: { listing: ListingDetail }) {
   useJumpToHash(l.number)
   return (
     <div className="detail-page space-y-4 lg:space-y-5">
+      {/* Moderatör soru ya da değerlendirme kaldırırken kodun süresi dolduysa sorulur (karar #110) */}
+      <ReauthHost />
       <ListingBreadcrumb listing={l} />
 
       <div className={GRID}>

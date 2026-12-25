@@ -1,12 +1,20 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { LogOutIcon, MailIcon, MonitorIcon, SmartphoneIcon } from 'lucide-react'
-import { PASSWORD_LINK_STATUSES, RESET_LINK_TTL_MINUTES, type AdminUserDetail } from '@sepotto/shared'
-import { DeskButton, DeskDialog, useDeskDialogs } from '@/features/admin/desk'
+import { LogOutIcon, MailIcon, MonitorIcon, RotateCcwIcon, ShieldAlertIcon, ShieldCheckIcon, SmartphoneIcon } from 'lucide-react'
+import {
+  BACKUP_CODE_COUNT,
+  BACKUP_CODE_LOW,
+  PASSWORD_LINK_STATUSES,
+  RESET_LINK_TTL_MINUTES,
+  reasonRequiredSchema,
+  type AdminUserDetail,
+} from '@sepotto/shared'
+import { DeskButton, DeskDialog, ReasonBox, useDeskDialogs } from '@/features/admin/desk'
 import { ReauthCancelled } from '@/features/admin/reauth'
 import { shortDayTime } from '@/features/admin-orders/parts'
-import { formatDateTime } from './format'
-import { useAccountCare, type AccountCare } from './queries'
+import { formatDate, formatDateTime } from './format'
+import { useMe } from '@/features/auth/use-me'
+import { useAccountCare, useResetTwoFactor, type AccountCare } from './queries'
 
 /**
  * Karar #105 · Güvenlik: kişinin açık oturumları ve şifre yenileme bağlantısı (`user.suspend`). Bağlantı yalnız kişinin e-postasına
@@ -14,12 +22,16 @@ import { useAccountCare, type AccountCare } from './queries'
  */
 export function UserSecurity({ user }: { user: AdminUserDetail }) {
   const dialogs = useDeskDialogs()
+  const self = useMe().data?.id === user.id
   const sessions = user.sessions ?? []
   const canMail = PASSWORD_LINK_STATUSES.includes(user.status)
   const confirm = (copy: ConfirmCopy, care: AccountCare) =>
     dialogs.show((close) => <Confirm userId={user.id} copy={copy} care={care} onClose={close} />)
   return (
     <>
+      {user.twoFactor && (
+        <TwoFactorBand info={user.twoFactor} self={self} onReset={() => dialogs.show((close) => <ResetTwoFactor user={user} onClose={close} />)} />
+      )}
       {sessions.length > 0 && (
         <table className="dk-table">
           <thead>
@@ -114,6 +126,75 @@ export function UserSecurity({ user }: { user: AdminUserDetail }) {
       </ul>
       {dialogs.host}
     </>
+  )
+}
+
+/** Karar #110 · ekip üyesinin iki adımlı girişi: durum, kalan yedek kodlar, sıfırlama (yalnız Sistem Yöneticisi görür) */
+function TwoFactorBand({ info, self, onReset }: { info: NonNullable<AdminUserDetail['twoFactor']>; self: boolean; onReset: () => void }) {
+  const on = info.enabledAt !== null
+  const left = info.backupCodesLeft
+  const Icon = on ? ShieldCheckIcon : ShieldAlertIcon
+  return (
+    <div className="dk-guard" data-on={on || undefined}>
+      <span className="dk-guard-icon">
+        <Icon aria-hidden />
+      </span>
+      <div>
+        <b>İki adımlı giriş</b>
+        <small>{on ? `${formatDate(info.enabledAt!)} tarihinde kuruldu` : 'Henüz kurulmadı'}</small>
+      </div>
+      {on && (
+        <div className="dk-guard-codes" data-low={left <= BACKUP_CODE_LOW || undefined}>
+          <span aria-hidden>
+            {Array.from({ length: BACKUP_CODE_COUNT }, (_, i) => (
+              <i key={i} data-on={i < left || undefined} />
+            ))}
+          </span>
+          <small>{left === 0 ? 'Yedek kod kalmadı' : `${left} yedek kod duruyor`}</small>
+        </div>
+      )}
+      {on && !self && (
+        <DeskButton onClick={onReset}>
+          <RotateCcwIcon aria-hidden /> Sıfırla
+        </DeskButton>
+      )}
+    </div>
+  )
+}
+
+function ResetTwoFactor({ user, onClose }: { user: AdminUserDetail; onClose: () => void }) {
+  const reset = useResetTwoFactor(user.id)
+  const [reason, setReason] = useState('')
+  const [error, setError] = useState<string>()
+  const [problem, setProblem] = useState<string | null>(null)
+  return (
+    <DeskDialog
+      title="İki adımlı giriş sıfırlansın mı?"
+      description="Gerekçe yazın"
+      submitLabel="Sıfırla"
+      danger
+      busy={reset.isPending}
+      problem={problem}
+      onClose={onClose}
+      onSubmit={() => {
+        const parsed = reasonRequiredSchema.safeParse({ reason })
+        setProblem(null)
+        if (!parsed.success) return setError(parsed.error.issues[0]!.message)
+        setError(undefined)
+        reset.mutate(parsed.data.reason, {
+          onSuccess: () => {
+            toast.success('İki adımlı giriş sıfırlandı')
+            onClose()
+          },
+          onError: (e) => !(e instanceof ReauthCancelled) && setProblem(e.message),
+        })
+      }}
+    >
+      <p>
+        {user.firstName} {user.lastName} bütün cihazlardan çıkar ve yeniden kurar. Önce kişinin kendisiyle konuşun.
+      </p>
+      <ReasonBox value={reason} onChange={setReason} error={error} placeholder="Telefonunu kaybetti" />
+    </DeskDialog>
   )
 }
 

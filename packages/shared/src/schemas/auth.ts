@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { Permission } from '../permissions.js';
 import type { Role } from '../roles.js';
+import type { TwoFactorStage } from './two-factor.js';
 
 /**
  * Zorunlu metin alanı. Boşsa yalnız "zorunlu" mesajı çıkar, `rules` hiç çalışmaz
@@ -186,6 +187,8 @@ export interface SessionUser {
   role: Role;
   /** Karar #104 · ekip üyesinin rolü (Moderatör, Sipariş Sorumlusu …); üyede ve Sistem Yöneticisinde null */
   staffRole: { id: string; name: string } | null;
-  /** Etkin yönetim yetkileri: üyede boş, Sistem Yöneticisinde hepsi */
+  /** Etkin yönetim yetkileri: üyede boş, Sistem Yöneticisinde hepsi. İkinci adım eksikse herkeste boş. */
   permissions: Permission[];
+  /** Karar #110 · 'setup' ve 'code': şifre doğru, ikinci adım bekleniyor */
+  twoFactor: TwoFactorStage;
 }

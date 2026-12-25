@@ -31,7 +31,8 @@
     "db:demo": "tsx prisma/demo-listings.ts",
     "db:demo:history": "tsx prisma/demo-history.ts",
     "db:studio": "prisma studio",
-    "live:setup": "node dist/live/setup-live.js"
+    "live:setup": "node dist/live/setup-live.js",
+    "live:two-factor-reset": "node dist/live/reset-two-factor.js"
   },
   "dependencies": {
     "@sepotto/shared": "workspace:*",

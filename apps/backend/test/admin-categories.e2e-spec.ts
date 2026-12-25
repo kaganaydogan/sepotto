@@ -390,7 +390,7 @@ describe('Yönetim › Kategoriler (e2e)', () => {
     const service = app.get(CategoriesService);
     const actor: AuthUser = {
       id: ids.yonetici, sessionId: 'test', email: testEmail('yonetici'), firstName: 'Test', lastName: 'yonetici', role: 'ADMIN',
-      staffRole: null, permissions: PERMISSIONS,
+      staffRole: null, permissions: PERMISSIONS, twoFactor: 'none', twoFactorAt: null, signedInAt: new Date(),
     };
     // Birkaç tur: ilk turda bağlantılar yeni açıldığından işler kendiliğinden sıraya girebilir
     for (let round = 0; round < 3; round++) {

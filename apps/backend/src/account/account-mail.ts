@@ -68,6 +68,107 @@ export const accountMail = {
     text: [`Merhaba ${firstName},`, '', 'İstediğiniz yetkiler verilmedi:', ...permissions.map((p) => `- ${p}`), '', `Gerekçe: ${reason}`, ...SIGN].join('\n'),
   }),
 
+  /** Karar #110 · kurulum kodu. Kod konu satırına yazılmaz: kilitli telefonun bildiriminde görünmesin */
+  twoFactorCode: (to: string, firstName: string, code: string, minutes: number): Mail => ({
+    to,
+    subject: 'İki adımlı giriş kurulum kodunuz',
+    text: [
+      `Merhaba ${firstName},`,
+      '',
+      'İki adımlı girişi kurmak için kodunuz:',
+      code,
+      '',
+      `Kod ${minutes} dakika geçerlidir. Kimseyle paylaşmayın; Sepotto bu kodu sizden istemez.`,
+      'Kurulumu siz başlatmadıysanız biri şifrenizi biliyor olabilir. Şifrenizi hemen yenileyin:',
+      webUrl('/sifremi-unuttum'),
+      ...SIGN,
+    ].join('\n'),
+  }),
+
+  twoFactorEnabled: (to: string, firstName: string, at: Date, phoneChanged: boolean): Mail => ({
+    to,
+    subject: phoneChanged ? 'Doğrulama uygulamanız değişti' : 'İki adımlı giriş kuruldu',
+    text: [
+      `Merhaba ${firstName},`,
+      '',
+      phoneChanged
+        ? `Doğrulama uygulamanız ${longDateTime(at)} tarihinde değişti. Eski uygulamadaki kodlar ve eski yedek kodlar artık geçmez.`
+        : `Sepotto hesabınızda iki adımlı giriş ${longDateTime(at)} tarihinde kuruldu.`,
+      '',
+      'Bu işlemi siz yapmadıysanız bize hemen yazın: destek.sepotto@gmail.com',
+      ...SIGN,
+    ].join('\n'),
+  }),
+
+  twoFactorLocked: (to: string, firstName: string, at: Date): Mail => ({
+    to,
+    subject: 'Hesabınızda yanlış doğrulama kodları denendi',
+    text: [
+      `Merhaba ${firstName},`,
+      '',
+      `${longDateTime(at)} tarihinde şifreniz doğru girildi ama doğrulama kodu 5 kez yanlış yazıldı. Kod girişi bir süre kapatıldı.`,
+      '',
+      'Bu siz değilseniz biri şifrenizi biliyor demektir. Şifrenizi hemen yenileyin:',
+      webUrl('/sifremi-unuttum'),
+      ...SIGN,
+    ].join('\n'),
+  }),
+
+  twoFactorFailures: (to: string, firstName: string, at: Date, failures: number): Mail => ({
+    to,
+    subject: 'Girişinizden önce yanlış kodlar denendi',
+    text: [
+      `Merhaba ${firstName},`,
+      '',
+      `${longDateTime(at)} tarihindeki girişinizden önce şifreniz doğru girildi ama doğrulama kodu ${failures} kez yanlış yazıldı.`,
+      '',
+      'Bu siz değilseniz biri şifrenizi biliyor demektir. Şifrenizi hemen yenileyin:',
+      webUrl('/sifremi-unuttum'),
+      ...SIGN,
+    ].join('\n'),
+  }),
+
+  backupCodeUsed: (to: string, firstName: string, at: Date, device: string, left: number): Mail => ({
+    to,
+    subject: 'Yedek kodla giriş yapıldı',
+    text: [
+      `Merhaba ${firstName},`,
+      '',
+      `${longDateTime(at)} tarihinde hesabınıza yedek kodla girildi (${device}). Kalan yedek kod: ${left}.`,
+      '',
+      'Bu siz değilseniz şifrenizi hemen yenileyin ve bize yazın: destek.sepotto@gmail.com',
+      webUrl('/sifremi-unuttum'),
+      ...SIGN,
+    ].join('\n'),
+  }),
+
+  backupCodesRenewed: (to: string, firstName: string, at: Date): Mail => ({
+    to,
+    subject: 'Yedek kodlarınız yenilendi',
+    text: [
+      `Merhaba ${firstName},`,
+      '',
+      `Yedek kodlarınız ${longDateTime(at)} tarihinde yenilendi. Eski kodlar artık geçmez.`,
+      '',
+      'Bu işlemi siz yapmadıysanız bize hemen yazın: destek.sepotto@gmail.com',
+      ...SIGN,
+    ].join('\n'),
+  }),
+
+  twoFactorReset: (to: string, firstName: string, at: Date): Mail => ({
+    to,
+    subject: 'İki adımlı girişiniz sıfırlandı',
+    text: [
+      `Merhaba ${firstName},`,
+      '',
+      `Sepotto yönetimi iki adımlı girişinizi ${longDateTime(at)} tarihinde sıfırladı ve bütün cihazlardan çıkış yapıldı. Yeniden giriş yapıp kurabilirsiniz:`,
+      webUrl('/giris'),
+      '',
+      'Bunu siz istemediyseniz bize hemen yazın: destek.sepotto@gmail.com',
+      ...SIGN,
+    ].join('\n'),
+  }),
+
   passwordChanged: (to: string, firstName: string, at: Date, device: string): Mail => ({
     to,
     subject: 'Şifreniz değiştirildi',

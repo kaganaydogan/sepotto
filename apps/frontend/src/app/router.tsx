@@ -73,6 +73,16 @@ const routes: RouteObject[] = [
             lazy: () => import('@/features/auth/reset-password-page').then((m) => ({ Component: m.ResetPasswordPage })),
           },
           {
+            // Karar #110 · Girişin ikinci adımı: doğrulama kodu
+            path: '/giris/dogrulama',
+            lazy: () => import('@/features/two-factor/code-page').then((m) => ({ Component: m.TwoFactorCodePage })),
+          },
+          {
+            // Karar #110 · İki adımlı girişi kur ya da telefonu değiştir (yalnız ekip)
+            path: '/iki-adimli-giris',
+            lazy: () => import('@/features/two-factor/setup-page').then((m) => ({ Component: m.TwoFactorSetupPage })),
+          },
+          {
             // E-posta doğrulama (karar #62): aynı gerekçeyle GuestOnly dışında
             path: '/eposta-dogrula',
             lazy: () => import('@/features/auth/verify-email-page').then((m) => ({ Component: m.VerifyEmailPage })),

@@ -3,6 +3,7 @@ import type { Paginated } from '../api.js';
 import { ROLES, USER_STATUSES, type Role, type UserStatus } from '../roles.js';
 import type { SellerScorecard } from './admin-orders.js';
 import { DAY_ORDER_ERROR, dayOrder, dayRangeFields } from './day.js';
+import type { TwoFactorInfo } from './two-factor.js';
 
 /**
  * Yönetim › Kullanıcılar — istek şemaları ve yanıt tipleri.
@@ -99,6 +100,11 @@ export const adminUserListQuerySchema = z.object({
     .enum(['1', '0'])
     .optional()
     .transform((v) => v === '1'),
+  /** Karar #110 · "1" → iki adımlı girişi kurmamış ekip üyeleri (yalnız Sistem Yöneticisi, `staff` ile) */
+  noTwoFactor: z
+    .enum(['1', '0'])
+    .optional()
+    .transform((v) => v === '1'),
   sirala: z.enum(ADMIN_USER_SORTS, { error: 'Geçersiz sıralama' }).optional(),
   ...dayRangeFields,
   page: pageParam,
@@ -143,6 +149,8 @@ export interface AdminUserListRow extends AdminUserListItem {
   listings: number;
   sales: number | null;
   orders: number | null;
+  /** Karar #110 · ekip üyesi iki adımlı girişi kurdu mu; üyede ve Sistem Yöneticisi olmayana null */
+  twoFactor: boolean | null;
 }
 
 export interface AdminUserListResponse extends Paginated<AdminUserListRow> {
@@ -150,6 +158,8 @@ export interface AdminUserListResponse extends Paginated<AdminUserListRow> {
   counts: Record<UserStatus, number>;
   /** Aramaya uyan ekip üyeleri ("Ekip" sekmesi) */
   staffCount: number;
+  /** Karar #110 · bunlardan iki adımlı girişi kurmamış olanlar; Sistem Yöneticisi olmayana null */
+  staffWithoutTwoFactor: number | null;
 }
 
 export interface AuditPerson {
@@ -205,6 +215,8 @@ export interface AdminUserDetail extends Omit<AdminUserListItem, 'openRequest' |
   seller: SellerScorecard | null;
   /** Karar #93: herkese açık satıcı sayfasının adresi (yönetimden siteye ↗) */
   sellerHandle: string;
+  /** Karar #110 · yalnız Sistem Yöneticisine ve ekip üyesinde; yoksa null */
+  twoFactor: TwoFactorInfo | null;
   /** Karar #93: son giriş (an ve cihaz) */
   lastLogin: { at: string; device: string | null } | null;
   /** Karar #105 · sitedeki etkinliği; o alanı göremeyene null */

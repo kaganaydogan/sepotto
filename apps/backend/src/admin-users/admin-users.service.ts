@@ -15,6 +15,8 @@ import {
   activatedStatus,
   checkUserAction,
   isPermission,
+  isHalfSession,
+  isStaff,
   type AdminUserDetail,
   type AdminUserListQuery,
   type AdminUserListItem,
@@ -44,6 +46,9 @@ import { sellerScorecard } from '../orders/seller-card.js';
 import { deviceLabel, recordEvent } from '../account/device.js';
 import { PasswordResetService } from '../auth/password-reset.service.js';
 import { forbidden, requirePermission } from '../auth/permissions.js';
+import { halfSessionExpiry } from '../auth/session.js';
+import { readStage } from '../auth/two-factor/stage.js';
+import { TwoFactorService, forgetTwoFactor } from '../auth/two-factor/two-factor.service.js';
 import { STAFF_ACTIONS, staffChange } from '../staff-inbox/audit-subject.js';
 import { roleChangeText, sessionsText } from './role-text.js';
 
@@ -109,6 +114,7 @@ export class AdminUsersService {
     private readonly prisma: PrismaService,
     private readonly mailer: Mailer,
     private readonly passwordReset: PasswordResetService,
+    private readonly twoFactor: TwoFactorService,
   ) {}
 
   /** Arka plandaki e-postaların bitmesini bekler (testler için) */
@@ -156,6 +162,7 @@ export class AdminUsersService {
       for (const model of ['address', 'favorite', 'cartItem', 'session', 'passwordResetToken', 'emailVerificationToken', 'knownDevice', 'accountEvent', 'notification', 'notificationSetting', 'emailChangeToken', 'userPermission', 'permissionRequest'] as const) {
         await (tx[model] as unknown as { deleteMany: (a: { where: { userId: string } }) => Promise<unknown> }).deleteMany({ where: { userId: id } });
       }
+      await forgetTwoFactor(tx, id);
       await tx.block.deleteMany({ where: { OR: [{ blockerId: id }, { blockedId: id }] } });
       await tx.accountRequest.update({ where: { id: request.id }, data: { status: 'DONE', resolvedById: actor.id, resolvedAt: now }, select: { id: true } });
       await this.anonymizeAudit(tx, id, maskEmail(u.email));
@@ -256,6 +263,26 @@ export class AdminUsersService {
     return this.detail(actor, id);
   }
 
+  /**
+   * Karar #110 · Telefonunu ve yedek kodlarını kaybeden ekip üyesi: kayıt silinir, bütün oturumlar kapanır; kişi şifresi ve e-postasıyla
+   * yeniden kurar. Kendi hesabında yapılamaz.
+   */
+  async resetTwoFactor(actor: AuthUser, id: string, reason: string): Promise<AdminUserDetail> {
+    const now = new Date();
+    const target = await this.prisma.$transaction(async (tx) => {
+      const t = await lockForCare(tx, actor, id);
+      const row = await tx.twoFactor.findUnique({ where: { userId: id }, select: { enabledAt: true } });
+      if (!row?.enabledAt) throw new ApiException(409, 'TWO_FACTOR_NOT_ENABLED', 'İki adımlı giriş kurulu değil. Sayfayı yenileyin.');
+      await forgetTwoFactor(tx, id);
+      const { count } = await tx.session.deleteMany({ where: { userId: id } });
+      await recordEvent(tx, id, 'TWO_FACTOR_RESET', null);
+      await careLog(tx, actor, t, 'user.two-factor-reset', { sessionsClosed: count }, reason);
+      return t;
+    });
+    this.jobs.run(() => this.mailer.send(accountMail.twoFactorReset(target.email, target.firstName, now)), 'İki adımlı giriş sıfırlama e-postası gönderilemedi');
+    return this.detail(actor, id);
+  }
+
   /** Liste: arama + durum sekmesi + açık talep filtresi + sayfalama. Sayfa boyutu sabit. */
   async list(viewer: AuthUser, query: AdminUserListQuery): Promise<AdminUserListResponse> {
     const base: Prisma.UserWhereInput = {
@@ -266,21 +293,27 @@ export class AdminUsersService {
       ],
     };
     const staff: Prisma.UserWhereInput = { AND: [base, { role: { not: 'MEMBER' } }] };
-    const where: Prisma.UserWhereInput = query.staff ? staff : query.status ? { ...base, status: query.status } : base;
+    // Karar #110 · kimin korumasız olduğunu yalnız Sistem Yöneticisi görür
+    const seesTwoFactor = viewer.role === 'ADMIN';
+    if (query.noTwoFactor && !seesTwoFactor) throw forbidden();
+    const unprotected: Prisma.UserWhereInput = { AND: [staff, { OR: [{ twoFactor: null }, { twoFactor: { enabledAt: null } }] }] };
+    const where: Prisma.UserWhereInput = query.noTwoFactor ? unprotected : query.staff ? staff : query.status ? { ...base, status: query.status } : base;
     const pageSize = ADMIN_USERS_PAGE_SIZE;
     const sort = query.sirala ?? defaultUserSort(query.status);
     const orderBy: Prisma.UserOrderByWithRelationInput[] =
       sort === 'ad' ? [{ firstName: 'asc' }, { lastName: 'asc' }, { id: 'asc' }] : [{ createdAt: sort === 'eski' ? 'asc' : 'desc' }, { id: 'asc' }];
     const seesOrders = can(viewer, 'order.view');
 
-    const [groups, staffCount, rows] = await Promise.all([
+    const [groups, staffCount, staffWithoutTwoFactor, rows] = await Promise.all([
       // Sekmelerdeki sayılar: aramaya uyan hesaplar duruma göre (tek sorgu)
       this.prisma.user.groupBy({ by: ['status'], where: base, _count: { _all: true } }),
       this.prisma.user.count({ where: staff }),
+      seesTwoFactor ? this.prisma.user.count({ where: unprotected }) : null,
       this.prisma.user.findMany({
         where,
         select: {
           ...LIST_FIELDS,
+          twoFactor: { select: { enabledAt: true } },
           _count: { select: { listings: { where: { status: { notIn: ['DRAFT', 'DELETED'] } } }, soldPackages: true, orders: true } },
         },
         orderBy,
@@ -291,15 +324,16 @@ export class AdminUsersService {
 
     const counts = Object.fromEntries(USER_STATUSES.map((s) => [s, 0])) as Record<UserStatus, number>;
     for (const g of groups) counts[g.status] = g._count._all;
-    const total = query.staff ? staffCount : query.status ? counts[query.status] : Object.values(counts).reduce((a, b) => a + b, 0);
+    const total = query.noTwoFactor ? (staffWithoutTwoFactor ?? 0) : query.staff ? staffCount : query.status ? counts[query.status] : Object.values(counts).reduce((a, b) => a + b, 0);
 
-    const items = rows.map(({ _count: n, ...u }) => ({
+    const items = rows.map(({ _count: n, twoFactor, ...u }) => ({
       ...toListItem(u),
+      twoFactor: seesTwoFactor && isStaff(u.role) ? Boolean(twoFactor?.enabledAt) : null,
       listings: n.listings,
       sales: seesOrders ? n.soldPackages : null,
       orders: seesOrders ? n.orders : null,
     }));
-    return { items, total, page: query.page, pageSize, counts, staffCount };
+    return { items, total, page: query.page, pageSize, counts, staffCount, staffWithoutTwoFactor };
   }
 
   /**
@@ -394,6 +428,7 @@ export class AdminUsersService {
       emailVerifiedAt: emailVerifiedAt?.toISOString() ?? null,
       openRequests: accountRequests.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() })),
       deletion,
+      twoFactor: viewer.role === 'ADMIN' && isStaff(user.role) ? await this.twoFactor.info(id) : null,
       sellerHandle: (await this.prisma.user.findUniqueOrThrow({ where: { id }, select: { sellerHandle: true } })).sellerHandle,
       seller: seesOrders ? await sellerScorecard(this.prisma, id) : null,
       lastLogin: await this.prisma.accountEvent
@@ -496,7 +531,15 @@ export class AdminUsersService {
       const old = t.staffRoleId ? await tx.staffRole.findUnique({ where: { id: t.staffRoleId }, select: { name: true } }) : null;
       await tx.user.update({ where: { id }, data: { role, staffRoleId: next?.id ?? null }, select: { id: true } });
       const ended = role === 'MODERATOR' ? [] : await endExtras(tx, id, actor.id, now);
-      await tx.session.updateMany({ where: { userId: id }, data: { reauthUntil: null } });
+      await tx.session.updateMany({ where: { userId: id }, data: { reauthUntil: null, twoFactorAt: null } });
+      // Yarım kalan açık oturum da yeni açılmış gibi kısa yaşar
+      if (isHalfSession(await readStage(tx, { id, role }, null))) {
+        const expiresAt = halfSessionExpiry(now);
+        await tx.session.updateMany({ where: { userId: id, expiresAt: { gt: expiresAt } }, data: { expiresAt } });
+      }
+      // Karar #110 · üyeyken başlatılmış e-posta değişikliği yetkili hesabı başka adrese taşımasın
+      if (role !== 'MEMBER') await tx.emailChangeToken.deleteMany({ where: { userId: id, usedAt: null } });
+      else await forgetTwoFactor(tx, id);
       await recordEvent(tx, id, 'ROLE_CHANGED', null);
       const metadata: UserAuditMetadata = {
         fromRole: t.role,
@@ -657,8 +700,9 @@ async function careLog(
   tx: Prisma.TransactionClient,
   actor: AuthUser,
   target: CareTarget,
-  action: 'user.sessions-close' | 'user.password-link',
+  action: 'user.sessions-close' | 'user.password-link' | 'user.two-factor-reset',
   extra: Pick<UserAuditMetadata, 'sessionsClosed' | 'device'>,
+  reason?: string,
 ): Promise<void> {
   const metadata: UserAuditMetadata = {
     ...extra,
@@ -666,7 +710,7 @@ async function careLog(
     target: { name: `${target.firstName} ${target.lastName}`, email: target.email },
   };
   await tx.auditLog.create({
-    data: { actorId: actor.id, action, targetType: AUDIT_TARGET, targetId: target.id, metadata: metadata as unknown as Prisma.InputJsonObject },
+    data: { actorId: actor.id, action, targetType: AUDIT_TARGET, targetId: target.id, reason: reason ?? null, metadata: metadata as unknown as Prisma.InputJsonObject },
   });
 }
 

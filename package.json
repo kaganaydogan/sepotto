@@ -18,6 +18,7 @@
     "db:demo:history": "pnpm --filter @sepotto/backend db:demo:history",
     "db:reset": "pnpm --filter @sepotto/backend db:reset",
     "db:studio": "pnpm --filter @sepotto/backend db:studio",
-    "live:setup": "pnpm --filter @sepotto/backend live:setup"
+    "live:setup": "pnpm --filter @sepotto/backend live:setup",
+    "live:two-factor-reset": "pnpm --filter @sepotto/backend live:two-factor-reset"
   }
 }

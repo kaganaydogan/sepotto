@@ -1,0 +1,199 @@
+/* Karar #110 · iki adımlı giriş: kod alanı, kurulum adımları, karekod, yedek kodlar. Giriş ekranında, panelde ve Hesabım'da aynıdır. */
+.tf-code {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr) 0.75rem repeat(3, 1fr);
+  gap: 0.5rem;
+}
+.tf-box {
+  display: grid;
+  place-items: center;
+  height: 3.75rem;
+  border: 1px solid var(--tf-line, oklch(0.66 0.02 192));
+  border-radius: 0.5rem;
+  background: var(--background);
+  font-size: 1.6rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  transition:
+    border-color 160ms,
+    box-shadow 160ms,
+    color 160ms;
+}
+.tf-code[data-compact] .tf-box,
+[data-slot='dialog-content'] .tf-box {
+  height: 3.25rem;
+  font-size: 1.4rem;
+}
+.tf-dash {
+  align-self: center;
+  height: 2px;
+  border-radius: 2px;
+  background: oklch(0.78 0.015 192);
+}
+.tf-code input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  font-size: 1rem;
+  cursor: text;
+}
+.tf-code:focus-within .tf-box[data-on] {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 32%, transparent);
+}
+.tf-code:focus-within .tf-box[data-on]:empty::after {
+  content: '';
+  width: 1.5px;
+  height: 1.6rem;
+  background: var(--foreground);
+  animation: tf-caret 1.1s steps(1) infinite;
+}
+.tf-code[data-error] {
+  animation: tf-shake 280ms;
+}
+.tf-code[data-error] .tf-box {
+  border-color: var(--destructive);
+}
+.tf-code[data-done] .tf-box {
+  border-color: var(--success);
+  color: var(--success-strong);
+}
+@keyframes tf-caret {
+  50% {
+    opacity: 0;
+  }
+}
+@keyframes tf-shake {
+  25% {
+    transform: translateX(-5px);
+  }
+  75% {
+    transform: translateX(4px);
+  }
+}
+
+.tf-steps {
+  display: flex;
+  gap: 0.4rem;
+  margin-bottom: 1.1rem;
+}
+.tf-steps span {
+  flex: 1;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--border);
+}
+.tf-steps span::after {
+  content: '';
+  display: block;
+  height: 100%;
+  background: var(--primary);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.tf-steps span[data-on]::after {
+  transform: none;
+}
+.tf-step {
+  animation: tf-step 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes tf-step {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+}
+
+.tf-qr {
+  display: grid;
+  grid-template-columns: 10.5rem 1fr;
+  align-items: center;
+  gap: 1.15rem;
+}
+/* Karekod koyu temada da beyaz zeminde siyahtır: yoksa bazı uygulamalar okuyamaz */
+.tf-qr > svg,
+.tf-qr > .tf-qr-wait {
+  width: 10.5rem;
+  height: 10.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.6rem;
+  background: #fff;
+}
+.tf-key {
+  font-size: 0.92rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.75;
+  letter-spacing: 0.02em;
+}
+.tf-key span {
+  display: inline-block;
+  margin-right: 0.45rem;
+}
+.tf-codes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 0.6rem;
+}
+.tf-codes li {
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--border);
+  text-align: center;
+  font-size: 1.02rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+}
+.tf-codes li:nth-child(odd) {
+  border-right: 1px solid var(--border);
+}
+.tf-codes li:nth-last-child(-n + 2) {
+  border-bottom: 0;
+}
+.tf-phone {
+  display: none;
+}
+
+/* Telefonda karekod kendi ekranından okutulamaz: uygulama bağlantıyla açılır */
+@media (max-width: 30rem) {
+  .tf-code {
+    grid-template-columns: repeat(3, 1fr) 0.5rem repeat(3, 1fr);
+    gap: 0.35rem;
+  }
+  .tf-box {
+    height: 3.35rem;
+    font-size: 1.45rem;
+  }
+  .tf-phone {
+    display: inline;
+  }
+  [data-slot='button'].tf-phone {
+    display: inline-flex;
+  }
+  .tf-key {
+    max-width: 13.5rem;
+  }
+  .tf-desktop,
+  .tf-qr > svg,
+  .tf-qr > .tf-qr-wait {
+    display: none;
+  }
+  .tf-qr {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    text-align: center;
+  }
+  .auth-page:has(.tf-setup) .auth-photo {
+    height: 4.25rem;
+  }
+  .auth-page:has(.tf-setup) .auth-slogan {
+    display: none;
+  }
+}

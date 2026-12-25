@@ -366,6 +366,33 @@ test.describe('moderatör', () => {
     await expectDialogFits(page, 'Soruyu kaldır', 'Kaldırma penceresi 320 px, yazı 32px')
   })
 
+  test('kodun 12 saati dolduysa "Kaldır" yine görünür, kod sorulur; vazgeçilince gerekçe yerinde kalır (karar #110)', async ({ page, createListing }) => {
+    const listing = await createListing({ title: `Süresi dolan kod ${uniq()}` })
+    seedQuestions(listing.number, 'other', 1, 0)
+    // Süre dolunca sunucu yetkiyi göstermez, kaldırmayı da kodsuz yapmaz
+    await page.route(/\/api\/v1\/listings\/\d+\/questions/, async (route) => {
+      const response = await route.fetch()
+      await route.fulfill({ response, json: { ...(await response.json()), canModerate: false } })
+    })
+    await page.route('**/api/v1/admin/questions/*/remove', (route) => route.fulfill({ status: 403, json: { code: 'TWO_FACTOR_REQUIRED', message: 'Kod gerekli' } }))
+    await page.route('**/api/v1/auth/two-factor/verify', (route) => route.fulfill({ status: 200, json: {} }))
+    await page.goto(`/ilan/${listing.number}`)
+    await publicList(page).getByRole('button', { name: /^Kaldır/ }).click()
+    const dialog = page.getByRole('dialog', { name: 'Soruyu kaldır' })
+    await dialog.getByLabel('Gerekçe').fill('Ürünle ilgisiz içerik.')
+    await dialog.getByRole('button', { name: 'Kaldır' }).click()
+    const code = page.getByRole('dialog', { name: 'Doğrulama kodu' })
+    await code.getByRole('button', { name: 'Vazgeç' }).click()
+    await expect(code).toBeHidden()
+    await expect(dialog.getByLabel('Gerekçe')).toHaveValue('Ürünle ilgisiz içerik.')
+    await dialog.getByRole('button', { name: 'Kaldır' }).click()
+    await expect(code).toBeVisible()
+    await page.unroute('**/api/v1/admin/questions/*/remove')
+    await code.getByLabel('Doğrulama kodu').fill('123456')
+    await expect(page.getByText('Soru kaldırıldı.')).toBeVisible()
+    await expect(dialog).toBeHidden()
+  })
+
   test('soruyu gerekçeyle kaldırır: listeden ve sayıdan düşer, soran "Yayımlanmadı" görür', async ({ page, api, createListing }) => {
     const listing = await createListing({ title: `Kaldırılan soru ${uniq()}` })
     seedQuestions(listing.number, 'other', 2, 0)

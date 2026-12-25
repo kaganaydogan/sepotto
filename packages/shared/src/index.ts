@@ -36,5 +36,6 @@ export * from './schemas/admin-orders.js';
 export * from './schemas/settings.js';
 export * from './schemas/audit.js';
 export * from './schemas/staff.js';
+export * from './schemas/two-factor.js';
 export * from './report-range.js';
 export * from './schemas/statistics.js';

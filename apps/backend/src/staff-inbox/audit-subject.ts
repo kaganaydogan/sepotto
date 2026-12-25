@@ -18,8 +18,8 @@ type Viewer = { role: string; permissions: readonly Permission[] };
 export const visibleTargets = (viewer: Viewer): string[] =>
   Object.keys(TARGET_PERMISSION).filter((t) => can(viewer, TARGET_PERMISSION[t]!));
 
-/** Rol ve yetki işlemleri: ekip üyelerinin yetkileri yalnız Sistem Yöneticisine ve İşlem geçmişi yetkilisine görünür */
-export const STAFF_ACTIONS = ['user.role', 'permission.grant', 'permission.revoke', 'permission.request-reject'];
+/** Rol, yetki ve iki adımlı giriş işlemleri: ekip üyelerinin yetkileri yalnız Sistem Yöneticisine ve İşlem geçmişi yetkilisine görünür */
+export const STAFF_ACTIONS = ['user.role', 'permission.grant', 'permission.revoke', 'permission.request-reject', 'user.two-factor-reset'];
 
 /** Sayfa bağlantısı yalnız kişi o sayfayı açabiliyorsa verilir (yoksa yetkisiz sayfaya giden bağlantı olur) */
 export const hrefFor = (viewer: Viewer, targetType: string, href: string | null): string | null => {

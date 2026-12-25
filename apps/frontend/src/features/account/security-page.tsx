@@ -8,6 +8,7 @@ import {
   ACCOUNT_EVENT_LABELS,
   changeEmailSchema,
   changePasswordSchema,
+  type AccountEventType,
   type AccountSession,
   type ChangeEmailInput,
   type ChangePasswordInput,
@@ -21,6 +22,8 @@ import { Input } from '@/components/ui/input'
 import { ApiRequestError } from '@/lib/api'
 import { applyApiErrors } from '@/lib/form-errors'
 import { cn } from '@/lib/utils'
+import { ReauthHost } from '@/features/admin/reauth'
+import { TwoFactorPanel } from '@/features/two-factor/account-panel'
 import { AccountPage, LINK, LoadFailed, Panel, Row, Skeleton } from './account-shell'
 import {
   useAccountEvents,
@@ -53,6 +56,7 @@ export function SecurityPage() {
             <h2 className="text-[1.02rem] font-semibold tracking-[-0.01em]">Hesabınız korunuyor</h2>
             <ul className="mt-3.5 grid gap-3 text-[0.94rem]">
               {[
+                ...(s?.twoFactor?.enabledAt ? ['Girişte telefonunuzdaki kod istenir'] : []),
                 s?.emailVerified ? 'E-postanız doğrulandı' : 'E-postanız doğrulanmadı',
                 'Yeni cihazdan girişte e-posta alırsınız',
                 'Şifre değişince diğer cihazlardan çıkılır',
@@ -111,12 +115,14 @@ export function SecurityPage() {
               />
             </ul>
           </Panel>
+          {s!.twoFactor && <TwoFactorPanel info={s!.twoFactor} email={s!.email} />}
           <Sessions />
           <Events />
         </>
       )}
       <PasswordDialog open={dialog === 'password'} onClose={() => setDialog(null)} />
       <EmailDialog open={dialog === 'email'} onClose={() => setDialog(null)} />
+      {s?.twoFactor && <ReauthHost />}
     </AccountPage>
   )
 }
@@ -286,7 +292,7 @@ function Events() {
               value={
                 [
                   e.device,
-                  (e.type === 'NEW_DEVICE_LOGIN' || e.type === 'ROLE_CHANGED' || e.type === 'PERMISSIONS_CHANGED') && 'size e-postayla bildirildi',
+                  MAILED.has(e.type) && 'size e-postayla bildirildi',
                   e.count && e.type !== 'SESSION_CLOSED' && `${e.count} oturum kapatıldı`,
                 ]
                   .filter(Boolean)
@@ -312,6 +318,16 @@ function Events() {
   )
 }
 
+/** Kişiye e-postayla da bildirilen hareketler */
+const MAILED = new Set<AccountEventType>([
+  'NEW_DEVICE_LOGIN',
+  'ROLE_CHANGED',
+  'PERMISSIONS_CHANGED',
+  'TWO_FACTOR_ENABLED',
+  'TWO_FACTOR_RESET',
+  'BACKUP_CODE_USED',
+  'BACKUP_CODES_RENEWED',
+])
 const PW_FIELDS = ['currentPassword', 'newPassword', 'newPasswordConfirm'] as const
 const SESSIONS_SHOWN = 5
 

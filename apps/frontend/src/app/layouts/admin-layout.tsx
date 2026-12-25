@@ -288,7 +288,7 @@ function AdminShell({ me }: { me: SessionUser }) {
             </SheetContent>
           </Sheet>
 
-          <ReauthHost />
+          <ReauthHost panel />
           <CommandPalette me={me} open={paletteOpen} onOpenChange={setPaletteOpen} />
           <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
           <div className="flex min-w-0 flex-1 flex-col">

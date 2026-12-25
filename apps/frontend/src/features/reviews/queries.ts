@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { REVIEWS_PAGE_MAX, type MyReview, type PendingReviews, type PublicReview, type ReviewSort, type ReviewsPage } from '@sepotto/shared'
+import { withReauth } from '@/features/admin/reauth-request'
 import { api, ApiRequestError, INVALID_RESPONSE } from '@/lib/api'
 
 /*
@@ -151,7 +152,7 @@ export function useRemoveReview() {
   const refresh = useRefreshReviews()
   return useMutation({
     mutationFn: ({ id, reason }: { id: string; reason: string }) =>
-      api(`/admin/reviews/${id}/remove`, { method: 'POST', body: { reason } }),
+      withReauth(() => api(`/admin/reviews/${id}/remove`, { method: 'POST', body: { reason } })),
     onSettled: refresh,
   })
 }

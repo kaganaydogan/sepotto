@@ -1,61 +1,81 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { LockKeyholeIcon, Loader2Icon } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
 import { ApiRequestError, api } from '@/lib/api'
+import { onApiError } from '@/lib/query-client'
+import { useLogout } from '@/features/auth/use-logout'
+import { TwoFactorForm } from '@/features/two-factor/two-factor-form'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { setHost, type Ask } from './reauth-request'
 
-/*
- * Karar #93 · hassas işlemde şifre doğrulaması. Sunucu 403 REAUTH_REQUIRED dönerse şifre penceresi açılır; doğrulanınca işlem bir kez
- * yinelenir. Doğrulama yalnız bu oturumda 15 dakika geçerli. Pencere yönetim iskeletinde bir kez durur (`ReauthHost`).
+export { ReauthCancelled, withReauth } from './reauth-request'
+
+/**
+ * Şifre ve doğrulama kodu pencereleri. `panel`: kodun 12 saati dolunca pencere panelin üstünde kendiliğinden açılır ve kod girilmeden
+ * kapanmaz; altındaki yazılanlar yerinde kalır (karar #110).
  */
-
-type Waiter = (ok: boolean) => void
-let open: ((resolve: Waiter) => void) | null = null
-
-/** Şifre penceresini açar; doğrulanırsa true, vazgeçilirse false */
-function requestReauth(): Promise<boolean> {
-  return new Promise((resolve) => {
-    if (!open) resolve(false)
-    else open(resolve)
-  })
-}
-
-/** Şifre penceresinde vazgeçildi: işlem yapılmadı, hata gösterilmez (pencere olduğu gibi kalır) */
-export class ReauthCancelled extends Error {
-  constructor() {
-    super('Şifre doğrulanmadı')
-    this.name = 'ReauthCancelled'
-  }
-}
-
-/** İşlemi çalıştırır; şifre doğrulaması istenirse sorup bir kez yineler. Vazgeçilirse `ReauthCancelled` atar. */
-export async function withReauth<T>(run: () => Promise<T>): Promise<T> {
-  try {
-    return await run()
-  } catch (e) {
-    if (!(e instanceof ApiRequestError) || e.code !== 'REAUTH_REQUIRED') throw e
-    if (await requestReauth()) return run()
-    throw new ReauthCancelled()
-  }
-}
-
-export function ReauthHost() {
-  const [waiter, setWaiter] = useState<Waiter | null>(null)
+export function ReauthHost({ panel = false }: { panel?: boolean }) {
+  // Sıra: şifre penceresi açıkken kodun süresi dolarsa kod penceresi onun yerine geçmez, ardından açılır
+  const [asks, setAsks] = useState<Ask[]>([])
+  const open = useRef<Ask[]>([])
+  const ask = asks[0] ?? null
+  const queryClient = useQueryClient()
   useEffect(() => {
-    open = (resolve) => setWaiter(() => resolve)
-    return () => {
-      open = null
+    const show = (next: Ask) => {
+      open.current = [...open.current, next]
+      setAsks(open.current)
     }
-  }, [])
+    const release = setHost({ panel, show })
+    return () => {
+      release()
+      // Sayfadan çıkıldı: bekleyen işlem askıda kalmasın
+      for (const a of open.current) a.done(false)
+      open.current = []
+    }
+  }, [panel])
   const close = (ok: boolean) => {
-    waiter?.(ok)
-    setWaiter(null)
+    ask?.done(ok)
+    open.current = open.current.slice(1)
+    setAsks(open.current)
+    // Süre dolunca hata alan ekranlar verisini yeniden ister
+    if (ok && ask?.kind === 'panel-code') void queryClient.invalidateQueries()
   }
+  const locked = ask?.kind === 'panel-code'
   return (
-    <Dialog open={waiter !== null} onOpenChange={(o) => !o && close(false)}>
-      <DialogContent className="gap-4 sm:max-w-[26rem]">{waiter && <ReauthForm onDone={close} />}</DialogContent>
+    <Dialog open={ask !== null} onOpenChange={(o) => !o && !locked && close(false)}>
+      <DialogContent className="gap-4 sm:max-w-[26rem]" showCloseButton={!locked}>
+        {ask?.kind === 'password' && <ReauthForm onDone={close} />}
+        {ask && ask.kind !== 'password' && <CodeForm locked={locked} onDone={close} />}
+      </DialogContent>
     </Dialog>
+  )
+}
+
+function CodeForm({ locked, onDone }: { locked: boolean; onDone: (ok: boolean) => void }) {
+  const logout = useLogout()
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>Doğrulama kodu</DialogTitle>
+        <DialogDescription>{locked ? 'Panel 12 saatte bir kod ister.' : 'Uygulamanızdaki 6 haneli kodu yazın.'}</DialogDescription>
+      </DialogHeader>
+      <TwoFactorForm
+        compact
+        onDone={() => onDone(true)}
+        leave={
+          <button
+            type="button"
+            className="text-sm font-medium text-muted-foreground underline-offset-4 hover:underline"
+            disabled={logout.isPending}
+            onClick={() => (locked ? logout.mutate() : onDone(false))}
+          >
+            {locked ? 'Çıkış yap' : 'Vazgeç'}
+          </button>
+        }
+      />
+    </>
   )
 }
 
@@ -76,6 +96,7 @@ function ReauthForm({ onDone }: { onDone: (ok: boolean) => void }) {
       await api('/my/account/confirm-password', { method: 'POST', body: { password } })
       onDone(true)
     } catch (err) {
+      onApiError(err)
       setError(err instanceof ApiRequestError ? err.message : 'Doğrulanamadı. Tekrar deneyin.')
       setBusy(false)
     }

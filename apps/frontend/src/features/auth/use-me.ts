@@ -1,12 +1,22 @@
 import { useQuery } from '@tanstack/react-query'
-import type { SessionUser } from '@sepotto/shared'
+import { isHalfSession, type SessionUser } from '@sepotto/shared'
 import { api, ApiRequestError, isServerUnavailable } from '@/lib/api'
 
 export const ME_QUERY_KEY = ['me'] as const
 
-/** Oturumdaki kullanıcı; oturum yoksa null. */
-export function useMe() {
+/** Karar #110: ikinci adımı eksik oturum site için girilmemiş sayılır */
+const signedIn = (me: SessionUser | null) => (me && !isHalfSession(me.twoFactor) ? me : null)
+const asIs = (me: SessionUser | null) => me
+
+/** Oturumdaki kullanıcı; oturum yoksa ya da doğrulama kodu bekleniyorsa null. */
+export const useMe = () => useSession(signedIn)
+
+/** Kod bekleyen oturum dahil. Yalnız giriş ekranlarının yönlendirmesi kullanır. */
+export const useRawSession = () => useSession(asIs)
+
+function useSession(select: (me: SessionUser | null) => SessionUser | null) {
   return useQuery({
+    select,
     queryKey: ME_QUERY_KEY,
     queryFn: async () => {
       try {

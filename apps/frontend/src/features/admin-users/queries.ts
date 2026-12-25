@@ -17,6 +17,8 @@ export interface UserListParams {
   to?: string
   /** Yalnız yönetim ekibi */
   staff?: boolean
+  /** Karar #110 · iki adımlı girişi kurmamış ekip üyeleri */
+  noTwoFactor?: boolean
   sort?: AdminUserSort
   page: number
 }
@@ -29,6 +31,7 @@ export function useAdminUsers(params: UserListParams, enabled = true) {
   if (params.from) search.set('from', params.from)
   if (params.to) search.set('to', params.to)
   if (params.staff) search.set('staff', '1')
+  if (params.noTwoFactor) search.set('noTwoFactor', '1')
   if (params.sort) search.set('sirala', params.sort)
 
   return useQuery({
@@ -114,6 +117,20 @@ export function useAccountCare(id: string) {
     onSuccess: (detail) => queryClient.setQueryData([...KEY, 'detail', id], detail),
     onError: () => void queryClient.invalidateQueries({ queryKey: [...KEY, 'detail', id] }),
     onSettled: () => void queryClient.invalidateQueries({ queryKey: ['admin-audit'] }),
+  })
+}
+
+/** Karar #110 · İki adımlı girişi sıfırla: kişi bütün cihazlardan çıkar, yeniden kurar */
+export function useResetTwoFactor(id: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (reason: string) =>
+      withReauth(() => api<AdminUserDetail>(`/admin/users/${encodeURIComponent(id)}/two-factor/reset`, { method: 'POST', body: { reason } })),
+    onSuccess: (detail) => {
+      queryClient.setQueryData([...KEY, 'detail', id], detail)
+      void queryClient.invalidateQueries({ queryKey: [...KEY, 'list'] })
+      void queryClient.invalidateQueries({ queryKey: ['admin-audit'] })
+    },
   })
 }
 

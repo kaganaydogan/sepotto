@@ -1,5 +1,5 @@
 import { Link, useLocation } from 'react-router'
-import { UsersIcon } from 'lucide-react'
+import { ShieldAlertIcon, ShieldCheckIcon, UsersIcon } from 'lucide-react'
 import {
   ACCOUNT_REQUEST_LABELS,
   ADMIN_USER_SORTS,
@@ -9,6 +9,7 @@ import {
   type AdminUserSort,
   type UserStatus,
 } from '@sepotto/shared'
+import { useMe } from '@/features/auth/use-me'
 import { UserAvatar } from '@/components/user-avatar'
 import { readDayRange } from '@/features/admin/days'
 import { Check, fullName } from '@/features/admin/desk'
@@ -43,13 +44,17 @@ export function AdminUsersPage() {
   const location = useLocation()
   const tab = TABS.find((t) => t.slug === params.get('durum')) ?? TABS[0]
   const staff = tab.slug === 'ekip'
+  // Karar #110 · yalnız Ekip sekmesinde ve Sistem Yöneticisinde
+  const isAdmin = useMe().data?.role === 'ADMIN'
+  const noTwoFactor = staff && isAdmin && params.get('koruma') === 'yok'
   const q = params.get('ara')?.trim() ?? ''
   const openRequest = params.get('talep') === '1'
   const days = readDayRange(params)
   const sort = ADMIN_USER_SORTS.find((s) => s === params.get('sirala'))
-  const users = useAdminUsers({ q, status: tab.status, staff, openRequest, from: days.from, to: days.to, sort, page })
+  const users = useAdminUsers({ q, status: tab.status, staff, noTwoFactor, openRequest, from: days.from, to: days.to, sort, page })
   const counts = users.data?.counts
-  const filtered = !!q || openRequest || !!days.label
+  const filtered = !!q || openRequest || noTwoFactor || !!days.label
+  const unprotected = users.data?.staffWithoutTwoFactor ?? 0
 
   const countOf = (t: (typeof TABS)[number]) =>
     !counts
@@ -69,7 +74,7 @@ export function AdminUsersPage() {
         tabs={TABS.map((t) => ({
           key: t.slug,
           label: t.label,
-          href: hrefWith({ durum: t === TABS[0] ? null : t.slug }),
+          href: hrefWith({ durum: t === TABS[0] ? null : t.slug, koruma: null }),
           active: t === tab,
           count: countOf(t),
         }))}
@@ -79,15 +84,21 @@ export function AdminUsersPage() {
               <Check checked={openRequest} onChange={(e) => go({ talep: e.target.checked ? '1' : null })} />
               Açık hesap talebi olanlar
             </label>
+            {staff && isAdmin && (unprotected > 0 || noTwoFactor) && (
+              <label className="dk-toggle">
+                <Check checked={noTwoFactor} onChange={(e) => go({ koruma: e.target.checked ? 'yok' : null })} />
+                İki adımlı girişi olmayanlar <b>{unprotected}</b>
+              </label>
+            )}
             <DeskSearch value={q} onSearch={(v) => go({ ara: v })} label="Ad, soyad veya e-posta ile ara" placeholder="Ad veya e-posta" />
             <DayRange label="Kayıt günü" from={days.from} to={days.to} onChange={(bas, bit) => go({ bas, bit })} />
           </>
         }
         sort={<SortBox value={sort} fallback={defaultUserSort(tab.status)} options={SORTS} onChange={(v) => go({ sirala: v })} />}
         chips={days.label ? [{ key: 'gun', label: `Kayıt: ${days.label}`, href: hrefWith({ bas: null, bit: null }) }] : []}
-        clearHref={filtered ? hrefWith({ ara: null, talep: null, bas: null, bit: null }) : undefined}
+        clearHref={filtered ? hrefWith({ ara: null, talep: null, koruma: null, bas: null, bit: null }) : undefined}
         query={users}
-        empty={tab.status === 'PENDING' ? 'Doğrulama bekleyen kayıt yok' : `"${tab.label}" durumunda hesap yok`}
+        empty={noTwoFactor ? 'Bütün ekip iki adımlı girişi kurmuş' : tab.status === 'PENDING' ? 'Doğrulama bekleyen kayıt yok' : `"${tab.label}" durumunda hesap yok`}
         emptyIcon={UsersIcon}
         unit="kişi"
         page={page}
@@ -101,6 +112,8 @@ export function AdminUsersPage() {
 
 function UserTable({ items, listSearch }: { items: AdminUserListRow[]; listSearch: string }) {
   const state: UserListState = { listSearch }
+  // Ekip sekmesinde (Sistem Yöneticisi): kim korumalı
+  const seesTwoFactor = items.length > 0 && items.every((u) => u.twoFactor !== null)
   const seesOrders = items.some((u) => u.orders !== null)
   return (
     <table className="dk-table dk-tight">
@@ -108,6 +121,7 @@ function UserTable({ items, listSearch }: { items: AdminUserListRow[]; listSearc
         <tr>
           <th>Kullanıcı</th>
           <th>Rol</th>
+          {seesTwoFactor && <th>İki adımlı giriş</th>}
           <th className="dk-num">İlan</th>
           {seesOrders && (
             <>
@@ -135,6 +149,11 @@ function UserTable({ items, listSearch }: { items: AdminUserListRow[]; listSearc
               </span>
             </td>
             <td className={u.role === 'MEMBER' ? 'dk-zero' : 'font-semibold'}>{roleName(u)}</td>
+            {seesTwoFactor && (
+              <td>
+                <TwoFactorText on={u.twoFactor === true} />
+              </td>
+            )}
             <Count n={u.listings} />
             {seesOrders && (
               <>
@@ -155,6 +174,16 @@ function UserTable({ items, listSearch }: { items: AdminUserListRow[]; listSearc
         ))}
       </tbody>
     </table>
+  )
+}
+
+function TwoFactorText({ on }: { on: boolean }) {
+  const Icon = on ? ShieldCheckIcon : ShieldAlertIcon
+  return (
+    <span className="dk-shield" data-on={on || undefined}>
+      <Icon aria-hidden />
+      {on ? 'Açık' : 'Kurulmadı'}
+    </span>
   )
 }
 

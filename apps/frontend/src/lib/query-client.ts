@@ -1,6 +1,7 @@
 import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query'
-import type { SessionUser } from '@sepotto/shared'
+import { isHalfSession, type SessionUser } from '@sepotto/shared'
 import { ApiRequestError } from './api'
+import { panelCodeNeeded } from '@/features/admin/reauth-request'
 import { ME_QUERY_KEY } from '@/features/auth/use-me'
 import { clearCheckoutConsent } from '@/features/checkout/checkout-consent-store'
 
@@ -8,12 +9,15 @@ import { clearCheckoutConsent } from '@/features/checkout/checkout-consent-store
  * Herhangi bir istek "oturum yok" (401 UNAUTHENTICATED) dönerse oturum sunucuda kapanmıştır
  * (süresi doldu, çıkış başka sekmede yapıldı, hesap askıya alındı). Kullanıcı bilgisi silinir;
  * RequireAuth bunu görüp giriş ekranına yönlendirir. "Yetkiniz yok" (403 FORBIDDEN) dönerse yetki bu arada geri alınmış olabilir:
- * kullanıcı bilgisi tazelenir, menü ve düğmeler sunucudaki yetkiye uyar (karar #104).
+ * kullanıcı bilgisi tazelenir, menü ve düğmeler sunucudaki yetkiye uyar (karar #104). Kodun 12 saati dolduysa panelde kod penceresi
+ * açılır; oturum yarım kaldıysa (rol değişti, kurulum sıfırlandı) kullanıcı bilgisi tazelenir, giriş ekranı gerekeni sorar (karar #110).
+ * `useQuery` / `useMutation` dışında istek atan form hatasını buraya kendisi verir.
  */
-function onApiError(error: unknown) {
+export function onApiError(error: unknown) {
   if (!(error instanceof ApiRequestError)) return
   if (error.code === 'UNAUTHENTICATED') queryClient.setQueryData(ME_QUERY_KEY, null)
-  if (error.code === 'FORBIDDEN') void queryClient.invalidateQueries({ queryKey: ME_QUERY_KEY })
+  if (error.code === 'TWO_FACTOR_REQUIRED') panelCodeNeeded()
+  if (['FORBIDDEN', 'TWO_FACTOR_PENDING', 'TWO_FACTOR_SETUP'].includes(error.code)) void queryClient.invalidateQueries({ queryKey: ME_QUERY_KEY })
 }
 
 export const queryClient: QueryClient = new QueryClient({
@@ -44,7 +48,8 @@ const isPrivate = (query: { queryKey: readonly unknown[] }) => query.queryKey[0]
 
 queryClient.getQueryCache().subscribe((event) => {
   if (event.type !== 'updated' || isPrivate(event.query)) return
-  const me = event.query.state.data as SessionUser | null | undefined
+  const raw = event.query.state.data as SessionUser | null | undefined
+  const me = raw && isHalfSession(raw.twoFactor) ? null : raw
   if (me === undefined) return // henüz bilinmiyor (yükleniyor ya da sunucuya ulaşılamadı): kullanıcı değişti sayılmaz
   const previous = currentUserId
   const previousRole = currentRole

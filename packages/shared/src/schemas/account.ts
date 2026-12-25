@@ -3,6 +3,7 @@ import type { Paginated } from '../api.js';
 import type { Role } from '../roles.js';
 import type { NotificationTab, NotificationType } from './notifications.js';
 import { emailSchema, newPasswordSchema, personName } from './auth.js';
+import type { TwoFactorInfo } from './two-factor.js';
 import type { PackageItemView } from './my-orders.js';
 
 /*
@@ -79,6 +80,8 @@ export interface AccountSecurity {
   passwordChangedAt: string | null;
   /** Doğrulama bekleyen yeni e-posta */
   pendingEmail: { email: string; expiresAt: string } | null;
+  /** Karar #110 · yalnız ekip üyesinde; üyede null */
+  twoFactor: TwoFactorInfo | null;
 }
 
 export interface AccountSession {
@@ -106,6 +109,11 @@ export const ACCOUNT_EVENT_TYPES = [
   'DATA_EXPORTED',
   'ROLE_CHANGED',
   'PERMISSIONS_CHANGED',
+  'TWO_FACTOR_ENABLED',
+  'TWO_FACTOR_RESET',
+  'TWO_FACTOR_LOCKED',
+  'BACKUP_CODE_USED',
+  'BACKUP_CODES_RENEWED',
 ] as const;
 export type AccountEventType = (typeof ACCOUNT_EVENT_TYPES)[number];
 
@@ -124,6 +132,11 @@ export const ACCOUNT_EVENT_LABELS: Record<AccountEventType, string> = {
   DATA_EXPORTED: 'Veriler indirildi',
   ROLE_CHANGED: 'Rol değişti',
   PERMISSIONS_CHANGED: 'Yönetim yetkileri değişti',
+  TWO_FACTOR_ENABLED: 'İki adımlı giriş kuruldu',
+  TWO_FACTOR_RESET: 'İki adımlı giriş sıfırlandı',
+  TWO_FACTOR_LOCKED: 'Yanlış kodlar yüzünden giriş kilitlendi',
+  BACKUP_CODE_USED: 'Yedek kodla giriş',
+  BACKUP_CODES_RENEWED: 'Yedek kodlar yenilendi',
 };
 
 export interface AccountEventItem {

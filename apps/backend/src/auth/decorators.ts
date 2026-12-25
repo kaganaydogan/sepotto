@@ -1,10 +1,11 @@
 import { createParamDecorator, ExecutionContext, SetMetadata } from '@nestjs/common';
-import type { Permission, Role } from '@sepotto/shared';
+import type { Permission, Role, TwoFactorStage } from '@sepotto/shared';
 
 export const IS_PUBLIC = 'isPublic';
 export const ROLES = 'roles';
 export const CAN = 'can';
 export const RECENT_AUTH = 'recentAuth';
+export const HALF_SESSION = 'halfSession';
 
 /**
  * Oturum gerektirmeyen uç nokta (kayıt, giriş, şifremi unuttum, vitrin). Varsayılan: oturum ZORUNLU.
@@ -31,6 +32,12 @@ export const Staff = () => SetMetadata(ROLES, ['MODERATOR', 'ADMIN'] satisfies R
  */
 export const RecentAuth = () => SetMetadata(RECENT_AUTH, true);
 
+/**
+ * Karar #110 · şifresi doğru ama ikinci adımı eksik oturum da kullanabilir. Yazılmayan her uç bu oturuma KAPALIDIR (SessionGuard);
+ * yeni işaret `test/iki-adimli-giris.e2e-spec.ts`teki listeye de yazılır.
+ */
+export const HalfSession = (...stages: ('setup' | 'code')[]) => SetMetadata(HALF_SESSION, stages);
+
 /** Oturumdaki kullanıcı. SessionGuard tarafından request.user'a yerleştirilir. */
 export interface AuthUser {
   id: string;
@@ -44,6 +51,12 @@ export interface AuthUser {
   permissions: readonly Permission[];
   /** Karar #93: şifrenin bu oturumda doğrulandığı süre sonu (yoksa null) */
   reauthUntil?: Date | null;
+  /** Karar #110: ikinci adım. 'setup' / 'code' iken yetkiler boştur ve yalnız @HalfSession uçları açılır */
+  twoFactor: TwoFactorStage;
+  /** Bu oturumda kodun en son girildiği an */
+  twoFactorAt: Date | null;
+  /** Şifreyle giriş anı */
+  signedInAt: Date;
 }
 
 export const CurrentUser = createParamDecorator(

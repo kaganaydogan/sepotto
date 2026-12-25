@@ -8,6 +8,7 @@ import {
   type OwnQuestion,
   type PublicQuestion,
 } from '@sepotto/shared'
+import { withReauth } from '@/features/admin/reauth-request'
 import { api, ApiRequestError, INVALID_RESPONSE } from '@/lib/api'
 
 /*
@@ -116,7 +117,7 @@ export function useRemoveQuestion(no: number) {
   const refresh = useRefreshQuestions(no)
   return useMutation({
     mutationFn: ({ id, reason }: { id: string; reason: string }) =>
-      api(`/admin/questions/${id}/remove`, { method: 'POST', body: { reason } }),
+      withReauth(() => api(`/admin/questions/${id}/remove`, { method: 'POST', body: { reason } })),
     onSettled: refresh,
   })
 }

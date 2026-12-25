@@ -26,7 +26,7 @@ import {
   type UpdateNotificationSettingsInput,
   type ConfirmPasswordInput,
 } from '@sepotto/shared';
-import { CurrentUser, Public, type AuthUser } from '../auth/decorators.js';
+import { CurrentUser, HalfSession, Public, type AuthUser } from '../auth/decorators.js';
 import { SESSION_COOKIE, sessionCookieOptions } from '../auth/session.js';
 import { AccountService } from './account.service.js';
 import { DEVICE_COOKIE, readDeviceToken } from './device.js';
@@ -61,6 +61,7 @@ export class AccountController {
   }
 
   /** Karar #93 · hassas yönetim işleminden önce şifre doğrulaması (bu oturumda 15 dakika geçerli) */
+  @HalfSession('setup')
   @Throttle({ default: ACCOUNT_SECRET_THROTTLE })
   @HttpCode(200)
   @Post('my/account/confirm-password')

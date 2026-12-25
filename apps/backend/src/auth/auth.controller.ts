@@ -28,7 +28,7 @@ import { ApiException } from '../common/api-exception.js';
 import { AuthService } from './auth.service.js';
 import { EmailVerificationService } from './email-verification.service.js';
 import { PasswordResetService } from './password-reset.service.js';
-import { CurrentUser, Public, type AuthUser } from './decorators.js';
+import { CurrentUser, HalfSession, Public, type AuthUser } from './decorators.js';
 import { SESSION_COOKIE, sessionCookieOptions } from './session.js';
 import { DEVICE_COOKIE, deviceCookieOptions, newDeviceToken, readDeviceToken } from '../account/device.js';
 
@@ -66,10 +66,12 @@ export class AuthController {
   ) {}
 
   /** Oturumdaki kullanıcı. Oturum yoksa SessionGuard 401 döner. */
+  @HalfSession('setup', 'code')
   @Get('me')
-  me(@CurrentUser() user: AuthUser): SessionUser {
-    const { id, email, firstName, lastName, role, staffRole, permissions } = user;
-    return { id, email, firstName, lastName, role, staffRole, permissions: [...permissions] };
+  async me(@CurrentUser() user: AuthUser): Promise<SessionUser> {
+    const { id, email, firstName, lastName, role } = user;
+    // Yetkiler yeniden okunur: 12 saatlik kodun süresi dolunca `user.permissions` boşalır ama panel ekranı yerinde kalır (karar #110)
+    return { id, email, firstName, lastName, role, ...(await this.auth.accessOf(user)) };
   }
 
   /** Kayıt Ol → 201 { status: 'PENDING' } */
@@ -123,8 +125,9 @@ export class AuthController {
       );
     }
     res.cookie(SESSION_COOKIE, session.token, { ...sessionCookieOptions(), expires: session.expiresAt });
-    await this.afterSignIn(req, res, user);
-    return user;
+    const me: SessionUser = { ...user, ...(await this.auth.accessOf({ ...user, twoFactor: session.twoFactor })) };
+    await this.afterSignIn(req, res, me);
+    return me;
   }
 
   /** Giriş Yap → 200 kullanıcı bilgisi + HttpOnly `sid` cookie */

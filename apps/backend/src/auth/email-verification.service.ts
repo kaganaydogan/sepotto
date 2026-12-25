@@ -6,8 +6,10 @@ import { BackgroundJobs } from '../common/background-jobs.js';
 import { Mailer } from '../mail/mailer.js';
 import { LoginAttempts, attemptKey, loginLocked } from './login-attempts.js';
 import { verifyPassword } from './password.js';
-import { staffAccess } from './permissions.js';
 import { hashToken, newToken } from './session.js';
+
+/** Etkinleşen hesap; yetkileri oturum açılınca belli olur (karar #110) */
+type VerifiedUser = Pick<SessionUser, 'id' | 'email' | 'firstName' | 'lastName' | 'role'>;
 
 /** Aynı hesaba en fazla bu sıklıkta doğrulama e-postası gider (karar #62). */
 export const VERIFY_RESEND_COOLDOWN_MS = 60_000;
@@ -53,7 +55,7 @@ export class EmailVerificationService {
    * Yanlış şifreler bağlantı başına sayılır: bağlantıyı ele geçiren, şifreyi sınırsız deneyemez (#17); giriş ekranında yanlış
    * deneyen yabancı da doğrulamayı kilitleyemez (#107).
    */
-  async confirm(input: VerifyEmailInput): Promise<{ user: SessionUser; verifiedPasswordHash: string }> {
+  async confirm(input: VerifyEmailInput): Promise<{ user: VerifiedUser; verifiedPasswordHash: string }> {
     const link = await this.findUsableLink(input.token);
     const { user } = link;
 
@@ -87,8 +89,7 @@ export class EmailVerificationService {
     });
 
     const { id, email, firstName, lastName, role } = user;
-    const access = await staffAccess(this.prisma, { id, role });
-    return { user: { id, email, firstName, lastName, role, ...access }, verifiedPasswordHash: user.passwordHash };
+    return { user: { id, email, firstName, lastName, role }, verifiedPasswordHash: user.passwordHash };
   }
 
   private async sendLink(email: string): Promise<void> {

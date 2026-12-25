@@ -27,6 +27,7 @@ import { FormNotice } from '@/components/form-notice'
 import { ApiRequestError } from '@/lib/api'
 import { applyApiErrors } from '@/lib/form-errors'
 import { cn } from '@/lib/utils'
+import { ReauthCancelled } from '@/features/admin/reauth-request'
 import { useMe } from '@/features/auth/use-me'
 import type { LoginRedirectState } from '@/features/auth/redirect'
 import { formatDate } from '@/features/admin-users/format'
@@ -50,6 +51,8 @@ const isStale = (e: unknown) => e instanceof ApiRequestError && STALE_CODES.incl
 
 export function QuestionSection({ listing: l }: { listing: ListingDetail }) {
   const query = useListingQuestions(l.number)
+  // Kodun 12 saati dolunca sunucu yetkiyi göstermez; düğme yine durur, basınca kod sorulur (karar #110)
+  const mayRemove = useMe().data?.permissions.includes('question.remove')
   const inbox = query.data?.pages[0]?.inbox
   // Satıcı bir soruyu cevaplayınca ya da yayımlamayınca soru kutudan çıkar, odaktaki düğmesi de kaybolur: odak sıradaki sorunun
   // "Cevapla" düğmesine, soru kalmadıysa bölüm başlığına geçer (bölüm yenilendikten SONRA, soru gerçekten çıkınca)
@@ -107,7 +110,7 @@ export function QuestionSection({ listing: l }: { listing: ListingDetail }) {
         moreFailed={query.isFetchNextPageError}
         loadMore={() => void query.fetchNextPage()}
         isOwn={l.isOwn}
-        moderateIn={first.canModerate ? l.number : null}
+        moderateIn={first.canModerate || mayRemove ? l.number : null}
       />
       <AskArea number={l.number} canAsk={first.canAsk} blocked={first.askBlocked} />
     </div>
@@ -641,6 +644,7 @@ function RemoveForm({
       toast.success('Soru kaldırıldı.')
       done()
     } catch (e) {
+      if (e instanceof ReauthCancelled) return
       if (e instanceof ApiRequestError && e.status === 404) {
         toast.error(e.message)
         done()

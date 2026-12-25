@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { TWO_FACTOR_PENDING_MINUTES } from '@sepotto/shared';
 
 export const SESSION_COOKIE = 'sid';
 
@@ -11,6 +12,9 @@ export function newToken(): string {
 export function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
+
+/** Doğrulama kodu bekleyen (yarım) oturumun sonu (karar #110) */
+export const halfSessionExpiry = (now = new Date()): Date => new Date(now.getTime() + TWO_FACTOR_PENDING_MINUTES * 60_000);
 
 export function sessionExpiry(now = new Date()): Date {
   const days = Number(process.env.SESSION_DAYS?.trim() || 7); // boş satır da varsayılandır (0 gün değil)

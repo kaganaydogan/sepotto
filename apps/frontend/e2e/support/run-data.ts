@@ -31,9 +31,9 @@ export interface Account {
  * Tek bir testin hesabı (durumu o testte değişir, başka test kullanmaz):
  * pending: giriş testinde "onay bekliyor" · applicant: onaylanır · applicantReject: reddedilir ·
  * member: askıya alınır ve etkinleştirilir · reset: şifresi yenilenir · resetExpired: süresi geçmiş bağlantı ·
- * favorer: misafirken kalbe basıp giriş yapar
+ * favorer: misafirken kalbe basıp giriş yapar · guarded: moderatör, iki adımlı girişi kurar
  */
-export type SingleUseAccount = 'pending' | 'applicant' | 'applicantReject' | 'member' | 'reset' | 'resetExpired' | 'favorer'
+export type SingleUseAccount = 'pending' | 'applicant' | 'applicantReject' | 'member' | 'reset' | 'resetExpired' | 'favorer' | 'guarded'
 
 export interface RunData {
   runId: string

@@ -5,6 +5,8 @@ Tek kaynak: `apps/backend/prisma/schema.prisma`. Tabloları görmek için: `pnpm
 ```mermaid
 erDiagram
     User ||--o{ Session : "oturumları"
+    User ||--o| TwoFactor : "iki adımlı girişi"
+    User ||--o{ TwoFactorBackupCode : "yedek kodları"
     User ||--o{ PasswordResetToken : "şifre yenileme bağlantıları"
     User ||--o{ EmailVerificationToken : "e-posta doğrulama bağlantıları"
     User ||--o{ Listing : "ilan verir"
@@ -231,7 +233,9 @@ Diyagramda yalnız ilişkisi çizilen tabloların öne çıkan sütunları (tama
 
 | Tablo | Sütunlar |
 |---|---|
-| `Session` | `tokenHash` (çerezin yalnız özeti), `userAgent`, `expiresAt`, `lastSeenAt`, `reauthUntil` (yönetimde şifre doğrulaması, #93) |
+| `Session` | `tokenHash` (çerezin yalnız özeti), `userAgent`, `expiresAt`, `lastSeenAt`, `reauthUntil` (yönetimde şifre doğrulaması, #93), `twoFactorAt` (iki adımlı girişin kodu en son bu an girildi, #110) |
+| `TwoFactor` | Ekip üyesinin iki adımlı girişi (#110): `secret` (şifreli), `enabledAt` (boşsa kurulum yarım), `lastStep`, `failures`, `lockedUntil`, süren kurulumun alanları |
+| `TwoFactorBackupCode` | Tek kullanımlık yedek kodların özeti (#110): `codeHash`, `usedAt` |
 | `PasswordResetToken`, `EmailVerificationToken` | `tokenHash`, `expiresAt`, `usedAt` |
 | `EmailChangeToken` (#91) | `newEmail`, `tokenHash`, `sessionId` (isteği yapan oturum), `expiresAt`, `usedAt` |
 | `AccountRequest` | `type` (FREEZE, DELETE; #91'den beri yalnız DELETE açılır), `status`, `note` (ret gerekçesi), `resolvedById`, `resolvedAt` |
@@ -313,6 +317,7 @@ Diyagramda yalnız ilişkisi çizilen tabloların öne çıkan sütunları (tama
 | Eski taslak formu başka sekmede kaydedilen içeriği ezmez (#73) | `Listing.contentVersion` taslak kaydının koşulu (`updateMany where contentVersion`); fotoğraf ve stok işlemleri artırmaz |
 | Satıcıya kendiliğinden iptal uyarısı bir kez gider (#93) | `OrderPackage.lateWarnedAt` koşullu yazılır (`updateMany where lateWarnedAt null`); bildirim aynı işlemde |
 | Hassas yönetim işlemi yakın zamanda şifresi doğrulanmış oturum ister (#93) | `Session.reauthUntil` (oturum başına; yalnız `POST /my/account/confirm-password` yazar, 15 dakika); `RolesGuard` `@RecentAuth()` uçlarında denetler |
+| Bir doğrulama kodu iki kez geçmez, yanlış deneme sayısı yarışta aşılmaz (#110) | `TwoFactorService`: önce hesap satırı kilitlenir (`FOR UPDATE`), sonra `lastStep` / `failures` değişir; yedek kod `usedAt` boşken koşullu güncellenir. `enabledAt` doluysa `secret` da doludur (CHECK) |
 | İki sekmedeki düzenleme birbirinin bekleyen fotoğrafını silmez (#72) | `StagedListingPhoto.editSession` (indeks `listingId, editSession`); kayıt ve vazgeçme yalnız kendi oturumuna dokunur |
 
 ## İlan durumları

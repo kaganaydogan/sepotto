@@ -24,6 +24,7 @@ import {
   type OngoingWork,
   type UpdateNotificationSettingsInput,
   REAUTH_MINUTES,
+  isStaff,
 } from '@sepotto/shared';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -34,6 +35,7 @@ import type { AuthUser } from '../auth/decorators.js';
 import { LoginAttempts, attemptKey, loginLocked } from '../auth/login-attempts.js';
 import { hashPassword, verifyPassword } from '../auth/password.js';
 import { hashToken, newToken } from '../auth/session.js';
+import { TwoFactorService } from '../auth/two-factor/two-factor.service.js';
 import { photoUrl } from '../listings/listings.service.js';
 import { ratingSummary } from '../reviews/review-view.js';
 import { accountMail, webUrl } from './account-mail.js';
@@ -74,6 +76,7 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly attempts: LoginAttempts,
     private readonly mailer: Mailer,
+    private readonly twoFactor: TwoFactorService,
   ) {}
 
   onModuleInit(): void {
@@ -102,15 +105,17 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
   // ───────────────────────── Giriş ve güvenlik ─────────────────────────
 
   async security(user: AuthUser): Promise<AccountSecurity> {
-    const [u, pending] = await Promise.all([
+    const [u, pending, twoFactor] = await Promise.all([
       this.prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: { email: true, emailVerifiedAt: true, passwordChangedAt: true } }),
       this.pendingEmailChange(user.id),
+      isStaff(user.role) ? this.twoFactor.info(user.id) : null,
     ]);
     return {
       email: u.email,
       emailVerified: u.emailVerifiedAt !== null,
       passwordChangedAt: u.passwordChangedAt?.toISOString() ?? null,
       pendingEmail: pending ? { email: pending.newEmail, expiresAt: pending.expiresAt.toISOString() } : null,
+      twoFactor,
     };
   }
 
@@ -558,9 +563,11 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
     const token = newToken();
     const taken = (await this.prisma.user.count({ where: { email: newEmail } })) > 0;
     await this.prisma.$transaction(async (tx) => {
-      const [u] = await tx.$queryRaw<{ status: string; passwordHash: string }[]>`
-        SELECT status::text AS status, "passwordHash" FROM "User" WHERE id = ${user.id}::uuid FOR UPDATE`;
+      const [u] = await tx.$queryRaw<{ status: string; role: string; passwordHash: string }[]>`
+        SELECT status::text AS status, role::text AS role, "passwordHash" FROM "User" WHERE id = ${user.id}::uuid FOR UPDATE`;
       if (u?.status !== 'ACTIVE' || (await tx.session.count({ where: { id: user.sessionId, userId: user.id } })) === 0) throw stateChanged();
+      // Bu arada yetki verildiyse (karar #110) üyeyken yapılan istek yetkili hesabı başka adrese taşımaz
+      if (u.role !== user.role) throw stateChanged();
       if ('passwordHash' in basis && u.passwordHash !== basis.passwordHash) throw stateChanged();
       const now = new Date();
       if ('resend' in basis && (await tx.emailChangeToken.count({ where: { userId: user.id, newEmail, usedAt: null, expiresAt: { gt: now } } })) === 0) {

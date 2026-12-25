@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { ApiRequestError } from '@/lib/api'
 import { useDocumentTitle } from '@/lib/document-title'
 import { LoadError } from '@/features/admin/page-parts'
+import { ReauthHost } from '@/features/admin/reauth'
 import { ListingTile, ListingTileSkeleton } from '@/features/search/listing-tile'
 import { useSellerPage } from './queries'
 import { ReviewSection } from '@/features/reviews/review-section'
@@ -127,6 +128,8 @@ export function SellerPage() {
         </h2>
         <ReviewSection key={seller.handle} scope={{ kind: 'seller', handle: seller.handle }} headingId="degerlendirmeler-baslik" />
       </section>
+      {/* Moderatör soru ya da değerlendirme kaldırırken kodun süresi dolduysa sorulur (karar #110) */}
+      <ReauthHost />
     </div>
   )
 }
