@@ -227,7 +227,7 @@ describe('Profilim (e2e)', () => {
     await as('uye').patch(PROFILE, { phone: '0500 000 55 66', showPhone: false }).expect(200);
     const hidden = await detail();
     expect(hidden.seller.phone).toBeNull();
-    expect(JSON.stringify(hidden)).not.toContain('444 55 66');
+    expect(JSON.stringify(hidden)).not.toContain('000 55 66');
 
     await as('uye').patch(PROFILE, { phone: '0500 000 55 66', showPhone: true }).expect(200);
     const shown = await detail();

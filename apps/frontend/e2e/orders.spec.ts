@@ -64,7 +64,7 @@ test.describe('alıcı ve satıcı aynı siparişi sırayla ilerletir', () => {
     const box = page.getByRole('article').filter({ hasText: number })
     await expect(box.getByRole('heading', { name: 'Yeni sipariş' })).toBeVisible()
     await expect(box.getByText('Deneme Alıcı')).toBeVisible()
-    await expect(box).not.toContainText('0532')
+    await expect(box).not.toContainText('0500')
     await box.getByRole('button', { name: 'Hazırlamaya başla' }).click()
     await expect(box.getByRole('heading', { name: 'Hazırlanıyor' })).toBeVisible()
 

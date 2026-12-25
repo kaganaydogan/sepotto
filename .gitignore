@@ -8,6 +8,8 @@ storage/*
 !storage/.gitkeep
 # Testlerin fotoğraf klasörü (apps/backend/test/test-target.ts)
 storage-test/
+# Tanıtım sitesinin fotoğrafları (apps/backend/prisma/showcase.ts)
+storage-tanitim/
 apps/backend/src/generated/
 .vite/
 playwright-report/

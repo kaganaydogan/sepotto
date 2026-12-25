@@ -154,7 +154,7 @@ describe('Karar #81 · Satıcı sayfası (e2e)', () => {
     expect(Object.keys(body.seller).sort()).toEqual(['displayName', 'emailVerified', 'handle', 'initials', 'listingCount', 'memberSince', 'rating']);
     expect(body.seller).toMatchObject({ displayName: 'Deniz Y.', initials: 'DY', emailVerified: true });
     const raw = JSON.stringify(body);
-    for (const secret of [user.satici.id, testEmail('satici'), '0532', 'ACTIVE', 'MEMBER', 'ownerId']) expect(raw).not.toContain(secret);
+    for (const secret of [user.satici.id, testEmail('satici'), '0500 000', 'ACTIVE', 'MEMBER', 'ownerId']) expect(raw).not.toContain(secret);
     expect((await page(user.dogrulanmamis.sellerHandle)).seller.emailVerified).toBe(false);
   });
 

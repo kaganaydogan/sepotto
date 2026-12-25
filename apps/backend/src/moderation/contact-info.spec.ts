@@ -10,10 +10,10 @@ describe('findContactInfo', () => {
       '0500 000 57 45',
       '05000005745',
       '+90 500 000 57 45',
-      '+90 (532) 412-57-45',
-      '90 532.412.57.45',
+      '+90 (500) 000-57-45',
+      '90 500.000.57.45',
       '0 500 000 57 45',
-      '532 412 57 45',
+      '500 000 57 45',
       '0212 555 12 34',
     ]) {
       expect(phones(`Akşam arayın: ${t} lütfen`), t).toEqual([t]);
@@ -34,8 +34,8 @@ describe('findContactInfo', () => {
   });
 
   it('e-postayı bulur; e-postanın içindeki rakamlar ayrıca telefon sayılmaz', () => {
-    const m = findContactInfo('Bana yazın: satici.5324125745@ornek.com.tr veya mesaj atın');
-    expect(m).toEqual([{ kind: 'email', start: 12, end: 42, value: 'satici.5324125745@ornek.com.tr' }]);
+    const m = findContactInfo('Bana yazın: satici.5000005745@ornek.com.tr veya mesaj atın');
+    expect(m).toEqual([{ kind: 'email', start: 12, end: 42, value: 'satici.5000005745@ornek.com.tr' }]);
   });
 
   it('konumları metin sırasıyla verir (işaretlemek için)', () => {

@@ -30,6 +30,9 @@
     "db:seed": "prisma db seed",
     "db:demo": "tsx prisma/demo-listings.ts",
     "db:demo:history": "tsx prisma/demo-history.ts",
+    "db:showcase": "tsx prisma/showcase.ts kur",
+    "db:showcase:check": "tsx prisma/showcase.ts tara",
+    "dev:showcase": "tsx prisma/showcase.ts ac",
     "db:studio": "prisma studio",
     "live:setup": "node dist/live/setup-live.js",
     "live:two-factor-reset": "node dist/live/reset-two-factor.js"

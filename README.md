@@ -90,6 +90,9 @@ sitede yoktur). Bu hesaplar ve şifre yalnız yerel denemeler içindir, canlıda
 | `pnpm db:seed` | Deneme verisini yükler (tekrar çalıştırmak güvenli) |
 | `pnpm db:demo` | Örnek siteyi kurar: 80 yayında ilan, siparişin her durumu, değerlendirme, soru, mesaj, favori, bildirim, şikâyet, iade itirazı, ekip rolleri ve işlem geçmişi. En dolu hesap `uye`; yönetim için `yonetici`. Tarihler kurulduğu güne göredir: `--sifirla` ile bugüne göre baştan kurar (elle verilmiş sipariş ve mesajlar korunur) |
 | `pnpm db:demo:history` | Son 200 güne yayılmış örnek üye, ilan, sipariş ve şikâyet kurar (Yönetim › Raporlar dolu görünsün). Giriş yapılamayan `ornek-…@sepotto.test` hesaplarına bağlıdır; `--sifirla` bugüne göre yeniden kurar, `--sil` yalnız bunları kaldırır |
+| `pnpm db:showcase` | Tanıtım sitesini baştan kurar: yalnız örnek veri içeren ayrı `sepotto_tanitim` veritabanı ve `storage-tanitim/`. Geliştirme verisine dokunmaz. Ekran görüntüsü, video ve yedek denemesi buradan alınır |
+| `pnpm db:showcase:check` | Tanıtım sitesinde örnek veriden başka e-posta, telefon ya da konum bilgisi var mı, tarar |
+| `pnpm dev:showcase` | Tarar, temizse siteyi tanıtım veritabanıyla açar (önce `pnpm dev`'i kapatın) |
 | `pnpm db:reset` | Veritabanını siler, yeniden kurar ve seed çalıştırır |
 | `pnpm db:studio` | Tabloları tarayıcıda gösterir |
 | `pnpm live:setup` | Canlı veritabanının ilk kurulumu (aşağıda) |

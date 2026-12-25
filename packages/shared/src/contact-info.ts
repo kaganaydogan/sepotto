@@ -4,7 +4,7 @@
  * olabilir: kararı moderatör verir). Yalnız biçime bakar, numaranın gerçek olup olmadığını bilemez.
  *
  * Telefon: Türkiye numarası; başında +90 / 90 / 0 olabilir, araya boşluk, nokta, tire, parantez girebilir
- * ("0500 000 57 45", "+90 (532) 412-57-45", "05000005745", "212 555 12 34", "0850 123 45 67"). Rakam dizisinin ortasından başlamaz
+ * ("0500 000 57 45", "+90 (500) 000-57-45", "05000005745", "212 555 12 34", "0850 123 45 67"). Rakam dizisinin ortasından başlamaz
  * (ISBN, seri no gibi uzun sayıların bir parçası telefon sayılmaz). Başında 0 / 90 / +90 OLMAYAN numara, önünde "rakam + ayırıcı"
  * varsa da başlamaz ("1 234 567 89 01", IBAN gibi gruplu sayıların kuyruğu); önekli numara bu durumda da bulunur ("7/24 0532…",
  * "Fiyat 1500 0532…": kaçan numara yanlış uyarıdan kötüdür). Ayırıcı yalnız boşluk, nokta ve tire: satır sonu iki satırı birleştirmez.
