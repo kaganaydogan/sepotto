@@ -209,7 +209,7 @@ test.describe('yönetici', () => {
       await page.goto('/yonetim')
       const nav = page.locator('#yonetim-menu nav')
       await expect(nav.getByRole('link', { name: 'Ayarlar' })).toBeInViewport({ ratio: 1 })
-      expect(await nav.evaluate((el) => el.scrollHeight - el.clientHeight), `${size.width}x${size.height}`).toBeLessThanOrEqual(0)
+      await expect.poll(() => nav.evaluate((el) => el.scrollHeight - el.clientHeight), `${size.width}x${size.height}`).toBeLessThanOrEqual(0)
     }
   })
 
@@ -374,11 +374,13 @@ test.describe('yönetici', () => {
       await page.goto('/yonetim/ilanlar')
       const strip = page.getByRole('navigation', { name: 'İlan durumu' })
       const fade = () => strip.evaluate((el) => parseFloat(getComputedStyle(el).getPropertyValue('--scroll-fade-e')))
-      await expect.poll(fade).toBeGreaterThan(0)
+      // Solmayı kaydırmaya bağlayamayan tarayıcıda (Firefox) hiç solma yoktur: son sekme her zaman okunur
+      const follows = await page.evaluate(() => CSS.supports('animation-timeline: scroll()'))
+      if (follows) await expect.poll(fade).toBeGreaterThan(0)
       await strip.evaluate((el) => el.scrollTo({ left: el.scrollWidth }))
       await expect.poll(fade).toBe(0)
       await strip.evaluate((el) => el.scrollTo({ left: 0 }))
-      await expect.poll(fade).toBeGreaterThan(0)
+      if (follows) await expect.poll(fade).toBeGreaterThan(0)
     }
 
     // Windows Yüksek Karşıtlık zeminleri siler: seçili sekme, seçili düğme ve seçili menü öğesi orada gerçek çizgiyle ayrışır

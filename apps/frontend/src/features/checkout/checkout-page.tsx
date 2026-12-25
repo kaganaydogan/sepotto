@@ -25,6 +25,7 @@ import { EMPTY_CARD, TEST_CARDS, bankFor, checkCard, groupDigits, type CardField
 import { CheckoutHeader, OrderDocLinks, StepsBar } from './checkout-parts'
 import { clearCheckoutConsent, hasCheckoutConsent } from './checkout-consent-store'
 import { useMe } from '@/features/auth/use-me'
+import { canViewTransition } from '@/lib/view-transition'
 import { useAddresses, usePlaceOrder } from './queries'
 import photo800 from './img/odeme-posetler-800.webp'
 import photo1400 from './img/odeme-posetler-1400.webp'
@@ -216,7 +217,8 @@ function Checkout({ cart, refetchCart, addresses }: { cart: CartResponse; refetc
       setBusy('ok')
       clearCheckoutConsent()
       await wait(900)
-      void navigate(`/siparis/${res.number}`, { replace: true, viewTransition: true })
+      // Safari'nin motoru bu geçişte bazen çöküyor (sipariş alınmışken boş sayfa kalırdı): orada sayfa geçişsiz açılır (karar #117)
+      void navigate(`/siparis/${res.number}`, { replace: true, viewTransition: canViewTransition })
     } catch (e) {
       setBusy('idle')
       const code = e instanceof ApiRequestError ? e.code : ''
@@ -332,7 +334,7 @@ function Checkout({ cart, refetchCart, addresses }: { cart: CartResponse; refetc
                       if (cardError) setCardError(null)
                     }}
                   />
-                  <div className="mt-3 flex max-w-[19.5rem] flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[0.78rem] text-muted-foreground/85">
+                  <div className="mt-3 flex max-w-[19.5rem] flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[0.78rem] text-muted-foreground">
                     <span>Tanıtım sitesi · gerçek kart bilgisi girme</span>
                     <DropdownMenu>
                       <DropdownMenuTrigger className="flex items-center gap-1 font-semibold text-foreground/80 underline decoration-foreground/25 underline-offset-3 outline-none hover:text-primary focus-visible:text-primary">

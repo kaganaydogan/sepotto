@@ -43,7 +43,7 @@ export function StepsBar({ step, done = false, grow = false }: { step: 0 | 1 | 2
   const fill = done ? 100 : step * 50
   return (
     <div role="group" aria-label={`Alışveriş adımı: ${step + 1} / 3, ${STEPS[step]}`}>
-      <div aria-hidden className="mb-2.5 grid grid-cols-3 text-[0.8125rem] text-muted-foreground/80">
+      <div aria-hidden className="mb-2.5 grid grid-cols-3 text-[0.8125rem] text-muted-foreground">
         {STEPS.map((s, i) => (
           <span
             key={s}

@@ -356,7 +356,7 @@ function ConditionSwitch({
           >
             {c ? ITEM_CONDITION_LABELS[c] : 'Tümü'}
             {/* Dar ekranda ya da büyük yazıda sayılar çekilir, adlar kalır (araç çubuğunun genişliğine bakılır) */}
-            {n !== undefined && <span className="hidden text-xs font-normal text-muted-foreground/80 tabular-nums @[20rem]:inline">{n}</span>}
+            {n !== undefined && <span className="hidden text-xs font-normal text-muted-foreground tabular-nums @[20rem]:inline">{n}</span>}
           </button>
         )
       })}

@@ -176,9 +176,9 @@ test.describe('misafir', () => {
 
     await page.goto('/favorilerim')
     const sent = page.waitForRequest('**/api/v1/my/favorites/remove')
-    await page.getByRole('button', { name: `Favorilerden çıkar: ${yolda.title}` }).click()
+    await page.getByRole('button', { name: `Favorilerden kaldır: ${yolda.title}` }).click()
     await sent // geri alma süresi doldu: ilk çıkarma yolda
-    await page.getByRole('button', { name: `Favorilerden çıkar: ${bekleyen.title}` }).click() // ikincisi geri alma süresinde
+    await page.getByRole('button', { name: `Favorilerden kaldır: ${bekleyen.title}` }).click() // ikincisi geri alma süresinde
     await page.getByRole('button', { name: /^Hesap menüsü/ }).click()
     await page.getByRole('menuitem', { name: 'Çıkış Yap' }).click()
     await expect(page).toHaveURL(/\/giris$/)
@@ -201,7 +201,7 @@ test.describe('misafir', () => {
     expect((await owner.put(`/api/v1/my/favorites/${l.number}`)).status()).toBe(204)
 
     await page.goto('/favorilerim')
-    await page.getByRole('button', { name: `Favorilerden çıkar: ${l.title}` }).click()
+    await page.getByRole('button', { name: `Favorilerden kaldır: ${l.title}` }).click()
     // Başka sekmede başka hesapla giriş yapıldı: tarayıcının çerezi artık o hesabın (hazır oturumu; yeni giriş yapılmaz)
     const ownerState = JSON.parse(readFileSync(sessionFile('owner'), 'utf8')) as { cookies: Parameters<BrowserContext['addCookies']>[0] }
     await page.context().addCookies(ownerState.cookies)
@@ -217,7 +217,7 @@ test.describe('misafir', () => {
 test.describe('Favorilerim', () => {
   const list = (page: Page) => page.getByRole('region', { name: 'Favori ilanlar' })
   const row = (page: Page, title: string) => list(page).getByRole('listitem').filter({ hasText: title })
-  const removeHeart = (page: Page, title: string) => page.getByRole('button', { name: `Favorilerden çıkar: ${title}` })
+  const removeHeart = (page: Page, title: string) => page.getByRole('button', { name: `Favorilerden kaldır: ${title}` })
   /** Sunucudaki favori numaraları (ekranın değil, kaydın kendisi) */
   const favNumbers = async (api: (who: Who) => Promise<APIRequestContext>, who: Who = 'other') =>
     ((await (await (await api(who)).get('/api/v1/my/favorites/numbers')).json()) as FavoriteNumbersResponse).numbers

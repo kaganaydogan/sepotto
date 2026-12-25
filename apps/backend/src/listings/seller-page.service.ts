@@ -6,8 +6,8 @@ import { ApiException } from '../common/api-exception.js';
 import type { AuthUser } from '../auth/decorators.js';
 import { SELLER_SELECT, toSeller } from './listing-detail.service.js';
 import { LISTED_WHERE } from './listing-visibility.js';
-import { SEARCH_ITEM_SELECT, toSearchItem } from './search.service.js';
-import { ratingSummary, withCardRatings } from '../reviews/review-view.js';
+import { SEARCH_ITEM_SELECT, toSearchItems } from './search.service.js';
+import { ratingSummary } from '../reviews/review-view.js';
 
 /**
  * Karar #81 · herkese açık satıcı sayfası (`/satici/<handle>`). Yalnız AKTİF hesabın sayfası açılır: askıdaki, doğrulama bekleyen
@@ -40,7 +40,7 @@ export class SellerPageService {
     const { phone: _phone, phoneForMembers: _shared, ...seller } = toSeller(owner, false, total, rating);
     return {
       seller,
-      listings: { items: await withCardRatings(this.prisma, rows.map((r) => toSearchItem(r, viewer))), total, page, pageSize: SEARCH_PAGE_SIZE },
+      listings: { items: await toSearchItems(this.prisma, rows, viewer), total, page, pageSize: SEARCH_PAGE_SIZE },
     };
   }
 }

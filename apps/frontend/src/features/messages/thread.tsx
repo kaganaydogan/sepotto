@@ -311,7 +311,7 @@ export function Thread({
 
       {/* Mesajlar */}
       <div className="relative flex min-h-0 flex-1 flex-col">
-        <div ref={scroller} className="msg-scroll" onScroll={onScroll} role="log" aria-live="polite" aria-relevant="additions">
+        <div ref={scroller} className="msg-scroll" onScroll={onScroll} tabIndex={0} role="log" aria-label="Mesajlar" aria-live="polite" aria-relevant="additions">
           {isFetchingNextPage && (
             <div className="grid place-items-center py-2 text-muted-foreground" aria-label="Eski mesajlar yükleniyor">
               <Loader2Icon className="size-4 animate-spin" aria-hidden />

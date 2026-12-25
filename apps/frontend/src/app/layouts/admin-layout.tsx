@@ -42,6 +42,7 @@ import { AppFrame } from './app-layout'
 import { ReauthHost } from '@/features/admin/reauth'
 import { CommandPalette, ShortcutsDialog } from '@/features/admin/command-palette'
 import { Kbd } from '@/features/admin/ui'
+import { canViewTransition } from '@/lib/view-transition'
 import '@/features/admin/desk.css'
 import './admin-layout.css'
 import './admin-motion.css'
@@ -197,7 +198,7 @@ let themeRun = 0
  * saydamlık değişir, hiçbir şey yer değiştirmez); tarayıcı desteklemiyorsa tema hemen değişir. Art arda basılınca yeni geçiş eskisini bitirir; işaret sınıfını yalnız sonuncusu kaldırır.
  */
 function switchTheme(apply: () => void) {
-  if (!('startViewTransition' in document)) return apply()
+  if (!canViewTransition) return apply()
   const root = document.documentElement
   const run = ++themeRun
   const transition = document.startViewTransition(() => {
@@ -444,10 +445,15 @@ function Sidebar({
     }
     // Sayfa değişince kayar; menü ya da pencere boyutu değişince kaymadan yerine oturur
     place(true)
-    // Gözlem başlarken bir kez hemen çağrılır: o çağrı kaymayı kesmesin
+    // Gözlem başlarken bir kez hemen çağrılır: o çağrı kaymayı kesmesin. Yer o arada değiştiyse (stil geç geldiyse) yine oturur
+    const spot = () => {
+      const on = nav.querySelector<HTMLElement>('a[aria-current=page]')
+      return on ? [on.offsetLeft, on.offsetTop, on.offsetWidth, on.offsetHeight].join() : ''
+    }
+    const first = spot()
     let started = false
     const ro = new ResizeObserver(() => {
-      if (started) place(false)
+      if (started || spot() !== first) place(false)
       started = true
     })
     ro.observe(nav)

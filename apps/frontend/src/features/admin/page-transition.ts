@@ -1,5 +1,6 @@
 import { matchRoutes, type DataRouter, type RouteObject } from 'react-router'
 import { queryClient } from '@/lib/query-client'
+import { canViewTransition } from '@/lib/view-transition'
 
 /**
  * Yönetim panelinde sayfadan sayfaya geçiş (karar #105, önizlemedeki geçişin aynısı): tarayıcının View Transitions özelliği. Eski içerik
@@ -103,7 +104,7 @@ export const pageLoading = {
   get: () => loading,
 }
 
-const canPlay = () => 'startViewTransition' in document && document.visibilityState === 'visible' && !document.querySelector(OVERLAY)
+const canPlay = () => canViewTransition && document.visibilityState === 'visible' && !document.querySelector(OVERLAY)
 
 export function withPanelTransitions(routes: RouteObject[], create: () => DataRouter): DataRouter {
   // Geri / ileri: adres değişmiştir, ekran geçişin içinde değişsin diye olay yönlendiriciye orada verilir.

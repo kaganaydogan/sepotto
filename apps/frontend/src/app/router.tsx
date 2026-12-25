@@ -10,6 +10,13 @@ import { preloadPanel, withPanelTransitions } from '@/features/admin/page-transi
 import { LEGAL_LINKS } from './layouts/legal-links'
 
 /**
+ * Doğrudan açılan her adresin anahtarı yönlendiricide aynıdır ("default"): aynı sekmede adres yazılınca önceki sayfanın kaydırma yeri
+ * yeni sayfaya uygulanırdı (karar #117). Yer, adresin kendisiyle saklanır; yenilemede yine korunur.
+ */
+const scrollKey = (l: { key: string; pathname: string; search: string; hash: string }) =>
+  l.key === 'default' ? l.pathname + l.search + l.hash : l.key
+
+/**
  * Bütün sayfalar burada tanımlanır. Adresler:
  *   /kayit, /giris
  *   /sifremi-unuttum, /yeni-sifre#<token>
@@ -34,7 +41,7 @@ const routes: RouteObject[] = [
     element: (
       <>
         <Outlet />
-        <ScrollRestoration />
+        <ScrollRestoration getKey={scrollKey} />
       </>
     ),
     HydrateFallback: () => null,

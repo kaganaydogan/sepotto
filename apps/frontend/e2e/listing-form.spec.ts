@@ -519,7 +519,7 @@ test('canlı kart kısa dizüstü ekranında da kaydırırken yanında kalır, a
     const card = page.getByRole('complementary', { name: 'İlanın aramadaki görünümü' })
     await expect(card).toBeInViewport()
     await page.mouse.move(400, 300)
-    await page.mouse.wheel(0, 900)
+    for (let i = 0; i < 3; i++) await page.mouse.wheel(0, 300) // Firefox tek hareketi bir ekranla sınırlar
     await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(600)
     const box = await card.boundingBox()
     const bar = await actionBar(page).boundingBox()

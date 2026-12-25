@@ -15,9 +15,9 @@ import { ApiException } from '../common/api-exception.js';
 import type { AuthUser } from '../auth/decorators.js';
 import { LISTED_WHERE, PUBLIC_LISTING_WHERE } from './listing-visibility.js';
 import { PHOTO_ORDER, toPhotoView } from './listings.service.js';
-import { SEARCH_ITEM_SELECT, toSearchItem } from './search.service.js';
+import { SEARCH_ITEM_SELECT, toSearchItems } from './search.service.js';
 import { PUBLIC_QUESTION_WHERE } from '../questions/question-visibility.js';
-import { ratingSummary, withCardRatings } from '../reviews/review-view.js';
+import { ratingSummary } from '../reviews/review-view.js';
 
 /**
  * Satıcı özeti için gereken en az bilgi (karar #12, #81): e-posta, kimlik, rol, durum okunmaz. Satıcı sayfası da bunu kullanır.
@@ -162,8 +162,8 @@ export class ListingDetailService {
       publishedAt: (row.publishedAt ?? new Date()).toISOString(),
       seller: toSeller(row.owner, !!viewer || preview, listingCount, sellerRating),
       isOwn: row.ownerId === viewer?.id,
-      similar: await withCardRatings(this.prisma, similar.map((s) => toSearchItem(s, viewer))),
-      sellerListings: await withCardRatings(this.prisma, sellerListings.map((s) => toSearchItem(s, viewer))),
+      similar: await toSearchItems(this.prisma, similar, viewer),
+      sellerListings: await toSearchItems(this.prisma, sellerListings, viewer),
       questionCount,
       rating,
     };

@@ -109,7 +109,7 @@ function GuestCart() {
             idPrefix="cart-"
             submitClassName="h-12 w-full rounded-full bg-foreground text-[0.97rem] font-semibold text-background hover:bg-primary"
           />
-          <p className="mt-5 flex items-center gap-3 text-[0.8125rem] text-muted-foreground/80 before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
+          <p className="mt-5 flex items-center gap-3 text-[0.8125rem] text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
             Hesabınız yok mu?
           </p>
           <Button asChild variant="outline" className="mt-4 h-12 w-full rounded-full text-[0.97rem] font-semibold">

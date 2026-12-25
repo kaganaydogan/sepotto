@@ -46,6 +46,7 @@
     --color-favorite: var(--favorite);
     --color-favorite-soft: var(--favorite-soft);
     --color-favorite-strong: var(--favorite-strong);
+    --color-favorite-badge: var(--favorite-badge);
     --color-rating: var(--rating);
     --color-rating-track: var(--rating-track);
     --color-accent-foreground: var(--accent-foreground);
@@ -130,6 +131,7 @@
     /* Favori kalbi (karar #79): durum rengi değil, "beğendim" işareti; her yerde bilinen kırmızı. Simge beyaz zeminde 3:1'i
        geçer (WCAG 1.4.11); -strong açık zemin üstündeki yazı (4.5:1), -soft seçili düğmenin zemini. */
     --favorite: oklch(0.63 0.2 23);
+    --favorite-badge: oklch(0.58 0.2 23); /* üstündeki beyaz sayı okunsun (4,5:1) */
     --favorite-soft: oklch(0.965 0.015 18);
     --favorite-strong: oklch(0.5 0.18 25);
     /* Değerlendirme yıldızı (karar #87): bilinen kehribar sarısı; puan her zaman yanında sayıyla da yazılır (yıldız tek başına

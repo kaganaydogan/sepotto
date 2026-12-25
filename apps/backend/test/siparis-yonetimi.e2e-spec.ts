@@ -407,6 +407,11 @@ describe('Karar #92 · Yönetim › Siparişler ve iade itirazı (e2e)', () => {
     const byNumber = await adminList(`q=${o.number}`);
     expect(byNumber.items.map((i) => i.id)).toEqual([o.id]);
     expect((await adminList(`q=${o.number.slice(3)}`)).items.map((i) => i.id)).toContain(o.id);
+    // Kalem sayısı pakete göre: tek ürünlü ve iki ürünlü sipariş yan yana (karar #117)
+    await as('alici').post(`/api/v1/my/cart/items/${(await listing()).number}`, { quantity: 1 }).expect(200);
+    const two = await order((await listing()).number, 2);
+    const counts = new Map((await adminList(`kullanici=${userId.alici}`)).items.map((i) => [i.id, i.itemCount]));
+    expect([counts.get(o.id), counts.get(two.id)]).toEqual([1, 2]);
     const byName = await adminList(`q=${encodeURIComponent(`${runId}alici`)}`);
     expect(byName.items.length).toBeGreaterThan(0);
     expect(byName.items.every((i) => i.buyer.id === userId.alici || i.seller.id === userId.alici)).toBe(true);

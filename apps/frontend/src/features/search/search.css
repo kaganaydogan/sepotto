@@ -102,8 +102,9 @@
 /* İki uçlu kaydırıcı: iki range üst üste, yalnız tutamaklar tıklanır */
 .search-range {
   position: absolute;
-  inset: 0;
+  inset: -2px 0; /* parmak hedefi 24 px */
   width: 100%;
+  height: calc(100% + 4px);
   margin: 0;
   appearance: none;
   background: none;

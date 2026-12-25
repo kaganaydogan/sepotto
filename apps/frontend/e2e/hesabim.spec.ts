@@ -125,6 +125,7 @@ test('5. bildirim tercihi değişir ve yenilemede korunur; sipariş bildirimleri
   await expect(mail).toHaveAttribute('aria-checked', 'true')
   await mail.click()
   await expect(mail).toHaveAttribute('aria-checked', 'false')
+  await expect(page.getByText('Kaydedildi', { exact: true })).toBeVisible() // anahtar kayıttan önce döner; yenileme kaydı kesmesin
   await expect(page.getByRole('switch', { name: 'Siparişlerim, sitede' })).toHaveCount(0)
   await page.reload()
   await expect(page.getByRole('switch', { name: 'Mesajlar, e-posta' })).toHaveAttribute('aria-checked', 'false')

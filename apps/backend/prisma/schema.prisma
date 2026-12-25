@@ -1079,4 +1079,6 @@ model AuditLog {
   @@index([targetType, targetId])
   @@index([actorId, createdAt(sort: Desc)])
   @@index([action, createdAt(sort: Desc)])
+  // Metin araması (karar #117). `metadata::text` üzerindeki eşi yalnız migration'dadır: Prisma ifade indeksi tanımlayamaz
+  @@index([reason(ops: raw("gin_trgm_ops"))], type: Gin, map: "AuditLog_reason_trgm_idx")
 }

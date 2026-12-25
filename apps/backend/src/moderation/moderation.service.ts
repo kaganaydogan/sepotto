@@ -35,6 +35,7 @@ import { betweenDays, dayStart } from '../common/istanbul-day.js';
 import type { AuthUser } from '../auth/decorators.js';
 import { CATEGORY_WRITE_LOCK } from '../categories/categories.service.js';
 import { photoUrl } from '../listings/listings.service.js';
+import { photoCounts } from '../listings/photo-counts.js';
 import { isCategoryOpen } from '../listings/listing-visibility.js';
 import { AUTO_RESOLUTIONS, resolveOpenReports } from '../reports/report-closing.js';
 import { notify, notifyPriceDrop } from '../notifications/notify.js';
@@ -88,7 +89,6 @@ const LIST_SELECT = {
   updatedAt: true,
   category: { select: { name: true, parent: { select: { name: true } } } },
   photos: { orderBy: PHOTO_ORDER, take: 1, select: { id: true } },
-  _count: { select: { photos: true } },
   owner: { select: OWNER_SELECT },
 } satisfies Prisma.ListingSelect;
 
@@ -188,8 +188,11 @@ export class ModerationService {
     const total = query.status ? counts[query.status] : Object.values(counts).reduce((a, b) => a + b, 0);
 
     // Satıcının geçmişi (karar #75): sayfadaki bütün satıcılar için tek sorguda (satır başına sorgu yok)
-    const past = await this.ownerPast([...new Set(rows.map((r) => r.owner.id))]);
-    return { items: rows.map((r) => toListItem(r, past.get(r.owner.id) ?? NO_PAST)), total, page: query.page, pageSize, counts };
+    const [past, photos] = await Promise.all([
+      this.ownerPast([...new Set(rows.map((r) => r.owner.id))]),
+      photoCounts(this.prisma, rows.map((r) => r.id)),
+    ]);
+    return { items: rows.map((r) => toListItem(r, past.get(r.owner.id) ?? NO_PAST, photos.get(r.id) ?? 0)), total, page: query.page, pageSize, counts };
   }
 
   /**
@@ -552,6 +555,7 @@ function labelAttributes(
 function toListItem(
   row: Prisma.ListingGetPayload<{ select: typeof LIST_SELECT }>,
   past: AdminListingListItem['owner']['past'],
+  photoCount: number,
 ): AdminListingListItem {
   const cover = row.photos[0];
   return {
@@ -568,7 +572,7 @@ function toListItem(
       ? [row.category.parent?.name, row.category.name].filter(Boolean).join(' › ')
       : null,
     coverThumbUrl: cover ? photoUrl(cover.id, 'sm') : null,
-    photoCount: row._count.photos,
+    photoCount,
     owner: {
       id: row.owner.id,
       name: `${row.owner.firstName} ${row.owner.lastName}`,

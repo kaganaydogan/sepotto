@@ -1,5 +1,10 @@
 import { expect, type Page } from '@playwright/test'
 
+/** Tekerlekle sona (ya da başa) kadar kaydırır. Tek büyük hareket yetmez: Firefox bir tekerlek hareketini en çok bir ekran sayar */
+export async function wheelFar(page: Page, direction: 1 | -1) {
+  for (let i = 0; i < 60; i++) await page.mouse.wheel(0, direction * 2000)
+}
+
 /**
  * Yatay taşma denetimi (telefon). İki şeye bakılır:
  *  1. Sayfanın kendisi yana kaymıyor (belgenin genişliği ekran genişliğini aşmıyor).

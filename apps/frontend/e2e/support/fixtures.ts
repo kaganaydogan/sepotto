@@ -179,16 +179,26 @@ const API_PROBLEM = 'Test sırasında sunucu hatası, istek sınırı yanıtı y
 /** Sayfayı izler: 5xx ve 429 yanıtlar ile tarayıcının engellediği içerik dizide birikir (test sonunda boş olmalı) */
 async function watchApi(page: Page, expected: string[]): Promise<string[]> {
   // Veritabanındaki deneme ilanlarının fotoğrafları istenmez: kaç deneme ilanı olursa olsun tur, fotoğraf istek
-  // sınırına (karar #51) takılmasın. `page.route` değil CDP: tarayıcının önbelleği açık kalır.
-  const cdp = await page.context().newCDPSession(page)
-  await cdp.send('Network.enable')
-  await cdp.send('Network.setBlockedURLs', { urls: runData().otherPhotos.map((id) => `*/listing-photos/${id}/*`) })
+  // sınırına (karar #51) takılmasın. `page.route` değil CDP: tarayıcının önbelleği açık kalır. CDP yalnız Chrome'da vardır;
+  // Firefox ve WebKit turunda aynı işi `route` yapar.
+  const { otherPhotos } = runData()
+  if (page.context().browser()?.browserType().name() === 'chromium') {
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Network.enable')
+    await cdp.send('Network.setBlockedURLs', { urls: otherPhotos.map((id) => `*/listing-photos/${id}/*`) })
+  } else if (otherPhotos.length > 0) {
+    const blocked = new Set(otherPhotos)
+    await page.route(
+      (url) => blocked.has(/\/listing-photos\/([^/]+)\//.exec(url.pathname)?.[1] ?? ''),
+      (route) => route.abort(),
+    )
+  }
   const problems: string[] = []
   // İhlali tarayıcı konsola yazar (çerçevelerinki de gelir): yeni eklenen bir özellik kurala takılırsa burada görünür
   page.on('console', (m) => {
     // Playwright iz tutarken fotoğraf önizlemesini (blob:) kendisi yeniden ister; o istek kaynak dosyasız gelir. Sitenin kodundan gelen ihlalin dosyası bellidir.
     if (/^Connecting to 'blob:/.test(m.text()) && !m.location().url) return
-    if (m.type() === 'error' && /Content Security Policy/i.test(m.text())) problems.push(`İçerik kuralı: ${m.text().slice(0, 300)}`)
+    if (m.type() === 'error' && /Content.Security.Policy/i.test(m.text())) problems.push(`İçerik kuralı: ${m.text().slice(0, 300)}`)
   })
   page.on('response', (res) => {
     const { pathname } = new URL(res.url())

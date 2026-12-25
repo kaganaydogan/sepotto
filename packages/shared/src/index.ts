@@ -1,3 +1,4 @@
+import './browser-validation.js'; // ilk sırada kalmalı
 export * from './roles.js';
 export * from './permissions.js';
 export * from './listing-status.js';

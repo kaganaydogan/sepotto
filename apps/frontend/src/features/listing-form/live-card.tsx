@@ -78,12 +78,12 @@ export function ListingCardFace({
         {card.price !== null ? (
           <CountUpPrice value={card.price} />
         ) : (
-          <span className="lf-shimmer block h-6 w-2/5 rounded" aria-label="Fiyat yazılmadı" />
+          <span role="img" className="lf-shimmer block h-6 w-2/5 rounded" aria-label="Fiyat yazılmadı" />
         )}
         {card.title ? (
           <p className="mt-0.5 line-clamp-2 min-h-[2.7em] text-[0.92rem] leading-[1.35] break-words">{card.title}</p>
         ) : (
-          <span className="mt-2 block min-h-[2.2em] space-y-1.5" aria-label="Başlık yazılmadı">
+          <span role="img" className="mt-2 block min-h-[2.2em] space-y-1.5" aria-label="Başlık yazılmadı">
             <span className="lf-shimmer block h-2.5 rounded" />
             <span className="lf-shimmer block h-2.5 w-3/5 rounded" />
           </span>

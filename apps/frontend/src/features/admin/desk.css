@@ -990,6 +990,12 @@ form > .dk-side-body {
   overflow-x: auto;
   scrollbar-width: none;
 }
+/* Firefox solmayı kaydırmaya bağlayamaz: solma sabit kalır, sona gelince de son sekmeyi silikleştirirdi. Orada solma yok (karar #117) */
+@supports not (animation-timeline: scroll()) {
+  .dk-tabs {
+    --scroll-fade-e: 0px;
+  }
+}
 .dk-tabs a {
   position: relative;
   display: flex;

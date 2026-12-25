@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures.ts'
-import { expectNoHorizontalOverflow } from './support/layout.ts'
+import { expectNoHorizontalOverflow, wheelFar } from './support/layout.ts'
 
 /**
  * Yasal bilgiler (karar #77; #15): Kullanım Koşulları, Aydınlatma Metni, Çerez Politikası, Satış ve İade Koşulları. Oturumsuz
@@ -104,10 +104,10 @@ test('"Bu sayfada" bölüme götürür, adres paylaşılabilir olur, okunan böl
 
   // Kullanıcı gibi tekerlekle başa dönünce işaret de ilk bölüme döner
   await page.mouse.move(700, 500)
-  await page.mouse.wheel(0, -20000)
+  await wheelFar(page, -1)
   await expect(first).toHaveAttribute('aria-current', 'location')
   // Sonuna inince son bölüm işaretlenir (kısa son bölüm ekranın üstüne hiç çıkamaz)
-  await page.mouse.wheel(0, 40000)
+  await wheelFar(page, 1)
   await expect(toc(page).getByRole('link').last()).toHaveAttribute('aria-current', 'location')
 
   await page.goBack()
@@ -214,7 +214,7 @@ test.describe('Kayıt Ol penceresi', () => {
         await expect(dialog(page)).toBeInViewport({ ratio: 1 })
         const pageY = await page.evaluate(() => scrollY) // düğmeye basarken sayfa kaymış olabilir (alçak ekran)
         await text(page).hover()
-        await page.mouse.wheel(0, 50000)
+        await wheelFar(page, 1)
         await expect.poll(() => text(page).evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThanOrEqual(1) // sona ulaşıldı
         await expect(dialog(page).getByRole('heading', { level: 3 }).last()).toBeInViewport()
         await expect(dialog(page).getByRole('heading', { level: 2, name })).toBeInViewport({ ratio: 1 })

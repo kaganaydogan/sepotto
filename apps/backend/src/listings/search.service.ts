@@ -26,6 +26,7 @@ import { SIBLING_ORDER } from '../categories/categories.service.js';
 import { LISTED_WHERE, listingTextWhere } from './listing-visibility.js';
 import { PHOTO_ORDER, photoUrl } from './listings.service.js';
 import { withCardRatings } from '../reviews/review-view.js';
+import { photoCounts } from './photo-counts.js';
 
 /** Arama kartının okuduğu alanlar (Benzer ilanlar da aynı kartı kullanır) */
 export const SEARCH_ITEM_SELECT = {
@@ -41,7 +42,6 @@ export const SEARCH_ITEM_SELECT = {
   category: { select: { name: true, parent: { select: { name: true } } } },
   // Kapak + ikinci fotoğraf: kartın fotoğraf noktaları (karar #79)
   photos: { orderBy: PHOTO_ORDER, take: 2, select: { id: true } },
-  _count: { select: { photos: true } },
 } satisfies Prisma.ListingSelect;
 
 type Row = Prisma.ListingGetPayload<{ select: typeof SEARCH_ITEM_SELECT }>;
@@ -79,7 +79,7 @@ export class SearchService {
       first ? this.brandFacets(query, now) : [],
       first ? this.facets(query, now) : null,
     ]);
-    const items = await withCardRatings(this.prisma, rows.map((r) => toSearchItem(r, viewer)));
+    const items = await toSearchItems(this.prisma, rows, viewer);
     return { items, total, page: query.page, pageSize: SEARCH_PAGE_SIZE, brands, facets };
   }
 
@@ -242,7 +242,7 @@ export class SearchService {
               orderBy: ORDER.newest,
               take: HOME_SHELF_SIZE,
             });
-            const items = await withCardRatings(this.prisma, rows.map((r) => toSearchItem(r, viewer)));
+            const items = await toSearchItems(this.prisma, rows, viewer);
             return { categoryId: main.id, total: counts[main.id], items };
           }),
       ),
@@ -291,7 +291,17 @@ function buildWhere(q: ListingSearchQuery, now = Date.now()): Prisma.ListingWher
   return { AND: and };
 }
 
-export function toSearchItem(row: Row, viewer: AuthUser | undefined): SearchListingItem {
+/** Kartlar: fotoğraf sayısı ve puan yalnız bu sayfadaki ilanlar için, birer sorguda okunur (karar #117) */
+export async function toSearchItems(
+  db: Pick<Prisma.TransactionClient, 'listingPhoto' | 'review'>,
+  rows: Row[],
+  viewer: AuthUser | undefined,
+): Promise<SearchListingItem[]> {
+  const counts = await photoCounts(db, rows.map((r) => r.id));
+  return withCardRatings(db, rows.map((r) => toSearchItem(r, viewer, counts.get(r.id) ?? 0)));
+}
+
+function toSearchItem(row: Row, viewer: AuthUser | undefined, photoCount: number): SearchListingItem {
   const [cover, second] = row.photos;
   return {
     id: row.id,
@@ -304,7 +314,7 @@ export function toSearchItem(row: Row, viewer: AuthUser | undefined): SearchList
     categoryPath: row.category ? [row.category.parent?.name, row.category.name].filter(Boolean).join(' › ') : null,
     coverThumbUrl: cover ? photoUrl(cover.id, 'sm') : null,
     secondThumbUrl: second ? photoUrl(second.id, 'sm') : null,
-    photoCount: row._count.photos,
+    photoCount,
     // LISTED_WHERE yayın tarihi olmayanı zaten dışarıda bırakır
     publishedAt: (row.publishedAt as Date).toISOString(),
     isOwn: row.ownerId === viewer?.id,

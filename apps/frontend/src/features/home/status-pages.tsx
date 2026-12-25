@@ -23,7 +23,7 @@ function StatusPage({
       <span className="grid size-16 place-items-center rounded-2xl bg-card text-primary shadow-sm ring-1 ring-border">
         <Icon className="size-8" aria-hidden />
       </span>
-      {eyebrow && <p className="mt-6 text-sm font-semibold tracking-wide text-primary/70 uppercase">{eyebrow}</p>}
+      {eyebrow && <p className="mt-6 text-sm font-semibold tracking-wide text-primary uppercase">{eyebrow}</p>}
       <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">{title}</h1>
       <p className="mt-3 text-muted-foreground">{text}</p>
       <div className="mt-8 flex flex-wrap justify-center gap-3">{children}</div>

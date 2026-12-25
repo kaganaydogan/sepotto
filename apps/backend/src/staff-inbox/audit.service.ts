@@ -77,11 +77,15 @@ export class AuditService {
     const where = this.where(query);
     const [{ total }] = await this.prisma.$queryRaw<{ total: number }[]>`
       SELECT COUNT(*)::int AS total FROM "AuditLog" a WHERE ${where}`;
+    // Önce yalnız sayfanın kimlikleri, sonra o satırların ayrıntısı: eski sayfalarda atlanan yüz binlerce satırın içeriği okunmaz (karar #117)
     const rows = await this.prisma.$queryRaw<Row[]>`
       SELECT a.id, a."createdAt", a."actorId", a.action, a."targetType", a."targetId", a.reason, a.metadata
-      FROM "AuditLog" a WHERE ${where}
-      ORDER BY a."createdAt" DESC, a.id DESC
-      LIMIT ${AUDIT_PAGE_SIZE} OFFSET ${(query.page - 1) * AUDIT_PAGE_SIZE}`;
+      FROM "AuditLog" a JOIN (
+        SELECT a.id FROM "AuditLog" a WHERE ${where}
+        ORDER BY a."createdAt" DESC, a.id DESC
+        LIMIT ${AUDIT_PAGE_SIZE} OFFSET ${(query.page - 1) * AUDIT_PAGE_SIZE}
+      ) page ON page.id = a.id
+      ORDER BY a."createdAt" DESC, a.id DESC`;
     const [items, actors] = await Promise.all([this.items(viewer, rows), this.actors()]);
     return { items, total, page: query.page, pageSize: AUDIT_PAGE_SIZE, actors };
   }
@@ -153,7 +157,15 @@ export class AuditService {
 
   /** Süzgeçteki "yapan" seçenekleri: kayıtta işlemi olan herkes (bugünkü adıyla; silinmiş hesap "Silinmiş üye") */
   private async actors(): Promise<{ id: string; name: string }[]> {
-    const ids = await this.prisma.$queryRaw<{ actorId: string }[]>`SELECT DISTINCT "actorId" FROM "AuditLog"`;
+    // İndekste kişiden kişiye atlar: `SELECT DISTINCT` her sayfada bütün kayıtları tarardı (karar #117)
+    const ids = await this.prisma.$queryRaw<{ actorId: string }[]>`
+      WITH RECURSIVE actor AS (
+        (SELECT "actorId" FROM "AuditLog" ORDER BY "actorId" LIMIT 1)
+        UNION ALL
+        SELECT (SELECT n."actorId" FROM "AuditLog" n WHERE n."actorId" > actor."actorId" ORDER BY n."actorId" LIMIT 1)
+        FROM actor WHERE actor."actorId" IS NOT NULL
+      )
+      SELECT "actorId" FROM actor WHERE "actorId" IS NOT NULL`;
     const users = await this.prisma.user.findMany({
       where: { id: { in: ids.map((i) => i.actorId) } },
       select: { id: true, firstName: true, lastName: true },

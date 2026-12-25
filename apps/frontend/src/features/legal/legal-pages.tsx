@@ -128,7 +128,7 @@ function DocNav({ current, top }: { current: LegalDoc; top: string }) {
                     <span
                       className={cn(
                         'mt-0.5 hidden text-[0.8125rem] leading-snug font-normal lg:block',
-                        active ? 'text-accent-foreground/80' : 'text-muted-foreground',
+                        active ? 'text-accent-foreground' : 'text-muted-foreground',
                       )}
                     >
                       {d.summary}

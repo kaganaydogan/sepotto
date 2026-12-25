@@ -42,7 +42,7 @@ export function AdminAccountMenu({
         {inSidebar ? (
           <button
             type="button"
-            aria-label={`Hesap menüsü: ${fullName}`}
+            aria-label={`Hesap menüsü: ${fullName}, ${roleName(me)}`}
             className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none data-[state=open]:bg-sidebar-accent"
           >
             <UserAvatar firstName={me.firstName} lastName={me.lastName} size="sm" />

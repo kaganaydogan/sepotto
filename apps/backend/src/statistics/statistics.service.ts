@@ -88,20 +88,18 @@ export class StatisticsService {
     const beforeEnd = range.to === today ? Math.min(elapsed, dayEnd(before.to).getTime()) : dayEnd(before.to).getTime();
     const beforeSpan: Span = { start: dayStart(before.from), end: new Date(beforeEnd) };
 
-    const [daily, beforeDaily, firstUser, listings, categories, packages, cases, reasons, speeds, median, steps] =
+    const [daily, beforeDaily, firstUser, listings, packages, cases, reasons, speeds, steps] =
       await this.prisma.$transaction(
         [
           this.daily(span),
           this.daily(beforeSpan),
           this.prisma.$queryRaw<{ day: string | null }[]>`SELECT ${dayOf(Prisma.sql`min(u."createdAt")`)} AS "day" FROM "User" u`,
-          this.prisma.$queryRaw<{ status: ModerationStatus; count: number }[]>`
-            SELECT l."status"::text AS "status", count(*)::int AS "count"
-            FROM (${newListings(span)}) n JOIN "Listing" l ON l."id" = n."listingId" GROUP BY 1`,
-          this.prisma.$queryRaw<Statistics['categories']>`
-            SELECT root."id", root."name", count(*)::int AS "count"
+          // Durum ve ana kategori dağılımı tek taramada (karar #117): satır ya durum ya kategori toplamıdır
+          this.prisma.$queryRaw<{ status: ModerationStatus | null; id: string | null; name: string | null; count: number }[]>`
+            SELECT l."status"::text AS "status", root."id", root."name", count(*)::int AS "count"
             FROM (${newListings(span)}) n JOIN "Listing" l ON l."id" = n."listingId"
-              JOIN "Category" c ON c."id" = l."categoryId" JOIN "Category" root ON root."id" = COALESCE(c."parentId", c."id")
-            GROUP BY root."id", root."name" ORDER BY "count" DESC, root."name"`,
+              LEFT JOIN "Category" c ON c."id" = l."categoryId" LEFT JOIN "Category" root ON root."id" = COALESCE(c."parentId", c."id")
+            GROUP BY GROUPING SETS ((l."status"), (root."id", root."name")) ORDER BY "count" DESC, root."name"`,
           this.prisma.$queryRaw<{ status: PackageStatus; count: number }[]>`
             SELECT p."status"::text AS "status", count(*)::int AS "count"
             FROM "OrderPackage" p JOIN "Order" o ON o."id" = p."orderId"
@@ -114,12 +112,13 @@ export class StatisticsService {
           this.prisma.$queryRaw<{ reason: ReportReason; count: number }[]>`
             SELECT r."reason"::text AS "reason", count(*)::int AS "count"
             FROM "Report" r WHERE ${within(Prisma.sql`r."createdAt"`, span)} GROUP BY 1 ORDER BY 2 DESC, 1`,
-          this.prisma.$queryRaw<{ submitted: string; decided: string; count: number }[]>`
-            SELECT ${dayOf(Prisma.sql`d."submittedAt"`)} AS "submitted", ${dayOf(Prisma.sql`d."decidedAt"`)} AS "decided", count(*)::int AS "count"
-            FROM (${decisions(span)}) d WHERE d."submittedAt" IS NOT NULL GROUP BY 1, 2`,
-          this.prisma.$queryRaw<{ minutes: number | null }[]>`
-            SELECT (percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM d."decidedAt" - d."submittedAt")) / 60)::float8 AS "minutes"
-            FROM (${decisions(span)}) d WHERE d."submittedAt" IS NOT NULL`,
+          // Ortanca süre her satırda aynıdır: kararlar bir kez okunsun diye gün dağılımıyla birlikte gelir (karar #117)
+          this.prisma.$queryRaw<{ submitted: string; decided: string; count: number; minutes: number }[]>`
+            WITH d AS MATERIALIZED (${decisions(span)})
+            SELECT ${dayOf(Prisma.sql`d."submittedAt"`)} AS "submitted", ${dayOf(Prisma.sql`d."decidedAt"`)} AS "decided", count(*)::int AS "count",
+              (SELECT (percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM m."decidedAt" - m."submittedAt")) / 60)::float8
+                FROM d m WHERE m."submittedAt" IS NOT NULL) AS "minutes"
+            FROM d WHERE d."submittedAt" IS NOT NULL GROUP BY 1, 2`,
           // Silinmiş hesabın doğrulama tarihi de silinir (karar #91): silinebilmesi için doğrulanmış olması gerekirdi
           this.prisma.$queryRaw<Statistics['memberSteps'][]>`
             SELECT count(*)::int AS "registered",
@@ -140,14 +139,14 @@ export class StatisticsService {
       previous: { ...before, complete: !!firstUser[0]?.day && before.from >= firstUser[0].day },
       days: fillDays(range, daily),
       previousDays: fillDays(before, beforeDaily),
-      listings: withZeros(MODERATION_STATUSES, listings),
-      categories,
+      listings: withZeros(MODERATION_STATUSES, listings.flatMap((r) => (r.status ? [{ status: r.status, count: r.count }] : []))),
+      categories: listings.flatMap((r) => (r.id && r.name ? [{ id: r.id, name: r.name, count: r.count }] : [])),
       packages: Object.fromEntries(
         Object.entries(ADMIN_ORDER_STAGES).map(([stage, statuses]) => [stage, statuses.reduce((sum, s) => sum + (byStatus.get(s) ?? 0), 0)]),
       ) as Record<AdminOrderStage, number>,
       cases: withZeros(REPORT_STATUSES, cases),
       reasons,
-      review: { ...countSpeeds(speeds), medianMinutes: median[0]?.minutes ?? null },
+      review: { ...countSpeeds(speeds), medianMinutes: speeds[0]?.minutes ?? null },
       memberSteps: steps[0]!,
     };
   }

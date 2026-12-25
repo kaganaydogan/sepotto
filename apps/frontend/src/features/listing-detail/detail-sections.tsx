@@ -426,12 +426,12 @@ function ShippingCard({ listing: l }: { listing: ListingDetail }) {
       </h3>
       <dl>
         {rows.map((r, i) => (
-          <div key={i} className={cn('grid grid-cols-[1.25rem_minmax(0,1fr)] gap-2.5 py-2.5 text-sm', i > 0 && 'border-t', i === 0 && 'pt-0')}>
-            <r.icon className="mt-0.5 size-4 text-foreground/70" aria-hidden />
-            <div>
-              <dt className="font-semibold">{r.title}</dt>
-              <dd className="mt-0.5 leading-relaxed text-muted-foreground">{r.text}</dd>
-            </div>
+          <div key={i} className={cn('py-2.5 text-sm', i > 0 && 'border-t', i === 0 && 'pt-0')}>
+            <dt className="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-2.5 font-semibold">
+              <r.icon className="mt-0.5 size-4 text-foreground/70" aria-hidden />
+              {r.title}
+            </dt>
+            <dd className="mt-0.5 pl-7.5 leading-relaxed text-muted-foreground">{r.text}</dd>
           </div>
         ))}
       </dl>

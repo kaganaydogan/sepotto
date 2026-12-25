@@ -76,7 +76,7 @@ function FavoritesBarLink({ active }: { active: boolean }) {
         {n > 0 && (
           <span
             aria-hidden
-            className="absolute -top-1.5 -right-2.5 grid h-4 min-w-4 place-items-center rounded-full bg-favorite px-1 text-[0.625rem] leading-none font-bold text-white tabular-nums ring-2 ring-card"
+            className="absolute -top-1.5 -right-2.5 grid h-4 min-w-4 place-items-center rounded-full bg-favorite-badge px-1 text-[0.625rem] leading-none font-bold text-white tabular-nums ring-2 ring-card"
           >
             {n > 99 ? '99+' : n}
           </span>

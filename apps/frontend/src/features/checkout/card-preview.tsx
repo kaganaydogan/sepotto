@@ -171,7 +171,7 @@ export function CardPreview({
           </label>
           <span ref={ring} className={cn('pay-card-focus', invalid && invalid === focused && 'is-bad')} aria-hidden />
         </div>
-        <div className="pay-card-face pay-card-back" aria-hidden={!flipped}>
+        <div className="pay-card-face pay-card-back">
           <span className="pay-card-stripe" aria-hidden />
           <div className="pay-card-sign">
             <label className="pay-card-field" data-f="cvc">
@@ -199,7 +199,7 @@ export function CardPreview({
 
 function BrandMark({ brand }: { brand: string }) {
   return (
-    <span className="pay-card-brand" data-brand={brand} aria-label={brand === 'MASTERCARD' ? 'Mastercard' : brand}>
+    <span role="img" className="pay-card-brand" data-brand={brand} aria-label={brand === 'MASTERCARD' ? 'Mastercard' : brand}>
       {brand === 'MASTERCARD' ? (
         <>
           <i />

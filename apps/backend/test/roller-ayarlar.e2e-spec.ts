@@ -22,7 +22,15 @@ import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { randomUUID } from 'node:crypto';
-import type { AdminCategoryDetail, AdminSettings, AuditPage, ListingLimits, UserAuditEntry, AdminUserDetail } from '@sepotto/shared';
+import {
+  AUDIT_PAGE_SIZE,
+  type AdminCategoryDetail,
+  type AdminSettings,
+  type AuditPage,
+  type ListingLimits,
+  type UserAuditEntry,
+  type AdminUserDetail,
+} from '@sepotto/shared';
 import { loadEnv } from '../src/env.js';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
@@ -37,6 +45,8 @@ loadEnv();
 
 const runId = randomUUID().slice(0, 8);
 const testEmail = (name: string) => `e2e-${runId}-${name}@sepotto.test`;
+/** 7. testte sayfalama için yazılan kayıtların hedefi (öyle bir ayar yok) */
+const pagedTarget = randomUUID();
 const PASSWORD = 'Dogru1234';
 const REASON = 'İlan inceleme ekibine katıldı.';
 
@@ -127,7 +137,7 @@ describe('Karar #94 · Rol değiştirme (e2e)', () => {
       ...savedSettings.map((s) =>
         prisma.systemSetting.create({ data: { key: s.key, value: s.value as never, updatedById: s.updatedById } }),
       ),
-      prisma.auditLog.deleteMany({ where: { OR: [{ actorId: { in: ids } }, { targetId: { in: [...ids, categoryId] } }] } }),
+      prisma.auditLog.deleteMany({ where: { OR: [{ actorId: { in: ids } }, { targetId: { in: [...ids, categoryId, pagedTarget] } }] } }),
       prisma.category.deleteMany({ where: { id: categoryId } }),
       prisma.user.deleteMany({ where: { id: { in: ids } } }),
     ]);
@@ -335,6 +345,30 @@ describe('Karar #94 · Rol değiştirme (e2e)', () => {
     for (const bad of ['from=2026-13-01', 'from=2026-12-10&to=2026-12-01', 'alan=yok', 'yapan=abc', `q=${'a'.repeat(101)}`]) {
       await as('yonetici').get(`/api/v1/admin/audit?${bad}`).expect(400);
     }
+
+    // Karar #117: gerekçede arama; "yapan" seçenekleri işlemi olan HERKES, birer kez; sayfalar en yeniden eskiye, atlamadan
+    expect((await audit(`q=${encodeURIComponent(REASON.slice(5))}&hedef=${userId.uye}`)).total).toBeGreaterThan(0);
+    const everyone = await prisma.auditLog.groupBy({ by: ['actorId'] });
+    const accounts = await prisma.user.count({ where: { id: { in: everyone.map((e) => e.actorId) } } });
+    expect(mine.actors.length).toBe(accounts);
+    expect(new Set(mine.actors.map((a) => a.id)).size).toBe(accounts);
+    const extra = Array.from({ length: AUDIT_PAGE_SIZE + 3 }, (_, i) => ({
+      actorId: userId.yonetici!,
+      action: 'setting.update',
+      targetType: 'Setting',
+      targetId: pagedTarget,
+      metadata: {},
+      createdAt: new Date(Date.UTC(2020, 0, 1, 0, Math.floor(i / 2))), // ikişer ikişer aynı an: sıra kimlikle belirlenir
+    }));
+    await prisma.auditLog.createMany({ data: extra });
+    const ordered = await prisma.auditLog.findMany({
+      where: { targetId: pagedTarget },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { id: true },
+    });
+    const [p1, p2] = [await audit(`hedef=${pagedTarget}`), await audit(`hedef=${pagedTarget}&page=2`)];
+    expect(p1.total).toBe(extra.length);
+    expect([...p1.items, ...p2.items].map((i) => i.id)).toEqual(ordered.map((o) => o.id));
 
     // CSV: aynı süzgeçler; formül sayılabilecek gerekçe etkisiz
     await prisma.user.update({ where: { id: userId.uye }, data: { role: 'MEMBER' } });

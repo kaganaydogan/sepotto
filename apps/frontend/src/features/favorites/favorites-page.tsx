@@ -514,7 +514,7 @@ function FavoriteRow({ item: f, onRemove }: { item: AvailableFavorite; onRemove:
         )}
         <button
           type="button"
-          aria-label={`Favorilerden çıkar: ${f.title}`}
+          aria-label={`Favorilerden kaldır: ${f.title}`}
           onClick={(e) => {
             focusNeighbour(e.currentTarget)
             onRemove()

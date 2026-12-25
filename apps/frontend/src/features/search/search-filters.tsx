@@ -134,7 +134,7 @@ function CategoryFilter({
     return (
       <li key={id}>
         {n === 0 && !active ? (
-          <span className={cn(cls, 'text-muted-foreground/60')}>
+          <span className={cn(cls, 'text-muted-foreground/90')}>
             <span className="min-w-0 truncate">{label}</span>
             <Count n={n} />
           </span>
@@ -288,7 +288,7 @@ function CityFilter({ filters, facets }: { filters: SearchFilters; facets: Searc
                 ROW,
                 'cursor-pointer hover:bg-muted',
                 filters.sehir === c.code ? 'font-semibold text-primary' : 'text-foreground/85',
-                c.count === 0 && filters.sehir !== c.code && 'text-muted-foreground/60',
+                c.count === 0 && filters.sehir !== c.code && 'text-muted-foreground/90',
               )}
             >
               <input
@@ -365,7 +365,7 @@ function BrandFilter({ filters, brands }: { filters: SearchFilters; brands: Bran
                     ROW,
                     'relative',
                     locked ? 'cursor-not-allowed opacity-50' : 'cursor-pointer hover:bg-muted',
-                    b.count === 0 && !on ? 'text-muted-foreground/60' : 'text-foreground/85',
+                    b.count === 0 && !on ? 'text-muted-foreground/90' : 'text-foreground/85',
                   )}
                 >
                   <input
@@ -570,7 +570,7 @@ function DateFilter({ filters, counts }: { filters: SearchFilters; counts: Searc
               className={cn(
                 ROW,
                 'cursor-pointer hover:bg-muted has-checked:font-semibold has-checked:text-primary',
-                n === 0 && filters.tarih !== days ? 'text-muted-foreground/60' : 'text-foreground/85',
+                n === 0 && filters.tarih !== days ? 'text-muted-foreground/90' : 'text-foreground/85',
               )}
             >
               <input

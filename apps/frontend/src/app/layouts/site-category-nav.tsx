@@ -188,7 +188,7 @@ export function CategoryNav({ inert }: { inert: boolean }) {
                     to={searchPageHref({ ...NO_FILTERS, durum: s.durum })}
                     current={activeDurum === s.durum && 'page'}
                     onClick={close}
-                    className="font-normal text-foreground/55"
+                    className="font-normal text-foreground/70"
                   >
                     {s.label}
                   </BarLink>

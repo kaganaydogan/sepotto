@@ -87,7 +87,6 @@ const ROW_SELECT = {
   seller: { select: PARTY_SELECT },
   order: { select: { number: true, createdAt: true, buyer: { select: PARTY_SELECT }, ...PAID_SHARE_SELECT } },
   items: { select: { title: true, coverPhotoId: true }, orderBy: { id: 'asc' }, take: 1 },
-  _count: { select: { items: true } },
   events: { select: { createdAt: true, actor: true, toStatus: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 1 },
 } satisfies Prisma.OrderPackageSelect;
 
@@ -147,8 +146,16 @@ export class AdminOrdersService {
       ...stageKeys.map((st) => this.prisma.orderPackage.count({ where: stageWhere(st) })),
     ]);
 
+    // Kalem sayısı yalnız bu sayfadaki paketler için: satır seçimindeki `_count` bütün kalem tablosunu toplardı (karar #117)
+    const itemGroups = await this.prisma.orderItem.groupBy({
+      by: ['packageId'],
+      where: { packageId: { in: rows.map((r) => r.id) } },
+      _count: { _all: true },
+    });
+    const itemCounts = new Map(itemGroups.map((g) => [g.packageId, g._count._all]));
+
     return {
-      items: rows.map((r) => this.toRow(r, today)),
+      items: rows.map((r) => this.toRow(r, today, itemCounts.get(r.id) ?? 0)),
       total,
       page: query.page,
       pageSize: ADMIN_ORDERS_PAGE_SIZE,
@@ -458,7 +465,7 @@ export class AdminOrdersService {
     };
   }
 
-  private toRow(r: Prisma.OrderPackageGetPayload<{ select: typeof ROW_SELECT }>, today: CalendarDay): AdminPackageRow {
+  private toRow(r: Prisma.OrderPackageGetPayload<{ select: typeof ROW_SELECT }>, today: CalendarDay, itemCount: number): AdminPackageRow {
     const status = r.status as PackageStatus;
     const shares = paidShares(r.order);
     const first = r.items[0];
@@ -472,7 +479,7 @@ export class AdminOrdersService {
       seller: party(r.seller),
       title: first?.title ?? '',
       thumbUrl: first?.coverPhotoId ? photoUrl(first.coverPhotoId, 'sm') : null,
-      itemCount: r._count.items,
+      itemCount,
       paidTotal: shares.get(r.id) ?? 0,
       shipBy: isoDay(dbDay(r.shipBy)),
       carrier: carrierName(r.carrier),

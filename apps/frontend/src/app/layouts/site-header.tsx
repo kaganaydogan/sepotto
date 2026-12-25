@@ -260,7 +260,7 @@ function FavoritesLink({ active, className }: { active: boolean; className?: str
       {n > 0 && (
         <span
           aria-hidden
-          className="absolute -top-0.5 -right-0.5 grid h-[1.125rem] min-w-[1.125rem] place-items-center rounded-full bg-favorite px-1 text-[0.6875rem] leading-none font-bold text-white tabular-nums ring-2 ring-background max-md:top-0.5 max-md:right-0.5"
+          className="absolute -top-0.5 -right-0.5 grid h-[1.125rem] min-w-[1.125rem] place-items-center rounded-full bg-favorite-badge px-1 text-[0.6875rem] leading-none font-bold text-white tabular-nums ring-2 ring-background max-md:top-0.5 max-md:right-0.5"
         >
           {n > 99 ? '99+' : n}
         </span>

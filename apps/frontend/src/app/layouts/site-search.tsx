@@ -89,6 +89,7 @@ export function SiteSearch({
     }
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
+      e.preventDefault() // Firefox yazıyı kendisi de siler; o değişiklik kapanan kutuyu yeniden açardı (karar #117)
       inputRef.current?.focus() // odak önerilerdeyse kaybolmasın
       close()
     }
