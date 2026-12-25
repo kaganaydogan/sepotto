@@ -20,7 +20,7 @@
 .lf-band::before {
   z-index: -2;
   width: max(73rem, 50vw + 6.5rem);
-  background: url('./images/ilan-masa-lg.webp') 0 26% / cover;
+  background: url('./images/ilan-masa-lg.webp') 0 0 / cover;
 }
 .lf-band::after {
   z-index: -1;

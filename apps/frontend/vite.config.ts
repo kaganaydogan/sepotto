@@ -40,6 +40,8 @@ export default defineConfig({
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
   build: {
+    // Siteye giren paketlerin lisans metinleri: /lisanslar sayfası bu dosyayı okur (karar #111)
+    license: { fileName: 'lisanslar.json' },
     rolldownOptions: {
       input: {
         main: fileURLToPath(new URL('./index.html', import.meta.url)),

@@ -8,7 +8,7 @@
  * Önce:      pnpm db:seed (kategoriler ve moderatör hesabı). Canlı veritabanında çalışmaz (karar #106).
  *
  * Kayıtlar `ornek-NNN@sepotto.test` hesaplarına bağlıdır: şifreleri rastgele üretilip atılır (giriş yapılamaz), `.test` adresine e-posta
- * gitmez. Var olan hesap, ilan ve siparişlere dokunulmaz. İlanların çoğu tamamlanmış ya da kapanmıştır (vitrin dolmasın); onay kuyruğuna ve
+ * gitmez. Var olan hesap, ilan ve siparişlere dokunulmaz. İlanların hepsi tamamlanmış ya da kapanmıştır (vitrini `pnpm db:demo` doldurur); onay kuyruğuna ve
  * kargo bekleyenlere kayıt eklenmez. Durum geçmişi, paket adımları ve yönetim kararlarının işlem kaydı gerçek akıştaki gibi yazılır.
  */
 import { PrismaPg } from '@prisma/adapter-pg';
@@ -36,6 +36,7 @@ import {
   type ReportReason,
 } from '../src/generated/prisma/client.js';
 import { PhotoStorage } from '../src/listings/photo-storage.js';
+import { CATALOG, type CatalogItem } from './demo-catalog.js';
 import { assertNotLive } from './not-live.js';
 
 try {
@@ -110,34 +111,6 @@ const CITIES = [
   ['Adana', 'Seyhan'],
 ] as const;
 
-interface Product {
-  category: string;
-  title: string;
-  photo: string;
-  price: [number, number];
-  brand?: string;
-}
-const PRODUCTS: Product[] = [
-  { category: 'Mobilya', title: 'Üç kişilik kadife kanepe', photo: 'koltuk', price: [8500, 14500] },
-  { category: 'Mobilya', title: 'Yüksek mutfak taburesi', photo: 'tabure', price: [350, 900] },
-  { category: 'Mobilya', title: 'Hardal rengi okuma koltuğu', photo: 'berjer', price: [2900, 5200] },
-  { category: 'Mobilya', title: 'İki kişilik kırmızı kanepe', photo: 'kirmizi', price: [5500, 9500] },
-  { category: 'Ev Dekorasyonu', title: 'Ayarlanabilir çalışma lambası', photo: 'lamba', price: [420, 980] },
-  { category: 'Ev Dekorasyonu', title: 'Sessiz mekanizmalı duvar saati', photo: 'saat', price: [260, 620] },
-  { category: 'Beyaz Eşya', title: 'Retro büro tipi buzdolabı', photo: 'dolap', price: [5200, 8400] },
-  { category: 'Telefon', title: 'Akıllı telefon, 256 GB', photo: 'tel', price: [14500, 26500], brand: 'Samsung' },
-  { category: 'Bilgisayar', title: 'Dizüstü bilgisayar, 14 inç', photo: 'laptop', price: [16500, 29500], brand: 'Asus' },
-  { category: 'Bilgisayar', title: 'İnce dizüstü, 256 GB', photo: 'mac', price: [21500, 34500], brand: 'Apple' },
-  { category: 'Kulaklık ve Ses', title: 'Gürültü engelleyen kulaklık', photo: 'kulaklik2', price: [1400, 3900], brand: 'Sony' },
-  { category: 'Kulaklık ve Ses', title: 'Stüdyo kulaklığı, kablolu', photo: 'kulaklik', price: [550, 1600] },
-  { category: 'Akıllı Saat', title: 'Akıllı saat, silikon kayış', photo: 'kol', price: [1100, 3200], brand: 'Xiaomi' },
-  { category: 'Bisiklet', title: 'Yarış bisikleti, karbon maşa', photo: 'bisiklet', price: [11500, 19500], brand: 'Bianchi' },
-  { category: 'Bisiklet', title: 'Klasik şehir bisikleti', photo: 'bisiklet2', price: [6500, 12500] },
-  { category: 'Kitap', title: 'Dünya klasikleri, 12 kitap', photo: 'kitap', price: [240, 620] },
-  { category: 'Kitap', title: 'Şiir seçkisi, ciltli', photo: 'kitap2', price: [120, 290] },
-  { category: 'Bebek ve Çocuk', title: 'Ahşap oyuncak seti', photo: 'bebek', price: [320, 880] },
-];
-
 const REJECT_REASONS = ['Fotoğraf ürünü net göstermiyor.', 'Açıklamada telefon numarası var.', 'İlan yanlış kategoride.'];
 const REMOVE_REASON = 'Ürünün orijinal olduğu doğrulanamadı.';
 const CLOSE_REASON = 'İlan kurallara uygun bulundu.';
@@ -211,7 +184,7 @@ interface Member {
 interface Item {
   id: string;
   owner: Member;
-  product: Product;
+  product: CatalogItem;
   condition: ItemCondition;
   price: number;
   shippingFee: number;
@@ -251,23 +224,22 @@ function makeItems(members: Member[]): Item[] {
     const created = momentOn(d);
     const owners = members.filter((m, i) => m.verified && m.joined < created && i % 5 < 2);
     if (owners.length === 0) continue;
-    const product = pick(PRODUCTS);
+    const product = pick(CATALOG);
     const review = weighted([
       [between(0.4, 7), 62],
       [between(14, 27), 24],
       [between(40, 60), 10],
       [between(80, 120), 4],
     ]);
-    // Yeni gelenlerden birkaçı yayında kalır; eskiler satılmış, kapanmış, reddedilmiş ya da kaldırılmıştır
+    // Yayında ilan bırakılmaz (vitrin `pnpm db:demo` ile dolar): satılmış, kapanmış, reddedilmiş ya da kaldırılmıştır
     const status = weighted<ListingStatus>([
-      ['PUBLISHED', d < 25 ? 22 : 0],
       ['COMPLETED', 66],
       ['INACTIVE', 12],
       ['REJECTED', 12],
       ['REMOVED', 6],
     ]);
     const gaps = [between(0.1, 2) * HOUR, review * HOUR];
-    if (status !== 'PUBLISHED' && status !== 'REJECTED') gaps.push(between(5, 40) * DAY);
+    if (status !== 'REJECTED') gaps.push(between(5, 40) * DAY);
     const [submitted, decided, closed] = steps(created, gaps) as [number, number, number?];
     const history: Item['history'] = [
       { to: 'DRAFT', at: created, staff: false },
@@ -279,8 +251,8 @@ function makeItems(members: Member[]): Item[] {
       id: randomUUID(),
       owner: pick(owners),
       product,
-      condition: random() < 0.45 ? 'NEW' : 'USED',
-      price: Math.round(between(...product.price) / 10) * 10,
+      condition: product.condition,
+      price: Math.round((product.price * between(0.8, 1.1)) / 10) * 10,
       shippingFee: random() < 0.35 ? pick([59, 79, 99, 149]) : 0,
       status,
       history,
@@ -410,8 +382,7 @@ async function saveItems(items: Item[], staff: Staff): Promise<Saved> {
     const lg = storage.key(item.id, coverId, 'lg');
     const sm = storage.key(item.id, coverId, 'sm');
     await Promise.all([storage.save(lg, photo.lg), storage.save(sm, photo.sm)]);
-    const used = item.condition === 'NEW' ? 'Kutusunda, hiç kullanılmadı.' : 'Temiz kullanıldı, çalışır durumda.';
-    const description = `${product.title}. ${used} Özenle paketlenip gönderilir.`;
+    const { description } = product;
     const last = history.length - 1;
     const { number } = await prisma.listing.create({
       data: {
@@ -425,6 +396,7 @@ async function saveItems(items: Item[], staff: Staff): Promise<Saved> {
         condition: item.condition,
         brand: product.brand ?? null,
         brandKey: product.brand ? brandKeyOf(product.brand) : null,
+        attributes: product.attributes ?? {},
         city: owner.city[0],
         stock: item.status === 'COMPLETED' ? 0 : item.condition === 'NEW' ? whole(2, 9) : 1,
         shippingPayer: item.shippingFee > 0 ? 'BUYER' : 'SELLER',
@@ -565,21 +537,18 @@ async function saveOrders(items: Item[], members: Member[], saved: Saved): Promi
   return { orders, packages };
 }
 
-/** Kaldırılan ilanların hepsinde, ötekilerin bir kısmında şikâyet; yayındaki iki ilanda karar bekleyen vaka */
+/** Kaldırılan ilanların hepsinde, ötekilerin bir kısmında sonuçlanmış şikâyet (karar bekleyenleri `pnpm db:demo` kurar) */
 async function saveReports(items: Item[], members: Member[], saved: Saved, staff: Staff): Promise<number> {
   const reports: Prisma.ReportCreateManyInput[] = [];
   const audits: Prisma.AuditLogCreateManyInput[] = [];
-  let open = 0;
   for (const item of items) {
     if (item.published === null) continue;
     const removed = item.status === 'REMOVED';
-    const isOpen = item.status === 'PUBLISHED' && open < 2;
-    if (!removed && !isOpen && random() > 0.09) continue;
-    const from = isOpen ? Math.max(item.published, NOW - 30 * HOUR) : item.published;
+    if (!removed && random() > 0.09) continue;
+    const from = item.published;
     const others = members.filter((m) => m.verified && m.joined < from && m !== item.owner);
     const count = Math.min(others.length, whole(1, removed ? 4 : 2));
     if (count === 0) continue;
-    if (isOpen) open++;
 
     // Kaldırılan ilanda karar kaldırma anıdır; uygun bulunanda son şikâyetten birkaç saat sonra
     const until = removed ? item.closed : from + (item.closed - from) * 0.8;
@@ -596,14 +565,14 @@ async function saveReports(items: Item[], members: Member[], saved: Saved, staff
         reportedUserId: item.owner.id,
         reason: random() < 0.75 ? reason : weighted(REPORT_REASONS),
         createdAt: date(times[i]),
-        status: isOpen ? 'OPEN' : removed ? 'ACTIONED' : 'CLOSED',
-        resolution: isOpen ? null : removed ? REMOVE_REASON : CLOSE_REASON,
-        resolvedById: isOpen ? null : staff.id,
-        resolvedAt: isOpen ? null : resolved,
+        status: removed ? 'ACTIONED' : 'CLOSED',
+        resolution: removed ? REMOVE_REASON : CLOSE_REASON,
+        resolvedById: staff.id,
+        resolvedAt: resolved,
       });
     }
     // Kaldırmanın işlem kaydı ilanla yazıldı
-    if (isOpen || removed) continue;
+    if (removed) continue;
     audits.push({
       actorId: staff.id,
       action: REPORT_AUDIT_ACTIONS.CLOSE,

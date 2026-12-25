@@ -70,6 +70,17 @@ test.describe('alıcı teslim aldığı ürünü değerlendirir', () => {
     // Üstteki şerit teslim alınmış, değerlendirilmemiş ürünü gösterir (aramasız sayfada)
     await page.goto('/siparislerim')
     await expect(page.getByRole('region', { name: /Değerlendirmenizi bekleyen ürünler/ })).toContainText(l.title)
+    // Çok ürün beklerken şerit kendi içinde kayar, sayfayı taşırmaz (karar #111)
+    await page.route('**/api/v1/my/reviews/pending', async (route) => {
+      const response = await route.fetch()
+      const body = (await response.json()) as { items: { item: { id: string } }[]; total: number }
+      const items = Array.from({ length: 6 }, (_, i) => ({ ...body.items[0], item: { ...body.items[0].item, id: `${i}` } }))
+      await route.fulfill({ response, json: { ...body, items, total: 6 } })
+    })
+    await page.reload()
+    await expect(page.getByRole('region', { name: /Değerlendirmenizi bekleyen ürünler/ }).getByRole('listitem')).toHaveCount(6)
+    await expectNoHorizontalOverflow(page, 'Siparişlerim, 6 bekleyen değerlendirme')
+    await page.unroute('**/api/v1/my/reviews/pending')
     await page.goto(`/siparislerim?q=${number}`)
     const order = page.getByRole('article').filter({ hasText: number })
     await order.getByRole('button', { name: /^Değerlendir/ }).click()

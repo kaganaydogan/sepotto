@@ -48,7 +48,7 @@ const SLIDES: Slide[] = [
   {
     title: 'Yola bugün çık.',
     text: 'Şehir ve yol bisikletlerinde yeni ilanlar.',
-    image: { lg: bikeLg, sm: bikeSm, alt: 'Duvara yaslı yol bisikleti' },
+    image: { lg: bikeLg, sm: bikeSm, alt: 'Beyaz duvarın önünde bakır rengi bisiklet' },
     category: 'Bisiklet',
     label: 'Bisikletlere git',
   },

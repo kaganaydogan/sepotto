@@ -7,6 +7,8 @@
  * adları Türkçe büyük-küçük harfe çevrildi, Türkçe alfabeyle sıralandı. Denetim (2026-12-09): il adları CITIES ile birebir; 973 ilçenin
  * tamamı Vikipedi "Türkiye'nin ilçeleri" tablosuyla (kaynakları İçişleri ve TÜİK) eşleşti. Farklar yalnız yazım: 51 ilin merkez
  * ilçesi burada "Merkez" (e-Devlet adresindeki gibi), 4 ilçede şapka/tam ad (Kâhta, Balâ, Kâğıthane, Karadeniz Ereğli).
+ * 2026-12-25: Ticaret Bakanlığı'nın (ETBİS) il-ilçe kodları dosyasıyla da karşılaştırıldı. Eksik ilçe yok; o dosyada fazladan duran 25 kayıt
+ * kalkmış ilçelerdir (büyükşehirlerin eski merkezleri, Eminönü). Burada güncel olanlar: Kahramankazan (Kazan), Eyüpsultan (Eyüp), Derecik.
  */
 
 export const DISTRICTS: Readonly<Record<number, readonly string[]>> = {

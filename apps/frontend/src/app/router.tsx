@@ -111,6 +111,12 @@ const routes: RouteObject[] = [
             handle: { fullBleed: true, plain: true, legalPath: path },
             lazy: () => import('@/features/legal/legal-pages').then((m) => ({ Component: m.LegalDocPage })),
           })),
+          {
+            // Karar #111 · Fotoğrafçılar ve açık kaynak paketler (alt bilgide küçük bağlantı)
+            path: '/lisanslar',
+            handle: { fullBleed: true, plain: true },
+            lazy: () => import('@/features/legal/licenses-page').then((m) => ({ Component: m.LicensesPage })),
+          },
           // Herkese açık vitrin (karar #63): arama ve ilan sayfası giriş istemez
           {
             // İlan Ara (?q=&kategori=&min=&max=&durum=&sehir=&marka=&tarih=&sirala=&sayfa=, karar #36, #52, #69)

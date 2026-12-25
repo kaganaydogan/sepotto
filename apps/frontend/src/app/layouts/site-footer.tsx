@@ -81,6 +81,13 @@ export function SiteFooter({ wide = false }: { wide?: boolean }) {
         <div className="flex flex-wrap justify-between gap-x-6 gap-y-1.5 border-t border-white/10 py-5 text-xs text-white/60">
           <p>
             © {year} {BRAND.name}
+            <span aria-hidden> · </span>
+            <Link
+              to="/lisanslar"
+              className="rounded-sm outline-none hover:text-white hover:underline focus-visible:ring-2 focus-visible:ring-cta"
+            >
+              Lisanslar
+            </Link>
           </p>
           <p>
             Sorularınız için{' '}

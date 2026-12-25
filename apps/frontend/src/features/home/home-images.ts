@@ -1,6 +1,4 @@
-import araba from './images/kategori-araba.webp'
 import bebek from './images/kategori-bebek.webp'
-import bina from './images/kategori-bina.webp'
 import bisiklet from './images/kategori-bisiklet.webp'
 import giyim from './images/kategori-giyim.webp'
 import kitap from './images/kategori-kitap.webp'
@@ -11,15 +9,13 @@ import ev from './images/derleme-berjer.webp'
 import kitaplar from './images/derleme-kitaplar.webp'
 import calisma from './images/derleme-ofis.webp'
 
-/* Ana sayfanın fotoğrafları (Unsplash Lisansı: ücretsiz, kaynak göstermek zorunlu değil). */
+/* Ana sayfanın fotoğrafları. Kaynak ve lisans: docs/GORSEL-KAYNAKLARI.md */
 
 export const collectionPhotos = { ev, calisma, kitap: kitaplar, cocuk }
 
 /** Ana kategori adına göre fotoğraf (Türkçe küçük harfle). Eşleşme yoksa kategori simgesi gösterilir; hata değildir. */
 const CATEGORY_PHOTOS: [keyword: string, photo: string][] = [
-  ['vasıta', araba],
   ['elektronik', tel],
-  ['emlak', bina],
   ['moda', giyim],
   ['giyim', giyim],
   ['spor', bisiklet],

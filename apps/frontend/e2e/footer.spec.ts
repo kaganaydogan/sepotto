@@ -30,6 +30,22 @@ test.describe('misafir', () => {
     await expect(page).toHaveURL('/ilanlar?durum=ikinci-el')
   })
 
+  test('Lisanslar (karar #111): siteye giren paketler lisans metniyle, fotoğrafçılar bağlantıyla listelenir', async ({ page }) => {
+    await page.goto('/')
+    await footer(page).getByRole('link', { name: 'Lisanslar' }).click()
+    await expect(page).toHaveURL('/lisanslar')
+    await expect(page.getByRole('heading', { level: 1, name: 'Lisanslar' })).toBeVisible()
+    const packages = page.getByRole('region', { name: /Yazılım ve yazı tipi/ })
+    // Derlemenin yazdığı liste (lisanslar.json)
+    const react = packages.getByRole('listitem').filter({ hasText: /^react \d/ })
+    await react.locator('summary').click()
+    await expect(react.getByText('Permission is hereby granted', { exact: false })).toBeVisible()
+    await expect(packages.getByText('@fontsource-variable/libre-franklin')).toBeVisible()
+    await expect(page.getByRole('region', { name: /Fotoğraflar/ }).getByRole('link', { name: 'javaistan' })).toHaveAttribute('href', 'https://unsplash.com/@javaistan')
+    await page.setViewportSize({ width: 320, height: 640 })
+    await expectNoHorizontalOverflow(page, 'lisanslar @ 320 px')
+  })
+
   test('büyük marka yazısı ekran okuyucuya kapalı; dar telefonda sayfa yana taşmaz', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 })
     await page.goto('/')
