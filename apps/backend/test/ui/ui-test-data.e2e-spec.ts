@@ -21,7 +21,7 @@ const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: targ
 const runs = mkdtempSync(path.join(tmpdir(), 'sepotto-ui-runs-'));
 
 /** Bir turun kurduğu hesap sayısı (`ui-test-data.ts` › hesaplar; yeni hesap eklenince burası da artar) */
-const ACCOUNTS = 11;
+const ACCOUNTS = 12;
 const newRun = () => path.join(runs, randomBytes(4).toString('hex'));
 const script = (args: string, env: Record<string, string> = {}) =>
   execSync(`pnpm exec tsx test/ui/ui-test-data.ts ${args}`, { cwd: BACKEND, env: { ...process.env, ...env }, stdio: 'pipe' });

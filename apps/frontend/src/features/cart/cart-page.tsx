@@ -166,6 +166,7 @@ function useTopWhenFilled() {
 
 function FullCart({ cart, actions }: { cart: CartResponse; actions: Actions }) {
   useTopWhenFilled()
+  const focusUndo = useUndoFocus(actions.removed)
   const [noteOpen, setNoteOpen] = useState(true)
   const { data: me } = useMe()
   const consent = useConsent(me?.id)
@@ -323,9 +324,23 @@ function FullCart({ cart, actions }: { cart: CartResponse; actions: Actions }) {
   )
 }
 
-/** Kaldırınca odak satırın yerindeki "Geri al"a geçer (düğmesi kaybolan odak boşa düşmesin) */
-const focusUndo = (number: number) => () =>
-  requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-undo="${number}"]`)?.focus())
+/**
+ * Kaldırınca odak satırın yerindeki "Geri al"a geçer (düğmesi kaybolan odak boşa düşmesin). İz çizildikten SONRA (etki): bir sonraki
+ * kareye güvenmek yavaş bilgisayarda yarışır, düğme henüz ekranda olmaz.
+ */
+function useUndoFocus(removed: Actions['removed']) {
+  const wanted = useRef<number | null>(null)
+  useEffect(() => {
+    if (wanted.current === null) return
+    const button = document.querySelector<HTMLElement>(`[data-undo="${wanted.current}"]`)
+    if (!button) return
+    wanted.current = null
+    button.focus()
+  }, [removed])
+  return (number: number) => () => {
+    wanted.current = number
+  }
+}
 
 function LineRow({ line, busy, onRemove, onSave }: { line: CartLine; busy: boolean; onRemove: () => void; onSave?: () => void }) {
   const set = useSetQuantity(line.number)

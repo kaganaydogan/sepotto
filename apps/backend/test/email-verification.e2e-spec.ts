@@ -93,6 +93,7 @@ describe('E-posta doğrulama (e2e, karar #62)', () => {
       lastName: 'Kayıt',
       role: 'MEMBER',
       staffRole: null,
+      twoFactor: 'none',
       permissions: [],
     });
     const cookie = res.headers['set-cookie']?.[0] ?? '';

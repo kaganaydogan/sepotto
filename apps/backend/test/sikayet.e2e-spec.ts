@@ -39,7 +39,10 @@ import { Mailer, type Mail } from '../src/mail/mailer-base.js';
 
 loadEnv();
 
-const runId = randomUUID().slice(0, 8);
+// Rakamsız: boş veritabanında ilan numarası kısadır, numarayla arama başlıktaki koda denk gelmesin
+const runId = randomUUID()
+  .slice(0, 8)
+  .replace(/\d/g, (d) => 'ghijklmnop'[Number(d)]!);
 const testEmail = (name: string) => `e2e-${runId}-${name}@sepotto.test`;
 const PASSWORD = 'Dogru1234';
 
