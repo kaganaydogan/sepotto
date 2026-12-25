@@ -96,6 +96,9 @@ sitede yoktur). Bu hesaplar ve şifre yalnız yerel denemeler içindir, canlıda
 | `pnpm db:reset` | Veritabanını siler, yeniden kurar ve seed çalıştırır |
 | `pnpm db:studio` | Tabloları tarayıcıda gösterir |
 | `pnpm live:setup` | Canlı veritabanının ilk kurulumu (aşağıda) |
+| `pnpm live:db-user` | Canlıda sitenin kısıtlı veritabanı kullanıcısını kurar ya da parolasını yeniler |
+| `pnpm live:backup <klasör>` | Veritabanı ve fotoğrafların yedeğini alır; klasör projenin dışında olmalı |
+| `pnpm live:restore <yedek>` | Yedeği boş veritabanına ve boş klasöre kurar, satır satır ve dosya dosya karşılaştırır |
 | `pnpm live:two-factor-reset` | Telefonunu ve yedek kodlarını kaybeden tek yöneticinin iki adımlı girişini sunucudan sıfırlar |
 
 GitHub'a her gönderimde tip, lint, birim ve sunucu testleri, derleme ve paket açığı taraması kendiliğinden çalışır; arayüz testleri
@@ -103,10 +106,19 @@ GitHub'a her gönderimde tip, lint, birim ve sunucu testleri, derleme ve paket a
 
 ## Canlı kurulum
 
-1. Sunucuda `apps/backend/.env` canlı değerlerle hazırlanır: `NODE_ENV="production"`, `WEB_URL` (HTTPS), `SMTP_*`, `MAIL_FROM`, `TRUST_PROXY`,
-   `TWO_FACTOR_KEY` (iki adımlı girişin anahtarı; bir kopyası veritabanı yedeğinden ayrı yerde saklanır).
-2. Site, adresiyle derlenir (paylaşım kartı için): `SITE_URL=https://… pnpm build`.
-3. Boş veritabanında `pnpm db:deploy`, ardından `pnpm live:setup`: kategoriler, ayarlar ve ilk Sistem Yöneticisi kurulur.
+1. Boş bir veritabanı açılır. İki kullanıcı vardır: tabloların **sahibi** (adresi `apps/backend/.env.owner` içinde `DATABASE_OWNER_URL`) ve yalnız
+   kayıt okuyup yazan **site** kullanıcısı (`apps/backend/.env` içinde `DATABASE_URL`; yeni bir ad ve rastgele, en az 20 karakter parola).
+2. `apps/backend/.env` canlı değerlerle hazırlanır: `NODE_ENV="production"`, `WEB_URL` (HTTPS), `SMTP_*`, `MAIL_FROM`, `ALERT_EMAIL` (site hata verince
+   haber gidecek adres), `TRUST_PROXY="1"`, `TWO_FACTOR_KEY` (iki adımlı girişin anahtarı; bir kopyası yedekten ayrı yerde saklanır).
+3. Site, adresiyle derlenir (paylaşım kartı için): `SITE_URL=https://… pnpm build`.
+4. Sırayla `pnpm db:deploy` (tablolar), `pnpm live:db-user` (site kullanıcısı), `pnpm live:setup` (kategoriler, ayarlar, ilk Sistem Yöneticisi).
+   Örnek veriyle açılacaksa ilk adımın yerine tanıtım sitesinin yedeği kurulur: `pnpm live:restore <yedek>`, sonra aynı sıra. Kurulum bütün
+   örnek hesapların girişini kapatır.
+5. HTTPS'i Caddy karşılar: `deploy/Caddyfile` (`SEPOTTO_SITE`, `SEPOTTO_ROOT`). Backend dışarıya kapalıdır.
+6. Dışarıdan izleme hizmeti `/api/v1/health` adresine bakar; site kapanırsa haberi o verir.
+
+Her gün `pnpm live:backup <klasör>` çalıştırılır ve yedek başka bir yerde, korunarak saklanır. Geri dönüşten sonra `pnpm live:db-user` yeniden
+çalıştırılır; bütün oturumlar kapanmış olur.
 
 Ayar eksikse sunucu açılmaz ve eksikleri listeler. Kurulan veritabanı canlı olarak işaretlenir: sıfırlama, deneme verisi ve şemayı zorla
 değiştiren komutlar orada çalışmaz (karar #106).

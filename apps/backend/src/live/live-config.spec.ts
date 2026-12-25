@@ -13,6 +13,7 @@ const LIVE = {
   MAIL_FROM: 'Sepotto <gonderen@ornek.com>',
   TRUST_PROXY: '1',
   TWO_FACTOR_KEY: Buffer.from(Array.from({ length: 32 }, (_, i) => i)).toString('base64'),
+  ALERT_EMAIL: 'haber@ornek.com',
 };
 
 /** Veritabanı yerine: tablo var mı, damga ne */
@@ -51,6 +52,8 @@ describe('canlı ayarlarının denetimi (karar #106)', () => {
     ['proxy ayarı hatalı', { TRUST_PROXY: 'true' }, /TRUST_PROXY/],
     ['oturum süresi sıfır', { SESSION_DAYS: '0' }, /SESSION_DAYS/],
     ['oturum süresi çok uzun', { SESSION_DAYS: '365' }, /SESSION_DAYS/],
+    ['haber gidecek adres yok', { ALERT_EMAIL: '' }, /ALERT_EMAIL/],
+    ['sahip kullanıcı sitenin ortamında', { DATABASE_OWNER_URL: 'postgresql://a:b@localhost/c' }, /\.env\.owner/],
     ['iki adımlı girişin anahtarı yok', { TWO_FACTOR_KEY: '' }, /TWO_FACTOR_KEY/],
     ['iki adımlı girişin anahtarı kısa', { TWO_FACTOR_KEY: 'YWJj' }, /TWO_FACTOR_KEY/],
     ['test posta klasörü açık kalmış', { MAIL_OUTBOX_DIR: 'posta' }, /MAIL_OUTBOX_DIR/],

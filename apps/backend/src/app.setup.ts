@@ -3,7 +3,9 @@ import cookieParser from 'cookie-parser';
 import type { NextFunction, Request, Response } from 'express';
 import { isHttpsSite } from './auth/session.js';
 import { ApiExceptionFilter } from './common/api-exception.filter.js';
+import { createErrorAlert } from './common/error-alert.js';
 import { createValidationPipe } from './common/validation.js';
+import { Mailer } from './mail/mailer-base.js';
 
 /**
  * Uygulama ayarları tek yerde: hem main.ts hem e2e testleri bunu kullanır,
@@ -21,7 +23,7 @@ export function configureApp(app: INestApplication) {
   app.setGlobalPrefix('api/v1');
   app.use(cookieParser());
   app.useGlobalPipes(createValidationPipe());
-  app.useGlobalFilters(new ApiExceptionFilter());
+  app.useGlobalFilters(new ApiExceptionFilter(createErrorAlert(app.get(Mailer))));
   return app;
 }
 

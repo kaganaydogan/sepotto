@@ -83,6 +83,29 @@ describe('Canlı ilk kurulum ve koruma (e2e, karar #106)', () => {
     await db.user.delete({ where: { id: user.id } });
   });
 
+  it('1. yalnız örnek hesap varsa kurulur ve hepsinin girişi kapanır (karar #114); hata verirse geri alınır', async () => {
+    const user = await db.user.create({
+      data: { email: 'ornek-kurulum@sepotto.test', passwordHash: 'eski', firstName: 'D', lastName: 'D', sessions: { create: { tokenHash: 'x', expiresAt: new Date(Date.now() + 60_000) } } },
+      select: { id: true },
+    });
+    const undo = new Error('geri al');
+    await db
+      .$transaction(async (tx) => {
+        // Kurulum kendi işlemini açar: burada o işlemin yerine bu işlem verilir ve sonunda geri alınır
+        await installLive(new Proxy(db, { get: (t, k) => (k === '$transaction' ? (work: (x: typeof tx) => unknown) => work(tx) : Reflect.get(t, k)) }), ADMIN);
+        const after = await tx.user.findUniqueOrThrow({ where: { id: user.id }, include: { sessions: true } });
+        expect(after.passwordHash).toMatch(/^\$argon2/);
+        expect(after.sessions).toEqual([]);
+        expect(await tx.user.count({ where: { role: 'ADMIN' } })).toBe(1);
+        throw undo;
+      })
+      .catch((e: unknown) => {
+        if (e !== undo) throw e;
+      });
+    expect(await readLiveStamp(db)).toBeNull();
+    await db.user.delete({ where: { id: user.id } });
+  }, 60_000);
+
   it('1. kurulum yarıda hata verirse hiçbir parçası kalmaz', async () => {
     const before = await counts();
     // Damganın değeri tarih değil: son yazma hata verir

@@ -21,6 +21,9 @@
     "dev:showcase": "pnpm --filter @sepotto/backend dev:showcase",
     "db:reset": "pnpm --filter @sepotto/backend db:reset",
     "db:studio": "pnpm --filter @sepotto/backend db:studio",
+    "live:db-user": "pnpm --filter @sepotto/backend live:db-user",
+    "live:backup": "pnpm --filter @sepotto/backend live:backup",
+    "live:restore": "pnpm --filter @sepotto/backend live:restore",
     "live:setup": "pnpm --filter @sepotto/backend live:setup",
     "live:two-factor-reset": "pnpm --filter @sepotto/backend live:two-factor-reset"
   }

@@ -1,0 +1,57 @@
+# Yayın sunucusunun önündeki HTTPS sunucusu (karar #116): Caddy 2. Sertifikayı kendisi alır ve yeniler, http:// isteklerini https'e yönlendirir.
+#   SEPOTTO_SITE   alan adı (ör. ornek.com)
+#   SEPOTTO_ROOT   derlenmiş site (apps/frontend/dist, tam yol)
+#   SEPOTTO_API    backend (varsayılan 127.0.0.1:3000; dışarıya kapalı kalır)
+# Backend'in ayarı: TRUST_PROXY=1. Caddy, ziyaretçinin gönderdiği X-Forwarded-* başlıklarını atar ve gerçeğini yazar. Önüne koruma hizmeti
+# (CDN) konursa `trusted_proxies` ve TRUST_PROXY birlikte yeniden ayarlanır, sahte adres denemesi tekrarlanır.
+
+# apps/frontend/security-headers.ts › SITE_HEADERS ile aynı (e2e/guvenlik.spec.ts denetler) + HSTS
+(site_headers) {
+	header {
+		Content-Security-Policy "frame-ancestors 'self'"
+		X-Frame-Options "SAMEORIGIN"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Cross-Origin-Opener-Policy "same-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+		Strict-Transport-Security "max-age=31536000"
+	}
+}
+
+{$SEPOTTO_SITE} {
+	encode zstd gzip
+	header -Server
+	header -Via
+
+	# API kendi başlıklarını verir (apps/backend/src/app.setup.ts)
+	handle /api/* {
+		request_body {
+			max_size 60MB
+		}
+		reverse_proxy {$SEPOTTO_API:127.0.0.1:3000}
+	}
+
+	# Derlenmiş dosyalar: adları içeriğe göre değişir, bir yıl saklanır. Olmayan dosya 404'tür (ana sayfa dönmez)
+	handle /assets/* {
+		root * {$SEPOTTO_ROOT}
+		import site_headers
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	# Sayfalar: her adres index.html'i açar, tarayıcı her seferinde yenisini sorar
+	handle {
+		root * {$SEPOTTO_ROOT}
+		import site_headers
+		header Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+
+	# Dosya bulunamazsa da başlıklar eksik kalmaz
+	handle_errors {
+		import site_headers
+		header Cache-Control "no-store"
+		respond "{err.status_code} {err.status_text}"
+	}
+}

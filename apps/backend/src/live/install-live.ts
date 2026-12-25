@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { newPasswordSchema } from '@sepotto/shared';
 import { hashPassword } from '../auth/password.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
@@ -34,16 +35,24 @@ export function adminPasswordProblem({ password, email, firstName, lastName }: F
   return null;
 }
 
-/** Yalnız tabloları kurulmuş ve hiç hesabı olmayan veritabanına kurulur */
-export async function assertInstallable(db: RawReader): Promise<void> {
+/** Örnek hesapların adresi: `.test` gerçek dünyada e-posta alamaz (RFC 2606), şifre yenilemeyle de ele geçirilemez */
+const SAMPLE_EMAIL = '%@sepotto.test';
+
+/**
+ * Yalnız tabloları kurulmuş ve hesabı olmayan veritabanına kurulur. Tek istisna: bütün hesapları örnek olan veritabanı (tanıtım sitesinin
+ * yedeğinden, `pnpm live:restore`). Dönen sayı örnek hesaplardır; kurulum hepsinin girişini kapatır.
+ */
+export async function assertInstallable(db: RawReader): Promise<number> {
   const [table] = await db.$queryRaw<{ ready: boolean }[]>`SELECT to_regclass('"User"') IS NOT NULL AS ready`;
   if (!table?.ready) throw new LiveSetupError('Tablolar kurulmamış. Önce "pnpm db:deploy" çalıştırın.');
   const stamp = await readLiveStamp(db);
   if (stamp) throw new LiveSetupError(`Bu veritabanı zaten canlı olarak kurulmuş (${stamp}).`);
-  const [users] = await db.$queryRaw<{ count: number }[]>`SELECT count(*)::int AS count FROM "User"`;
-  if (users.count > 0) {
-    throw new LiveSetupError(`Veritabanında ${users.count} hesap var. Canlı kurulum yalnız boş veritabanına yapılır (deneme hesapları yayına çıkmasın).`);
+  const [users] = await db.$queryRaw<{ count: number; real: number }[]>`
+    SELECT count(*)::int AS count, (count(*) FILTER (WHERE email NOT LIKE ${SAMPLE_EMAIL}))::int AS real FROM "User"`;
+  if (users.real > 0) {
+    throw new LiveSetupError(`Veritabanında ${users.real} hesap var. Canlı kurulum yalnız boş veritabanına yapılır (deneme hesapları yayına çıkmasın).`);
   }
+  return users.count;
 }
 
 /**
@@ -56,10 +65,18 @@ export async function installLive(db: PrismaClient, admin: FirstAdmin, now = new
   if (problem) throw new LiveSetupError(problem);
   await assertInstallable(db);
   const passwordHash = await hashPassword(admin.password);
+  // Kimsenin bilmediği, hiçbir yere yazılmayan bir şifrenin özeti
+  const lockedHash = await hashPassword(randomBytes(32).toString('base64url'));
   await db.$transaction(
     async (tx) => {
       await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext('live-setup'))`;
-      await assertInstallable(tx);
+      if ((await assertInstallable(tx)) > 0) {
+        await tx.user.updateMany({ data: { passwordHash: lockedHash } });
+        await tx.session.deleteMany();
+        await tx.passwordResetToken.deleteMany();
+        await tx.emailVerificationToken.deleteMany();
+        await tx.emailChangeToken.deleteMany();
+      }
       await installBaseData(tx);
       const { id } = await tx.user.create({
         data: { email: admin.email, firstName: admin.firstName, lastName: admin.lastName, passwordHash, role: 'ADMIN', status: 'ACTIVE' },

@@ -3,6 +3,7 @@ dist/
 build/
 coverage/
 .env
+.env.owner
 *.log
 storage/*
 !storage/.gitkeep

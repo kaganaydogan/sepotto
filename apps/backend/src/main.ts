@@ -3,6 +3,8 @@ import { AppModule } from './app.module.js';
 import { configureApp } from './app.setup.js';
 import { listenHost, loadEnv } from './env.js';
 import { assertDatabaseMatches, assertLiveConfig } from './live/live-config.js';
+import { liveEnvReason } from './live/live.js';
+import { assertSiteRole } from './live/site-role.js';
 import { PrismaService } from './prisma/prisma.service.js';
 
 /** Kapanış bu sürede bitmezse (ör. yanıt vermeyen bir bağlantı) süreç yine de kapanır */
@@ -14,6 +16,7 @@ async function bootstrap() {
   const app = configureApp(await NestFactory.create(AppModule));
   // İstek almadan ve zamanlı işler başlamadan önce (onlar `listen` ile başlar)
   await assertDatabaseMatches(app.get(PrismaService));
+  if (liveEnvReason()) await assertSiteRole(app.get(PrismaService));
 
   app.enableShutdownHooks();
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {

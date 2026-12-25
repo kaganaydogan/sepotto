@@ -34,6 +34,9 @@
     "db:showcase:check": "tsx prisma/showcase.ts tara",
     "dev:showcase": "tsx prisma/showcase.ts ac",
     "db:studio": "prisma studio",
+    "live:db-user": "node dist/live/create-site-role.js",
+    "live:backup": "node dist/live/backup-cli.js al",
+    "live:restore": "node dist/live/backup-cli.js don",
     "live:setup": "node dist/live/setup-live.js",
     "live:two-factor-reset": "node dist/live/reset-two-factor.js"
   },

@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs'
 import { test as plain, type Page } from '@playwright/test'
+import { SITE_HEADERS } from '../security-headers.ts'
 import { expect, test } from './support/fixtures.ts'
 import { runData, sessionFile } from './support/run-data.ts'
 
@@ -65,6 +67,12 @@ plain.describe('saldırı denemeleri', () => {
     await page.waitForTimeout(1_000)
     await expect(page.frameLocator('iframe').getByLabel('E-posta')).toHaveCount(0)
   })
+})
+
+test('yayın sunucusunun ayarı aynı başlıkları verir (deploy/Caddyfile)', () => {
+  const caddy = readFileSync(new URL('../../../deploy/Caddyfile', import.meta.url), 'utf8')
+  for (const [name, value] of Object.entries(SITE_HEADERS)) expect(caddy).toContain(`${name} "${value}"`)
+  expect(caddy).toContain('Strict-Transport-Security "max-age=31536000"')
 })
 
 test('sayfaların başlıkları, arama motoru dosyası ve paylaşım kartı', async ({ request }) => {

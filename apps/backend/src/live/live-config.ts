@@ -1,3 +1,4 @@
+import { emailSchema } from '@sepotto/shared';
 import { parseTrustProxy } from '../app.setup.js';
 import { parseTwoFactorKey } from '../auth/two-factor/crypto.js';
 import { readSmtpConfig } from '../mail/smtp-mailer.js';
@@ -37,6 +38,8 @@ export function liveConfigProblems(env: NodeJS.ProcessEnv = process.env): string
   if (!parseTwoFactorKey(env.TWO_FACTOR_KEY)) {
     problems.push('TWO_FACTOR_KEY eksik ya da hatalı: iki adımlı girişin anahtarı, base64 ile 32 bayt (nasıl üretileceği .env.example içinde)');
   }
+  if (!emailSchema.safeParse(env.ALERT_EMAIL).success) problems.push('ALERT_EMAIL eksik ya da hatalı: site hata verince haber gidecek adres');
+  if (env.DATABASE_OWNER_URL) problems.push('DATABASE_OWNER_URL sitenin ortamında olmamalı: yalnız apps/backend/.env.owner dosyasında durur');
   if (env.MAIL_OUTBOX_DIR) problems.push('MAIL_OUTBOX_DIR yalnız testler içindir, kaldırın');
   return problems;
 }

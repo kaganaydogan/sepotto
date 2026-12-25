@@ -1,6 +1,7 @@
 /**
  * Canlı ilk kurulum komutu (karar #106). Boş veritabanında bir kez çalışır:
  *   pnpm db:deploy   → tablolar
+ *   pnpm live:db-user → sitenin kısıtlı veritabanı kullanıcısı
  *   pnpm live:setup  → kategoriler, ayarlar, ilk Sistem Yöneticisi, canlı damgası
  *
  * Şifre yalnız klavyeden, ekranda görünmeden alınır: komut satırı değişkeni ya da yönlendirilmiş girdi kabul edilmez (komut geçmişinde
@@ -15,6 +16,7 @@ import { PrismaClient } from '../generated/prisma/client.js';
 import { LiveSetupError, adminPasswordProblem, assertInstallable, installLive } from './install-live.js';
 import { assertLiveConfig } from './live-config.js';
 import { liveEnvReason } from './live.js';
+import { SiteRoleError, assertSiteRole } from './site-role.js';
 
 const { stdin, stdout } = process;
 
@@ -75,9 +77,10 @@ async function main() {
 
   const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
   try {
-    await assertInstallable(db);
+    const samples = await assertInstallable(db);
+    await assertSiteRole(db);
     const [target] = await db.$queryRaw<{ name: string }[]>`SELECT current_database() AS name`;
-    stdout.write(`Canlı kurulum\n  Site:       ${process.env.WEB_URL}\n  Veritabanı: ${target.name}\n\nİlk Sistem Yöneticisi\n`);
+    stdout.write(`Canlı kurulum\n  Site:       ${process.env.WEB_URL}\n  Veritabanı: ${target.name}\n${samples ? `  Örnek hesap: ${samples} (hepsinin girişi kapatılacak)\n` : ''}\nİlk Sistem Yöneticisi\n`);
 
     const firstName = await askValid('  Ad: ', personName('Ad'));
     const lastName = await askValid('  Soyad: ', personName('Soyad'));
@@ -107,7 +110,7 @@ async function main() {
 }
 
 main().catch((e: unknown) => {
-  const known = e instanceof LiveSetupError || (e instanceof Error && e.message.startsWith('Ayarlar canlı siteyi'));
+  const known = e instanceof LiveSetupError || e instanceof SiteRoleError || (e instanceof Error && e.message.startsWith('Ayarlar canlı siteyi'));
   console.error(known ? `\n${(e as Error).message}` : `\nKurulum tamamlanamadı, hiçbir şey yazılmadı.\n${safeErrorLog(e)}`);
   process.exitCode = 1;
 });

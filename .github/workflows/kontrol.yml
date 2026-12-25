@@ -67,7 +67,13 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/kurulum
+      # Yedek testi (karar #114): pg_dump veritabanıyla aynı sürümde olmalı, makinedeki eskidir. Kaynak PostgreSQL'in resmî deposu
+      - run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y --no-install-recommends postgresql-client-18
       - run: pnpm test:e2e
+        env:
+          PG_BIN: /usr/lib/postgresql/18/bin
 
   arayuz:
     name: Arayüz testleri (${{ matrix.parca }}/4)

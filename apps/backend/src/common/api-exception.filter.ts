@@ -4,6 +4,7 @@ import type { Response } from 'express';
 import type { ApiError } from '@sepotto/shared';
 import { Prisma } from '../generated/prisma/client.js';
 import { ApiException } from './api-exception.js';
+import type { ErrorAlert } from './error-alert.js';
 import { safeErrorLog } from './log-redaction.js';
 
 const DEFAULT_CODES: Record<number, [string, string]> = {
@@ -20,6 +21,8 @@ const DEFAULT_CODES: Record<number, [string, string]> = {
 @Catch()
 export class ApiExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger('API');
+
+  constructor(private readonly alert?: ErrorAlert) {}
 
   catch(exception: unknown, host: ArgumentsHost) {
     const res = host.switchToHttp().getResponse<Response>();
@@ -54,6 +57,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
 
     // Beklenmeyen hata: ayrıntı yalnız sunucu loguna yazılır, kullanıcıya gösterilmez. Gizli değerler maskelenir (Prisma
     // hatasının mesajı hiç yazılmaz: sorgudaki e-posta, parola özeti gibi değerleri içerebilir; bkz. log-redaction.ts)
+    this.alert?.record(exception, requestId);
     this.logger.error(`[${requestId}] ${safeErrorLog(exception)}`);
     return [500, { code: 'INTERNAL_ERROR', message: 'Beklenmeyen bir hata oluştu', requestId }];
   }
