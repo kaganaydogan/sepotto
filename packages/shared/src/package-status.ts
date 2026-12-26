@@ -86,7 +86,7 @@ export const DISPUTE_DAYS = 7;
 export const DISPUTE_DECIDE_BUSINESS_DAYS = 5;
 
 /**
- * İade süresi teslimden başlar (ürün kararı 2026-12-10, Satış ve İade Koşulları):
+ * İade süresi teslimden başlar (2026-12-10, Satış ve İade Koşulları):
  *   - Pakette sıfır ürün varsa 14 gün (cayma hakkı).
  *   - Yalnız ikinci el ürün varsa 3 gün.
  * "Vazgeçtim" (gerekçesiz cayma) yalnız paketteki BÜTÜN ürünler sıfırsa seçilebilir; ikinci elde yalnız kusur, açıklamaya

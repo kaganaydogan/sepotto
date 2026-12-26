@@ -393,7 +393,7 @@ test.describe('giriş ve kayıt arasında geçiş', () => {
     await expect(page.getByLabel('E-posta')).toHaveValue('deneme@sepotto.test')
   })
 
-  test('"animasyonları azalt" ayarı açıkken de geçiş oynar (ürün kararı)', async ({ page }) => {
+  test('"animasyonları azalt" ayarı açıkken de geçiş oynar (bilinçli karar)', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await recordTransitions(page)
     await page.goto('/giris')

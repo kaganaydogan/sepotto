@@ -168,7 +168,7 @@ function StepRail({
 }
 
 /**
- * İlan kuralları (tasarım kararı 2026-11-29): formun her adımında üst şeritten açılır. Ayrıntısı Kullanım Koşulları'nda.
+ * İlan kuralları (2026-11-29): formun her adımında üst şeritten açılır. Ayrıntısı Kullanım Koşulları'nda.
  * Kural değişirse moderatörün inceleme ölçütleri ve Kullanım Koşulları da birlikte güncellenir.
  */
 function RulesDialog() {

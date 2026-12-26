@@ -79,7 +79,7 @@ export function FavoritesPage() {
   const category = params.get('kategori')
   const rawQuery = params.get('ara') ?? ''
 
-  // Süzgeç, kategori ya da sıralama değişince sayfa baştan görünür: liste kısalınca sayfa ortasında kalınmasın (ürün kararı).
+  // Süzgeç, kategori ya da sıralama değişince sayfa baştan görünür: liste kısalınca sayfa ortasında kalınmasın (bilinçli karar).
   // Başlık zaten ekrandaysa sayfa oynamaz; aramada (her harfte) kaydırılmaz.
   // Hedef, liste YENİ seçimle çizildikten SONRA ama ekrana basılmadan ÖNCE hesaplanır ve tek seferde gidilir: yumuşak kaydırmada
   // kısalan sayfa önce en alta (alt bilgiye) düşüp oradan yukarı çıkıyordu (kullanıcı fark etti).

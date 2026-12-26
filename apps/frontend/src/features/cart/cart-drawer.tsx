@@ -20,7 +20,7 @@ const tl = (n: number) => formatPrice(n, 'TRY')
 const shipText = (l: CartLine) => (l.shippingFee ? `Kargo ${tl(l.shippingFee)}` : 'Ücretsiz kargo')
 
 /**
- * Karar #83 · "Sepete eklendi" paneli (kullanıcının seçimi B): geniş ekranda sağdan, telefonda alttan açılır (aşağı çekince kapanır).
+ * Karar #83 · "Sepete eklendi" paneli: geniş ekranda sağdan, telefonda alttan açılır (aşağı çekince kapanır).
  * En üstte eklenen ürün, altında sepetteki diğer ürünler; her satırın adedi buradan da değişir, çıkarılanın yerinde "Geri al".
  * Toplam sunucunun hesabıdır. Odak panelde döner, Esc kapatır, kapanınca odak ekleyen düğmeye döner (Sheet).
  */

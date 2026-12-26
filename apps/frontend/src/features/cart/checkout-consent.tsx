@@ -18,7 +18,7 @@ export const consentId = (key: ConsentKey) => `checkout-consent-${key}`
 /**
  * Sepetim › sipariş özeti: yasanın istediği iki onay (Mesafeli Sözleşmeler Yönetmeliği: ön bilgilendirmenin teyidi ve sözleşme).
  * Satış ve İade Koşulları sözleşmenin parçasıdır, ayrı kutusu yok. İkisi işaretlenmeden "Alışverişi tamamla" ilerlemez
- * (ürün kararı; açıklama paragrafları yerine). Belge sayfadan çıkmadan pencerede açılır; penceredeki onay kendi kutusunu işaretler (kayıt formundaki `terms-consent.tsx` ile aynı düzen).
+ * (bilinçli karar; açıklama paragrafları yerine). Belge sayfadan çıkmadan pencerede açılır; penceredeki onay kendi kutusunu işaretler (kayıt formundaki `terms-consent.tsx` ile aynı düzen).
  * Onayın sunucuda zorunlu tutulması ve kaydı sipariş oluşturulurken yapılır.
  */
 export function CheckoutConsent({

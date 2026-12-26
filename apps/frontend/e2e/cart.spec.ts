@@ -182,7 +182,7 @@ test('boş sepette favoriden eklenince panel açılmaz, sayfa dolu sepete döner
   expect(await page.evaluate(() => scrollY)).toBe(0)
   await expect(page.getByRole('heading', { name: 'Sepetim', level: 1 })).toBeInViewport()
 
-  // Son ürün kalkınca: doğrudan boş sepet, üstünde "Geri al" izi yok (ürün kararı #85); odak boşa düşmez, "Göz at"ta
+  // Son ürün kalkınca: doğrudan boş sepet, üstünde "Geri al" izi yok (karar #85); odak boşa düşmez, "Göz at"ta
   await page.getByRole('article', { name: l.title }).getByRole('button', { name: 'Kaldır' }).click()
   await expect(page.getByText('Sepetiniz şimdilik boş.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Geri al' })).toHaveCount(0)

@@ -42,7 +42,7 @@ import './cart.css'
  * sepet ödeme ve sipariş sayfalarıyla aynı dilde: gri zemin, satıcı başına çerçeveli kutu,
  * satır = fotoğraf · bilgi · adet · tutar; sağda yapışık özet kutusu (üstünde adım çubuğu), telefonda altta toplam çubuğu.
  * Tutarlar sunucunun hesabıdır. Misafire sayfanın içinde giriş formu (girişten sonra sepet burada açılır); boş sepet bir çizim,
- * tek başlık ve "Göz at" düğmesi, altında tek bölüm "Keşfet" (önce favoriler, sonra en yeni ilanlar; tek tıkla ekleme). Açıklayıcı/eğitici metin yok (ürün kararı).
+ * tek başlık ve "Göz at" düğmesi, altında tek bölüm "Keşfet" (önce favoriler, sonra en yeni ilanlar; tek tıkla ekleme). Açıklayıcı/eğitici metin yok (bilinçli karar).
  */
 const tl = (n: number) => formatPrice(n, 'TRY')
 
@@ -671,7 +671,7 @@ function EmptyCart({ actions }: { actions: Actions }) {
     },
     [],
   )
-  // Boş sepette "Geri al" izi gösterilmez (ürün kararı: boş sayfanın üstünde hata gibi duruyordu). İz, ekran açıldıktan sonra
+  // Boş sepette "Geri al" izi gösterilmez (bilinçli karar: boş sayfanın üstünde hata gibi duruyordu). İz, ekran açıldıktan sonra
   // da eklenebilir (sunucu onayı sepetin boşaldığını gösteren okumadan sonra gelir): her yeni izde silinir; sonra bir ürün
   // eklenince dolu sepette eski iz belirmesin.
   const { clear } = actions
@@ -726,7 +726,7 @@ function favoriteTile(f: AvailableFavorite): SearchListingItem {
 }
 
 /**
- * Boş sepetin altı, tek bölüm "Keşfet" (ürün kararı): önce satın alınabilir favoriler, kalan yerler en yeni ilanlarla dolar;
+ * Boş sepetin altı, tek bölüm "Keşfet" (bilinçli karar): önce satın alınabilir favoriler, kalan yerler en yeni ilanlarla dolar;
  * toplam iki sıra. Kendi ilanı ve aynı ilan iki kez çıkmaz. Sitenin ilan kartı + altında "Sepete ekle" (boş sepetten tek tıkla
  * ekleme; panel açılmaz, sayfa dolu sepete döner: `use-add-to-cart-flow.ts`). Kişiye özel öneri verisi yok: başlık "Keşfet".
  */

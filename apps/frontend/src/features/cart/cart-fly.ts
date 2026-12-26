@@ -1,7 +1,7 @@
 /**
  * Sepete ekleme onaylanınca ürün fotoğrafı üst menüdeki sepete kavisle uçar, rozet yaylanır (karar #83).
  * Yalnız konum ve saydamlık (ekran kartı çizer), sayfa düzeni oynamaz; animasyon bitince kopya kalkar. Kaynak ya da hedef yoksa
- * (fotoğrafsız ilan, gizli simge) hemen biter. İstenen geçiş: hareket azaltma ayarına bakmaz (karar #60).
+ * (fotoğrafsız ilan, gizli simge) hemen biter. Hareket azaltma ayarına bakmaz (karar #60).
  */
 const target = () => [...document.querySelectorAll<HTMLElement>('[data-cart-icon]')].find((e) => e.getClientRects().length > 0)
 

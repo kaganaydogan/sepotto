@@ -453,7 +453,7 @@ function SafetyNote() {
       </span>
       <p>
         <b className="font-semibold text-foreground">Güvenli alışveriş:</b> ödemeyi yalnız Sepotto'da yap. Havale ya da IBAN isteyen
-        mesajlara itibar etme; para, ürünü teslim alana kadar güvende kalır.
+        mesajlara itibar etme; iade ve itiraz yalnız Sepotto'dan verilen siparişte yapılır.
       </p>
     </div>
   )

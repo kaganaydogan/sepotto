@@ -3759,7 +3759,7 @@ label:has(:checked) .dk-delta i:not([data-off]) {
   width: 11rem;
 }
 
-/* ---------- Hareket: kısa (160–280 ms), bilerek her durumda çalışır ---------- */
+/* ---------- Hareket: kısa (160–280 ms), her durumda çalışır (bilinçli karar) ---------- */
 
 @keyframes dk-in {
   from {

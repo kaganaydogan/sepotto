@@ -126,7 +126,7 @@ export async function assertSiteRole(db: RawReader): Promise<void> {
   const excess = await excessPrivileges(db);
   if (excess.length > 0) {
     throw new SiteRoleError(
-      `DATABASE_URL içindeki veritabanı kullanıcısı geniş yetkili (${excess.join(', ')}). "pnpm live:db-user" ile kısıtlı kullanıcıyı kurun (README › Canlı kurulum).`,
+      `DATABASE_URL içindeki veritabanı kullanıcısı geniş yetkili (${excess.join(', ')}). "pnpm live:db-user" ile kısıtlı kullanıcıyı kurun (docs/YAYIN-VE-ISLETIM.md).`,
     );
   }
 }

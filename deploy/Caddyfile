@@ -2,6 +2,7 @@
 #   SEPOTTO_SITE   alan adı (ör. ornek.com)
 #   SEPOTTO_ROOT   derlenmiş site (apps/frontend/dist, tam yol)
 #   SEPOTTO_API    backend (varsayılan 127.0.0.1:3000; dışarıya kapalı kalır)
+#   SEPOTTO_LOG    erişim kaydı (varsayılan /var/log/caddy/sepotto.log)
 # Backend'in ayarı: TRUST_PROXY=1. Caddy, ziyaretçinin gönderdiği X-Forwarded-* başlıklarını atar ve gerçeğini yazar. Önüne koruma hizmeti
 # (CDN) konursa `trusted_proxies` ve TRUST_PROXY birlikte yeniden ayarlanır, sahte adres denemesi tekrarlanır.
 
@@ -22,6 +23,21 @@
 	encode zstd gzip
 	header -Server
 	header -Via
+
+	# Erişim kaydı: saldırı ve hata incelemesi için, 30 gün. Çerez ve yetki başlıklarını Caddy gizler; arama metni ve gelinen sayfa yazılmaz
+	log {
+		output file {$SEPOTTO_LOG:/var/log/caddy/sepotto.log} {
+			roll_size 50MiB
+			roll_keep 20
+			roll_keep_for 720h
+		}
+		format filter {
+			request>uri query {
+				delete q
+			}
+			request>headers>Referer delete
+		}
+	}
 
 	# API kendi başlıklarını verir (apps/backend/src/app.setup.ts)
 	handle /api/* {

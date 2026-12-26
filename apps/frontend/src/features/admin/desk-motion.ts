@@ -6,7 +6,7 @@ import { useEffect, type RefObject } from 'react'
  *  - tablo sıralanınca ya da süzülünce kalan satırlar yeni yerine kayar, yeni gelenler belirir,
  *  - değişiklikler kaydedilince ya da vazgeçilince içerik yumuşayarak yenilenir.
  * Sayfadan sayfaya geçiş `page-transition.ts`'te. Yalnız transform ve opacity oynar; "hareketi azalt" ayarına
- * bakılmaz (ürün kararı).
+ * bakılmaz (bilinçli karar).
  */
 
 const EASE = 'cubic-bezier(0.22, 0.8, 0.24, 1)'

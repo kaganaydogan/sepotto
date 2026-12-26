@@ -194,7 +194,7 @@ export function AdminLayout() {
 
 let themeRun = 0
 /**
- * Tema değişimini tek yumuşak geçişle yapar (karar #97, admin-motion.css). "Hareketi azalt" açıkken de çalışır (ürün kararı: yalnız
+ * Tema değişimini tek yumuşak geçişle yapar (karar #97, admin-motion.css). "Hareketi azalt" açıkken de çalışır (bilinçli karar: yalnız
  * saydamlık değişir, hiçbir şey yer değiştirmez); tarayıcı desteklemiyorsa tema hemen değişir. Art arda basılınca yeni geçiş eskisini bitirir; işaret sınıfını yalnız sonuncusu kaldırır.
  */
 function switchTheme(apply: () => void) {

@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils'
 import { addressLine } from './address-format'
 
 /**
- * Ödeme ve Sipariş alındı sayfalarının sade üst şeridi (karar #84, masa kararı): logo, "Güvenli ödeme" ve geri dönüş. Site menüsü
+ * Ödeme ve Sipariş alındı sayfalarının sade üst şeridi (karar #84, tasarım kararı): logo, "Güvenli ödeme" ve geri dönüş. Site menüsü
  * ve arama yok: son adımda dikkat başka ürüne kaymasın.
  */
 export function CheckoutHeader({ back }: { back: { to: string; label: string } }) {

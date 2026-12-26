@@ -187,7 +187,7 @@ function Checkout({ cart, refetchCart, addresses }: { cart: CartResponse; refetc
     }
     setCardError(null)
     setBusy('paying')
-    // Bankanın doğrulaması taklit edilir (SMS sayfası YOK, masa kararı); reddedilen test kartı sunucuya hiç gitmez
+    // Bankanın doğrulaması taklit edilir (SMS sayfası YOK, tasarım kararı); reddedilen test kartı sunucuya hiç gitmez
     if (check.declined) {
       await wait(1500)
       setBusy('idle')

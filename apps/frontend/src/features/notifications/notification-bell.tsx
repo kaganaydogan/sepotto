@@ -181,7 +181,7 @@ export function NotificationBell({ me }: { me: SessionUser }) {
             <span
               key={badge}
               aria-hidden
-              className="admin-pop absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] leading-none font-semibold text-primary-foreground ring-2 ring-background tabular-nums"
+              className="admin-pop absolute -top-0.5 -right-0.5 grid h-[1.125rem] min-w-[1.125rem] place-items-center rounded-full bg-primary px-1 text-[0.6875rem] leading-none font-bold text-primary-foreground tabular-nums ring-2 ring-background"
             >
               {badge}
             </span>

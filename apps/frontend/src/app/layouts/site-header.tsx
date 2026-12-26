@@ -237,7 +237,7 @@ function CartLink({ active, phone }: { active: boolean; phone: boolean }) {
 }
 
 /**
- * Favorilerim: Sepetim gibi adet rozetiyle (ürün kararı #85, #79'daki "kalpte kalıcı sayı yok"un yerine). Rozet ve seçili
+ * Favorilerim: Sepetim gibi adet rozetiyle (karar #85, #79'daki "kalpte kalıcı sayı yok"un yerine). Rozet ve seçili
  * hâl favorinin kırmızısıyla (ilan kartındaki dolu kalp gibi); o sayfadayken kalp kırmızı dolar. Misafirde rozet yok.
  * `data-favorites-icon`: favoriye eklenince bir kez zıplar (`pingFavoritesIcon`).
  */

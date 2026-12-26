@@ -5,8 +5,8 @@
  *
  * Hız: React yeniden çizilmez, durum tutulmaz. Simge `data-favorites-icon` ile işaretlidir; tarayıcının animasyon arayüzü
  * (Web Animations) büyütmeyi ekran kartında yapar, bitince animasyon kendiliğinden kalkar. Art arda eklemede önceki iptal edilir,
- * yenisi baştan başlar. Animasyonu desteklemeyen tarayıcıda sessizce hiçbir şey olmaz. İstenen geçiş olduğu için
- * hareket azaltma ayarına bakılmaz (karar #60); hareket küçük ve tek seferliktir.
+ * yenisi baştan başlar. Animasyonu desteklemeyen tarayıcıda sessizce hiçbir şey olmaz. Hareket azaltma
+ * ayarına bakılmaz (karar #60); hareket küçük ve tek seferliktir.
  */
 const running = new WeakMap<Element, Animation>()
 

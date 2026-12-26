@@ -18,7 +18,7 @@ export const digitsOf = (s: string) => s.replace(/\D/g, '')
 export const groupDigits = (d: string) => d.replace(/(\d{4})(?=\d)/g, '$1 ')
 
 /*
- * Banka adı, yalnız tanıtım içindir (ürün kararı, 2026-12-09): gerçek bir BIN listesi (bankaların numara aralıkları) herkese
+ * Banka adı, yalnız tanıtım içindir (2026-12-09): gerçek bir BIN listesi (bankaların numara aralıkları) herkese
  * açık değil ve kaynağı belirsiz bir liste kullanılmadı. Kartın ilk 6 hanesinden bu listeden bir banka SEÇİLİR: aynı numara her
  * seferinde aynı bankayı gösterir, ama gerçek bankayla ilgisi yoktur. Logolar kullanılmaz (bankaların markası), yalnız ad yazılır.
  */

@@ -84,7 +84,7 @@ export function ThreadSide({ model }: { model: ThreadModel }) {
         <h3>Güvenlik</h3>
         <ol className="msg-tips">
           <li>
-            <i>1</i>Ödemeyi yalnız Sepotto'dan yap: para, ürün teslim alınana kadar güvende.
+            <i>1</i>Ödemeyi yalnız Sepotto'dan yap: iade ve itiraz yalnız buradaki siparişte geçerli.
           </li>
           <li>
             <i>2</i>Kimlik, kart ya da şifre bilgisi isteyeni engelle.
