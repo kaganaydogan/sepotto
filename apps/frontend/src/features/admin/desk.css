@@ -3755,8 +3755,10 @@ label:has(:checked) .dk-delta i:not([data-off]) {
 }
 
 /* Seçenekleri sunucudan gelen kutu, liste gelince genişleyip yanındakileri itmesin */
-.dk-head .dk-select select {
-  width: 11rem;
+@media (min-width: 48rem) {
+  .dk-head .dk-select select {
+    width: 11rem;
+  }
 }
 
 /* ---------- Hareket: kısa (160–280 ms), her durumda çalışır (bilinçli karar) ---------- */

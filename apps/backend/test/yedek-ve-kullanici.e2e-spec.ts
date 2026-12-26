@@ -11,7 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../src/generated/prisma/client.js';
-import { createBackup, restoreBackup } from '../src/live/backup.js';
+import { copyPhotos, createBackup, restoreBackup } from '../src/live/backup.js';
 import { applySiteRole, assertSiteRole, excessPrivileges, siteRoleFrom } from '../src/live/site-role.js';
 import { APPLIED_VAR, testTarget } from './test-target.js';
 
@@ -142,6 +142,25 @@ describe('Kısıtlı kullanıcı ve yedek (e2e, karar #113 ve #114)', () => {
     expect(readFileSync(path.join(to.storageDir, 'listings', 'a.webp'))).toEqual(
       readFileSync(path.join(from.storageDir, 'listings', 'a.webp')),
     );
+  }, 120_000);
+
+  it('yedek alınırken silinen fotoğraf yedeği iptal etmez (karar #120)', async () => {
+    const target = path.join(folder, 'kopya');
+    await copyPhotos(from.storageDir, target, ['listings/silindi.webp', 'listings/a.webp']);
+    expect(readdirSync(path.join(target, 'listings'))).toEqual(['a.webp']);
+  });
+
+  it('kayıtta olup klasörde olmayan fotoğraf sayılır; hiçbiri yoksa klasör yanlıştır, yedek alınmaz (karar #120)', async () => {
+    const { id: listingId } = await owner.listing.create({ data: { ownerId: userId }, select: { id: true } });
+    await owner.listingPhoto.create({
+      data: { listingId, storageKey: 'listings/a.webp', thumbKey: 'listings/yok.webp', width: 1, height: 1 },
+    });
+    const parent = path.join(folder, 'eksik');
+    expect((await createBackup(from, parent)).summary.missingPhotos).toBe(1);
+    const wrong = createBackup({ ...from, storageDir: path.join(folder, 'yanlis-klasor') }, parent, new Date(0));
+    await expect(wrong).rejects.toThrow(/STORAGE_DIR/);
+    expect(readdirSync(parent)).toHaveLength(1);
+    await owner.listing.delete({ where: { id: listingId } });
   }, 120_000);
 
   it('dolu veritabanının ya da klasörün üstüne dönülmez', async () => {

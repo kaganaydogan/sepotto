@@ -1,7 +1,7 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
 import { configureApp } from './app.setup.js';
-import { listenHost, loadEnv } from './env.js';
+import { assertOwnerFileHidden, listenHost, loadEnv } from './env.js';
 import { assertDatabaseMatches, assertLiveConfig } from './live/live-config.js';
 import { liveEnvReason } from './live/live.js';
 import { assertSiteRole } from './live/site-role.js';
@@ -13,6 +13,7 @@ const SHUTDOWN_LIMIT_MS = 20_000;
 async function bootstrap() {
   loadEnv();
   assertLiveConfig();
+  if (liveEnvReason()) assertOwnerFileHidden();
   const app = configureApp(await NestFactory.create(AppModule));
   // İstek almadan ve zamanlı işler başlamadan önce (onlar `listen` ile başlar)
   await assertDatabaseMatches(app.get(PrismaService));

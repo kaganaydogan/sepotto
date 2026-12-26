@@ -89,6 +89,12 @@ test.describe('yatay taşma yok', () => {
   test.describe('üye', () => {
     test.use({ storageState: sessionFile('owner') })
 
+    test('Hesabım sekmeleri: beyaz kapsül seçili sekmenin tam üstünde durur (karar #120)', async ({ page }) => {
+      await visit(page, '/hesabim/adresler')
+      const left = async (selector: string) => Math.round((await page.locator(`.account-tabs ${selector}`).boundingBox())!.x)
+      await expect.poll(async () => (await left('.account-tab-pill')) - (await left('[aria-current=page]'))).toBe(0)
+    })
+
     test('ana sayfa, İlanlarım, ilan formu, Favorilerim ve işlem penceresi', async ({ page, api, createListing }) => {
       const tag = uniq()
       const published = await createListing({ title: longTitle(tag), photos: 2, price: 12500 })
@@ -244,6 +250,11 @@ test.describe('yatay taşma yok', () => {
         `/yonetim/kategoriler/${category.children.telefon.id}`,
       ]) {
         await visit(page, path)
+        // Seçim kutusunun çerçevesi, ok işaretini de içine alan yerin tamamını kaplar (karar #120)
+        if (path === '/yonetim/islem-gecmisi') {
+          const gap = await page.locator('.dk-tools .dk-select select').evaluate((el) => el.parentElement!.clientWidth - (el as HTMLElement).offsetWidth)
+          expect(gap).toBe(0)
+        }
       }
 
       // İşlem pencereleri (yalnız açılır, gönderilmez): alan ekleme ve hesap askıya alma
@@ -298,6 +309,9 @@ test('tanıtım filmi: düğme en dar ekrana sığar; film parmakla ilerler ve g
   await swipe(200, 650)
   await expect.poll(at).toBeLessThan(3)
 
+  // Film hâlâ kayarken ilk dokunuş tarayıcıda yalnız kaymayı durdurur, tıklama sayılmaz: kayma bitsin
+  await expect.poll(at).toBe(0)
+  await page.waitForTimeout(1200)
   await film.getByRole('button', { name: 'Kapat' }).tap()
   await expect(film).toHaveCount(0)
   await expect(button).toBeFocused()

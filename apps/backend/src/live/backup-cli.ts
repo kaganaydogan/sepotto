@@ -30,6 +30,7 @@ async function main() {
     if (inside) throw new BackupError('Yedek proje klasörünün dışında durmalı: içinde üyelerin kişisel verisi var.');
     const { dir, summary } = await createBackup(place, folder);
     console.log(`Yedek hazır: ${dir}\n${size(summary)}`);
+    if (summary.missingPhotos) console.warn(`Uyarı: kayıtlarda adı geçen ${summary.missingPhotos} fotoğraf dosyası klasörde yok (yedek sırasında silinmiş olabilir).`);
   } else if (command === 'don') {
     const summary = await restoreBackup(folder, place);
     console.log(`Geri dönüldü, yedekle bire bir aynı: ${size(summary)}. Bütün oturumlar kapatıldı.`);

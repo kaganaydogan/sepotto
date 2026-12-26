@@ -40,7 +40,7 @@ import {
   type UpdateStockInput,
 } from '@sepotto/shared';
 import { CurrentUser, type AuthUser } from '../auth/decorators.js';
-import { PHOTO_SIZE_HARD_LIMIT_MB, SettingsService } from '../settings/settings.service.js';
+import { SettingsService, uploadLimits } from '../settings/settings.service.js';
 import { ListingsService, type UploadedPhoto } from './listings.service.js';
 import { MyListingsService } from './my-listings.service.js';
 import { PublishedEditService } from './published-edit.service.js';
@@ -151,7 +151,7 @@ export class MyListingsController {
    */
   @Post(':id/edit-photos/:session')
   @Throttle({ default: PHOTO_UPLOAD_THROTTLE })
-  @UseInterceptors(FileInterceptor('photo', { limits: { fileSize: PHOTO_SIZE_HARD_LIMIT_MB * 1024 * 1024, files: 1 } }))
+  @UseInterceptors(FileInterceptor('photo', { limits: uploadLimits(1) }))
   addStagedPhoto(
     @CurrentUser() user: AuthUser,
     @Param('id', { schema: listingIdSchema }) id: string,
@@ -238,7 +238,7 @@ export class MyListingsController {
    */
   @Post(':id/photos')
   @Throttle({ default: PHOTO_UPLOAD_THROTTLE })
-  @UseInterceptors(FileInterceptor('photo', { limits: { fileSize: PHOTO_SIZE_HARD_LIMIT_MB * 1024 * 1024, files: 1 } }))
+  @UseInterceptors(FileInterceptor('photo', { limits: uploadLimits(1) }))
   addPhoto(
     @CurrentUser() user: AuthUser,
     @Param('id', { schema: listingIdSchema }) id: string,

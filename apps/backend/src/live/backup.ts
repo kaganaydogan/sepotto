@@ -27,6 +27,8 @@ interface Summary {
   dump: string;
   tables: Record<string, { rows: number; hash: string }>;
   photos: Record<string, string>;
+  /** Kayıtta adı geçen ama yedekte olmayan fotoğraf dosyaları: yedek sırasında silinen birkaç dosya olağandır (eski yedeklerde alan yoktur) */
+  missingPhotos?: number;
 }
 
 export interface Place {
@@ -42,25 +44,44 @@ async function sha256(file: string): Promise<string> {
   return hash.digest('hex');
 }
 
-/** Klasördeki bütün dosyalar, göreli yol ve özetiyle. Noktayla başlayanlar (.gitkeep, işaretler) fotoğraf değildir. */
-async function photoHashes(root: string): Promise<Record<string, string>> {
-  if (!existsSync(root)) return {};
+/** Klasördeki bütün dosyaların göreli yolu. Noktayla başlayanlar (.gitkeep, işaretler) fotoğraf değildir. */
+async function photoNames(root: string): Promise<string[]> {
+  if (!existsSync(root)) return [];
   const entries = await readdir(root, { recursive: true, withFileTypes: true });
+  return entries
+    .filter((e) => e.isFile() && !e.name.startsWith('.'))
+    .map((e) => path.relative(root, path.join(e.parentPath, e.name)).replaceAll('\\', '/'));
+}
+
+async function photoHashes(root: string): Promise<Record<string, string>> {
   const result: Record<string, string> = {};
-  for (const e of entries) {
-    if (!e.isFile() || e.name.startsWith('.')) continue;
-    const file = path.join(e.parentPath, e.name);
-    result[path.relative(root, file).replaceAll('\\', '/')] = await sha256(file);
-  }
+  for (const name of await photoNames(root)) result[name] = await sha256(path.join(root, name));
   return result;
 }
 
-async function copyPhotos(from: string, to: string, names: string[]) {
+/**
+ * Site açıkken yedek alınır: listelendikten sonra silinen fotoğraf atlanır, yedek bu yüzden iptal olmaz (karar #120). Geri dönüşte eksik
+ * kalan dosyayı özet karşılaştırması yakalar.
+ */
+export async function copyPhotos(from: string, to: string, names: string[]) {
   for (const name of names) {
     const target = path.join(to, name);
     await mkdir(path.dirname(target), { recursive: true });
-    await copyFile(path.join(from, name), target);
+    try {
+      await copyFile(path.join(from, name), target);
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+    }
   }
+}
+
+/** Kayıtlarda adı geçen fotoğraf dosyaları */
+async function recordedPhotos(tx: Prisma.TransactionClient): Promise<string[]> {
+  const rows = await tx.$queryRaw<{ key: string }[]>`
+    SELECT unnest(ARRAY["storageKey", "thumbKey"]) AS key FROM "ListingPhoto"
+    UNION SELECT unnest(ARRAY["storageKey", "thumbKey"]) FROM "StagedListingPhoto"
+    UNION SELECT unnest(ARRAY["storageKey", "thumbKey"]) FROM "ReviewPhoto"`;
+  return rows.map((r) => r.key);
 }
 
 /** Her tablonun satır sayısı ve satırlarının sıradan bağımsız parmak izi */
@@ -119,7 +140,7 @@ export async function createBackup(from: Place, parent: string, now = new Date()
   await mkdir(partial, { recursive: true, mode: 0o700 });
   const db = connect(from.databaseUrl);
   try {
-    const summary = await db.$transaction(
+    const { summary, recorded } = await db.$transaction(
       async (tx) => {
         // Özet ile pg_dump aynı anı görür: yedek alınırken gelen sipariş ikisinde de yoktur
         const [{ id }] = await tx.$queryRaw<{ id: string }[]>`SELECT pg_export_snapshot() AS id`;
@@ -131,14 +152,18 @@ export async function createBackup(from: Place, parent: string, now = new Date()
           `--snapshot=${id}`,
           `--file=${file}`,
         ]);
-        return { createdAt: now.toISOString(), dump: await sha256(file), tables: await tableHashes(tx), photos: {} } as Summary;
+        const summary: Summary = { createdAt: now.toISOString(), dump: await sha256(file), tables: await tableHashes(tx), photos: {} };
+        return { summary, recorded: await recordedPhotos(tx) };
       },
       { isolationLevel: 'RepeatableRead', timeout: 30 * 60_000 },
     );
-    // Fotoğraflar veritabanından SONRA: kayıtta adı geçen dosya kopyada da olur
-    const names = Object.keys(await photoHashes(from.storageDir));
-    await copyPhotos(from.storageDir, path.join(partial, PHOTOS), names);
+    // Fotoğraflar veritabanından SONRA: arada eklenen fazladan kopyalanır, eksik kalan yalnız arada silinendir
+    await copyPhotos(from.storageDir, path.join(partial, PHOTOS), await photoNames(from.storageDir));
     summary.photos = await photoHashes(path.join(partial, PHOTOS));
+    summary.missingPhotos = recorded.filter((key) => !(key in summary.photos)).length;
+    if (recorded.length > 0 && summary.missingPhotos === recorded.length) {
+      throw new BackupError(`Kayıtlardaki fotoğrafların hiçbiri ${from.storageDir} içinde yok. STORAGE_DIR'i denetleyin.`);
+    }
     await writeFile(path.join(partial, SUMMARY), JSON.stringify(summary, null, 1));
     await rename(partial, dir);
     return { dir, summary };

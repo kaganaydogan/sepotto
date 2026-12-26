@@ -1,7 +1,7 @@
 # Yayın ve işletim
 
 Sepotto'nun bir Linux sunucusunda (VPS) yayına alınması, güncellenmesi ve yedeği. Kuralların gerekçesi
-[KARAR-TABLOSU.md](KARAR-TABLOSU.md) #105–#118.
+[KARAR-TABLOSU.md](KARAR-TABLOSU.md) #105–#120.
 
 ```
 Ziyaretçi → HTTPS (Caddy, 443) → /            → apps/frontend/dist (dosyalar)
@@ -13,14 +13,21 @@ Dışarıya yalnız 80 ve 443 (ve yönetim için SSH) açıktır. 3000 ve 5432 k
 
 ## 1. Hazırlık
 
-- Node.js 24, pnpm 10, PostgreSQL 18, Caddy 2; projeyi çalıştıracak, yönetici olmayan bir sistem kullanıcısı (aşağıda `sepotto`).
-- Sunucuyu gösteren bir alan adı ve e-posta gönderebilen bir hesap (SMTP). Destek adresi `apps/frontend/src/lib/brand.ts` › `supportEmail`.
-- İki ayar dosyası; ikisi de yalnız `sepotto` kullanıcısınca okunur (`chmod 600`) ve depoya girmez:
+- Node.js 24, pnpm 10, PostgreSQL 18, Caddy 2.
+- Yönetici olmayan **iki ayrı** sistem kullanıcısı. Siteye sızan biri veritabanı sahibinin parolasını okuyamaz, kodu ve yedekleri değiştiremez:
 
-| Dosya | İçinde | Kim okur |
+| Kullanıcı | İşi | Sahip olduğu |
 |---|---|---|
-| `apps/backend/.env.owner` | `DATABASE_OWNER_URL`: tabloların sahibi | Yalnız kurulum, güncelleme ve yedek komutları |
-| `apps/backend/.env` | Aşağıdaki tablo | Çalışan site |
+| `sepotto` | Yalnız siteyi çalıştırır | Fotoğraf klasörü |
+| `sepotto-bakim` (`sepotto` grubunda) | Bu belgedeki bütün `pnpm` komutları | `/srv/sepotto` (kod), `.env`, `.env.owner`, yedekler |
+
+- Sunucuyu gösteren bir alan adı ve e-posta gönderebilen bir hesap (SMTP). Destek adresi `apps/frontend/src/lib/brand.ts` › `supportEmail`.
+- İki ayar dosyası; ikisi de `sepotto-bakim`'e aittir ve depoya girmez:
+
+| Dosya | İçinde | İzin | Kim okur |
+|---|---|---|---|
+| `apps/backend/.env.owner` | `DATABASE_OWNER_URL`: tabloların sahibi | `600` | Yalnız kurulum, güncelleme ve yedek komutları. Site okuyabiliyorsa sunucu açılmaz |
+| `apps/backend/.env` | Aşağıdaki tablo | `640`, grup `sepotto` | Çalışan site |
 
 | `.env` satırı | Değer |
 |---|---|
@@ -37,7 +44,21 @@ Eksik ya da hatalı ayarla sunucu açılmaz, eksikleri listeler.
 
 ## 2. İlk kurulum
 
+Yönetici (root) olarak bir kez, kullanıcılar ve klasörler:
+
 ```
+useradd --system --create-home --shell /usr/sbin/nologin sepotto
+useradd --create-home --shell /bin/bash --groups sepotto sepotto-bakim
+install -d -o sepotto-bakim -g sepotto-bakim -m 755 /srv/sepotto
+install -d -o sepotto -g sepotto -m 2770 /srv/sepotto-foto        # STORAGE_DIR
+install -d -o sepotto-bakim -g sepotto-bakim -m 700 /var/yedek/sepotto
+```
+
+Kod `/srv/sepotto`'ya `sepotto-bakim` olarak alınır (`sudo -iu sepotto-bakim`), ayar dosyaları yazılır, sonra yine o kullanıcıyla:
+
+```
+chmod 600 apps/backend/.env.owner
+chgrp sepotto apps/backend/.env && chmod 640 apps/backend/.env
 pnpm install --frozen-lockfile
 SITE_URL=https://alan-adi pnpm build
 pnpm db:deploy            # tablolar
@@ -46,7 +67,7 @@ pnpm live:setup           # kategoriler, ayarlar, ilk Sistem Yöneticisi (şifre
 ```
 
 Site örnek veriyle açılacaksa `pnpm db:deploy` yerine tanıtım verisinin yedeği kurulur (`pnpm live:restore <yedek>`), sonra aynı sırayla devam edilir;
-`live:setup` örnek hesapların girişini kapatır.
+`live:setup` örnek hesapların girişini kapatır ve ekipten çıkarır. Fotoğraflar `sepotto-bakim`'e ait kalır: `chown -R sepotto:sepotto /srv/sepotto-foto`.
 
 **Sunucuyu sürekli açık tutmak** (`/etc/systemd/system/sepotto.service`):
 
@@ -57,12 +78,16 @@ After=network.target postgresql.service
 
 [Service]
 User=sepotto
+UMask=0027
 WorkingDirectory=/srv/sepotto/apps/backend
 ExecStart=/usr/bin/node dist/main.js
 Restart=always
 RestartSec=3
 NoNewPrivileges=true
 PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/sepotto-foto
 
 [Install]
 WantedBy=multi-user.target
@@ -76,6 +101,7 @@ Erişim kaydı `/var/log/caddy/sepotto.log`'dadır: 30 gün saklanır, çerez ve
 **Açılış denetimi:**
 
 - [ ] `https://alan-adi/api/v1/health` `ok` döner; `http://` isteği `https://`'e gider.
+- [ ] `sudo -u sepotto cat /srv/sepotto/apps/backend/.env.owner` ve `sudo -u sepotto ls /var/yedek/sepotto` izin hatası verir.
 - [ ] Sunucunun dışından 3000 ve 5432'ye bağlanılamaz.
 - [ ] Yönetici girer, iki adımlı girişi kurar, yedek kodlarını saklar.
 - [ ] Yeni üye kaydı açılır, doğrulama e-postası gelir (gereksiz klasörü dahil bakılır).
@@ -96,12 +122,13 @@ Yeni sürüm sorunluysa önceki commit derlenip yeniden başlatılır. Migration
 ## 4. Yedek
 
 `pnpm live:backup <klasör>` veritabanını ve fotoğrafları tarihli yeni bir klasöre yazar; klasör projenin dışında olmalıdır. Her gün kendiliğinden alınması
-için (`crontab -e`, `sepotto` kullanıcısı):
+için (`crontab -e`, `sepotto-bakim` kullanıcısı):
 
 ```
-30 3 * * * cd /srv/sepotto && pnpm -s live:backup /var/yedek/sepotto >> /var/yedek/sepotto.log 2>&1
+30 3 * * * cd /srv/sepotto && pnpm -s live:backup /var/yedek/sepotto >> /var/yedek/sepotto/yedek.log 2>&1
 ```
 
+- Yedek alınırken silinen fotoğraf atlanır ve sayısı yazılır. Sayı her gün büyüyorsa fotoğraf klasörü denetlenir.
 - Yedek **başka bir bilgisayara ya da depolama hizmetine** şifreli kopyalanır; sunucudaki tek kopya yedek sayılmaz.
 - Son 7 günün her günü ve son 4 haftanın birer yedeği yeterlidir; daha eskisi silinir. Yedekte üyelerin kişisel verisi vardır.
 - `TWO_FACTOR_KEY` yedeğe girmez, ayrı saklanır.
@@ -111,6 +138,7 @@ için (`crontab -e`, `sepotto` kullanıcısı):
 ```
 pnpm live:restore <yedek>     # döner ve yedekle bire bir aynı olduğunu denetler
 pnpm live:db-user
+chown -R sepotto:sepotto /srv/sepotto-foto     # root olarak
 systemctl start sepotto
 ```
 

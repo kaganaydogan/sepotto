@@ -85,7 +85,7 @@ describe('Canlı ilk kurulum ve koruma (e2e, karar #106)', () => {
 
   it('1. yalnız örnek hesap varsa kurulur ve hepsinin girişi kapanır (karar #114); hata verirse geri alınır', async () => {
     const user = await db.user.create({
-      data: { email: 'ornek-kurulum@sepotto.test', passwordHash: 'eski', firstName: 'D', lastName: 'D', sessions: { create: { tokenHash: 'x', expiresAt: new Date(Date.now() + 60_000) } } },
+      data: { email: 'ornek-kurulum@sepotto.test', role: 'ADMIN', passwordHash: 'eski', firstName: 'D', lastName: 'D', sessions: { create: { tokenHash: 'x', expiresAt: new Date(Date.now() + 60_000) } } },
       select: { id: true },
     });
     const undo = new Error('geri al');
@@ -96,6 +96,7 @@ describe('Canlı ilk kurulum ve koruma (e2e, karar #106)', () => {
         const after = await tx.user.findUniqueOrThrow({ where: { id: user.id }, include: { sessions: true } });
         expect(after.passwordHash).toMatch(/^\$argon2/);
         expect(after.sessions).toEqual([]);
+        expect(after.role).toBe('MEMBER');
         expect(await tx.user.count({ where: { role: 'ADMIN' } })).toBe(1);
         throw undo;
       })

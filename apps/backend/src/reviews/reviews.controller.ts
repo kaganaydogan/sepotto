@@ -31,15 +31,13 @@ import { ApiException } from '../common/api-exception.js';
 import { PHOTO_THROTTLE, matchesEtag } from '../listings/listing-photos.controller.js';
 import type { UploadedPhoto } from '../listings/listings.service.js';
 import type { PhotoSize } from '../listings/photo-storage.js';
-import { PHOTO_SIZE_HARD_LIMIT_MB } from '../settings/settings.service.js';
+import { uploadLimits } from '../settings/settings.service.js';
 import { ReviewsService } from './reviews.service.js';
 
 /** Değerlendirme yazma ve düzenleme: adres başına (IP) 15 dakikada 30 (fotoğraf işleme ağır; kötüye kullanımı keser) */
 export const REVIEW_WRITE_THROTTLE = { limit: 30, ttl: 15 * 60_000 };
 
-const UPLOAD = FilesInterceptor('photos', REVIEW_MAX_PHOTOS, {
-  limits: { fileSize: PHOTO_SIZE_HARD_LIMIT_MB * 1024 * 1024, files: REVIEW_MAX_PHOTOS },
-});
+const UPLOAD = FilesInterceptor('photos', REVIEW_MAX_PHOTOS, { limits: uploadLimits(REVIEW_MAX_PHOTOS) });
 
 const sizeSchema = z.enum(['lg', 'sm'], { error: 'Boyut "lg" veya "sm" olmalı' });
 

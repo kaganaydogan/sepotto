@@ -11,10 +11,11 @@ import { LEGAL_LINKS } from './layouts/legal-links'
 
 /**
  * Doğrudan açılan her adresin anahtarı yönlendiricide aynıdır ("default"): aynı sekmede adres yazılınca önceki sayfanın kaydırma yeri
- * yeni sayfaya uygulanırdı (karar #117). Yer, adresin kendisiyle saklanır; yenilemede yine korunur.
+ * yeni sayfaya uygulanırdı (karar #117). Yer, adresin kendisiyle saklanır; yenilemede yine korunur. `#` bölümü yalnız kısaysa (sayfa içi
+ * başlık) katılır: e-postadaki tek kullanımlık bağlantıların anahtarı da oradadır ve tarayıcının deposuna yazılmamalı (karar #120).
  */
 const scrollKey = (l: { key: string; pathname: string; search: string; hash: string }) =>
-  l.key === 'default' ? l.pathname + l.search + l.hash : l.key
+  l.key === 'default' ? l.pathname + l.search + (l.hash.length <= 32 ? l.hash : '') : l.key
 
 /**
  * Bütün sayfalar burada tanımlanır. Adresler:

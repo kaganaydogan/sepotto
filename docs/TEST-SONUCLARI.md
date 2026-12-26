@@ -6,9 +6,9 @@ Her iş kuralının testi, kuralın yazıldığı işte yazılır. Testler gerç
 
 | Tür | Ne dener | Sayı | Komut |
 |---|---|---|---|
-| Birim | Hesaplar, durum geçişleri, yetki listesi, API belgesi | 314 | `pnpm test` |
+| Birim | Hesaplar, durum geçişleri, yetki listesi, API belgesi | 316 | `pnpm test` |
 | Sunucu | API uçları, gerçek veritabanı, yarış durumları | 490+ | `pnpm test:e2e` |
-| Arayüz | Kullanıcının gördüğü akışlar, bilgisayar ve 360 px telefon | 404 | `pnpm test:ui` |
+| Arayüz | Kullanıcının gördüğü akışlar, bilgisayar ve 360 px telefon | 406 | `pnpm test:ui` |
 
 GitHub her gönderimde tip denetimini, lint'i, birim ve sunucu testlerini, derlemeyi ve paket açığı taramasını; `main`'de bunlara ek olarak bütün
 arayüz testlerini koşar (`.github/workflows/kontrol.yml`). `main`'in son koşusu (2026-12-26, karar #118): **hepsi geçti**, 13 dakika 27 saniye.
@@ -37,7 +37,8 @@ Sunucu dosyaları `apps/backend/test/*.e2e-spec.ts`, arayüz dosyaları `apps/fr
 | **Hız** (2026-12-25) | 100 bin ilan ve 198 bin siparişle ölçüldü; yavaş kalan yönetim ve satış sorguları düzeltildi (karar #117) |
 | **Firefox ve WebKit** (2026-12-25) | Arayüz testleri birer kez koştu, bulunan kusurlar düzeltildi. Günlük testler Chrome'da koşar |
 | **Erişilebilirlik** (2026-12-25) | Ekranlar WCAG 2.2 AA'ya göre tarandı; yalnız klavyeyle satın alma testi yazıldı (`erisilebilirlik`) |
-| **Paket açıkları** (2026-12-26) | `pnpm audit`: açık kayıt yok |
+| **Paket açıkları** (2026-12-26) | `pnpm audit` temiz; ana paketlerin kendi duyuruları da okundu, NestJS ve Nodemailer yükseltildi (karar #120) |
+| **Son gezinti** (2026-12-26) | Misafir, üye, moderatör ve yönetici olarak 343 sayfa açılışı, bilgisayar ve 360 px: kırık bağlantı, kırık görsel, konsol hatası, yana taşma yok |
 
 ## Bilinen sınırlar
 

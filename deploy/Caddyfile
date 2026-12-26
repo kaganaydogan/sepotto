@@ -6,6 +6,19 @@
 # Backend'in ayarı: TRUST_PROXY=1. Caddy, ziyaretçinin gönderdiği X-Forwarded-* başlıklarını atar ve gerçeğini yazar. Önüne koruma hizmeti
 # (CDN) konursa `trusted_proxies` ve TRUST_PROXY birlikte yeniden ayarlanır, sahte adres denemesi tekrarlanır.
 
+{
+	# Caddy'nin kendi günlüğü (journalctl -u caddy): hata satırları istenen adresi taşır, erişim kaydıyla aynı bilgiler gizlenir
+	log {
+		format filter {
+			request>uri query {
+				delete q
+				delete ara
+			}
+			request>headers>Referer delete
+		}
+	}
+}
+
 # apps/frontend/security-headers.ts › SITE_HEADERS ile aynı (e2e/guvenlik.spec.ts denetler) + HSTS
 (site_headers) {
 	header {
@@ -24,7 +37,7 @@
 	header -Server
 	header -Via
 
-	# Erişim kaydı: saldırı ve hata incelemesi için, 30 gün. Çerez ve yetki başlıklarını Caddy gizler; arama metni ve gelinen sayfa yazılmaz
+	# Erişim kaydı: saldırı ve hata incelemesi için, 30 gün. Çerez ve yetki başlıklarını Caddy gizler; arama metni (`q`, `ara`) ve gelinen sayfa yazılmaz
 	log {
 		output file {$SEPOTTO_LOG:/var/log/caddy/sepotto.log} {
 			roll_size 50MiB
@@ -34,6 +47,7 @@
 		format filter {
 			request>uri query {
 				delete q
+				delete ara
 			}
 			request>headers>Referer delete
 		}
@@ -41,8 +55,9 @@
 
 	# API kendi başlıklarını verir (apps/backend/src/app.setup.ts)
 	handle /api/* {
+		# En büyük geçerli istek: her biri 20 MiB üç değerlendirme fotoğrafı
 		request_body {
-			max_size 60MB
+			max_size 64MiB
 		}
 		reverse_proxy {$SEPOTTO_API:127.0.0.1:3000}
 	}

@@ -71,7 +71,10 @@ export async function installLive(db: PrismaClient, admin: FirstAdmin, now = new
     async (tx) => {
       await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext('live-setup'))`;
       if ((await assertInstallable(tx)) > 0) {
-        await tx.user.updateMany({ data: { passwordHash: lockedHash } });
+        // Ekipte yalnız ilk yönetici kalır: örnek yönetici ve moderatörler üye olur (karar #120)
+        await tx.user.updateMany({ data: { passwordHash: lockedHash, role: 'MEMBER' } });
+        await tx.userPermission.deleteMany();
+        await tx.permissionRequest.deleteMany();
         await tx.session.deleteMany();
         await tx.passwordResetToken.deleteMany();
         await tx.emailVerificationToken.deleteMany();

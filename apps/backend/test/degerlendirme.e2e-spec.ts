@@ -286,6 +286,11 @@ describe('Karar #87 · Değerlendirme (e2e)', () => {
     await write('alici', { orderItemId: b.itemId, rating: '5', comment: 'kısa' }).expect(400);
     await write('alici', { orderItemId: b.itemId, rating: '5', comment: 'Beni 0500 000 27 47 numarasından arayın lütfen' }).expect(400);
     await write('alici', { orderItemId: b.itemId, rating: '5' }, 4).expect(400);
+    // Çok parçalı istek (karar #120): öteki alanlar geçerli olsa da daha okunurken geri çevrilir
+    const extra = Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`fazla${i}`, 'x']));
+    await write('alici', { ...extra, orderItemId: b.itemId, rating: '5' })
+      .expect(400)
+      .expect((r) => expect(r.body).toMatchObject({ code: 'BAD_REQUEST' }));
     await as('alici')
       .post('/api/v1/my/reviews')
       .field('orderItemId', b.itemId)

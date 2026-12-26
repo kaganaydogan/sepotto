@@ -20,6 +20,18 @@ export { SUPPORTED_PHOTO_TYPES };
  */
 export const PHOTO_SIZE_HARD_LIMIT_MB = SETTING_BOUNDS.maxPhotoSizeMb.max;
 
+/**
+ * Fotoğraf yükleme isteğinin sınırları (karar #120): dosya sayısı ve boyutu gibi metin alanlarının sayısı ve boyutu da sınırlıdır, yoksa
+ * çok parçalı tek istek belleği doldurup sunucuyu düşürebilir. En çok alanı değerlendirme düzenlemesi gönderir (5).
+ */
+export const uploadLimits = (files: number) => ({
+  fileSize: PHOTO_SIZE_HARD_LIMIT_MB * 1024 * 1024,
+  files,
+  fields: 10,
+  fieldSize: 64 * 1024,
+  parts: files + 10,
+});
+
 const KEYS = Object.keys(LISTING_LIMIT_DEFAULTS) as (keyof ListingLimits)[];
 /** İşlem geçmişinde ayar değişikliğinin hedefi */
 export const SETTINGS_AUDIT = { action: 'setting.update', targetType: 'setting', targetId: 'listing-limits' } as const;
