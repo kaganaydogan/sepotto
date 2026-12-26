@@ -13,7 +13,6 @@ import { SubmitButton } from '@/components/submit-button'
 import { FieldGroup } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { ResendVerification } from './resend-verification'
-import { DevAccounts } from './dev-accounts'
 import { FrozenAccount } from './frozen-account'
 import type { FrozenState } from './frozen-state'
 import { TWO_FACTOR_PATH, type LoginRedirectState } from './redirect'
@@ -148,19 +147,6 @@ export function LoginForm({
             </Link>
           </div>
         </div>
-
-        {/* GEÇİCİ: yalnız `pnpm dev`de görünür, yayından önce silinecek (dev-accounts.tsx) */}
-        {import.meta.env.DEV && (
-          <DevAccounts
-            disabled={isSubmitting}
-            onSelect={(values) => {
-              form.setValue('email', values.email)
-              form.setValue('password', values.password)
-              form.clearErrors()
-              void onSubmit()
-            }}
-          />
-        )}
 
         <SubmitButton busy={isSubmitting} busyLabel="Giriş yapılıyor…" className={submitClassName}>
           Giriş Yap

@@ -33,7 +33,7 @@ yönetimi ve yönetim paneli (moderasyon, siparişler, şikâyetler, raporlar, a
    copy apps\backend\.env.example apps\backend\.env
    ```
 
-   `DATABASE_URL` içindeki kullanıcı adı ve şifreyi kendi PostgreSQL bilgilerine göre düzenle.
+   `DATABASE_URL` içindeki `KENDI_PAROLAN` yerine kendi PostgreSQL parolanı yaz.
    `ALLOWED_EMAIL_DOMAINS` isteğe bağlıdır: doluysa yalnız o alan adlarıyla kayıt olunur; boşsa her e-postayla (karar #62).
 
 4. **Tabloları oluştur ve deneme verisini yükle**
@@ -51,7 +51,7 @@ yönetimi ve yönetim paneli (moderasyon, siparişler, şikâyetler, raporlar, a
    pnpm dev
    ```
 
-   Tarayıcıda http://localhost:5173 adresini aç; ana sayfa gelmeli ve deneme hesabıyla giriş yapılabilmeli.
+   Tarayıcıda http://localhost:5173 adresini aç; ana sayfa gelmeli ve örnek hesapla giriş yapılabilmeli.
    API ve veritabanı kontrolü: http://localhost:3000/api/v1/health
 
    **E-postalar (geliştirme):** `.env`'de `SMTP_*` doluysa gerçek e-posta gider (karar #65); boşsa gönderilmez. Bütün
@@ -59,9 +59,10 @@ yönetimi ve yönetim paneli (moderasyon, siparişler, şikâyetler, raporlar, a
    terminale `[Mail]` başlığıyla yazdırılır; bağlantıyı oradan kopyalayıp tarayıcıda aç. Bu yalnız `.env` → `WEB_URL`
    yerel adresken (`localhost`) olur; sunucuda e-posta içeriği güvenlik gereği log'a yazılmaz.
 
-## Deneme hesapları
+## Örnek hesaplar
 
-Şifre hepsi için: `OrnekSifre1`
+Hepsinin şifresi, `pnpm db:seed` çalışırken `apps/backend/.env` › `SEED_PASSWORD`'da yazandır. Satır boşsa rastgele bir şifre
+üretilir ve terminale bir kez yazılır. Bu hesaplar yalnız yereldedir; canlı veritabanında açılmaz.
 
 | Rol | E-posta | Durum |
 |---|---|---|
@@ -71,9 +72,6 @@ yönetimi ve yönetim paneli (moderasyon, siparişler, şikâyetler, raporlar, a
 | Sistem yöneticisi | yonetici@sepotto.test | Aktif |
 | Üye | bekleyen@sepotto.test | Doğrulama bekliyor |
 | Üye | bekleyen2@sepotto.test | Doğrulama bekliyor |
-
-Geliştirmede giriş ekranındaki **Deneme hesapları** menüsünden de seçilip girilebilir (yalnız `pnpm dev`; derlenen
-sitede yoktur). Bu hesaplar ve şifre yalnız yerel denemeler içindir, canlıda kullanılmaz.
 
 ## Komutlar
 

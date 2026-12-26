@@ -55,9 +55,8 @@ test.describe('Giriş Yap', () => {
     await expect(page).toHaveURL('/giris')
   })
 
-  // Giriş ekranındaki deneme hesapları (dev-accounts.tsx) yalnız `pnpm dev` içindir; şifre derlenen siteye sızmamalı.
-  // Bu testler derlenmiş uygulamada (vite build) çalışır. Alan yayından önce silinince bu test kalabilir.
-  test('deneme hesapları ve şifresi derlenmiş sitede yok', async ({ page }) => {
+  // Bu testler derlenmiş uygulamada (vite build) çalışır: örnek hesapların adresleri yayındaki koda girmemeli.
+  test('örnek hesaplar derlenmiş sitede yok', async ({ page }) => {
     const bodies: Promise<string>[] = []
     page.on('response', (res) => {
       if (res.request().resourceType() === 'script') bodies.push(res.text())
@@ -65,12 +64,10 @@ test.describe('Giriş Yap', () => {
     await page.goto('/giris')
     await expect(page.getByRole('button', { name: 'Giriş Yap', exact: true })).toBeVisible()
     await page.waitForLoadState('networkidle')
-    await expect(page.getByText('Deneme hesapları')).toHaveCount(0)
 
     const code = (await Promise.all(bodies)).join(' ')
     expect(code).toContain('Giriş yapılıyor') // giriş sayfasının kodu gerçekten okundu
-    expect(code).not.toContain('OrnekSifre1')
-    expect(code).not.toContain('uye@sepotto.test')
+    expect(code).not.toContain('@sepotto.test')
   })
 
   test('şifre göster/gizle düğmesi çalışır', async ({ page }) => {

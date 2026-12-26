@@ -244,6 +244,24 @@ test.describe('yönetici', () => {
     await expect(html).toHaveClass(/\bdark\b/)
   })
 
+  test("bildirim kutusu Windows'un değil sitenin temasına uyar: koyu panelde koyu, sitede açık", async ({ page, createListing }) => {
+    const toaster = page.locator('[data-sonner-toaster]').filter({ has: page.locator('[data-sonner-toast]') })
+    await page.emulateMedia({ colorScheme: 'light' })
+    await page.addInitScript(() => localStorage.setItem('sepotto-panel-tema', 'dark'))
+    // Satır sınırına takılmış indirme: panelde bildirim çıkarmanın en kısa yolu
+    await page.route('**/api/v1/admin/audit/export*', (r) => r.fulfill({ headers: { 'X-Export-Truncated': '1' }, body: 'x' }))
+    await page.goto('/yonetim/islem-gecmisi')
+    await page.getByRole('button', { name: 'CSV indir' }).click()
+    await expect(toaster).toHaveAttribute('data-sonner-theme', 'dark')
+
+    const l = await createListing({ title: `Bildirim teması ${uniq()}` })
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await page.goto(`/ilan/${l.number}`)
+    await page.getByRole('main').getByRole('button', { name: 'Favorilere ekle', exact: true }).first().click()
+    await expect(page.getByText('Favorilerine eklendi.')).toBeVisible()
+    await expect(toaster).toHaveAttribute('data-sonner-theme', 'light')
+  })
+
   test('tema geçişi tek harekettir: öğeler ayrı ayrı canlanmaz, art arda basınca son seçim kalır; "hareketi azalt"ta da yumuşak geçer', async ({
     page,
   }) => {

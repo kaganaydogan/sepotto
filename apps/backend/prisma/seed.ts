@@ -1,8 +1,9 @@
 /**
- * Deneme verisi (deneme hesapları).
+ * Örnek hesaplar ve kategoriler.
  * Çalıştır: pnpm db:seed   — tekrar çalıştırmak güvenlidir (upsert). Canlı veritabanında çalışmaz (karar #106); canlının ilk
  * kurulumu ayrı komuttur: `src/live/setup-live.ts`.
  */
+import { randomBytes } from 'node:crypto';
 import argon2 from 'argon2';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../src/generated/prisma/client.js';
@@ -28,25 +29,29 @@ async function assertExpectedDatabase() {
   if (row?.name !== expected) throw new Error(`Seed durduruldu: bağlanılan veritabanı "${row?.name}", beklenen "${expected}".`);
 }
 
-const TEST_PASSWORD = 'OrnekSifre1';
+/** Örnek hesapların ortak şifresi: `.env` › SEED_PASSWORD; boşsa rastgele üretilir ve yalnız hesaplar açılırken yazdırılır (karar #118) */
+const chosenPassword = process.env.SEED_PASSWORD?.trim();
+const password = chosenPassword || randomBytes(12).toString('base64url');
 
 const users = [
   { email: 'uye@sepotto.test', firstName: 'Ayşe', lastName: 'Yılmaz', role: 'MEMBER' as const },
-  { email: 'uye2@sepotto.test', firstName: 'Mehmet', lastName: 'Deneme', role: 'MEMBER' as const },
-  { email: 'moderator@sepotto.test', firstName: 'Zeynep', lastName: 'Moderatör', role: 'MODERATOR' as const },
-  { email: 'yonetici@sepotto.test', firstName: 'Ali', lastName: 'Yönetici', role: 'ADMIN' as const },
+  { email: 'uye2@sepotto.test', firstName: 'Mehmet', lastName: 'Özkan', role: 'MEMBER' as const },
+  { email: 'moderator@sepotto.test', firstName: 'Zeynep', lastName: 'Kurt', role: 'MODERATOR' as const },
+  { email: 'yonetici@sepotto.test', firstName: 'Ali', lastName: 'Yavuz', role: 'ADMIN' as const },
 ];
 
 /** E-postası doğrulanmamış hesaplar (giriş yapamazlar; karar #62). Yönetim › Kullanıcılar'ı denemek için de kullanılır. */
 const pendingUsers = [
-  { email: 'bekleyen@sepotto.test', firstName: 'Can', lastName: 'Bekleyen' },
-  { email: 'bekleyen2@sepotto.test', firstName: 'Elif', lastName: 'Başvuru' },
+  { email: 'bekleyen@sepotto.test', firstName: 'Can', lastName: 'Öztürk' },
+  { email: 'bekleyen2@sepotto.test', firstName: 'Elif', lastName: 'Çakır' },
 ];
 
 async function main() {
   await assertExpectedDatabase();
   await assertNotLive(prisma, 'db:seed');
-  const passwordHash = await argon2.hash(TEST_PASSWORD);
+  const emails = [...users, ...pendingUsers].map((u) => u.email);
+  const existing = await prisma.user.count({ where: { email: { in: emails } } });
+  const passwordHash = await argon2.hash(password);
   for (const u of users) {
     await prisma.user.upsert({
       where: { email: u.email },
@@ -65,7 +70,12 @@ async function main() {
 
   await installBaseData(prisma);
 
-  console.log(`Seed tamam. Deneme hesapları (şifre: ${TEST_PASSWORD}):`);
+  // Var olan hesabın şifresi değişmez: yeni üretilen şifre yalnız işe yarayacaksa yazılır
+  const note =
+    existing === emails.length
+      ? 'hesaplar zaten vardı, şifreleri değişmedi'
+      : `${existing > 0 ? 'yeni açılanların şifresi' : 'şifre'}: ${chosenPassword ? '.env › SEED_PASSWORD' : password}`;
+  console.log(`Seed tamam. Örnek hesaplar (${note}):`);
   for (const u of users) console.log(`  ${u.role.padEnd(9)} ${u.email}`);
   for (const u of pendingUsers) console.log(`  BEKLEYEN  ${u.email}`);
 }
