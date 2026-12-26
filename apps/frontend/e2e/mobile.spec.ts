@@ -73,6 +73,9 @@ test('Kayıt Ol metin penceresi: tam metin pencerenin içinde parmakla kayar, d�
 })
 
 test.describe('yatay taşma yok', () => {
+  // Çok sayfalı tarama yavaş makinede (otomatik kontrol) varsayılan 30 saniyeye sığmayabilir (responsive.spec › sweep)
+  if (process.env.CI) test.describe.configure({ timeout: 120_000 })
+
   test('ziyaretçi ekranları', async ({ page }) => {
     for (const path of ['/giris', '/kayit', '/sifremi-unuttum', '/eposta-dogrula', '/kullanim-kosullari', '/aydinlatma-metni', '/cerez-politikasi', '/satis-ve-iade'])
       await visit(page, path)

@@ -3,6 +3,7 @@ import { LEGAL_VERSION, type Address, type CartResponse, type MySalesPage } from
 import { expect, test, uniq } from './support/fixtures.ts'
 import { expectNoHorizontalOverflow } from './support/layout.ts'
 import { photoFile, sessionFile } from './support/run-data.ts'
+import { pickStar } from './support/review.ts'
 
 /**
  * Karar #87 · Değerlendirme, kullanıcının gördüğü hâliyle. Sunucu kuralları (yetki, tek değerlendirme, şema, moderatör, askı)
@@ -88,7 +89,7 @@ test.describe('alıcı teslim aldığı ürünü değerlendirir', () => {
     await dialog.getByRole('button', { name: 'Gönder' }).click()
     await expect(dialog.getByRole('alert')).toHaveText('Bir puan seçin')
 
-    await dialog.getByRole('radio', { name: '4 yıldız, İyi' }).check({ force: true })
+    await pickStar(dialog, '4 yıldız, İyi')
     await expect(dialog).toContainText('İyi')
     await dialog.getByLabel(/Yorumunuz/).fill('Kısa')
     await dialog.getByLabel(/Yorumunuz/).blur()
@@ -131,7 +132,7 @@ test.describe('alıcı teslim aldığı ürünü değerlendirir', () => {
     await page.goto(`/siparislerim?q=${number}`)
     await order.getByRole('button', { name: /Düzenle/ }).click()
     const edit = page.getByRole('dialog', { name: 'Değerlendirmenizi düzenle' })
-    await edit.getByRole('radio', { name: '5 yıldız, Çok iyi' }).check({ force: true })
+    await pickStar(edit, '5 yıldız, Çok iyi')
     await edit.getByRole('button', { name: 'Kaydet' }).click()
     await expect(edit).toBeHidden()
     await page.goto(`/ilan/${l.number}`)

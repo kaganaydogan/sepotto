@@ -5,6 +5,7 @@ import { actionBar, photoInput, photoTile, pickCategory } from './support/listin
 import { expectNoHorizontalOverflow } from './support/layout.ts'
 import { VERIFY_SUBJECT, verifyLinkIn, waitForMail } from './support/mailbox.ts'
 import { photoFile, runData } from './support/run-data.ts'
+import { pickStar } from './support/review.ts'
 
 /**
  * Ana senaryo: iki yabancı siteye kayıt olur, biri ürününü satar, öbürü alır; ilan sonunda şikâyetle kalkar. Bütün zincir
@@ -290,7 +291,7 @@ test('ana senaryo: iki yeni üye, bir ilan, bir satış; kayıttan şikâyetle k
     const order = buyer.getByRole('article').filter({ hasText: title })
     await order.getByRole('button', { name: /^Değerlendir/ }).click()
     const dialog = buyer.getByRole('dialog', { name: 'Ürünü değerlendir' })
-    await dialog.getByRole('radio', { name: '5 yıldız, Çok iyi' }).check({ force: true })
+    await pickStar(dialog, '5 yıldız, Çok iyi')
     await dialog.getByLabel(/Yorumunuz/).fill(comment)
     await dialog.getByRole('button', { name: 'Gönder' }).click()
     await expect(dialog).toBeHidden()
