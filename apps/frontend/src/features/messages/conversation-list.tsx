@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigation } from 'react-router'
 import { Loader2Icon, SearchIcon } from 'lucide-react'
 import type { ConversationSummary, MessageFilter } from '@sepotto/shared'
 import { Button } from '@/components/ui/button'
@@ -30,11 +30,15 @@ export function ConversationList({
 }) {
   const unread = useUnreadMessages()
   const [text, setText] = useState(query)
-  // Yazarken her harfte istek gitmesin: 250 ms durunca aranır
+  // Yazarken her harfte istek gitmesin: 250 ms durunca aranır. Adres değişmeyecekse ya da bir konuşma açılıyorsa yazılmaz:
+  // adres yazmak, açılmakta olan konuşmayı iptal eder ve sağ taraf boş kalır
+  const search = text.trim()
+  const opening = useNavigation().state !== 'idle'
   useEffect(() => {
-    const t = setTimeout(() => onQuery(text.trim()), 250)
+    if (search === query || opening) return
+    const t = setTimeout(() => onQuery(search), 250)
     return () => clearTimeout(t)
-  }, [text, onQuery])
+  }, [search, query, opening, onQuery])
 
   const list = useConversations(filter, query)
   const items = list.data?.pages.flatMap((p) => p.items) ?? []

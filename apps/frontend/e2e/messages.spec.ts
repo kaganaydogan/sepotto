@@ -81,6 +81,39 @@ test.describe('alıcı ilandan satıcıya yazar', () => {
     await page.getByRole('button', { name: 'Engeli kaldır' }).click()
     await expect(input).toBeVisible()
   })
+
+  test('arama kutusu yalnız yazılınca adresi değiştirir: boşuna yazarsa açılmakta olan konuşma iptal olur', async ({ page, createListing }) => {
+    await page.addInitScript(() => {
+      const written: string[] = []
+      const replace = history.replaceState.bind(history)
+      history.replaceState = (state, unused, url) => {
+        if (url) written.push(String(url))
+        replace(state, unused, url)
+      }
+      Object.assign(window, { written })
+    })
+    const l = await createListing({ title: `Arama ürünü ${uniq()}`, price: 60, stock: 1 })
+    await page.goto(`/mesajlar/ilan/${l.number}`)
+    const input = page.getByLabel('Mesaj', { exact: true })
+    await expect(input).toBeVisible()
+    // Kutu 250 ms durunca arar: o süre geçtikten sonra da adres yazılmamış olmalı
+    await page.waitForTimeout(600)
+    expect(await page.evaluate(() => (window as unknown as { written: string[] }).written)).toEqual([])
+
+    await input.fill('Merhaba')
+    await input.press('Enter')
+    await expect(page).toHaveURL(/\/mesajlar\/[0-9a-f-]{36}$/)
+
+    const search = page.getByRole('searchbox', { name: 'Konuşmalarda ara' })
+    const row = page.getByRole('link', { name: new RegExp(l.title) }).first()
+    await search.fill('eşleşmeyen arama')
+    await expect(page).toHaveURL(/\?q=/)
+    await expect(page.getByText('ile eşleşen konuşma yok.')).toBeVisible()
+    await search.fill(l.title)
+    await expect(row).toBeVisible()
+    await search.fill('')
+    await expect(page).toHaveURL(/\/mesajlar\/[0-9a-f-]{36}$/)
+  })
 })
 
 test.describe('telefonda', () => {
