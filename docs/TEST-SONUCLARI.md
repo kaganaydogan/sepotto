@@ -11,7 +11,7 @@ Her iş kuralının testi, kuralın yazıldığı işte yazılır. Testler gerç
 | Arayüz | Kullanıcının gördüğü akışlar, bilgisayar ve 360 px telefon | 406 | `pnpm test:ui` |
 
 GitHub her gönderimde tip denetimini, lint'i, birim ve sunucu testlerini, derlemeyi ve paket açığı taramasını; `main`'de bunlara ek olarak bütün
-arayüz testlerini koşar (`.github/workflows/kontrol.yml`). `main`'in son koşusu (2026-12-26, karar #120): **hepsi geçti**, 12 dakika 8 saniye.
+arayüz testlerini koşar (`.github/workflows/kontrol.yml`). `main`'in son koşusu (2026-12-27, karar #121): **hepsi geçti**, 15 dakika 13 saniye.
 
 ## Konulara göre
 
