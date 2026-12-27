@@ -84,6 +84,8 @@ async function recordedPhotos(tx: Prisma.TransactionClient): Promise<string[]> {
   return rows.map((r) => r.key);
 }
 
+const missingFrom = (photos: Summary['photos'], recorded: string[]) => recorded.filter((key) => !(key in photos)).length;
+
 /** Her tablonun satır sayısı ve satırlarının sıradan bağımsız parmak izi */
 async function tableHashes(tx: Prisma.TransactionClient): Promise<Summary['tables']> {
   // Zaman damgalarının metni oturumun saat dilimine bağlıdır
@@ -160,7 +162,7 @@ export async function createBackup(from: Place, parent: string, now = new Date()
     // Fotoğraflar veritabanından SONRA: arada eklenen fazladan kopyalanır, eksik kalan yalnız arada silinendir
     await copyPhotos(from.storageDir, path.join(partial, PHOTOS), await photoNames(from.storageDir));
     summary.photos = await photoHashes(path.join(partial, PHOTOS));
-    summary.missingPhotos = recorded.filter((key) => !(key in summary.photos)).length;
+    summary.missingPhotos = missingFrom(summary.photos, recorded);
     if (recorded.length > 0 && summary.missingPhotos === recorded.length) {
       throw new BackupError(`Kayıtlardaki fotoğrafların hiçbiri ${from.storageDir} içinde yok. STORAGE_DIR'i denetleyin.`);
     }
@@ -178,7 +180,10 @@ export async function createBackup(from: Place, parent: string, now = new Date()
 const differences = <T>(a: Record<string, T>, b: Record<string, T>) =>
   [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
 
-/** Yedeği boş veritabanına ve boş klasöre kurar, özetle karşılaştırır. Sonra eski oturumları ve bağlantıları geçersiz kılar. */
+/**
+ * Yedeği boş veritabanına ve boş klasöre kurar, özetle karşılaştırır. Sonra eski oturumları ve bağlantıları geçersiz kılar.
+ * `missingPhotos` dönen kayıtlardan yeniden sayılır: yedek alınırken zaten eksik olan dosyayı özet karşılaştırması göstermez.
+ */
 export async function restoreBackup(dir: string, to: Place): Promise<Summary> {
   let summary: Summary;
   try {
@@ -222,7 +227,7 @@ export async function restoreBackup(dir: string, to: Place): Promise<Summary> {
       db.emailChangeToken.deleteMany(),
       db.notification.updateMany({ where: { emailPending: true }, data: { emailPending: false } }),
     ]);
-    return summary;
+    return { ...summary, missingPhotos: missingFrom(summary.photos, await recordedPhotos(db)) };
   } finally {
     await db.$disconnect();
   }

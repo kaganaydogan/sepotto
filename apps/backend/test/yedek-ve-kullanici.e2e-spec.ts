@@ -20,6 +20,7 @@ const PRISMA = path.join(path.dirname(createRequire(import.meta.url).resolve('pr
 const id = randomBytes(4).toString('hex');
 const name = (part: string) => `sepotto_${part}_${id}_test`;
 const role = `sepotto_e2e_${id}`;
+const PARTS = ['kaynak', 'hedef', 'eksik'];
 const connect = (connectionString: string) => new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
 function urlOf(database: string, asSite = false) {
   const url = new URL(testTarget().databaseUrl);
@@ -44,7 +45,7 @@ describe('Kısıtlı kullanıcı ve yedek (e2e, karar #113 ve #114)', () => {
 
   beforeAll(async () => {
     // Adlar yukarıda yalnız [a-z0-9_] olarak üretildi; CREATE DATABASE parametre almaz
-    for (const part of ['kaynak', 'hedef']) await server.$executeRawUnsafe(`CREATE DATABASE "${name(part)}"`);
+    for (const part of PARTS) await server.$executeRawUnsafe(`CREATE DATABASE "${name(part)}"`);
     execFileSync(process.execPath, [PRISMA, 'migrate', 'deploy', '--config', 'test/prisma.test.config.ts'], {
       cwd: BACKEND,
       stdio: 'pipe',
@@ -60,7 +61,7 @@ describe('Kısıtlı kullanıcı ve yedek (e2e, karar #113 ve #114)', () => {
 
   afterAll(async () => {
     await Promise.all([owner.$disconnect(), site.$disconnect()]);
-    for (const part of ['kaynak', 'hedef']) await server.$executeRawUnsafe(`DROP DATABASE IF EXISTS "${name(part)}" WITH (FORCE)`);
+    for (const part of PARTS) await server.$executeRawUnsafe(`DROP DATABASE IF EXISTS "${name(part)}" WITH (FORCE)`);
     await server.$executeRawUnsafe(`DROP ROLE IF EXISTS "${role}"`);
     await server.$disconnect();
     rmSync(folder, { recursive: true, force: true });
@@ -128,7 +129,7 @@ describe('Kısıtlı kullanıcı ve yedek (e2e, karar #113 ve #114)', () => {
     expect(Object.keys(summary.photos)).toEqual(['listings/a.webp']);
     expect(readFileSync(path.join(dir, 'ozet.json'), 'utf8')).not.toContain('biri@sepotto.test');
 
-    await restoreBackup(backup, to);
+    expect((await restoreBackup(backup, to)).missingPhotos).toBe(0);
     const restored = connect(to.databaseUrl);
     try {
       expect(await restored.user.findUnique({ where: { id: userId } })).toEqual(await owner.user.findUnique({ where: { id: userId } }));
@@ -150,13 +151,18 @@ describe('Kısıtlı kullanıcı ve yedek (e2e, karar #113 ve #114)', () => {
     expect(readdirSync(path.join(target, 'listings'))).toEqual(['a.webp']);
   });
 
-  it('kayıtta olup klasörde olmayan fotoğraf sayılır; hiçbiri yoksa klasör yanlıştır, yedek alınmaz (karar #120)', async () => {
+  it('kayıtta olup klasörde olmayan fotoğraf yedekte ve geri dönüşte sayılır; hiçbiri yoksa yedek alınmaz (karar #120)', async () => {
     const { id: listingId } = await owner.listing.create({ data: { ownerId: userId }, select: { id: true } });
     await owner.listingPhoto.create({
       data: { listingId, storageKey: 'listings/a.webp', thumbKey: 'listings/yok.webp', width: 1, height: 1 },
     });
     const parent = path.join(folder, 'eksik');
-    expect((await createBackup(from, parent)).summary.missingPhotos).toBe(1);
+    const { dir, summary } = await createBackup(from, parent);
+    expect(summary.missingPhotos).toBe(1);
+    // Eski yedeklerin özetinde sayı yoktur: dönen kayıtlardan sayılır
+    writeFileSync(path.join(dir, 'ozet.json'), JSON.stringify({ ...summary, missingPhotos: undefined }));
+    const target = { databaseUrl: urlOf(name('eksik')), storageDir: path.join(folder, 'eksik-donen') };
+    expect((await restoreBackup(dir, target)).missingPhotos).toBe(1);
     const wrong = createBackup({ ...from, storageDir: path.join(folder, 'yanlis-klasor') }, parent, new Date(0));
     await expect(wrong).rejects.toThrow(/STORAGE_DIR/);
     expect(readdirSync(parent)).toHaveLength(1);

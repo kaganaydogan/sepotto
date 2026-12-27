@@ -142,4 +142,5 @@ chown -R sepotto:sepotto /srv/sepotto-foto     # root olarak
 systemctl start sepotto
 ```
 
-Bütün oturumlar kapanmış, bekleyen tek kullanımlık bağlantılar geçersiz olmuş olur.
+Bütün oturumlar kapanmış, bekleyen tek kullanımlık bağlantılar geçersiz olmuş olur. Komut eksik fotoğraf uyarısı verirse o dosyalar yedek alınırken de
+yoktu: varsa daha eski bir yedeğin `fotograflar/` klasöründen tamamlanır.

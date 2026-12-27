@@ -34,6 +34,11 @@ async function main() {
   } else if (command === 'don') {
     const summary = await restoreBackup(folder, place);
     console.log(`Geri dönüldü, yedekle bire bir aynı: ${size(summary)}. Bütün oturumlar kapatıldı.`);
+    if (summary.missingPhotos) {
+      console.warn(
+        `Uyarı: kayıtlarda adı geçen ${summary.missingPhotos} fotoğraf dosyası bu yedekte yok, sitede görünmeyecek. Varsa daha eski bir yedekten tamamlayın.`,
+      );
+    }
   } else throw new BackupError('Kullanım: backup-cli.js al | don <klasör>');
 }
 
