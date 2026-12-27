@@ -1,6 +1,6 @@
 # Karar tablosu
 
-Sepotto'nun iş kuralları ve tasarım kararları, kısaca. Kod yorumlarındaki "karar #N" bu tablodaki numaradır; "Görev N" ise işin yapım sırasıdır.
+Sepotto'nun iş kuralları ve tasarım kararları, kısaca. Kod yorumlarındaki "karar #N" bu tablodaki numaradır.
 Sonradan değişen kararlar bugünkü hâliyle yazılıdır.
 
 | # | Konu | Karar |
@@ -92,7 +92,7 @@ Sonradan değişen kararlar bugünkü hâliyle yazılıdır.
 | 85 | Logo | İki halkalı simge ve "sepotto" yazısı; ana sayfada kısa açılış hareketi |
 | 86 | Sipariş ve iade | Alındı, Hazırlanıyor, Kargoda, Teslim edildi; iptal ve iade gerekçeli. Sıfır üründe 14, ikinci elde 3 gün iade süresi; süresi dolan adımlar kendiliğinden ilerler |
 | 87 | Değerlendirme | Yalnız teslim alan alıcı, her ürün için bir kez. Satıcı bir kez yanıtlar |
-| 88 | Mesajlar | Konuşma bir ilana ve iki kişiye bağlıdır; şikâyet edilmedikçe başka kimse göremez. Engelleme ve kişiye özel silme vardır |
+| 88 | Mesajlar | Konuşma bir ilana ve iki kişiye bağlıdır; şikâyet edilmedikçe başka kimse göremez. Engelleme ve kişiye özel silme vardır. Kişi araması yalnız görünen ada bakar (ad ve soyadın baş harfi) |
 | 89 | Şikâyetler | İlan, değerlendirme ve konuşma şikâyet edilir. Yetkili, tarafı olduğu şikâyete karar veremez |
 | 90 | Bildirimler | Olayla aynı işlemde yazılır; mesaj metni ve gerekçe içermez, tıklanınca hedef yeniden denetlenir |
 | 91 | Hesabım | Bilgiler, oturumlar, bildirim tercihleri, verilerini indirme, dondurma, silme. Süren sipariş varken hesap kapatılamaz |

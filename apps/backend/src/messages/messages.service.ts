@@ -33,6 +33,7 @@ import {
   initials,
   lockOf,
   orderLinkWhere,
+  personSearch,
   preview,
   roleOf,
   toDetailListing,
@@ -87,11 +88,9 @@ export class MessagesService {
     if (q.filtre === 'okunmamis') and.push({ messages: { some: { senderId: { not: me }, readAt: null } } });
     if (q.q) {
       const has = { contains: q.q, mode: 'insensitive' } as const;
-      const person = (rel: 'buyer' | 'seller'): Prisma.ConversationWhereInput => ({
-        [rel]: { OR: [{ firstName: has }, { lastName: has }] },
-      });
+      const person = personSearch(q.q);
       and.push({
-        OR: [{ listing: { title: has } }, { AND: [{ buyerId: me }, person('seller')] }, { AND: [{ sellerId: me }, person('buyer')] }],
+        OR: [{ listing: { title: has } }, { buyerId: me, seller: person }, { sellerId: me, buyer: person }],
       });
     }
     const where: Prisma.ConversationWhereInput = { AND: and };

@@ -220,6 +220,10 @@ describe('Karar #88 · Mesajlar (e2e)', () => {
     expect((await list('satici', '?filtre=okunmamis')).items.some((c) => c.id === id)).toBe(true);
     expect((await list('satici', `?q=${encodeURIComponent(l.title)}`)).items.some((c) => c.id === id)).toBe(true);
     expect((await list('satici', '?q=hicbiryerdeyok')).items.some((c) => c.id === id)).toBe(false);
+    // Kişi görünen adıyla bulunur ("Test K."); gizlenen soyadın devamıyla bulunmaz, yoksa harf harf denenerek öğrenilirdi
+    const found = async (q: string) => (await list('satici', `?q=${encodeURIComponent(q)}`)).items.some((c) => c.id === id);
+    for (const q of ['Test', 'Test K', 'test k.']) expect(await found(q), q).toBe(true);
+    for (const q of ['Kişi', 'Test Ki', 'Kişi alici', 'Test A']) expect(await found(q), q).toBe(false);
 
     // Alıcının mesajları okunmadı: okundu bilgisi boş
     expect((await history('alici', id)).items.every((m) => m.mine && m.readAt === null)).toBe(true);

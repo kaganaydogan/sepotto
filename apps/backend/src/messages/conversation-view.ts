@@ -73,6 +73,17 @@ export function toPerson(p: PersonRow): ConversationPerson {
   return { name: shortName(p.firstName, p.lastName), initials: initials(p.firstName, p.lastName) };
 }
 
+/**
+ * Kişi araması yalnız ekranda görünen ada bakar ("Elif K."): ad ve soyadın baş harfi. Soyadın tamamında aransaydı, harf harf
+ * deneyen biri karşı tarafın gizlenen soyadını bulabilirdi.
+ */
+export function personSearch(q: string): Prisma.UserWhereInput {
+  const has = (s: string) => ({ contains: s, mode: 'insensitive' }) as const;
+  const [, first, initial] = /^(.*\S)\s+(\p{L})\.?$/u.exec(q) ?? [];
+  if (!first || !initial) return { firstName: has(q) };
+  return { OR: [{ firstName: has(q) }, { firstName: has(first), lastName: { startsWith: initial, mode: 'insensitive' } }] };
+}
+
 export function toListing(l: ListingRow, viewerId: string): ConversationListing {
   const open = isPubliclyVisible(l);
   const cover = l.photos[0];
