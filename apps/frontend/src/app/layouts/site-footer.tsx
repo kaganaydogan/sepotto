@@ -91,7 +91,7 @@ export function SiteFooter({ wide = false }: { wide?: boolean }) {
           </p>
           <p>
             Sorularınız için{' '}
-            <a href={`mailto:${BRAND.supportEmail}`} className="font-semibold text-white/80 hover:text-white hover:underline">
+            <a href={`mailto:${BRAND.supportEmail}`} className="font-semibold [overflow-wrap:anywhere] text-white/80 hover:text-white hover:underline">
               {BRAND.supportEmail}
             </a>
           </p>

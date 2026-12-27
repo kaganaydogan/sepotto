@@ -70,7 +70,7 @@ function MenuBody({ close }: { close: () => void }) {
             </Link>
           ))}
         </div>
-        <p className="leading-relaxed">{BRAND.support}</p>
+        <p className="leading-relaxed [overflow-wrap:anywhere]">{BRAND.support}</p>
       </div>
     </div>
   )
