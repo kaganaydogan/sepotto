@@ -563,6 +563,8 @@ describe('Karar #91 · Hesabım (e2e)', () => {
 
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
   type Tx = Parameters<Parameters<PrismaService['$transaction']>[0]>[0];
+  /** `meanwhile` her seferinde 1,5 sn bekler: onu birkaç kez kullanan test varsayılan 5 saniyeye yavaş makinede sığmaz */
+  const SLOW_TEST_MS = 20_000;
   /** İstek hesap satırında bekletilir (denetimlerini geçmiş, yazamamış); bu arada `change` olur, sonra istek sürer */
   async function meanwhile<T>(who: string, send: () => Promise<T>, change: (tx: Tx) => Promise<unknown>): Promise<T> {
     let pending!: Promise<T>;
@@ -614,7 +616,7 @@ describe('Karar #91 · Hesabım (e2e)', () => {
     await app.get(PasswordResetService).whenIdle();
     expect(mailer.to(testEmail('tasinan'))).toHaveLength(0);
     expect(await prisma.passwordResetToken.count({ where: { userId: userId.tasinan } })).toBe(0);
-  });
+  }, SLOW_TEST_MS);
 
   it('15 · kilit sırası: bağlantılar hesap satırından sonra kilitlenir (şifre değişikliğiyle karşılıklı kilitlenme olmaz)', async () => {
     const pc = browser();
@@ -651,7 +653,7 @@ describe('Karar #91 · Hesabım (e2e)', () => {
     expect(free).toHaveLength(1);
     expect(done.status).toBeLessThan(300);
     await app.get(PasswordResetService).whenIdle();
-  });
+  }, SLOW_TEST_MS);
 
   it('16 · verilerim: aynı anda iki istekten yalnız biri indirir; hazırlanamazsa hak geri verilir', async () => {
     const pc = browser();
