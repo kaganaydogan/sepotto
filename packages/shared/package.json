@@ -1,6 +1,8 @@
 {
   "name": "@sepotto/shared",
-  "version": "0.1.0",
+  "version": "1.0.0",
+  "description": "Sunucu ve arayüzün ortak şemaları, yetkileri ve durum kuralları",
+  "license": "UNLICENSED",
   "private": true,
   "type": "module",
   "main": "./dist/index.js",

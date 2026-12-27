@@ -1,7 +1,9 @@
 {
   "name": "@sepotto/frontend",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
+  "description": "Sepotto arayüzü: React, Vite, Tailwind",
+  "license": "UNLICENSED",
   "type": "module",
   "scripts": {
     "dev": "vite",

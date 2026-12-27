@@ -1,10 +1,9 @@
 {
   "name": "@sepotto/backend",
-  "version": "0.0.1",
-  "description": "",
-  "author": "",
-  "private": true,
+  "version": "1.0.0",
+  "description": "Sepotto API: NestJS, Prisma, PostgreSQL",
   "license": "UNLICENSED",
+  "private": true,
   "type": "module",
   "scripts": {
     "build": "nest build",

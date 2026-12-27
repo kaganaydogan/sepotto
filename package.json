@@ -1,6 +1,14 @@
 {
   "name": "sepotto",
+  "version": "1.0.0",
+  "description": "İlanların moderatör onayından geçtiği pazaryeri: React, NestJS, PostgreSQL",
+  "author": "Kağan (https://github.com/kaganaydogan)",
+  "license": "UNLICENSED",
   "private": true,
+  "engines": {
+    "node": ">=24",
+    "pnpm": ">=10"
+  },
   "packageManager": "pnpm@10.34.9",
   "scripts": {
     "postinstall": "pnpm --filter @sepotto/shared build && pnpm --filter @sepotto/backend db:generate",

@@ -3,6 +3,8 @@
 Üyelerin ürün sattığı, her ilanın moderatör onayından geçtiği pazaryeri. Vitrin, sepet, sipariş, iade ve mesajlaşmadan yönetim paneline kadar
 uçtan uca çalışan bir e-ticaret sitesi.
 
+[![Kontrol](https://github.com/kaganaydogan/sepotto/actions/workflows/kontrol.yml/badge.svg?branch=main)](https://github.com/kaganaydogan/sepotto/actions/workflows/kontrol.yml)
+
 **React 19 · NestJS 12 · PostgreSQL 18 · TypeScript** · [English](#english)
 
 ![Ana sayfa](docs/goruntuler/ana-sayfa.webp)
@@ -59,6 +61,8 @@ Node.js 24, pnpm 10 ve PostgreSQL 18 gerekir. `apps/backend/.env.example` dosyas
 yazın, sonra:
 
 ```
+git clone https://github.com/kaganaydogan/sepotto.git
+cd sepotto
 pnpm install
 psql -U postgres -h localhost -c "CREATE DATABASE sepotto;"
 pnpm db:deploy
@@ -71,7 +75,6 @@ Site <http://localhost:5173> adresinde açılır.
 
 Örnek hesaplar, macOS / Linux ve olası sorunlar: [kurulum belgesi](docs/KURULUM.md).
 
-
 ## Belgeler
 
 | Belge | İçinde |
@@ -82,8 +85,12 @@ Site <http://localhost:5173> adresinde açılır.
 | [VERI-MODELI](docs/VERI-MODELI.md) | Tablolar, ilişkiler ve veritabanı kuralları |
 | [KARAR-TABLOSU](docs/KARAR-TABLOSU.md) | İş kuralları ve tasarım kararları, kısaca |
 | [TEST-SONUCLARI](docs/TEST-SONUCLARI.md) | Neyin nasıl denendiği |
-| [GELISTIRME-KURALLARI](docs/GELISTIRME-KURALLARI.md) | Kod ve mimari kuralları |
+| [GELISTIRME-KURALLARI](docs/GELISTIRME-KURALLARI.md) | Mimari ve kod kuralları |
 | [GORSEL-KAYNAKLARI](docs/GORSEL-KAYNAKLARI.md) | Fotoğrafların kaynağı ve lisansı |
+
+## İletişim
+
+Geliştiren: Kağan · [github.com/kaganaydogan](https://github.com/kaganaydogan). Güvenlik açığı bildirimi: [SECURITY.md](SECURITY.md).
 
 ## Lisans
 
