@@ -20,7 +20,7 @@ Sunucu dosyaları `apps/backend/test/*.e2e-spec.ts`, arayüz dosyaları `apps/fr
 
 | Konu | Denenen | Dosyalar | Sonuç |
 |---|---|---|---|
-| Ana senaryo | Kayıt, ilan, onay, mesaj, sipariş ve kaldırma tek akışta | `ana-senaryo` | Geçti |
+| Ana senaryo | Kayıt, ilan, onay, mesaj, sipariş ve kaldırma tek akışta | · `ana-senaryo` | Geçti |
 | Yetki | Üye, moderatör ve yönetici sınırları; başkasının ilanı, siparişi, adresi, konuşması; yetki yükseltme | `admin-users`, `roller-ayarlar`, `roller-yetkiler`, `siparis-yonetimi`, `mesajlar` · `access` | Geçti |
 | Geçersiz dosya | Sahte, büyük, bozuk ya da türü yanlış fotoğraf | `listings`, `listing-edit`, `degerlendirme` · `listing-form` | Geçti |
 | Boş liste ve sunucu hatası | Yeni üyenin listeleri, sonuçsuz arama, ulaşılamayan sunucu | `listing-search` · `ana-senaryo`, `liste-durumlari`, `search`, `favorites`, `home` | Geçti |
