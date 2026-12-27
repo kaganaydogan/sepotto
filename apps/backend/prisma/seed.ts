@@ -46,6 +46,9 @@ const pendingUsers = [
   { email: 'bekleyen2@sepotto.test', firstName: 'Elif', lastName: 'Çakır' },
 ];
 
+/** Örnek siparişler ve geçmiş 200 gün öncesine uzanır (`db:demo`, `db:demo:history`): ana hesaplar onlardan eski olmalı */
+const MEMBER_SINCE = new Date(Date.now() - 260 * 24 * 60 * 60 * 1000);
+
 async function main() {
   await assertExpectedDatabase();
   await assertNotLive(prisma, 'db:seed');
@@ -57,7 +60,7 @@ async function main() {
       where: { email: u.email },
       update: {},
       // Aktif deneme hesapları e-postasını doğrulamış üyeleri temsil eder (satıcı rozeti buna bakar, karar #81)
-      create: { ...u, passwordHash, status: 'ACTIVE', emailVerifiedAt: new Date() },
+      create: { ...u, passwordHash, status: 'ACTIVE', emailVerifiedAt: MEMBER_SINCE, createdAt: MEMBER_SINCE },
     });
   }
   for (const u of pendingUsers) {

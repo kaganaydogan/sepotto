@@ -80,12 +80,6 @@ async function recreate() {
 
   run('exec prisma migrate deploy');
   run('exec prisma db seed', { SEED_EXPECT_DATABASE: SHOWCASE_DATABASE });
-  // Seed hesapları "bugün" açar; örnek siparişler ve geçmiş ise 200 gün öncesine uzanır: ana hesaplar onlardan eski olmalı
-  await withClient(
-    target.databaseUrl,
-    (db) =>
-      db.$executeRaw`UPDATE "User" SET "createdAt" = now() - interval '260 days', "emailVerifiedAt" = now() - interval '260 days' WHERE status = 'ACTIVE'`,
-  );
   run('exec tsx prisma/demo-listings.ts');
   run('exec tsx prisma/demo-history.ts');
 }

@@ -101,7 +101,7 @@ Yayın komutları (`pnpm live:*`): [YAYIN-VE-ISLETIM.md](YAYIN-VE-ISLETIM.md).
 
 | Belirti | Çözüm |
 |---|---|
-| `DATABASE_URL tanımlı değil` | `apps/backend/.env` yok: 3. adım |
+| `DATABASE_URL tanımlı değil` ya da `The datasource.url property is required` | `apps/backend/.env` yok: 3. adım |
 | `P1000` / parola doğrulanamadı | `.env`'deki parola yanlış. Parolada `@ : / # ?` varsa yüzde koduyla yazılır (`@` → `%40`) |
 | `P1001` / sunucuya ulaşılamıyor | PostgreSQL çalışmıyor ya da 5432 dışında bir kapıda |
 | 3000 ya da 5173 dolu | Açık kalmış başka bir `pnpm dev`'i kapatın |

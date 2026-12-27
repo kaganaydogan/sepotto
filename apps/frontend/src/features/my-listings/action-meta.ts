@@ -1,8 +1,8 @@
 import type { ListingStatus, OwnerAction } from '@sepotto/shared'
 
 /**
- * İlanlarım'daki işlemlerin metinleri. Her işlem önce sonucunu açıklayan bir pencere açar (görev: "önce sonucu
- * açıkla"); kullanıcı ne olacağını okumadan geri dönüşü olmayan bir işlem yapmaz.
+ * İlanlarım'daki işlemlerin metinleri. Her işlem önce sonucunu açıklayan bir pencere açar;
+ * kullanıcı ne olacağını okumadan geri dönüşü olmayan bir işlem yapmaz.
  */
 export interface ActionMeta {
   /** Karttaki düğme */

@@ -57,21 +57,25 @@ packages/shared: iki tarafın ortak doğrulama şemaları, yetkileri ve sipariş
 
 ## Kendi bilgisayarınızda çalıştırın
 
-Node.js 24, pnpm 10 ve PostgreSQL 18 gerekir. `apps/backend/.env.example` dosyasını aynı klasörde `.env` adıyla kopyalayıp PostgreSQL parolanızı
-yazın, sonra:
+Node.js 24, pnpm 10 ve PostgreSQL 18 gerekir.
 
 ```
 git clone https://github.com/kaganaydogan/sepotto.git
 cd sepotto
 pnpm install
 psql -U postgres -h localhost -c "CREATE DATABASE sepotto;"
+```
+
+`apps/backend/.env.example` dosyasını aynı klasörde `.env` adıyla kopyalayıp PostgreSQL parolanızı yazın, sonra:
+
+```
 pnpm db:deploy
 pnpm db:seed
 pnpm db:demo
 pnpm dev
 ```
 
-Site <http://localhost:5173> adresinde açılır.
+Site <http://localhost:5173> adresinde açılır. Örnek hesapların şifresini `pnpm db:seed` terminale yazar.
 
 Örnek hesaplar, macOS / Linux ve olası sorunlar: [kurulum belgesi](docs/KURULUM.md).
 

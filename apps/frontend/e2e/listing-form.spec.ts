@@ -6,7 +6,7 @@ import { photoFile, runData, sessionFile } from './support/run-data.ts'
 
 /**
  * Yeni İlan Oluştur (İlan Ver), yeni tasarımıyla: üç adım (Kategori → İlan detayları → Önizleme ve onay).
- * Kontrol listesinin dört maddesi + adım akışı, zorunlu alan uyarıları, kendiliğinden taslak kaydı, fotoğraf kalite
+ * Temel akış + adım akışı, zorunlu alan uyarıları, kendiliğinden taslak kaydı, fotoğraf kalite
  * uyarısı, fiyat yardımcısı ve önizleme. Sunucu kuralları (fotoğrafın içeriği, sınırlar, aynı `createKey` ile ikinci
  * taslak, fiyat aralığının hesabı) backend e2e testlerinde; burada kullanıcının gördüğü.
  */
