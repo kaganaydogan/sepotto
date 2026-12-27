@@ -285,7 +285,7 @@
     }
 }
 /*
- * Sağ alttaki bildirimler (ör. "Favorilerine eklendi") telefonda alt menünün (md altı) üstünde durur, menüyü kapatmaz.
+ * Sağ alttaki bildirimler (ör. "Favorilerinize eklendi") telefonda alt menünün (md altı) üstünde durur, menüyü kapatmaz.
  * Sonner'ın kendi konum değişkenini ezer; üstteki bildirimler etkilenmez.
  */
 @media (width < 48rem) {

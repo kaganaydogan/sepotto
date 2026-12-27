@@ -57,7 +57,7 @@ export function useUndoableRemoval() {
         }
         show(job.numbers, true)
         setFavoriteLocal(qc, job.numbers, true)
-        toast.error('Favorilerden çıkarılamadı. Bağlantını kontrol edip tekrar dene.')
+        toast.error('Favorilerden çıkarılamadı. Bağlantınızı kontrol edip tekrar deneyin.')
         return
       }
       // Liste sunucudan yeniden gelince gizleme listesi temizlenir (silinenler artık listede yok)

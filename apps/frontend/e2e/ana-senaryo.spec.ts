@@ -189,11 +189,11 @@ test('ana senaryo: iki yeni üye, bir ilan, bir satış; kayıttan şikâyetle k
     await register(buyer, alici)
     const desktop = buyer.viewportSize()!
     for (const [path, text] of [
-      ['/ilanlarim', 'Henüz ilanın yok'],
+      ['/ilanlarim', 'Henüz ilanınız yok'],
       ['/siparislerim', 'Henüz siparişiniz yok'],
       ['/satislarim', 'Henüz satışınız yok'],
-      ['/favorilerim', 'Favori listen boş'],
-      ['/mesajlar', 'Henüz mesajın yok'],
+      ['/favorilerim', 'Favori listeniz boş'],
+      ['/mesajlar', 'Henüz mesajınız yok'],
       ['/bildirimler', 'Henüz bildiriminiz yok'],
       ['/sepetim', 'Sepetiniz şimdilik boş.'],
     ]) {
@@ -213,7 +213,7 @@ test('ana senaryo: iki yeni üye, bir ilan, bir satış; kayıttan şikâyetle k
     await expect(buyer).toHaveURL(`/ilan/${number}`)
     await expect(summary(buyer)).toContainText('640 TL')
     await summary(buyer).getByRole('button', { name: 'Favorilere ekle' }).click()
-    await expect(summary(buyer).getByRole('button', { name: 'Favorilerinde' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(summary(buyer).getByRole('button', { name: 'Favorilerinizde' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   await test.step('alıcı sepete ekler, iki sözleşmeyi onaylar', async () => {
@@ -334,9 +334,9 @@ test('ana senaryo: iki yeni üye, bir ilan, bir satış; kayıttan şikâyetle k
     const dialog = buyer.getByRole('dialog', { name: 'İlanı şikâyet et' })
     await dialog.getByText('Sahte / taklit ürün').click()
     await dialog.getByRole('button', { name: 'Gönder' }).click()
-    await expect(buyer.getByRole('dialog', { name: 'Şikâyetin alındı' })).toBeVisible()
+    await expect(buyer.getByRole('dialog', { name: 'Şikâyetiniz alındı' })).toBeVisible()
     await buyer.getByRole('button', { name: 'Tamam' }).click()
-    await expect(buyer.getByText('Şikâyet ettin')).toBeVisible()
+    await expect(buyer.getByText('Şikâyet ettiniz')).toBeVisible()
   })
 
   await test.step('moderatör şikâyeti açar, ilanı yayından kaldırır', async () => {

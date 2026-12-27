@@ -88,7 +88,7 @@ export function ReportDialog({
   const options = REPORT_REASON_OPTIONS[subject.type]
   const needsText = reason === 'OTHER'
   const trimmed = text.trim()
-  const textError = shown && needsText && trimmed.length < REPORT_OTHER_MIN ? `Kısaca anlat (en az ${REPORT_OTHER_MIN} karakter)` : null
+  const textError = shown && needsText && trimmed.length < REPORT_OTHER_MIN ? `Kısaca anlatın (en az ${REPORT_OTHER_MIN} karakter)` : null
   const busy = create.isPending
 
   const reset = () => {
@@ -127,7 +127,7 @@ export function ReportDialog({
       setDone(r.created ? 'created' : 'exists')
       onDone?.({ blocked: subject.type === 'CONVERSATION' && block })
     } catch (err) {
-      setError(err instanceof ApiRequestError ? err.message : 'Şikâyet gönderilemedi. Bağlantını kontrol edip tekrar dene.')
+      setError(err instanceof ApiRequestError ? err.message : 'Şikâyet gönderilemedi. Bağlantınızı kontrol edip tekrar deneyin.')
     }
   }
 
@@ -140,10 +140,10 @@ export function ReportDialog({
               <CheckIcon className="size-7" strokeWidth={2.5} aria-hidden />
             </span>
             <DialogTitle className="mt-5 text-[1.2rem] tracking-[-0.02em]">
-              {done === 'created' ? 'Şikâyetin alındı' : 'Bu şikâyetin zaten bizde'}
+              {done === 'created' ? 'Şikâyetiniz alındı' : 'Bu şikâyetiniz zaten bizde'}
             </DialogTitle>
             <DialogDescription className="sr-only">
-              {subject.type === 'CONVERSATION' && block ? 'Bu kişiyi engelledin.' : 'Şikâyet gönderildi.'}
+              {subject.type === 'CONVERSATION' && block ? 'Bu kişiyi engellediniz.' : 'Şikâyet gönderildi.'}
             </DialogDescription>
             <Button size="lg" className="mt-6 h-11 w-full max-w-60" onClick={() => change(false)} autoFocus>
               Tamam
@@ -260,7 +260,7 @@ export function ReportDialog({
                   aria-required={needsText}
                   aria-invalid={!!textError}
                   aria-describedby={textError ? `${uid}-text-error` : undefined}
-                  placeholder={subject.type === 'CONVERSATION' ? 'Ne oldu?' : 'Neyi fark ettin?'}
+                  placeholder={subject.type === 'CONVERSATION' ? 'Ne oldu?' : 'Neyi fark ettiniz?'}
                   className="min-h-20 resize-y bg-card text-[0.95rem] md:text-[0.95rem]"
                 />
                 {textError && (
@@ -311,7 +311,7 @@ export function ReportDialog({
 }
 
 /**
- * Sayfadaki "Şikâyet et" bağlantısı: misafiri girişe götürür (dönüşte aynı sayfa), şikâyet açıksa "Şikâyet ettin" olur.
+ * Sayfadaki "Şikâyet et" bağlantısı: misafiri girişe götürür (dönüşte aynı sayfa), şikâyet açıksa "Şikâyet ettiniz" olur.
  * Kendi içeriğinde çağrılmaz (çağıran gizler).
  */
 export function ReportLink({ subject, className }: { subject: ReportSubject; className?: string }) {
@@ -325,7 +325,7 @@ export function ReportLink({ subject, className }: { subject: ReportSubject; cla
     return (
       <span className={cn('inline-flex items-center gap-1.5 text-sm text-muted-foreground', className)}>
         <CheckIcon className="size-4 text-success" aria-hidden />
-        Şikâyet ettin
+        Şikâyet ettiniz
       </span>
     )
   }

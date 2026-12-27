@@ -224,7 +224,7 @@ export function FavoritesPage() {
         >
           <TriangleAlertIcon className="size-5 shrink-0 text-destructive" aria-hidden />
           <p className="min-w-0 flex-1">
-            <b className="font-semibold">Favorilerin yüklenemedi.</b> Bağlantını kontrol edip yeniden dene.
+            <b className="font-semibold">Favorileriniz yüklenemedi.</b> Bağlantınızı kontrol edip yeniden deneyin.
           </p>
           <Button variant="outline" onClick={() => void list.refetch()} disabled={list.isFetching}>
             Yeniden dene
@@ -317,7 +317,7 @@ export function FavoritesPage() {
             </div>
 
             {available.length === 0 ? (
-              <p className="border-t py-8 text-muted-foreground">Yayında olan favorin kalmadı.</p>
+              <p className="border-t py-8 text-muted-foreground">Yayında olan favoriniz kalmadı.</p>
             ) : shown.length === 0 ? (
               <div className="flex flex-col items-start gap-3 border-t py-8 text-muted-foreground">
                 <p className="flex items-center gap-2">
@@ -412,11 +412,11 @@ function FavoriteSearch({ value, onChange }: { value: string; onChange: (v: stri
   return (
     <label className={cn(FIELD, 'min-w-0 flex-1 px-3 lg:w-[21rem] lg:flex-none')}>
       <SearchIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-      <span className="sr-only">Favorilerinde ara</span>
+      <span className="sr-only">Favorilerinizde ara</span>
       <input
         type="search"
         value={text}
-        placeholder="Favorilerinde ara"
+        placeholder="Favori ara"
         onChange={(e) => {
           setText(e.target.value)
           onChange(e.target.value)
@@ -532,7 +532,7 @@ function FavoriteRow({ item: f, onRemove }: { item: AvailableFavorite; onRemove:
 
 /**
  * Fiyat ve eklendiğindeki fiyata göre değişim (tek yerde): düştüyse üstü çizili eski fiyat + yeşil "↓ 1.600 TL düştü · %10",
- * arttıysa "Eklerken …" + "↑ … arttı", değişmediyse (geniş ekranda) "Eklediğinden beri aynı". Eklenme fiyatı kaydedilmeden önce
+ * arttıysa "Eklerken …" + "↑ … arttı", değişmediyse (geniş ekranda) "Eklediğinizden beri aynı". Eklenme fiyatı kaydedilmeden önce
  * eklenmiş favoride (priceAtAdd null) değişim yazılmaz.
  */
 function PriceCell({ favorite: f }: { favorite: AvailableFavorite }) {
@@ -548,7 +548,7 @@ function PriceCell({ favorite: f }: { favorite: AvailableFavorite }) {
       {drop > 0 ? (
         <>
           <p className="text-[0.84rem] text-muted-foreground">
-            <span className="sr-only">Eklediğinde </span>
+            <span className="sr-only">Eklediğinizde </span>
             <s>{formatPrice(f.priceAtAdd, f.currency)}</s>
           </p>
           <p className="flex items-center gap-1 rounded-sm bg-success-soft px-1.5 py-0.5 text-[0.78rem] font-bold whitespace-nowrap text-success-strong">
@@ -565,7 +565,7 @@ function PriceCell({ favorite: f }: { favorite: AvailableFavorite }) {
           </p>
         </>
       ) : (
-        f.priceAtAdd !== null && <p className="hidden text-[0.8rem] text-muted-foreground md:block">Eklediğinden beri aynı</p>
+        f.priceAtAdd !== null && <p className="hidden text-[0.8rem] text-muted-foreground md:block">Eklediğinizden beri aynı</p>
       )}
     </div>
   )
@@ -641,7 +641,7 @@ function EmptyFavorites() {
         <span className="mx-auto grid size-14 place-items-center rounded-md bg-favorite-soft text-favorite" aria-hidden>
           <HeartIcon className="size-7" />
         </span>
-        <h2 className="mt-5 text-xl font-semibold tracking-tight">Favori listen boş</h2>
+        <h2 className="mt-5 text-xl font-semibold tracking-tight">Favori listeniz boş</h2>
         <Button asChild size="lg" className="mt-6 h-11 px-5">
           <Link to="/ilanlar">İlanlara göz at</Link>
         </Button>

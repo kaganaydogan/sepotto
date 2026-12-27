@@ -11,7 +11,7 @@ import { sessionFile } from './support/run-data.ts'
 test.describe('üye şikâyet eder', () => {
   test.use({ storageState: sessionFile('other') })
 
-  test('ilanı neden seçip şikâyet eder; düğme "Şikâyet ettin" olur; kendi ilanında düğme yok', async ({
+  test('ilanı neden seçip şikâyet eder; düğme "Şikâyet ettiniz" olur; kendi ilanında düğme yok', async ({
     page,
     browser,
     baseURL,
@@ -33,12 +33,12 @@ test.describe('üye şikâyet eder', () => {
     await dialog.getByText('Dolandırıcılık şüphesi').click()
     await dialog.getByLabel(/Açıklama/).fill('Kapora isteyip site dışında ödeme yapmamı istedi.')
     await dialog.getByRole('button', { name: 'Gönder' }).click()
-    await expect(page.getByRole('dialog', { name: 'Şikâyetin alındı' })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Şikâyetiniz alındı' })).toBeVisible()
     await page.getByRole('button', { name: 'Tamam' }).click()
-    await expect(page.getByText('Şikâyet ettin')).toBeVisible()
+    await expect(page.getByText('Şikâyet ettiniz')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Şikâyet et' })).toHaveCount(0)
     await page.reload()
-    await expect(page.getByText('Şikâyet ettin')).toBeVisible()
+    await expect(page.getByText('Şikâyet ettiniz')).toBeVisible()
 
     // Sahibi kendi ilanında şikâyet düğmesini görmez
     const owner = await browser.newContext({ baseURL, storageState: sessionFile('owner') })
@@ -73,12 +73,12 @@ test.describe('üye şikâyet eder', () => {
     await dialog.getByText('Site dışında ödeme istiyor').click()
     await dialog.getByLabel('Bu kişiyi de engelle').check()
     await dialog.getByRole('button', { name: 'Gönder' }).click()
-    await expect(page.getByRole('dialog', { name: 'Şikâyetin alındı' })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Şikâyetiniz alındı' })).toBeVisible()
     await page.getByRole('button', { name: 'Tamam' }).click()
-    // Engellendi: yazma alanı kapanır; menüde "Şikâyet ettin"
+    // Engellendi: yazma alanı kapanır; menüde "Şikâyet ettiniz"
     await expect(page.getByLabel('Mesaj', { exact: true })).toHaveCount(0)
     await page.getByRole('button', { name: 'Konuşma seçenekleri' }).click()
-    await expect(page.getByRole('menuitem', { name: 'Şikâyet ettin' })).toBeDisabled()
+    await expect(page.getByRole('menuitem', { name: 'Şikâyet ettiniz' })).toBeDisabled()
     await page.keyboard.press('Escape')
     await buyer.delete(`/api/v1/my/conversations/${started.conversationId}/block`)
   })

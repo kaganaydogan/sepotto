@@ -80,7 +80,7 @@ export function MessagesPage() {
     <div className="msg">
       <div className="msg-box" data-open={open || undefined} data-side={showSide || undefined}>
         {none ? (
-          <Blank title="Henüz mesajın yok" action={{ to: '/ilanlar', label: 'İlanlara göz at' }} wide />
+          <Blank title="Henüz mesajınız yok" action={{ to: '/ilanlar', label: 'İlanlara göz at' }} wide />
         ) : (
           <>
             <ConversationList
@@ -103,7 +103,7 @@ export function MessagesPage() {
                 <div className="msg-blank">
                   <div>
                     <MessagesArt />
-                    <p className="mt-4 text-lg font-bold tracking-[-0.02em]">Bir konuşma seç</p>
+                    <p className="mt-4 text-lg font-bold tracking-[-0.02em]">Bir konuşma seçin</p>
                   </div>
                 </div>
               </section>

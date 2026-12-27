@@ -96,7 +96,7 @@ function Order({ o }: { o: OrderDetail }) {
             Siparişiniz alındı
           </h1>
           <p className="mt-2.5 text-[1rem] text-foreground/75">
-            Teşekkürler{me?.firstName ? ` ${me.firstName}` : ''}. Satıcılar siparişini 3 iş günü içinde kargoya verir.
+            Teşekkürler{me?.firstName ? ` ${me.firstName}` : ''}. Satıcılar siparişinizi 3 iş günü içinde kargoya verir.
           </p>
           <p className="mt-3.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[0.875rem] text-muted-foreground">
             Sipariş no <b className="font-semibold tracking-[0.02em] text-foreground tabular-nums">{o.number}</b>

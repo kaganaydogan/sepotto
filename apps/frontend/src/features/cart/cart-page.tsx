@@ -219,7 +219,7 @@ function FullCart({ cart, actions }: { cart: CartResponse; actions: Actions }) {
               <p className="flex-1">
                 {changed > 0 && (
                   <>
-                    <b className="font-semibold">{changed} ürünün fiyatı eklediğinden beri değişti.</b> Toplam güncel fiyatla
+                    <b className="font-semibold">{changed} ürünün fiyatı eklediğinizden beri değişti.</b> Toplam güncel fiyatla
                     hesaplandı.{' '}
                   </>
                 )}
@@ -398,7 +398,7 @@ function LineRow({ line, busy, onRemove, onSave }: { line: CartLine; busy: boole
             <b className={cn('font-semibold', diff < 0 ? 'text-success-strong' : 'text-warning-strong')}>
               Fiyatı {tl(Math.abs(diff))} {diff < 0 ? 'düştü' : 'arttı'}.
             </b>{' '}
-            Eklediğinde {tl(line.priceAtAdd!)} idi.
+            Eklediğinizde {tl(line.priceAtAdd!)} idi.
           </p>
         )}
         {line.savedQuantity > line.quantity && (

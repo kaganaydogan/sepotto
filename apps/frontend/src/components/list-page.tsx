@@ -253,7 +253,7 @@ export function LoadError({ what, onRetry, busy }: { what: string; onRetry: () =
     >
       <TriangleAlertIcon className="size-5 shrink-0 text-destructive" aria-hidden />
       <p className="min-w-0 flex-1">
-        <b className="font-semibold">{what} yüklenemedi.</b> Bağlantını kontrol edip yeniden dene.
+        <b className="font-semibold">{what} yüklenemedi.</b> Bağlantınızı kontrol edip yeniden deneyin.
       </p>
       <Button variant="outline" onClick={onRetry} disabled={busy}>
         Yeniden dene

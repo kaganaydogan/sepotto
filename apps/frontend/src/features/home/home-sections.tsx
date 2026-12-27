@@ -365,7 +365,7 @@ export function CategoryShelf({ categories, shelves }: { categories: CategoryOpt
 const NOTES = [
   { title: 'Üyeler doğrulanır', text: 'E-posta adresi doğrulanmayan hesap ilan veremez, giriş yapamaz.' },
   { title: 'İlanlar incelenir', text: 'Her ilan yayına girmeden önce moderatör onayından geçer.' },
-  { title: 'Bilgilerin sende kalır', text: 'Soyadın ve e-postan gösterilmez; telefonunu yalnız sen istersen üyeler görür.' },
+  { title: 'Bilgileriniz sizde kalır', text: 'Soyadınız ve e-postanız gösterilmez; telefonunuzu yalnız siz isterseniz üyeler görür.' },
 ]
 
 /** Güven: simgesiz, düz yazı */

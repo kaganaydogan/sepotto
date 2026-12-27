@@ -7,11 +7,11 @@ Her iş kuralının testi, kuralın yazıldığı işte yazılır. Testler gerç
 | Tür | Ne dener | Sayı | Komut |
 |---|---|---|---|
 | Birim | Hesaplar, durum geçişleri, yetki listesi, API belgesi | 316 | `pnpm test` |
-| Sunucu | API uçları, gerçek veritabanı, yarış durumları | 490+ | `pnpm test:e2e` |
+| Sunucu | API uçları, gerçek veritabanı, yarış durumları | 505 | `pnpm test:e2e` |
 | Arayüz | Kullanıcının gördüğü akışlar, bilgisayar ve 360 px telefon | 406 | `pnpm test:ui` |
 
 GitHub her gönderimde tip denetimini, lint'i, birim ve sunucu testlerini, derlemeyi ve paket açığı taramasını; `main`'de bunlara ek olarak bütün
-arayüz testlerini koşar (`.github/workflows/kontrol.yml`). `main`'in son koşusu (2026-12-26, karar #118): **hepsi geçti**, 13 dakika 27 saniye.
+arayüz testlerini koşar (`.github/workflows/kontrol.yml`). `main`'in son koşusu (2026-12-26, karar #120): **hepsi geçti**, 12 dakika 8 saniye.
 
 ## Konulara göre
 

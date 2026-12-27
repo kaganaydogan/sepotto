@@ -46,7 +46,7 @@ test.describe('alıcı ilandan satıcıya yazar', () => {
     ).toBe(200)
     await page.reload()
     await expect(page.getByRole('log').getByText('Evet, satışta.')).toBeVisible()
-    await expect(page.getByRole('log').getByText(/sen, \d{2}:\d{2}, görüldü/)).toHaveCount(1)
+    await expect(page.getByRole('log').getByText(/siz, \d{2}:\d{2}, görüldü/)).toHaveCount(1)
 
     // Yanıt gelince konuşma listesinde son mesaj olarak görünür
     await expect(page.getByRole('link', { name: new RegExp(`${l.title}.*Evet, satışta`) })).toBeVisible()
@@ -66,9 +66,9 @@ test.describe('alıcı ilandan satıcıya yazar', () => {
     await expect(page).toHaveURL(/\/mesajlar\/[0-9a-f-]{36}$/)
 
     await input.fill('IBAN atarsanız havaleyle öderim')
-    await expect(page.getByRole('status').filter({ hasText: 'Ödemeyi Sepotto dışında isteme ve yapma' })).toBeVisible()
+    await expect(page.getByRole('status').filter({ hasText: 'Ödemeyi Sepotto dışında istemeyin ve yapmayın' })).toBeVisible()
     await input.fill('')
-    await expect(page.getByText('Ödemeyi Sepotto dışında isteme ve yapma')).toHaveCount(0)
+    await expect(page.getByText('Ödemeyi Sepotto dışında istemeyin ve yapmayın')).toHaveCount(0)
 
     await page.getByRole('button', { name: 'Konuşma seçenekleri' }).click()
     await page.getByRole('menuitem', { name: /adlı kişiyi engelle$/ }).click()

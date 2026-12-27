@@ -92,7 +92,7 @@ test('Sepetim: satıcıya göre gruplu, sunucunun toplamı; adet değişir, kald
 
   // Favorilere taşı: sepetten çıkar, favorilere girer
   await page.getByRole('article', { name: b.title }).getByRole('button', { name: 'Favorilere taşı' }).click()
-  await expect(page.getByText(`${b.title} favorilerine taşındı.`)).toBeVisible()
+  await expect(page.getByText(`${b.title} favorilerinize taşındı.`)).toBeVisible()
   const favs = (await (await buyer.get('/api/v1/my/favorites/numbers')).json()) as { numbers: number[] }
   expect(favs.numbers).toContain(b.number)
 })

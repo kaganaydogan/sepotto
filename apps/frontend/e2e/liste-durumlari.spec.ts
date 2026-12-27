@@ -7,11 +7,11 @@ import { sessionFile } from './support/run-data.ts'
  * arama ve ana sayfanın hataları kendi dosyalarında.
  */
 const LISTS = [
-  { page: '/ilanlarim', api: '/api/v1/my/listings', error: 'İlanların yüklenemedi.', empty: 'Henüz ilanın yok' },
+  { page: '/ilanlarim', api: '/api/v1/my/listings', error: 'İlanlarınız yüklenemedi.', empty: 'Henüz ilanınız yok' },
   { page: '/siparislerim', api: '/api/v1/my/orders', error: 'Siparişleriniz yüklenemedi.', empty: 'Henüz siparişiniz yok' },
   { page: '/satislarim', api: '/api/v1/my/sales', error: 'Satışlarınız yüklenemedi.', empty: 'Henüz satışınız yok' },
   { page: '/bildirimler', api: '/api/v1/my/notifications', error: 'Bildirimleriniz yüklenemedi.', empty: 'Henüz bildiriminiz yok' },
-  { page: '/mesajlar', api: '/api/v1/my/conversations', error: 'Konuşmalar yüklenemedi.', empty: 'Henüz mesajın yok' },
+  { page: '/mesajlar', api: '/api/v1/my/conversations', error: 'Konuşmalar yüklenemedi.', empty: 'Henüz mesajınız yok' },
   { page: '/sepetim', api: '/api/v1/my/cart', error: 'Veriler yüklenemedi', empty: 'Sepetiniz şimdilik boş.' },
 ]
 

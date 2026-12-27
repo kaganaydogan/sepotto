@@ -84,13 +84,13 @@ export function ThreadSide({ model }: { model: ThreadModel }) {
         <h3>Güvenlik</h3>
         <ol className="msg-tips">
           <li>
-            <i>1</i>Ödemeyi yalnız Sepotto'dan yap: iade ve itiraz yalnız buradaki siparişte geçerli.
+            <i>1</i>Ödemeyi yalnız Sepotto'dan yapın: iade ve itiraz yalnız buradaki siparişte geçerli.
           </li>
           <li>
-            <i>2</i>Kimlik, kart ya da şifre bilgisi isteyeni engelle.
+            <i>2</i>Kimlik, kart ya da şifre bilgisi isteyeni engelleyin.
           </li>
           <li>
-            <i>3</i>Ürün ilandakinden farklı çıkarsa Siparişlerim'den iade iste.
+            <i>3</i>Ürün ilandakinden farklı çıkarsa Siparişlerim'den iade isteyin.
           </li>
         </ol>
       </div>

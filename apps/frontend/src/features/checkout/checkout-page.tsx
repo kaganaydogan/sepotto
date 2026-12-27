@@ -191,7 +191,7 @@ function Checkout({ cart, refetchCart, addresses }: { cart: CartResponse; refetc
     if (check.declined) {
       await wait(1500)
       setBusy('idle')
-      fail({ field: null, message: 'Bankan bu ödemeyi onaylamadı. Başka bir kartla dene.', kind: 'declined' })
+      fail({ field: null, message: 'Bankanız bu ödemeyi onaylamadı. Başka bir kartla deneyin.', kind: 'declined' })
       return
     }
     const bank = bankFor(check.digits)
@@ -276,7 +276,7 @@ function Checkout({ cart, refetchCart, addresses }: { cart: CartResponse; refetc
       ) : busy === 'paying' ? (
         <>
           <span className="relative size-4.5 animate-spin rounded-full border-2 border-background/35 border-t-background" aria-hidden />
-          <span className="relative">Bankanla doğrulanıyor…</span>
+          <span className="relative">Bankanızla doğrulanıyor…</span>
         </>
       ) : (
         <>
@@ -335,7 +335,7 @@ function Checkout({ cart, refetchCart, addresses }: { cart: CartResponse; refetc
                     }}
                   />
                   <div className="mt-3 flex max-w-[19.5rem] flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[0.78rem] text-muted-foreground">
-                    <span>Tanıtım sitesi · gerçek kart bilgisi girme</span>
+                    <span>Tanıtım sitesi · gerçek kart bilgisi girmeyin</span>
                     <DropdownMenu>
                       <DropdownMenuTrigger className="flex items-center gap-1 font-semibold text-foreground/80 underline decoration-foreground/25 underline-offset-3 outline-none hover:text-primary focus-visible:text-primary">
                         Test kartını doldur
@@ -392,7 +392,7 @@ function Checkout({ cart, refetchCart, addresses }: { cart: CartResponse; refetc
                 >
                   <b className="block font-semibold">Sepetiniz değişti</b>
                   {priceNote.from === priceNote.to
-                    ? 'Toplam aynı ama ürünler değişti. Aşağıdaki güncel ürünleri kontrol edip öde.'
+                    ? 'Toplam aynı ama ürünler değişti. Aşağıdaki güncel ürünleri kontrol edip ödeyin.'
                     : `Toplam ${tl(priceNote.from)} yerine ${tl(priceNote.to)}. Kontrol edip yeni tutarla ödeyebilirsiniz.`}
                 </div>
               )}

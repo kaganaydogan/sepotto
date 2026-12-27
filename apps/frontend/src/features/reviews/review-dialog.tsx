@@ -197,7 +197,7 @@ function ReviewForm({
           return
         }
       }
-      setNotice(err instanceof Error ? err.message : 'Kaydedilemedi, yeniden dene.')
+      setNotice(err instanceof Error ? err.message : 'Kaydedilemedi, yeniden deneyin.')
     }
   }
 
@@ -209,7 +209,7 @@ function ReviewForm({
       toast.success('Değerlendirmeniz silindi.')
       onDone()
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'Silinemedi, yeniden dene.')
+      setNotice(err instanceof Error ? err.message : 'Silinemedi, yeniden deneyin.')
     }
   }
 

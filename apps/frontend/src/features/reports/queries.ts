@@ -3,7 +3,7 @@ import type { CreateReportInput, CreateReportResult, MyOpenReports, ReportTarget
 import { api } from '@/lib/api'
 import { useMe } from '@/features/auth/use-me'
 
-/** Karar #89 · üyenin şikâyetleri. Açık şikâyetler düğmeyi "Şikâyet ettin" yapar. */
+/** Karar #89 · üyenin şikâyetleri. Açık şikâyetler düğmeyi "Şikâyet ettiniz" yapar. */
 export const MY_OPEN_REPORTS_KEY = ['my-open-reports'] as const
 
 export function useMyOpenReports() {
@@ -21,7 +21,7 @@ export function useCreateReport() {
   return useMutation({
     mutationFn: (body: CreateReportInput) => api<CreateReportResult>('/reports', { method: 'POST', body }),
     onSuccess: (_r, body) => {
-      // Sunucuyu beklemeden düğme "Şikâyet ettin" olur; ardından gerçek liste okunur
+      // Sunucuyu beklemeden düğme "Şikâyet ettiniz" olur; ardından gerçek liste okunur
       qc.setQueryData<MyOpenReports>(MY_OPEN_REPORTS_KEY, (prev) => {
         const p = prev ?? { listings: [], reviews: [], conversations: [] }
         if (body.type === 'LISTING') return { ...p, listings: [...p.listings, body.listingNo] }
@@ -33,7 +33,7 @@ export function useCreateReport() {
   })
 }
 
-/** Hedef açık şikâyetlerde mi (düğme "Şikâyet ettin") */
+/** Hedef açık şikâyetlerde mi (düğme "Şikâyet ettiniz") */
 export function useReported(subject: { type: ReportTarget; listingNo?: number; reviewId?: string; conversationId?: string }) {
   const open = useMyOpenReports().data
   if (!open) return false

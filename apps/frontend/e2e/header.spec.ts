@@ -211,7 +211,7 @@ test.describe('üye', () => {
     await expect(panel(page).getByText('Bu kategoride henüz ilan yok.')).toBeVisible()
     // Sayı yoksa alt kategoriler soluk ve "—"
     await expect(panel(page).getByRole('link', { name: runData().category.children.kitap.name, exact: true })).toContainText('—')
-    await bar(page).getByRole('link', { name: 'İlk ilanı sen ver' }).click()
+    await bar(page).getByRole('link', { name: 'İlk ilanı siz verin' }).click()
     await expect(page).toHaveURL('/ilan-ver')
   })
 

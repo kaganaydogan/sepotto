@@ -69,11 +69,11 @@ export function Composer({
           <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
           {warning === 'payment' ? (
             <p>
-              <b className="font-bold">Ödemeyi Sepotto dışında isteme ve yapma.</b> Site dışı ödemede satın alma koruması yok.
+              <b className="font-bold">Ödemeyi Sepotto dışında istemeyin ve yapmayın.</b> Site dışı ödemede satın alma koruması yok.
             </p>
           ) : (
             <p>
-              <b className="font-bold">İletişimi Sepotto dışına taşıma.</b> Yazışma burada kalırsa bir sorun olduğunda yardımcı olabiliriz.
+              <b className="font-bold">İletişimi Sepotto dışına taşımayın.</b> Yazışma burada kalırsa bir sorun olduğunda yardımcı olabiliriz.
             </p>
           )}
         </div>

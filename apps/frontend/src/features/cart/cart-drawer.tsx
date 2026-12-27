@@ -310,7 +310,7 @@ export function UndoRow({ r, onUndo }: { r: RemovedLine; onUndo: () => void }) {
   return (
     <div className="flex items-center justify-between gap-3 py-3 text-sm text-foreground/80 motion-safe:animate-in motion-safe:fade-in-0">
       <span className="min-w-0 [overflow-wrap:anywhere]">
-        <b className="font-semibold text-foreground">{r.title}</b> {r.kind === 'saved' ? 'favorilerine taşındı.' : 'sepetten çıkarıldı.'}
+        <b className="font-semibold text-foreground">{r.title}</b> {r.kind === 'saved' ? 'favorilerinize taşındı.' : 'sepetten çıkarıldı.'}
       </span>
       <button
         type="button"

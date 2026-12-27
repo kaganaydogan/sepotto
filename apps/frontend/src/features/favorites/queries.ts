@@ -39,7 +39,7 @@ export function useFavoriteList() {
     queryKey: FAVORITE_LIST_KEY,
     queryFn: async () => {
       const body: unknown = await api('/my/favorites')
-      // Biçim çalışma anında denetlenir: bozuk yanıt boş liste sanılmasın ("Favori listen boş" yanlış olurdu), hata ekranına gitsin
+      // Biçim çalışma anında denetlenir: bozuk yanıt boş liste sanılmasın ("Favori listeniz boş" yanlış olurdu), hata ekranına gitsin
       if (!isFavoriteList(body)) throw new ApiRequestError(200, INVALID_RESPONSE)
       return body
     },
@@ -77,8 +77,8 @@ function failureMessage(error: unknown, adding: boolean): string {
     if (error.code === 'FAVORITES_LIMIT' || error.code === 'OWN_LISTING') return error.message
   }
   return adding
-    ? 'Favorilere eklenemedi. Bağlantını kontrol edip tekrar dene.'
-    : 'Favorilerden çıkarılamadı. Bağlantını kontrol edip tekrar dene.'
+    ? 'Favorilere eklenemedi. Bağlantınızı kontrol edip tekrar deneyin.'
+    : 'Favorilerden çıkarılamadı. Bağlantınızı kontrol edip tekrar deneyin.'
 }
 
 /**
@@ -122,7 +122,7 @@ export function useFavorite(number: number) {
       pingFavoritesIcon()
       // Sabit kimlik: art arda eklemede bildirimler üst üste yığılmaz, yenisi eskisinin yerine geçer
       // Sağ altta, 3 sn (bilinçli karar): üstteki menüyü ve sepet bildirimini kapatmasın
-      toast.success('Favorilerine eklendi.', {
+      toast.success('Favorilerinize eklendi.', {
         id: 'favorite-added',
         position: 'bottom-right',
         duration: 3000,
@@ -140,7 +140,7 @@ export function useFavorite(number: number) {
     if (mePending) return
     if (me && numbers === undefined) {
       if (numbersFailed) {
-        toast.error('Favorilerin yüklenemedi. Bağlantını kontrol edip tekrar dene.', { id: 'favorite-numbers' })
+        toast.error('Favorileriniz yüklenemedi. Bağlantınızı kontrol edip tekrar deneyin.', { id: 'favorite-numbers' })
         void refetchNumbers()
       }
       return

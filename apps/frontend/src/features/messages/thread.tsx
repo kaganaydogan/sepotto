@@ -247,7 +247,7 @@ export function Thread({
                 )}
               </>
             ) : (
-              <span>Alıcı · ilanına yazıyor</span>
+              <span>Alıcı · ilanınıza yazıyor</span>
             )}
           </p>
         </div>
@@ -292,7 +292,7 @@ export function Thread({
                   <DropdownMenuSeparator />
                   {reportedAlready ? (
                     <DropdownMenuItem disabled className="px-3 py-2.5">
-                      Şikâyet ettin
+                      Şikâyet ettiniz
                     </DropdownMenuItem>
                   ) : (
                     <DropdownMenuItem variant="destructive" className="px-3 py-2.5" onSelect={() => setReporting(true)}>
@@ -452,8 +452,8 @@ function SafetyNote() {
         <ShieldCheckIcon className="size-4.5" aria-hidden />
       </span>
       <p>
-        <b className="font-semibold text-foreground">Güvenli alışveriş:</b> ödemeyi yalnız Sepotto'da yap. Havale ya da IBAN isteyen
-        mesajlara itibar etme; iade ve itiraz yalnız Sepotto'dan verilen siparişte yapılır.
+        <b className="font-semibold text-foreground">Güvenli alışveriş:</b> ödemeyi yalnız Sepotto'da yapın. Havale ya da IBAN isteyen
+        mesajlara itibar etmeyin; iade ve itiraz yalnız Sepotto'dan verilen siparişte yapılır.
       </p>
     </div>
   )
@@ -521,7 +521,7 @@ function MessageRows({
                   ) : null}
                 </span>
                 <span className="sr-only">
-                  , {r.mine ? 'sen' : otherName}, {clock(r.at)}
+                  , {r.mine ? 'siz' : otherName}, {clock(r.at)}
                   {status && `, ${status}`}
                 </span>
               </div>

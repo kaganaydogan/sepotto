@@ -78,7 +78,7 @@
   .msg-box[data-open] .msg-list {
     display: none;
   }
-  /* Yalnız listenin yanındaki "Bir konuşma seç" alanı; hiç konuşma yokken gösterilen boş ekran telefonda da görünür */
+  /* Yalnız listenin yanındaki "Bir konuşma seçin" alanı; hiç konuşma yokken gösterilen boş ekran telefonda da görünür */
   .msg-box:not([data-open]) .msg-list ~ .msg-thread {
     display: none;
   }

@@ -94,7 +94,7 @@ test('test kartıyla ödeme: kartın üstüne yazılır, banka adı belirir, sip
   await expect(page.locator('.pay-card')).not.toHaveClass(/is-flipped/)
 
   await payButton(page).click()
-  await expect(page.getByRole('button', { name: 'Bankanla doğrulanıyor…' }).filter({ visible: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Bankanızla doğrulanıyor…' }).filter({ visible: true })).toBeVisible()
   await expect(page).toHaveURL(/\/siparis\/SP-\d{8}$/, { timeout: 10_000 })
   await expect(page.getByRole('heading', { name: 'Siparişiniz alındı' })).toBeVisible()
   await expect(page.getByText(l.title)).toBeVisible()

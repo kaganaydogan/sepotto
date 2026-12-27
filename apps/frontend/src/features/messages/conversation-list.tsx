@@ -104,7 +104,7 @@ function ConversationRow({ c, active }: { c: ConversationSummary; active: boolea
   const label = [
     c.other.name,
     c.listing.title,
-    last ? `${last.mine ? 'Sen' : c.other.name}: ${last.body}` : '',
+    last ? `${last.mine ? 'Siz' : c.other.name}: ${last.body}` : '',
     c.unread ? `${c.unread} okunmamış mesaj` : '',
   ]
     .filter(Boolean)
@@ -130,12 +130,12 @@ function ConversationRow({ c, active }: { c: ConversationSummary; active: boolea
             {last && <span className="tm">{listTime(last.at)}</span>}
           </span>
           <span className="it block">
-            {c.role === 'seller' && <span className="font-semibold">Senin ilanın · </span>}
+            {c.role === 'seller' && <span className="font-semibold">Sizin ilanınız · </span>}
             {c.listing.title}
           </span>
           <span className="r3">
             <span className="pv">
-              {last?.mine && <b>Sen: </b>}
+              {last?.mine && <b>Siz: </b>}
               {last?.body}
             </span>
             <LockTag lock={c.lock} />

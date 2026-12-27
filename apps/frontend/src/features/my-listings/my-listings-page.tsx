@@ -108,9 +108,9 @@ export function MyListingsPage() {
         {listings.isPending ? (
           <ListSkeleton />
         ) : listings.isError ? (
-          <LoadError what="İlanların" onRetry={() => void listings.refetch()} busy={listings.isFetching} />
+          <LoadError what="İlanlarınız" onRetry={() => void listings.refetch()} busy={listings.isFetching} />
         ) : nothingAtAll ? (
-          <EmptyState title="Henüz ilanın yok" action="İlk ilanını ver" to="/ilan-ver" />
+          <EmptyState title="Henüz ilanınız yok" action="İlk ilanınızı verin" to="/ilan-ver" />
         ) : (
           <div className="grid grid-cols-1 gap-x-11 lg:grid-cols-[15rem_minmax(0,1fr)]">
             <TabList

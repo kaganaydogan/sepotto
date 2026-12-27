@@ -258,7 +258,7 @@ test.describe('yönetici', () => {
     await page.emulateMedia({ colorScheme: 'dark' })
     await page.goto(`/ilan/${l.number}`)
     await page.getByRole('main').getByRole('button', { name: 'Favorilere ekle', exact: true }).first().click()
-    await expect(page.getByText('Favorilerine eklendi.')).toBeVisible()
+    await expect(page.getByText('Favorilerinize eklendi.')).toBeVisible()
     await expect(toaster).toHaveAttribute('data-sonner-theme', 'light')
   })
 

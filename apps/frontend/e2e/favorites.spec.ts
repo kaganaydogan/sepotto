@@ -27,7 +27,7 @@ test.describe('ilan kartı', () => {
     await heart(page, title).click()
     await expect(heart(page, title)).toHaveAttribute('aria-pressed', 'true')
     // Sunucu onaylayınca bildirim; içinden Favorilerim'e gidilir
-    await expect(page.getByText('Favorilerine eklendi.')).toBeVisible()
+    await expect(page.getByText('Favorilerinize eklendi.')).toBeVisible()
     await expect(page).toHaveURL(new RegExp(`/ilanlar\\?q=${tag}$`))
     // Üst menüdeki Favorilerim kalbi bir kez zıplar, sonra kendiliğinden durur (kalıcı sayı / renk yok)
     const menuHeart = page.locator('header [data-favorites-icon]')
@@ -91,15 +91,15 @@ test.describe('ilan kartı', () => {
       )
       await page.goto(`/ilanlar?q=${tag}`)
       await heart(page, title).click()
-      await expect(page.getByText('Favorilere eklenemedi. Bağlantını kontrol edip tekrar dene.')).toBeVisible()
+      await expect(page.getByText('Favorilere eklenemedi. Bağlantınızı kontrol edip tekrar deneyin.')).toBeVisible()
       await expect(heart(page, title)).toHaveAttribute('aria-pressed', 'false')
-      await expect(page.getByText('Favorilerine eklendi.')).toHaveCount(0)
+      await expect(page.getByText('Favorilerinize eklendi.')).toHaveCount(0)
     })
   })
 })
 
 test.describe('İlan Detay', () => {
-  test('"Favorilere ekle" düğmesi ekler ("Favorilerinde"), yenileyince kalır; kendi ilanında düğme yok', async ({
+  test('"Favorilere ekle" düğmesi ekler ("Favorilerinizde"), yenileyince kalır; kendi ilanında düğme yok', async ({
     page,
     createListing,
   }) => {
@@ -110,9 +110,9 @@ test.describe('İlan Detay', () => {
     const button = summary.getByRole('button', { name: 'Favorilere ekle' })
     await expect(button).toHaveAttribute('aria-pressed', 'false')
     await button.click()
-    const added = summary.getByRole('button', { name: 'Favorilerinde' })
+    const added = summary.getByRole('button', { name: 'Favorilerinizde' })
     await expect(added).toHaveAttribute('aria-pressed', 'true')
-    await expect(page.getByText('Favorilerine eklendi.')).toBeVisible()
+    await expect(page.getByText('Favorilerinize eklendi.')).toBeVisible()
     await page.reload()
     await expect(added).toHaveAttribute('aria-pressed', 'true')
     await page.goto('/favorilerim')
@@ -232,7 +232,7 @@ test.describe('Favorilerim', () => {
     const l = await createListing({ title: `${tag} favori kitaplık`, price: 2750 })
     await page.goto(`/ilanlar?q=${tag}`)
     await heart(page, l.title).click()
-    await expect(page.getByText('Favorilerine eklendi.')).toBeVisible()
+    await expect(page.getByText('Favorilerinize eklendi.')).toBeVisible()
 
     await page.getByRole('banner').getByRole('link', { name: 'Favorilerim' }).click()
     await expect(page).toHaveURL('/favorilerim')
@@ -318,7 +318,7 @@ test.describe('Favorilerim', () => {
     await favorite(api, l.number, 'owner')
     await page.goto('/favorilerim')
     await expect(page.getByRole('heading', { level: 1, name: 'Favorilerim' })).toBeVisible()
-    await expect(list(page).or(page.getByRole('heading', { name: 'Favori listen boş' }))).toBeVisible()
+    await expect(list(page).or(page.getByRole('heading', { name: 'Favori listeniz boş' }))).toBeVisible()
     await expect(page.getByText(l.title)).toHaveCount(0)
   })
 
@@ -332,7 +332,7 @@ test.describe('Favorilerim', () => {
     )
     for (const l of made) await favorite(api, l.number)
     await page.goto('/favorilerim')
-    await page.getByRole('searchbox', { name: 'Favorilerinde ara' }).fill(`${tag} BISIKLET`)
+    await page.getByRole('searchbox', { name: 'Favorilerinizde ara' }).fill(`${tag} BISIKLET`)
     await expect(list(page).getByRole('heading', { level: 3 })).toHaveCount(2)
     expect((await list(page).getByRole('heading', { level: 3 }).allTextContents()).sort()).toEqual(
       [`${tag} Dağ bisikleti`, `${tag} Şehir bisikleti`].sort(),
@@ -341,7 +341,7 @@ test.describe('Favorilerim', () => {
     await page.reload()
     await expect(list(page).getByRole('heading', { level: 3 })).toHaveCount(2)
     // Adres dışarıdan sıfırlanınca kutu da boşalır (eski kelime kutuda kalıp süzmüyormuş gibi görünmez)
-    const box = page.getByRole('searchbox', { name: 'Favorilerinde ara' })
+    const box = page.getByRole('searchbox', { name: 'Favorilerinizde ara' })
     await box.fill(`${tag} böyle bir ilan yok`)
     await page.getByRole('button', { name: 'Bütün favorileri göster' }).click()
     await expect(box).toHaveValue('')
@@ -425,17 +425,17 @@ test.describe('Favorilerim', () => {
     await page.goto('/favorilerim')
     await expect(row(page, 'Kuruşluk düşen saat')).toContainText("1 TL düştü · %1'den az")
 
-    // Biçimi bozuk yanıt (200 {}): "Favori listen boş" değil, yeniden denenebilen hata
+    // Biçimi bozuk yanıt (200 {}): "Favori listeniz boş" değil, yeniden denenebilen hata
     body = {}
     await page.reload()
-    await expect(page.getByRole('alert')).toContainText('Favorilerin yüklenemedi.')
-    await expect(page.getByRole('heading', { name: 'Favori listen boş' })).toHaveCount(0)
+    await expect(page.getByRole('alert')).toContainText('Favorileriniz yüklenemedi.')
+    await expect(page.getByRole('heading', { name: 'Favori listeniz boş' })).toHaveCount(0)
   })
 
   test('boş liste: açıklama, aramaya bağlantı ve gerçek son eklenen ilanlar', async ({ page }) => {
     await page.route('**/api/v1/my/favorites', (route) => route.fulfill({ json: { items: [], limit: 500 } }))
     await page.goto('/favorilerim')
-    await expect(page.getByRole('heading', { name: 'Favori listen boş' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Favori listeniz boş' })).toBeVisible()
     await expect(page.getByRole('link', { name: 'İlanlara göz at' })).toHaveAttribute('href', '/ilanlar')
     await expect(page.getByRole('heading', { name: 'Son eklenen ilanlar' })).toBeVisible()
   })
@@ -444,9 +444,9 @@ test.describe('Favorilerim', () => {
     let fail = true
     await page.route('**/api/v1/my/favorites', (route) => (fail ? route.abort('failed') : route.continue()))
     await page.goto('/favorilerim')
-    await expect(page.getByRole('alert')).toContainText('Favorilerin yüklenemedi.')
+    await expect(page.getByRole('alert')).toContainText('Favorileriniz yüklenemedi.')
     fail = false
     await page.getByRole('button', { name: 'Yeniden dene' }).click()
-    await expect(page.getByText('Favorilerin yüklenemedi.')).toHaveCount(0)
+    await expect(page.getByText('Favorileriniz yüklenemedi.')).toHaveCount(0)
   })
 })

@@ -544,7 +544,7 @@ function PanelContent({
               onClick={onClose}
               className="inline-flex items-center gap-1.5 rounded-sm text-sm font-semibold text-primary outline-none hover:underline hover:underline-offset-4 focus-visible:ring-3 focus-visible:ring-ring/50"
             >
-              İlk ilanı sen ver
+              İlk ilanı siz verin
               <ArrowRightIcon className="size-4" aria-hidden />
             </Link>
           </div>
