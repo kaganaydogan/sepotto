@@ -7,6 +7,8 @@ uçtan uca çalışan bir e-ticaret sitesi.
 
 **React 19 · NestJS 12 · PostgreSQL 18 · TypeScript** · [English](#english)
 
+https://github.com/user-attachments/assets/6f1bfc9e-bd08-4a09-bc66-16bfd15e58c4
+
 ![Ana sayfa](docs/goruntuler/ana-sayfa.webp)
 
 | | |
