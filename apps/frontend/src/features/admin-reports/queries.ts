@@ -1,6 +1,8 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   REPORT_TARGET_SLUGS,
+  type BulkCloseReportsInput,
+  type BulkResult,
   type ReportCaseDetail,
   type ReportCasesPage,
   type ReportDecision,
@@ -75,6 +77,18 @@ export function useReportDecision(c: ReportCaseDetail) {
         void qc.invalidateQueries({ queryKey: ['admin-users'] })
         if (c.type === 'LISTING') refreshPublicListings(qc)
       }
+    },
+  })
+}
+
+/** Karar #129 · seçilen açık dosyaları aynı gerekçeyle kapatır */
+export function useBulkClose() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: BulkCloseReportsInput) => api<BulkResult>('/admin/reports/bulk-close', { method: 'POST', body }),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: KEY })
+      void qc.invalidateQueries({ queryKey: INBOX_KEY })
     },
   })
 }

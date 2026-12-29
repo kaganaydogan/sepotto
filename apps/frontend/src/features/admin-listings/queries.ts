@@ -5,6 +5,8 @@ import type {
   AdminListingListResponse,
   AdminListingSort,
   AdminNextPendingResponse,
+  BulkListingsInput,
+  BulkResult,
   ModerationAction,
   ModerationStatus,
 } from '@sepotto/shared'
@@ -86,6 +88,19 @@ export function useListingDecision(listing: Pick<AdminListingDetail, 'id' | 'upd
       queryClient.setQueryData([...KEY, 'detail', listing.id], detail)
       void queryClient.invalidateQueries({ queryKey: [...KEY, 'list'] })
       void queryClient.invalidateQueries({ queryKey: [...KEY, 'summary'] })
+      void queryClient.invalidateQueries({ queryKey: INBOX_KEY })
+      refreshPublicListings(queryClient)
+    },
+  })
+}
+
+/** Karar #129 · seçilen ilanlara aynı karar */
+export function useBulkListings() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (body: BulkListingsInput) => api<BulkResult>('/admin/listings/bulk', { method: 'POST', body }),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: KEY })
       void queryClient.invalidateQueries({ queryKey: INBOX_KEY })
       refreshPublicListings(queryClient)
     },

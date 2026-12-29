@@ -8,9 +8,12 @@ import {
   type ReportStatus,
   type ReportTarget,
 } from '@sepotto/shared'
+import { useBulk, type Bulk } from '@/features/admin/bulk'
+import { BulkBar, BulkDialog, PickCell, PickHead } from '@/features/admin/bulk-parts'
+import { useMe } from '@/features/auth/use-me'
 import { useCan } from '@/features/admin/can'
 import { readDayRange } from '@/features/admin/days'
-import { SelectBox } from '@/features/admin/desk'
+import { DeskButton, SelectBox, useDeskDialogs } from '@/features/admin/desk'
 import { DayRange, DeskSearch, GoCell, ListDesk, useListParams } from '@/features/admin/desk-list'
 import { Breadcrumb } from '@/features/admin/page-parts'
 import { Flag, Pill, type Tone } from '@/features/admin/ui'
@@ -19,7 +22,7 @@ import { WAIT_CLASS } from '@/features/admin-listings/listings-page'
 import { waitInfo } from '@/features/admin-listings/wait'
 import { shortDayTime } from '@/features/admin-orders/parts'
 import { CaseThumb, URGENT_REASONS } from './parts'
-import { caseHref, useReportCases } from './queries'
+import { caseHref, useBulkClose, useReportCases } from './queries'
 
 type TabStatus = ReportStatus | 'ALL'
 const TABS: { slug: string; status: TabStatus }[] = [
@@ -38,6 +41,7 @@ const EMPTY_TITLE: Record<TabStatus, string> = {
 const TYPES: { slug: string; type: ReportTarget }[] = [
   { slug: 'ilan', type: 'LISTING' },
   { slug: 'degerlendirme', type: 'REVIEW' },
+  { slug: 'soru', type: 'QUESTION' },
   { slug: 'mesaj', type: 'CONVERSATION' },
 ]
 
@@ -63,6 +67,39 @@ export function AdminReportsPage() {
   const first = useReportCases({ status: 'OPEN', type: undefined, q: '', from: undefined, to: undefined, page: 1 }).data?.items[0]
   const counts = cases.data?.counts
   const filtered = !!q || !!type || !!days.label
+  // Toplu kapatma (karar #129): yalnız açık dosyalarda; kişi kendisi hakkındakini seçemez
+  const meId = useMe().data?.id
+  const items = cases.data?.items ?? []
+  const bulk = useBulk(`${tab.slug}:${page}`, items.map((c) => ({ key: caseKey(c), value: c.lastAt, off: c.subject.person.id === meId })))
+  const canPick = tab.status === 'OPEN' && may('report.decide')
+  const dialogs = useDeskDialogs()
+  const close = useBulkClose()
+  const closeChosen = () => {
+    const chosen = items.flatMap((c) => {
+      const upTo = bulk.chosen.find((b) => b.key === caseKey(c))?.value
+      return upTo ? [{ c, upTo }] : []
+    })
+    dialogs.show((done) => (
+      <BulkDialog
+        title={`${chosen.length} şikâyeti kapat`}
+        description="Seçilen şikâyetler aynı gerekçeyle kapatılır, içerik kalır."
+        records={chosen.map(({ c }) => ({ key: caseKey(c), label: caseName(c) }))}
+        reason="Yalnız yönetim görür"
+        note="İçerikler yayında kalır, şikâyet edenlere bildirim gider."
+        submitLabel="Gerekçeyle kapat"
+        doneText={(n) => `${n} şikâyet dosyası kapatıldı.`}
+        run={async (reason = '') => {
+          const r = await close.mutateAsync({
+            items: chosen.map(({ c, upTo }) => ({ type: c.type, targetId: c.targetId, personId: c.subject.person.id, upTo })),
+            reason,
+          })
+          bulk.clear()
+          return r
+        }}
+        onClose={done}
+      />
+    ))
+  }
 
   return (
     <>
@@ -110,9 +147,20 @@ export function AdminReportsPage() {
         unit="şikâyet dosyası"
         page={page}
         hrefForPage={hrefForPage}
+        bulk={
+          canPick &&
+          bulk.chosen.length > 0 && (
+            <BulkBar bulk={bulk} unit="şikâyet">
+              <DeskButton size="sm" kind="main" onClick={closeChosen}>
+                Gerekçeyle kapat
+              </DeskButton>
+            </BulkBar>
+          )
+        }
       >
-        <CaseTable items={cases.data?.items ?? []} tab={tab.status} listSearch={location.search} />
+        <CaseTable items={items} tab={tab.status} listSearch={location.search} bulk={canPick ? bulk : undefined} meId={meId} />
       </ListDesk>
+      {dialogs.host}
     </>
   )
 }
@@ -126,16 +174,33 @@ export function CaseStatusPill({ status }: { status: ReportStatus }) {
 
 function subjectLine(c: ReportCaseItem): string {
   if (c.type === 'REVIEW') return `Değerlendirme, No ${c.subject.listingNumber}`
+  if (c.type === 'QUESTION') return `Soru, No ${c.subject.listingNumber}`
   if (c.type === 'CONVERSATION') return `Mesaj, ${c.subject.title}`
   return `İlan, No ${c.subject.listingNumber}`
 }
 
-function CaseTable({ items, tab, listSearch }: { items: ReportCaseItem[]; tab: TabStatus; listSearch: string }) {
+const caseKey = (c: ReportCaseItem) => `${c.type}:${c.targetId}:${c.subject.person.id}`
+const caseName = (c: ReportCaseItem) => (c.type === 'CONVERSATION' ? c.subject.person.name : c.subject.title)
+
+function CaseTable({
+  items,
+  tab,
+  listSearch,
+  bulk,
+  meId,
+}: {
+  items: ReportCaseItem[]
+  tab: TabStatus
+  listSearch: string
+  bulk?: Bulk<string>
+  meId?: string
+}) {
   const state: CaseListState = { listSearch }
   return (
     <table className="dk-table dk-tight">
       <thead>
         <tr>
+          {bulk && <PickHead bulk={bulk} />}
           <th>Konu</th>
           <th>Neden</th>
           <th className="dk-hide-1">Şikâyet eden</th>
@@ -153,13 +218,22 @@ function CaseTable({ items, tab, listSearch }: { items: ReportCaseItem[]; tab: T
               key={`${c.type}:${c.targetId}:${c.subject.person.id}:${c.resolvedAt ?? ''}`}
               className="dk-row"
               data-mark={c.priority ? 'red' : undefined}
+              data-on={bulk?.has(caseKey(c)) || undefined}
             >
+              {bulk && (
+                <PickCell
+                  label={caseName(c)}
+                  checked={bulk.has(caseKey(c))}
+                  off={c.subject.person.id === meId}
+                  onChange={() => bulk.toggle(caseKey(c), c.lastAt)}
+                />
+              )}
               <td className="dk-main-item dk-two dk-full">
                 <span className="dk-item">
                   <CaseThumb type={c.type} url={c.subject.thumbUrl} />
                   <span>
                     <Link to={caseHref(c.type, c.targetId, c.subject.person.id)} state={state} data-row>
-                      <b>{c.type === 'CONVERSATION' ? c.subject.person.name : c.subject.title}</b>
+                      <b>{caseName(c)}</b>
                     </Link>
                     <small>{c.subject.excerpt ? `“${c.subject.excerpt}”` : subjectLine(c)}</small>
                   </span>

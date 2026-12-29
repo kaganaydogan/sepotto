@@ -239,6 +239,7 @@ export function ListDesk({
   hrefForPage,
   foot,
   side,
+  bulk,
   children,
 }: {
   title: string
@@ -263,6 +264,8 @@ export function ListDesk({
   foot?: React.ReactNode
   /** Sağ bölme (seçili kaydın ayrıntısı) */
   side?: React.ReactNode
+  /** Seçim varken alttaki sayfalama satırının yerine geçen toplu işlem çubuğu (karar #129) */
+  bulk?: React.ReactNode
   children: React.ReactNode
 }) {
   const body = useRef<HTMLDivElement>(null)
@@ -323,7 +326,8 @@ export function ListDesk({
             <EmptyState icon={emptyIcon} title={empty} />
           )}
         </div>
-        {data && data.total > 0 && (
+        {bulk}
+        {!bulk && data && data.total > 0 && (
           <footer className="dk-foot">
             <span>
               {data.total.toLocaleString('tr-TR')} {unit}

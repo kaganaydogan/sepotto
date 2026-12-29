@@ -1220,6 +1220,60 @@ form > .dk-side-body {
   margin-left: auto;
 }
 
+/* Toplu işlem (karar #129): satırın başındaki kutu, seçim varken alttaki çubuk, penceredeki kayıtlar */
+.dk-table .dk-tick {
+  width: 2.4rem;
+  padding: 0;
+}
+.dk-tick label {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  width: 3rem;
+  height: 100%;
+  min-height: 2.2rem;
+  margin-right: -0.6rem;
+  place-items: center;
+  cursor: pointer;
+}
+.dk-tick label:has(:disabled) {
+  cursor: default;
+  opacity: 0.4;
+}
+.dk-bulk {
+  gap: 0.5rem;
+  background: var(--dk-petrol-tint);
+  color: var(--dk-ink);
+}
+.dk-bulk > b {
+  margin-right: 0.35rem;
+  font-weight: 600;
+}
+.dk-bulk > span {
+  display: flex;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+.dk-bulk-list {
+  max-height: 11rem;
+  overflow-y: auto;
+  border: 1px solid var(--dk-line);
+  border-radius: 6px;
+}
+.dk-bulk-list li {
+  padding: 0.45rem 0.75rem;
+}
+.dk-bulk-list li + li {
+  border-top: 1px solid var(--dk-line);
+}
+.dk-bulk-list :is(b, small) {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.dk-bulk-list b {
+  font-weight: 500;
+}
+
 /* Satırın tamamı bağlantı; içindeki öteki bağlantılar üstte kalır */
 .dk-row {
   position: relative;
@@ -1731,7 +1785,7 @@ section + section > .dk-band {
 .dk-table :is(th, td):last-child {
   padding-right: 1rem;
 }
-.dk-table tbody tr:hover td {
+.dk-table tbody tr:not([data-on]):hover td {
   background: var(--dk-ground);
 }
 .dk-person a {
@@ -3826,6 +3880,11 @@ label:has(:checked) .dk-delta i:not([data-off]) {
   .dk-foot {
     margin-top: auto;
   }
+  .dk-bulk {
+    position: sticky;
+    bottom: 0;
+    z-index: 12;
+  }
   .dk-table thead th {
     position: static;
   }
@@ -4183,6 +4242,35 @@ label:has(:checked) .dk-delta i:not([data-off]) {
   .dk-dayrow th {
     display: flex;
     align-items: center;
+  }
+  .dk-table .dk-row .dk-tick {
+    position: absolute;
+    top: 0.35rem;
+    right: 0;
+    width: auto;
+    padding: 0 !important;
+  }
+  .dk-row[data-on] {
+    background: var(--dk-petrol-tint);
+  }
+  .dk-tick label {
+    height: 2.75rem;
+    margin: 0;
+  }
+  .dk-row:has(.dk-tick) .dk-main-item {
+    padding-right: 2.25rem !important;
+  }
+  .dk-bulk {
+    flex-wrap: wrap;
+    padding-block: 0.6rem;
+  }
+  .dk-bulk > span {
+    flex: 1 0 100%;
+    margin: 0;
+  }
+  .dk-bulk > span .dk-btn {
+    flex: 1;
+    height: 2.6rem;
   }
   .dk-tools > .dk-btn {
     flex: 1;

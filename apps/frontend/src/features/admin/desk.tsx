@@ -227,7 +227,8 @@ export function DeskDialog({
   onClose: () => void
   onSubmit: () => void
   submitLabel: string
-  cancelLabel?: string
+  /** `null`: yalnız tek düğme */
+  cancelLabel?: string | null
   danger?: boolean
   wide?: boolean
   busy?: boolean
@@ -273,9 +274,11 @@ export function DeskDialog({
             {children}
           </div>
           <footer>
-            <DeskButton disabled={busy} onClick={onClose}>
-              {cancelLabel}
-            </DeskButton>
+            {cancelLabel !== null && (
+              <DeskButton disabled={busy} onClick={onClose}>
+                {cancelLabel}
+              </DeskButton>
+            )}
             <DeskButton type="submit" kind={danger ? 'danger' : 'main'} disabled={busy}>
               {busy ? 'Kaydediliyor…' : submitLabel}
             </DeskButton>

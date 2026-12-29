@@ -9,19 +9,22 @@ import {
   type AdminListingListItem,
   type AdminListingSort,
   type ListingStatus,
+  type ModerationAction,
   type ModerationStatus,
 } from '@sepotto/shared'
 import { useMe } from '@/features/auth/use-me'
 import { useCategoryOptions } from '@/features/catalog/queries'
+import { useBulk, type Bulk } from '@/features/admin/bulk'
+import { BulkBar, BulkDialog, PickCell, PickHead } from '@/features/admin/bulk-parts'
 import { useCan } from '@/features/admin/can'
 import { readDayRange } from '@/features/admin/days'
-import { SelectBox } from '@/features/admin/desk'
+import { DeskButton, SelectBox, useDeskDialogs } from '@/features/admin/desk'
 import { DayRange, DeskSearch, GoCell, ListDesk, SortBox, useListParams } from '@/features/admin/desk-list'
 import { Breadcrumb } from '@/features/admin/page-parts'
 import { Pill, SiteLink, type Tone } from '@/features/admin/ui'
 import { formatDateTime } from '@/features/admin-users/format'
 import { shortDayTime } from '@/features/admin-orders/parts'
-import { useAdminListings, usePendingQueue } from './queries'
+import { useAdminListings, useBulkListings, usePendingQueue } from './queries'
 import { waitInfo, type WaitLevel } from './wait'
 
 /** URL'deki sekme adı ↔ ilan durumu. "tumu" → taslak ve silinmiş dışındaki hepsi. */
@@ -44,6 +47,35 @@ export interface ListingListState {
   listSearch: string
 }
 
+/** Toplu işlem (karar #129): sekmenin durumuna göre verilebilecek kararlar */
+const BULK: Record<
+  ModerationAction,
+  { button: string; title: (n: number) => string; done: (n: number) => string; note: string; reason?: string; danger?: boolean }
+> = {
+  APPROVE: {
+    button: 'Onayla',
+    title: (n) => `${n} ilanı onayla`,
+    done: (n) => `${n} ilan yayına alındı.`,
+    note: 'İlanlar hemen yayına girer, satıcılara bildirim gider.',
+  },
+  REJECT: {
+    button: 'Düzeltme iste',
+    title: (n) => `${n} ilan için düzeltme iste`,
+    done: (n) => `${n} ilan düzeltme için geri gönderildi.`,
+    note: 'Satıcılar düzeltip yeniden gönderebilir.',
+    reason: 'Satıcıların hepsi aynı gerekçeyi görür',
+  },
+  REMOVE: {
+    button: 'Yayından kaldır',
+    title: (n) => `${n} ilanı yayından kaldır`,
+    done: (n) => `${n} ilan yayından kaldırıldı.`,
+    note: 'Satıcılar bu ilanları yeniden gönderemez.',
+    reason: 'Satıcıların hepsi aynı gerekçeyi görür',
+    danger: true,
+  },
+}
+const BULK_BY_STATUS: Partial<Record<ModerationStatus, ModerationAction[]>> = { PENDING_REVIEW: ['REJECT', 'APPROVE'], PUBLISHED: ['REMOVE'] }
+
 /** Yönetim › İlanlar: onay kuyruğu ve bütün ilanlar (`listing.view`). */
 export function AdminListingsPage() {
   const { params, page, hrefWith, hrefForPage, go } = useListParams()
@@ -60,6 +92,36 @@ export function AdminListingsPage() {
   const counts = listings.data?.counts
   const ownerName = ownerId ? listings.data?.items.find((l) => l.owner.id === ownerId)?.owner.name : undefined
   const filtered = !!q || !!categoryId || !!ownerId || !!days.label
+  const may = useCan()
+  const meId = useMe().data?.id
+  const items = listings.data?.items ?? []
+  const actions = ((tab.status && BULK_BY_STATUS[tab.status]) ?? []).filter((a) => may(a === 'REMOVE' ? 'listing.remove' : 'listing.review'))
+  // Kendi ilanına karar verilemez
+  const bulk = useBulk(`${tab.slug}:${page}`, items.map((l) => ({ key: l.id, value: l.updatedAt, off: l.owner.id === meId })))
+  const dialogs = useDeskDialogs()
+  const decide = useBulkListings()
+  const openBulk = (action: ModerationAction) => {
+    const a = BULK[action]
+    const chosen = bulk.chosen
+    dialogs.show((done) => (
+      <BulkDialog
+        title={a.title(chosen.length)}
+        description={a.note}
+        records={chosen.map(({ key }) => ({ key, label: items.find((l) => l.id === key)?.title || 'Başlıksız ilan' }))}
+        reason={a.reason}
+        note={a.note}
+        danger={a.danger}
+        submitLabel={a.button}
+        doneText={a.done}
+        run={async (reason) => {
+          const r = await decide.mutateAsync({ action, items: chosen.map(({ key, value }) => ({ id: key, version: value })), reason })
+          bulk.clear()
+          return r
+        }}
+        onClose={done}
+      />
+    ))
+  }
 
   return (
     <>
@@ -99,9 +161,27 @@ export function AdminListingsPage() {
         unit="ilan"
         page={page}
         hrefForPage={hrefForPage}
+        bulk={
+          actions.length > 0 &&
+          bulk.chosen.length > 0 && (
+            <BulkBar bulk={bulk} unit="ilan">
+              {actions.map((a) => (
+                <DeskButton key={a} size="sm" kind={BULK[a].danger ? 'danger' : a === 'APPROVE' ? 'main' : undefined} onClick={() => openBulk(a)}>
+                  {BULK[a].button}
+                </DeskButton>
+              ))}
+            </BulkBar>
+          )
+        }
       >
-        <ListingTable items={listings.data?.items ?? []} listSearch={location.search} pendingTab={tab.status === 'PENDING_REVIEW'} />
+        <ListingTable
+          items={items}
+          listSearch={location.search}
+          pendingTab={tab.status === 'PENDING_REVIEW'}
+          bulk={actions.length > 0 ? bulk : undefined}
+        />
       </ListDesk>
+      {dialogs.host}
     </>
   )
 }
@@ -164,13 +244,24 @@ function OwnerNote({ l }: { l: AdminListingListItem }) {
   return <small>{l.city ?? l.owner.email}</small>
 }
 
-function ListingTable({ items, listSearch, pendingTab }: { items: AdminListingListItem[]; listSearch: string; pendingTab: boolean }) {
+function ListingTable({
+  items,
+  listSearch,
+  pendingTab,
+  bulk,
+}: {
+  items: AdminListingListItem[]
+  listSearch: string
+  pendingTab: boolean
+  bulk?: Bulk<string>
+}) {
   const state: ListingListState = { listSearch }
   const meId = useMe().data?.id
   return (
     <table className="dk-table">
       <thead>
         <tr>
+          {bulk && <PickHead bulk={bulk} />}
           <th>İlan</th>
           <th className="dk-hide-1">Kategori</th>
           <th className="dk-num">Fiyat</th>
@@ -186,7 +277,15 @@ function ListingTable({ items, listSearch, pendingTab }: { items: AdminListingLi
           const [root, ...rest] = (l.categoryPath ?? '').split(' › ')
           const facts = [l.condition && ITEM_CONDITION_LABELS[l.condition], l.brand, l.photoCount > 0 && `${l.photoCount} fotoğraf`]
           return (
-            <tr key={l.id} className="dk-row">
+            <tr key={l.id} className="dk-row" data-on={bulk?.has(l.id) || undefined}>
+              {bulk && (
+                <PickCell
+                  label={l.title || 'Başlıksız ilan'}
+                  checked={bulk.has(l.id)}
+                  off={l.owner.id === meId}
+                  onChange={() => bulk.toggle(l.id, l.updatedAt)}
+                />
+              )}
               <td className="dk-main-item dk-two dk-full">
                 <span className="dk-item">
                   <ListingThumb url={l.coverThumbUrl} />
