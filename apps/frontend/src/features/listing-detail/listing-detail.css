@@ -53,3 +53,39 @@
 .detail-page section[id] {
   scroll-margin-top: calc(var(--jump-shown) + 4.5rem);
 }
+
+/*
+ * Telefon ve tablette sabit satın alma çubuğu (karar #130, buy-bar.tsx). Görünürken alt menü aşağı çekilir, sayfanın sonu ve klavyeyle
+ * gelinen öğe çubuğun altında kalmaz.
+ */
+.detail-buybar {
+  visibility: hidden;
+  translate: 0 100%;
+  transition:
+    translate 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0s 220ms;
+}
+.detail-buybar[data-shown] {
+  visibility: visible;
+  translate: 0 0;
+  transition-delay: 0s;
+}
+@media (width < 64rem) {
+  html[data-buybar] {
+    scroll-padding-bottom: 5rem;
+  }
+  html[data-buybar] .app-frame {
+    padding-bottom: calc(4.25rem + 1px + env(safe-area-inset-bottom));
+  }
+  html[data-buybar] nav[aria-label='Alt menü'] {
+    visibility: hidden;
+    translate: 0 100%;
+  }
+  html[data-buybar] [data-sonner-toaster][data-y-position='bottom'] {
+    bottom: calc(5rem + env(safe-area-inset-bottom)) !important;
+  }
+  /* Ekran klavyesi açıkken yer kaplamasın */
+  html:has(.detail-page :is(textarea, input:not([type='radio'], [type='checkbox'])):focus) .detail-buybar {
+    translate: 0 100%;
+  }
+}

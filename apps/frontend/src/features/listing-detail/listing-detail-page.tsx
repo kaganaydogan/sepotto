@@ -11,6 +11,7 @@ import { ListingTile } from '@/features/search/listing-tile'
 import { categorySearchHref } from '@/features/search/search-params'
 import { useListingDetail } from './queries'
 import { jumpToSection } from './detail-format'
+import { BuyBar } from './buy-bar'
 import { DetailGallery } from './detail-gallery'
 import {
   DetailSectionBlock,
@@ -34,7 +35,8 @@ import './listing-detail.css'
  * Düzen (karar #79; ilk sürüm #74): beyaz zemin, ince çizgiler, gradyan yok. Geniş ekranda solda ilk ekrana sığan
  * fotoğraf sahnesi ve küçük resimler, altında ürün bilgileri, açıklama ve güvenli alışveriş; sağda kayarken yerinde kalan
  * satın alma kutusu (beyaz, ince çizgili: durum · marka, başlık, fiyat, stok, şehir, eylemler, güven satırları), satıcı ve paylaş.
- * Telefonda sıra: kenardan kenara fotoğraf şeridi → satın alma alanı → satıcı → bilgiler → açıklama → ipuçları → benzer.
+ * Telefonda sıra: kenardan kenara fotoğraf şeridi → satın alma alanı → satıcı → bilgiler → açıklama → ipuçları → benzer;
+ * "Sepete ekle" yukarıda kalınca fiyatla birlikte altta durur (karar #130).
  * Stok 0 ise sayfa açılır ("Tükendi"): paylaşılmış bağlantı ölmesin (karar #69).
  */
 export function ListingDetailPage() {
@@ -80,6 +82,7 @@ function DetailView({ listing: l }: { listing: ListingDetail }) {
     <div className="detail-page space-y-4 lg:space-y-5">
       {/* Moderatör soru ya da değerlendirme kaldırırken kodun süresi dolduysa sorulur (karar #110) */}
       <ReauthHost />
+      {!l.isOwn && l.stock > 0 && <BuyBar key={l.id} listing={l} />}
       <ListingBreadcrumb listing={l} />
 
       <div className={GRID}>
