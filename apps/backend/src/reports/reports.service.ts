@@ -9,6 +9,8 @@ import {
   REPORT_MESSAGES_MAX,
   REPORT_PRIORITY_REPORTERS,
   REPORT_STATUSES,
+  type BulkCloseReportsInput,
+  type BulkResult,
   type CreateReportBody,
   type CreateReportResult,
   type MyOpenReports,
@@ -29,6 +31,7 @@ import {
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ApiException } from '../common/api-exception.js';
+import { runBulk } from '../common/run-bulk.js';
 import { searchTerms } from '../common/like.js';
 import { foldedSql, likePattern } from '../orders/package-view.js';
 import { dayEnd, dayStart } from '../common/istanbul-day.js';
@@ -36,10 +39,12 @@ import type { AuthUser } from '../auth/decorators.js';
 import { requireRecentAuth } from '../auth/roles.guard.js';
 import { AdminUsersService } from '../admin-users/admin-users.service.js';
 import { ModerationService } from '../moderation/moderation.service.js';
+import { QuestionsService } from '../questions/questions.service.js';
 import { ReviewsService } from '../reviews/reviews.service.js';
 import { reviewPhotoUrl } from '../reviews/review-view.js';
 import { PHOTO_ORDER, listingNotFound, photoUrl } from '../listings/listings.service.js';
 import { PUBLIC_VISIBILITY_SELECT, isPubliclyVisible } from '../listings/listing-visibility.js';
+import { PUBLIC_QUESTION_WHERE } from '../questions/question-visibility.js';
 import { resolveOpenReports } from './report-closing.js';
 
 type Tx = Prisma.TransactionClient;
@@ -51,11 +56,13 @@ const AUDIT_TARGET = 'report';
 const ACTION_PERMISSION: Record<ReportTarget, Permission> = {
   LISTING: 'listing.remove',
   REVIEW: 'review.remove',
+  QUESTION: 'question.remove',
   CONVERSATION: 'user.suspend',
 };
 const ACTION_FORBIDDEN: Record<ReportTarget, string> = {
   LISTING: 'İlanı yayından kaldırma yetkiniz yok',
   REVIEW: 'Yorumu kaldırma yetkiniz yok',
+  QUESTION: 'Soruyu kaldırma yetkiniz yok',
   CONVERSATION: 'Hesabı askıya alma yetkiniz yok',
 };
 /** Ekip üyesinin hesabına yalnız Sistem Yöneticisi işlem yapar */
@@ -63,6 +70,7 @@ const staffOnly = (viewer: AuthUser, person: { role: Role }) => person.role !== 
 const DETAIL_PHOTOS = 8;
 
 const reviewNotFound = () => new ApiException(404, 'REVIEW_NOT_FOUND', 'Değerlendirme bulunamadı');
+const questionNotFound = () => new ApiException(404, 'QUESTION_NOT_FOUND', 'Soru bulunamadı');
 const conversationNotFound = () => new ApiException(404, 'CONVERSATION_NOT_FOUND', 'Konuşma bulunamadı');
 const caseNotFound = () => new ApiException(404, 'REPORT_CASE_NOT_FOUND', 'Şikâyet bulunamadı');
 
@@ -81,6 +89,7 @@ const personView = (u: { id: string; firstName: string; lastName: string; email:
 function targetWhere(type: ReportTarget, targetId: string, personId?: string): Prisma.ReportWhereInput {
   if (type === 'LISTING') return { targetType: 'LISTING', listingId: targetId };
   if (type === 'REVIEW') return { targetType: 'REVIEW', reviewId: targetId };
+  if (type === 'QUESTION') return { targetType: 'QUESTION', questionId: targetId };
   if (!personId) throw new ApiException(400, 'VALIDATION_ERROR', 'Kişi eksik', { kisi: ['Kişi eksik'] });
   return { targetType: 'CONVERSATION', conversationId: targetId, reportedUserId: personId };
 }
@@ -96,6 +105,7 @@ function countReasons(reasons: ReportReason[]): { reason: ReportReason; count: n
 function bodyWhere(body: CreateReportBody): Prisma.ReportWhereInput {
   if (body.type === 'LISTING') return { targetType: 'LISTING', listing: { number: body.listingNo } };
   if (body.type === 'REVIEW') return { targetType: 'REVIEW', reviewId: body.reviewId };
+  if (body.type === 'QUESTION') return { targetType: 'QUESTION', questionId: body.questionId };
   return { targetType: 'CONVERSATION', conversationId: body.conversationId };
 }
 
@@ -126,6 +136,7 @@ export class ReportsService {
     private readonly prisma: PrismaService,
     private readonly moderation: ModerationService,
     private readonly reviews: ReviewsService,
+    private readonly questions: QuestionsService,
     private readonly users: AdminUsersService,
   ) {}
 
@@ -174,6 +185,7 @@ export class ReportsService {
         listingId: target.listingId,
         reviewId: target.type === 'REVIEW' ? target.targetId : null,
         conversationId: target.type === 'CONVERSATION' ? target.targetId : null,
+        questionId: target.type === 'QUESTION' ? target.targetId : null,
         reporterId: me,
         reportedUserId: target.reportedUserId,
         reason: body.reason,
@@ -186,7 +198,7 @@ export class ReportsService {
 
   /**
    * Şikâyet edilebilir hedef. Görünmeyen hedef, yoksa aynı 404 (varlığı ele verilmez):
-   * ilan herkese açık olmalı, değerlendirme yayında ve yazarı aktif olmalı, konuşmada taraf olunmalı.
+   * ilan herkese açık olmalı, değerlendirme yayında ve yazarı aktif olmalı, soru yayımlanmış ve ilanı açık olmalı, konuşmada taraf olunmalı.
    */
   private async resolveTarget(
     tx: Tx,
@@ -211,6 +223,15 @@ export class ReportsService {
       if (r.authorId === me) throw new ApiException(400, 'OWN_REVIEW', 'Kendi değerlendirmenizi şikâyet edemezsiniz');
       return { type: 'REVIEW', targetId: r.id, listingId: r.listingId, reportedUserId: r.authorId };
     }
+    if (body.type === 'QUESTION') {
+      const q = await tx.listingQuestion.findFirst({
+        where: { id: body.questionId, ...PUBLIC_QUESTION_WHERE },
+        select: { id: true, listingId: true, askerId: true, listing: { select: PUBLIC_VISIBILITY_SELECT } },
+      });
+      if (!q || !isPubliclyVisible(q.listing)) throw questionNotFound();
+      if (q.askerId === me) throw new ApiException(400, 'OWN_QUESTION', 'Kendi sorunuzu şikâyet edemezsiniz');
+      return { type: 'QUESTION', targetId: q.id, listingId: q.listingId, reportedUserId: q.askerId };
+    }
     const c = await tx.conversation.findFirst({
       where: { id: body.conversationId, OR: [{ buyerId: me }, { sellerId: me }] },
       select: { id: true, listingId: true, buyerId: true, sellerId: true },
@@ -230,12 +251,13 @@ export class ReportsService {
       where: { reporterId: user.id, status: 'OPEN' },
       orderBy: { createdAt: 'desc' },
       take: 500,
-      select: { targetType: true, reviewId: true, conversationId: true, listing: { select: { number: true } } },
+      select: { targetType: true, reviewId: true, conversationId: true, questionId: true, listing: { select: { number: true } } },
     });
-    const out: MyOpenReports = { listings: [], reviews: [], conversations: [] };
+    const out: MyOpenReports = { listings: [], reviews: [], questions: [], conversations: [] };
     for (const r of rows) {
       if (r.targetType === 'LISTING') out.listings.push(r.listing.number);
       else if (r.targetType === 'REVIEW' && r.reviewId) out.reviews.push(r.reviewId);
+      else if (r.questionId) out.questions.push(r.questionId);
       else if (r.conversationId) out.conversations.push(r.conversationId);
     }
     return out;
@@ -283,7 +305,7 @@ export class ReportsService {
 
     const [rows, countRows] = await Promise.all([
       this.prisma.$queryRaw<CaseRow[]>`
-        SELECT r."targetType" AS "type", COALESCE(r."reviewId", r."conversationId", r."listingId") AS "targetId", r."resolvedAt",
+        SELECT r."targetType" AS "type", COALESCE(r."reviewId", r."conversationId", r."questionId", r."listingId") AS "targetId", r."resolvedAt",
           count(*)::int AS "reports", count(DISTINCT r."reporterId")::int AS "reporters",
           min(r."createdAt") AS "firstAt", max(r."createdAt") AS "lastAt",
           (array_agg(r."resolvedById"))[1] AS "resolvedById", (array_agg(r."resolution"))[1] AS "resolution",
@@ -297,7 +319,7 @@ export class ReportsService {
         ORDER BY ${order}
         LIMIT ${REPORT_CASES_PAGE_SIZE} OFFSET ${(q.page - 1) * REPORT_CASES_PAGE_SIZE}`,
       this.prisma.$queryRaw<{ status: ReportStatus; cases: number }[]>`
-        SELECT r."status", count(DISTINCT (r."targetType", COALESCE(r."reviewId", r."conversationId", r."listingId"),
+        SELECT r."status", count(DISTINCT (r."targetType", COALESCE(r."reviewId", r."conversationId", r."questionId", r."listingId"),
           COALESCE(r."resolvedAt", 'epoch'::timestamp), r."reportedUserId"))::int AS "cases"
         ${from}
         WHERE ${inRange} ${filter}
@@ -309,17 +331,20 @@ export class ReportsService {
 
     const listingIds = [...new Set(rows.map((r) => r.listingId))];
     const reviewIds = rows.filter((r) => r.type === 'REVIEW').map((r) => r.targetId);
+    const questionIds = rows.filter((r) => r.type === 'QUESTION').map((r) => r.targetId);
     const userIds = [...new Set(rows.flatMap((r) => [r.personId, ...(r.resolvedById ? [r.resolvedById] : [])]))];
-    const [listings, reviews, users] = await Promise.all([
+    const [listings, reviews, questions, users] = await Promise.all([
       this.prisma.listing.findMany({
         where: { id: { in: listingIds } },
         select: { id: true, number: true, title: true, photos: { orderBy: PHOTO_ORDER, take: 1, select: { id: true } } },
       }),
       this.prisma.review.findMany({ where: { id: { in: reviewIds } }, select: { id: true, itemTitle: true, comment: true, rating: true } }),
+      this.prisma.listingQuestion.findMany({ where: { id: { in: questionIds } }, select: { id: true, text: true } }),
       this.prisma.user.findMany({ where: { id: { in: userIds } }, select: { ...PERSON_SELECT, status: true } }),
     ]);
     const listingBy = new Map(listings.map((l) => [l.id, l]));
     const reviewBy = new Map(reviews.map((r) => [r.id, r]));
+    const questionBy = new Map(questions.map((q) => [q.id, q.text]));
     const userBy = new Map(users.map((u) => [u.id, u]));
 
     const items: ReportCaseItem[] = rows.map((r) => {
@@ -344,7 +369,7 @@ export class ReportsService {
           title: review?.itemTitle ?? l.title,
           listingNumber: l.number,
           thumbUrl: l.photos[0] ? photoUrl(l.photos[0].id, 'sm') : null,
-          excerpt: review?.comment ?? null,
+          excerpt: review?.comment ?? (r.type === 'QUESTION' ? questionBy.get(r.targetId) : null) ?? null,
           rating: review?.rating ?? null,
           person: { ...personView(person), status: person.status },
         },
@@ -380,7 +405,7 @@ export class ReportsService {
     const listingId = last.listingId;
     const personId = last.reportedUserId;
 
-    const [listing, person, review, conversation, past] = await Promise.all([
+    const [listing, person, review, question, conversation, past] = await Promise.all([
       this.prisma.listing.findUniqueOrThrow({
         where: { id: listingId },
         select: {
@@ -415,14 +440,20 @@ export class ReportsService {
             },
           })
         : null,
+      type === 'QUESTION'
+        ? this.prisma.listingQuestion.findUnique({
+            where: { id: targetId },
+            select: { id: true, text: true, answer: true, status: true, createdAt: true, answeredAt: true },
+          })
+        : null,
       type === 'CONVERSATION' ? this.conversationView(targetId, last.createdAt) : null,
       this.prisma.$queryRaw<{ cases: number; actioned: number }[]>`
-        SELECT count(DISTINCT ("targetType", COALESCE("reviewId", "conversationId", "listingId"), COALESCE("resolvedAt", 'epoch'::timestamp)))::int AS "cases",
-          count(DISTINCT ("targetType", COALESCE("reviewId", "conversationId", "listingId"), "resolvedAt"))
+        SELECT count(DISTINCT ("targetType", COALESCE("reviewId", "conversationId", "questionId", "listingId"), COALESCE("resolvedAt", 'epoch'::timestamp)))::int AS "cases",
+          count(DISTINCT ("targetType", COALESCE("reviewId", "conversationId", "questionId", "listingId"), "resolvedAt"))
             FILTER (WHERE "status" = 'ACTIONED')::int AS "actioned"
         FROM "Report" WHERE "reportedUserId" = ${personId}::uuid`,
     ]);
-    if (type === 'REVIEW' && !review) throw caseNotFound();
+    if ((type === 'REVIEW' && !review) || (type === 'QUESTION' && !question)) throw caseNotFound();
 
     // Şikâyet edilen, kimin şikâyet ettiğini görmez; açıklama da onu ele verebilir (karar #96)
     const aboutViewer = personId === viewer.id;
@@ -456,14 +487,16 @@ export class ReportsService {
     const own =
       personId === viewer.id ||
       open.some((r) => r.reporterId === viewer.id) ||
+      (type === 'QUESTION' && listing.ownerId === viewer.id) || // cevabı yazan kendisi
       (conversation !== null && (conversation.buyer.id === viewer.id || conversation.seller.id === viewer.id));
     const version =
-      type === 'LISTING' ? listing.updatedAt : type === 'REVIEW' ? (review!.editedAt ?? review!.createdAt) : last.createdAt;
+      type === 'LISTING' ? listing.updatedAt : type === 'REVIEW' ? (review!.editedAt ?? review!.createdAt) : last.createdAt; // yayımlanmış soru ve cevabı değişmez
     let actionBlock: ReportCaseDetail['actionBlock'] = null;
     if (own) actionBlock = 'OWN';
     else if (!can(viewer, ACTION_PERMISSION[type]) || (type === 'CONVERSATION' && staffOnly(viewer, person))) actionBlock = 'ROLE';
     else if (type === 'LISTING' && !LISTING_TRANSITIONS.REMOVE.from.includes(listing.status)) actionBlock = 'STATE';
     else if (type === 'REVIEW' && review!.status !== 'PUBLISHED') actionBlock = 'STATE';
+    else if (type === 'QUESTION' && question!.status !== 'ANSWERED') actionBlock = 'STATE';
     else if (type === 'CONVERSATION' && checkUserAction('SUSPEND', person, viewer) !== null) actionBlock = 'STATE';
 
     return {
@@ -501,6 +534,14 @@ export class ReportsService {
         photos: review.photos.map((p) => ({ id: p.id, url: reviewPhotoUrl(p.id, 'lg'), thumbUrl: reviewPhotoUrl(p.id, 'sm') })),
         createdAt: review.createdAt.toISOString(),
         editedAt: review.editedAt?.toISOString() ?? null,
+      },
+      question: question && {
+        id: question.id,
+        text: question.text,
+        answer: question.answer,
+        status: question.status,
+        askedAt: question.createdAt.toISOString(),
+        answeredAt: question.answeredAt?.toISOString() ?? null,
       },
       conversation,
       open: open.map(entry),
@@ -548,84 +589,117 @@ export class ReportsService {
     input: ReportDecisionInput,
     personParam?: string,
   ): Promise<ReportCaseDetail> {
-    if (type === 'CONVERSATION' && personParam === viewer.id) throw caseNotFound();
-    await this.prisma.$transaction(async (tx) => {
-      const where = targetWhere(type, targetId, personParam);
-      const lockCol =
-        type === 'LISTING' ? Prisma.sql`"listingId"` : type === 'REVIEW' ? Prisma.sql`"reviewId"` : Prisma.sql`"conversationId"`;
-      await tx.$queryRaw`SELECT 1 FROM "Report" WHERE ${lockCol} = ${targetId}::uuid AND "targetType" = ${type}::"ReportTarget"
-        AND "status" = 'OPEN' ${type === 'CONVERSATION' ? Prisma.sql`AND "reportedUserId" = ${personParam}::uuid` : Prisma.empty} FOR UPDATE`;
-      const open = await tx.report.findMany({
-        where: { ...where, status: 'OPEN' },
-        select: { id: true, createdAt: true, listingId: true, reportedUserId: true, reporterId: true },
-      });
-      if (!open.length) {
-        const any = await tx.report.count({ where, take: 1 });
-        if (!any) throw caseNotFound();
-        throw new ApiException(409, 'REPORT_RESOLVED', 'Bu şikâyetler az önce karara bağlandı. Sayfayı yenileyin.');
-      }
-      // Vakanın kişisi tektir (konuşmada adresteki kişi, ötekilerde sahibi / yazarı); çıkar çatışmasında karar yok
-      const personId = open[0]!.reportedUserId;
-      if (personId === viewer.id) {
-        throw new ApiException(403, 'OWN_REPORT', 'Kendi hakkınızdaki şikâyete karar veremezsiniz; başka bir yetkili incelemeli');
-      }
-      if (open.some((r) => r.reporterId === viewer.id)) {
-        throw new ApiException(403, 'OWN_REPORT', 'Kendi şikâyet ettiğiniz vakaya karar veremezsiniz; başka bir yetkili incelemeli');
-      }
-      if (type === 'CONVERSATION') {
-        const party = await tx.conversation.count({ where: { id: targetId, OR: [{ buyerId: viewer.id }, { sellerId: viewer.id }] } });
-        if (party) throw new ApiException(403, 'OWN_REPORT', 'Tarafı olduğunuz konuşmaya karar veremezsiniz; başka bir yetkili incelemeli');
-      }
-      const upTo = new Date(input.upTo);
-      const seen = open.filter((r) => r.createdAt.getTime() <= upTo.getTime());
-      if (!seen.length) {
-        throw new ApiException(409, 'REPORT_CHANGED', 'Siz bakarken yeni şikâyet geldi. Sayfayı yenileyip yeniden bakın.');
-      }
-
-      const now = new Date();
-      if (input.decision === 'ACTION') {
-        // Karar #104 · kararın yanında içeriği kaldırma / hesabı askıya alma yetkisi de gerekir
-        if (!can(viewer, ACTION_PERMISSION[type])) {
-          throw new ApiException(403, 'FORBIDDEN_ACTION', ACTION_FORBIDDEN[type]);
-        }
-        if (type === 'LISTING') {
-          await this.moderation.decideTx(tx, viewer, targetId, 'REMOVE', { version: input.version, reason: input.reason });
-        } else if (type === 'REVIEW') {
-          await this.reviews.removeTx(tx, viewer, targetId, input.reason, input.version);
-        } else {
-          requireRecentAuth(viewer); // askı hangi ekrandan yapılırsa yapılsın şifre ister (karar #93)
-          await this.users.decideTx(tx, viewer, personId, 'SUSPEND', input.reason);
-        }
-      }
-      // İşlem servisleri hedefin açık şikâyetlerini zaten kapattı; kalan (kapatma kararı) gördüklerimiz kapanır
-      await resolveOpenReports(
-        tx,
-        { id: { in: seen.map((r) => r.id) } },
-        input.decision === 'ACTION' ? 'ACTIONED' : 'CLOSED',
-        input.reason,
-        viewer.id,
-        now,
-      );
-
-      const l = await tx.listing.findUniqueOrThrow({ where: { id: open[0]!.listingId }, select: { number: true, title: true } });
-      const person = await tx.user.findUniqueOrThrow({ where: { id: personId }, select: PERSON_SELECT });
-      await tx.auditLog.create({
-        data: {
-          actorId: viewer.id,
-          action: REPORT_AUDIT_ACTIONS[input.decision],
-          targetType: AUDIT_TARGET,
-          targetId,
-          reason: input.reason,
-          metadata: {
-            type,
-            reports: seen.length,
-            actor: { name: `${viewer.firstName} ${viewer.lastName}`, email: viewer.email },
-            listing: { number: l.number, title: l.title },
-            person: personView(person),
-          } satisfies Prisma.InputJsonValue,
-        },
-      });
-    });
+    await this.prisma.$transaction((tx) => this.decideTx(tx, viewer, type, targetId, input, personParam));
     return this.detail(viewer, type, targetId, personParam);
+  }
+
+  /** Karar #129 · seçilen açık vakaları aynı gerekçeyle kapatır; her vaka kendi işleminde, tek tek kapatmakla aynı kural ve kayıt */
+  async closeMany(viewer: AuthUser, input: BulkCloseReportsInput): Promise<BulkResult> {
+    return runBulk(
+      input.items,
+      (i) => `${i.type}:${i.targetId}:${i.personId}`,
+      (i) =>
+        this.prisma.$transaction((tx) =>
+          this.decideTx(tx, viewer, i.type, i.targetId, { decision: 'CLOSE', reason: input.reason, upTo: i.upTo, version: i.upTo }, i.personId),
+        ),
+    );
+  }
+
+  private async decideTx(
+    tx: Tx,
+    viewer: AuthUser,
+    type: ReportTarget,
+    targetId: string,
+    input: ReportDecisionInput,
+    personParam?: string,
+  ): Promise<void> {
+    if (type === 'CONVERSATION' && personParam === viewer.id) throw caseNotFound();
+    const where = targetWhere(type, targetId, personParam);
+    const lockCol =
+      type === 'LISTING'
+        ? Prisma.sql`"listingId"`
+        : type === 'REVIEW'
+          ? Prisma.sql`"reviewId"`
+          : type === 'QUESTION'
+            ? Prisma.sql`"questionId"`
+            : Prisma.sql`"conversationId"`;
+    await tx.$queryRaw`SELECT 1 FROM "Report" WHERE ${lockCol} = ${targetId}::uuid AND "targetType" = ${type}::"ReportTarget"
+      AND "status" = 'OPEN' ${type === 'CONVERSATION' ? Prisma.sql`AND "reportedUserId" = ${personParam}::uuid` : Prisma.empty} FOR UPDATE`;
+    const open = await tx.report.findMany({
+      where: { ...where, status: 'OPEN' },
+      select: { id: true, createdAt: true, listingId: true, reportedUserId: true, reporterId: true },
+    });
+    if (!open.length) {
+      const any = await tx.report.count({ where, take: 1 });
+      if (!any) throw caseNotFound();
+      throw new ApiException(409, 'REPORT_RESOLVED', 'Bu şikâyetler az önce karara bağlandı. Sayfayı yenileyin.');
+    }
+    // Vakanın kişisi tektir (konuşmada adresteki kişi, ötekilerde sahibi / yazarı); çıkar çatışmasında karar yok
+    const personId = open[0]!.reportedUserId;
+    if (personId === viewer.id) {
+      throw new ApiException(403, 'OWN_REPORT', 'Kendi hakkınızdaki şikâyete karar veremezsiniz; başka bir yetkili incelemeli');
+    }
+    if (open.some((r) => r.reporterId === viewer.id)) {
+      throw new ApiException(403, 'OWN_REPORT', 'Kendi şikâyet ettiğiniz vakaya karar veremezsiniz; başka bir yetkili incelemeli');
+    }
+    if (type === 'CONVERSATION') {
+      const party = await tx.conversation.count({ where: { id: targetId, OR: [{ buyerId: viewer.id }, { sellerId: viewer.id }] } });
+      if (party) throw new ApiException(403, 'OWN_REPORT', 'Tarafı olduğunuz konuşmaya karar veremezsiniz; başka bir yetkili incelemeli');
+    }
+    if (type === 'QUESTION') {
+      const mine = await tx.listing.count({ where: { id: open[0]!.listingId, ownerId: viewer.id } });
+      if (mine) throw new ApiException(403, 'OWN_REPORT', 'Kendi ilanınızdaki soruya karar veremezsiniz; başka bir yetkili incelemeli');
+    }
+    const upTo = new Date(input.upTo);
+    const seen = open.filter((r) => r.createdAt.getTime() <= upTo.getTime());
+    if (!seen.length) {
+      throw new ApiException(409, 'REPORT_CHANGED', 'Siz bakarken yeni şikâyet geldi. Sayfayı yenileyip yeniden bakın.');
+    }
+
+    const now = new Date();
+    if (input.decision === 'ACTION') {
+      // Karar #104 · kararın yanında içeriği kaldırma / hesabı askıya alma yetkisi de gerekir
+      if (!can(viewer, ACTION_PERMISSION[type])) {
+        throw new ApiException(403, 'FORBIDDEN_ACTION', ACTION_FORBIDDEN[type]);
+      }
+      if (type === 'LISTING') {
+        await this.moderation.decideTx(tx, viewer, targetId, 'REMOVE', { version: input.version, reason: input.reason });
+      } else if (type === 'REVIEW') {
+        await this.reviews.removeTx(tx, viewer, targetId, input.reason, input.version);
+      } else if (type === 'QUESTION') {
+        await this.questions.removeTx(tx, viewer, targetId, input.reason);
+      } else {
+        requireRecentAuth(viewer); // askı hangi ekrandan yapılırsa yapılsın şifre ister (karar #93)
+        await this.users.decideTx(tx, viewer, personId, 'SUSPEND', input.reason);
+      }
+    }
+    // İşlem servisleri hedefin açık şikâyetlerini zaten kapattı; kalan (kapatma kararı) gördüklerimiz kapanır
+    await resolveOpenReports(
+      tx,
+      { id: { in: seen.map((r) => r.id) } },
+      input.decision === 'ACTION' ? 'ACTIONED' : 'CLOSED',
+      input.reason,
+      viewer.id,
+      now,
+    );
+
+    const l = await tx.listing.findUniqueOrThrow({ where: { id: open[0]!.listingId }, select: { number: true, title: true } });
+    const person = await tx.user.findUniqueOrThrow({ where: { id: personId }, select: PERSON_SELECT });
+    await tx.auditLog.create({
+      data: {
+        actorId: viewer.id,
+        action: REPORT_AUDIT_ACTIONS[input.decision],
+        targetType: AUDIT_TARGET,
+        targetId,
+        reason: input.reason,
+        metadata: {
+          type,
+          reports: seen.length,
+          actor: { name: `${viewer.firstName} ${viewer.lastName}`, email: viewer.email },
+          listing: { number: l.number, title: l.title },
+          person: personView(person),
+        } satisfies Prisma.InputJsonValue,
+      },
+    });
   }
 }

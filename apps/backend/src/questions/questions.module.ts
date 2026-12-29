@@ -6,5 +6,6 @@ import { QuestionsService } from './questions.service.js';
 @Module({
   controllers: [QuestionsController],
   providers: [QuestionsService],
+  exports: [QuestionsService],
 })
 export class QuestionsModule {}

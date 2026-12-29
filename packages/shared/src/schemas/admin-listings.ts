@@ -93,6 +93,31 @@ export const rejectListingSchema = z.object({ version, reason: requiredReason })
 export type ApproveListingInput = z.infer<typeof approveListingSchema>;
 export type RejectListingInput = z.infer<typeof rejectListingSchema>;
 
+/** Bir seferde en çok bir sayfa ilan */
+export const BULK_LISTINGS_MAX = ADMIN_LISTINGS_PAGE_SIZE;
+
+/**
+ * POST /admin/listings/bulk (karar #129): seçilen ilanlara aynı karar. Her ilan kendi sürümüyle ve kendi işleminde kaydedilir: biri
+ * değişmişse ya da karar verilemiyorsa ötekiler yine kaydedilir, yanıt kalanları nedeniyle döner.
+ */
+export const bulkListingsSchema = z
+  .strictObject({
+    action: z.enum(MODERATION_ACTIONS, { error: 'Geçersiz karar' }),
+    items: z
+      .array(z.strictObject({ id: z.uuid({ error: 'Geçersiz ilan' }), version }))
+      .min(1, 'En az bir ilan seçin')
+      .max(BULK_LISTINGS_MAX, `Bir seferde en çok ${BULK_LISTINGS_MAX} ilan seçilebilir`),
+    reason: requiredReason.optional(),
+  })
+  .refine((v) => v.action === 'APPROVE' || v.reason !== undefined, { path: ['reason'], message: 'Gerekçe zorunlu' });
+export type BulkListingsInput = z.infer<typeof bulkListingsSchema>;
+
+/** Toplu işlemin sonucu: kaydedilen sayısı ve kaydedilemeyenler (`key`: ilanın ya da vakanın kimliği) */
+export interface BulkResult {
+  done: number;
+  failed: { key: string; message: string }[];
+}
+
 /** Karar penceresindeki form (sürüm bilgisini pencere kendisi ekler). */
 export const moderationReasonFormSchema = z.object({ reason: requiredReason });
 

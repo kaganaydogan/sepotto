@@ -19,7 +19,8 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { ApiException } from '../common/api-exception.js';
 import type { AuthUser } from '../auth/decorators.js';
 import { PUBLIC_LISTING_WHERE, PUBLIC_VISIBILITY_SELECT, isPubliclyVisible } from '../listings/listing-visibility.js';
-import { PENDING_QUESTION_WHERE, PUBLIC_QUESTION_WHERE } from './question-visibility.js';
+import { OWN_QUESTION_WHERE, PENDING_QUESTION_WHERE, PUBLIC_QUESTION_WHERE } from './question-visibility.js';
+import { resolveOpenReports } from '../reports/report-closing.js';
 import { notify } from '../notifications/notify.js';
 import { PHOTO_ORDER, photoUrl } from '../listings/listings.service.js';
 
@@ -28,6 +29,7 @@ const AUDIT_TARGET = 'ListingQuestion';
 const notFound = () => new ApiException(404, 'QUESTION_NOT_FOUND', 'Soru bulunamadı');
 const alreadyAnswered = () => new ApiException(409, 'QUESTION_ALREADY_ANSWERED', 'Bu soru zaten cevaplandı.');
 const removed = () => new ApiException(409, 'QUESTION_REMOVED', 'Bu soru kaldırıldı.');
+const withdrawn = () => new ApiException(409, 'QUESTION_WITHDRAWN', 'Soran bu soruyu geri çekti.');
 
 /** Satıcının işlemi için okunan soru: ilanın sahibi ve bugünkü görünürlüğü, soranın durumu */
 const SELLER_QUESTION_SELECT = {
@@ -55,7 +57,7 @@ export class QuestionsService {
    */
   async mine(user: AuthUser, query: MyQuestionsQuery): Promise<MyQuestionsPage> {
     const pageSize = 20;
-    const base = { askerId: user.id } satisfies Prisma.ListingQuestionWhereInput;
+    const base = { askerId: user.id, ...OWN_QUESTION_WHERE } satisfies Prisma.ListingQuestionWhereInput;
     const where = query.tab === 'waiting' ? { ...base, status: 'PENDING' as const } : base;
     const [rows, all, waiting] = await Promise.all([
       this.prisma.listingQuestion.findMany({
@@ -80,7 +82,7 @@ export class QuestionsService {
       items: rows.map((q) => ({
         id: q.id,
         text: q.text,
-        status: q.status,
+        status: q.status as MyQuestionsPage['items'][number]['status'], // geri çekilen `base` ile elendi
         answer: q.status === 'ANSWERED' ? q.answer : null,
         answeredAt: q.status === 'ANSWERED' ? (q.answeredAt?.toISOString() ?? null) : null,
         createdAt: q.createdAt.toISOString(),
@@ -188,7 +190,7 @@ export class QuestionsService {
         throw new ApiException(
           409,
           'QUESTION_PENDING_LIMIT',
-          `Bu ilanda cevap bekleyen ${QUESTION_PENDING_LIMIT} sorunuz var. Satıcı cevaplayınca yeni soru sorabilirsiniz.`,
+          `Bu ilanda cevap bekleyen ${QUESTION_PENDING_LIMIT} sorunuz var. Satıcı cevaplayınca ya da birini geri çekince yeni soru sorabilirsiniz.`,
         );
       }
       const created = await tx.listingQuestion.create({
@@ -234,8 +236,29 @@ export class QuestionsService {
     if (count === 0) {
       const now = await this.prisma.listingQuestion.findUnique({ where: { id }, select: { status: true } });
       if (now?.status === 'ANSWERED') throw alreadyAnswered();
+      if (now?.status === 'WITHDRAWN') throw withdrawn();
       if (now?.status !== 'REMOVED') throw notFound(); // bu arada ilan kapandı
     }
+  }
+
+  /**
+   * Karar #127 · soran, cevaplanmamış sorusunu geri çeker; satıcının okumadığı bildirimi de kalkar. Kayıt silinmez: saatlik sınır
+   * sor / geri çek ile aşılamasın. Başkasının sorusu 404; cevaplanan ya da kaldırılan soru 409.
+   */
+  async withdraw(user: AuthUser, id: string): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.listingQuestion.updateMany({
+        where: { id, askerId: user.id, status: 'PENDING' },
+        data: { status: 'WITHDRAWN', removedById: user.id, removedAt: new Date() },
+      });
+      if (count === 0) {
+        const now = await tx.listingQuestion.findUnique({ where: { id }, select: { status: true, askerId: true } });
+        if (now?.askerId !== user.id) throw notFound();
+        if (now.status === 'WITHDRAWN') return;
+        throw now.status === 'ANSWERED' ? alreadyAnswered() : removed();
+      }
+      await tx.notification.deleteMany({ where: { type: 'QUESTION_RECEIVED', targetId: id, readAt: null } });
+    });
   }
 
   /**
@@ -243,37 +266,41 @@ export class QuestionsService {
    * yazılır: soru ve cevabın o anki metni, ilan numarası, yapan. Zaten kaldırılmışsa bir şey olmaz (kayıt da yazılmaz).
    */
   async remove(staff: AuthUser, id: string, reason: string): Promise<void> {
-    await this.prisma.$transaction(async (tx) => {
-      // Satır kilitlenir: aynı anda gelen cevap beklesin, işlem geçmişine yazılan önceki durum ve cevap kaldırılanla aynı olsun
-      await tx.$queryRaw`SELECT 1 FROM "ListingQuestion" WHERE "id" = ${id}::uuid FOR UPDATE`;
-      const q = await tx.listingQuestion.findUnique({
-        where: { id },
-        select: { status: true, text: true, answer: true, listing: { select: { number: true } } },
-      });
-      if (!q) throw notFound();
-      if (q.status === 'REMOVED') return;
-      const { count } = await tx.listingQuestion.updateMany({
-        where: { id, status: { not: 'REMOVED' } },
-        data: { status: 'REMOVED', removedById: staff.id, removedAt: new Date(), removeReason: reason },
-      });
-      if (count === 0) return;
-      await tx.auditLog.create({
-        data: {
-          actorId: staff.id,
-          action: 'question.remove',
-          targetType: AUDIT_TARGET,
-          targetId: id,
-          reason,
-          metadata: {
-            actor: { name: `${staff.firstName} ${staff.lastName}`, email: staff.email },
-            listingNumber: q.listing.number,
-            previousStatus: q.status,
-            question: q.text,
-            answer: q.answer,
-          } satisfies Prisma.InputJsonValue,
-        },
-      });
+    await this.prisma.$transaction((tx) => this.removeTx(tx, staff, id, reason));
+  }
+
+  /** Kaldırma, çağıranın işleminde (şikâyet kararı, karar #128). Sorunun açık şikâyetleri "işlem yapıldı" olarak kapanır. */
+  async removeTx(tx: Prisma.TransactionClient, staff: AuthUser, id: string, reason: string): Promise<void> {
+    // Satır kilitlenir: aynı anda gelen cevap beklesin, işlem geçmişine yazılan önceki durum ve cevap kaldırılanla aynı olsun
+    await tx.$queryRaw`SELECT 1 FROM "ListingQuestion" WHERE "id" = ${id}::uuid FOR UPDATE`;
+    const q = await tx.listingQuestion.findUnique({
+      where: { id },
+      select: { status: true, text: true, answer: true, listing: { select: { number: true } } },
     });
+    if (!q) throw notFound();
+    if (q.status === 'REMOVED' || q.status === 'WITHDRAWN') return;
+    const now = new Date();
+    await tx.listingQuestion.update({
+      where: { id },
+      data: { status: 'REMOVED', removedById: staff.id, removedAt: now, removeReason: reason },
+    });
+    await tx.auditLog.create({
+      data: {
+        actorId: staff.id,
+        action: 'question.remove',
+        targetType: AUDIT_TARGET,
+        targetId: id,
+        reason,
+        metadata: {
+          actor: { name: `${staff.firstName} ${staff.lastName}`, email: staff.email },
+          listingNumber: q.listing.number,
+          previousStatus: q.status,
+          question: q.text,
+          answer: q.answer,
+        } satisfies Prisma.InputJsonValue,
+      },
+    });
+    await resolveOpenReports(tx, { targetType: 'QUESTION', questionId: id }, 'ACTIONED', reason, staff.id, now);
   }
 
   /**
@@ -285,6 +312,7 @@ export class QuestionsService {
     // Soranı askıdaki soru, durumu ne olursa olsun yokmuş gibi (durumu da ele verilmez)
     if (!q || q.listing.ownerId !== user.id || !isPubliclyVisible(q.listing) || q.asker.status !== 'ACTIVE') throw notFound();
     if (q.status === 'ANSWERED') throw alreadyAnswered();
+    if (q.status === 'WITHDRAWN') throw withdrawn();
     if (q.status === 'REMOVED') {
       if (allowRemoved) return q;
       throw removed();
@@ -297,6 +325,7 @@ export class QuestionsService {
     const now = await this.prisma.listingQuestion.findUnique({ where: { id }, select: { status: true } });
     if (now?.status === 'ANSWERED') return alreadyAnswered();
     if (now?.status === 'REMOVED') return removed();
+    if (now?.status === 'WITHDRAWN') return withdrawn();
     // Hâlâ bekliyor: bu arada ilan kapandı ya da soran askıya alındı
     return notFound();
   }

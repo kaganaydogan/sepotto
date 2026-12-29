@@ -206,6 +206,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
         const mine = q && (type === 'QUESTION_RECEIVED' ? q.listing.ownerId === me : q.askerId === me);
         if (!q || !mine) return gone('Bu soru artık yok.');
         if (q.status === 'REMOVED') return gone('Bu soru kaldırıldı.');
+        if (q.status === 'WITHDRAWN') return gone('Bu soru geri çekildi.');
         if (!isPubliclyVisible(q.listing)) return LISTING_GONE;
         return go(`/ilan/${q.listing.number}#soru-ve-cevap`);
       }

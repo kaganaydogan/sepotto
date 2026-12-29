@@ -106,7 +106,7 @@ export class StatisticsService {
             WHERE ${within(Prisma.sql`o."createdAt"`, span)} GROUP BY 1`,
           // Vaka = hedef + kişi + karar: Şikâyetler listesiyle (`ReportsService.list`) aynı gruplama
           this.prisma.$queryRaw<{ status: ReportStatus; count: number }[]>`
-            SELECT r."status"::text AS "status", count(DISTINCT (r."targetType", COALESCE(r."reviewId", r."conversationId", r."listingId"),
+            SELECT r."status"::text AS "status", count(DISTINCT (r."targetType", COALESCE(r."reviewId", r."conversationId", r."questionId", r."listingId"),
               COALESCE(r."resolvedAt", 'epoch'::timestamp), r."reportedUserId"))::int AS "count"
             FROM "Report" r WHERE ${within(Prisma.sql`r."createdAt"`, span)} GROUP BY 1`,
           this.prisma.$queryRaw<{ reason: ReportReason; count: number }[]>`

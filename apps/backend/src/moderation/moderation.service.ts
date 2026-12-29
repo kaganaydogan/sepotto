@@ -18,6 +18,8 @@ import {
   type AdminListingListResponse,
   type AdminListingSummary,
   type AdminNextPendingResponse,
+  type BulkListingsInput,
+  type BulkResult,
   type AttributeValue,
   type Currency,
   type ListingHistoryEntry,
@@ -31,6 +33,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ApiException } from '../common/api-exception.js';
 import { caseVariants, escapeLike, searchTerms } from '../common/like.js';
+import { runBulk } from '../common/run-bulk.js';
 import { betweenDays, dayStart } from '../common/istanbul-day.js';
 import type { AuthUser } from '../auth/decorators.js';
 import { CATEGORY_WRITE_LOCK } from '../categories/categories.service.js';
@@ -383,6 +386,16 @@ export class ModerationService {
   ): Promise<AdminListingDetail> {
     await this.prisma.$transaction((tx) => this.decideTx(tx, viewer, id, action, input));
     return this.detail(viewer, id);
+  }
+
+  /** Karar #129 · seçilen ilanlara aynı karar. Tek tek karar vermekle aynı kural ve kayıt; her ilan kendi işleminde. */
+  async decideMany(viewer: AuthUser, input: BulkListingsInput): Promise<BulkResult> {
+    if (!can(viewer, input.action === 'REMOVE' ? 'listing.remove' : 'listing.review')) {
+      throw new ApiException(403, 'FORBIDDEN_ACTION', 'Bu karar için yetkiniz yok');
+    }
+    return runBulk(input.items, (i) => i.id, (i) =>
+      this.prisma.$transaction((tx) => this.decideTx(tx, viewer, i.id, input.action, { version: i.version, reason: input.reason })),
+    );
   }
 
   /**

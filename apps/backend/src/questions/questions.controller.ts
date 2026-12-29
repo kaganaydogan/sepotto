@@ -82,6 +82,13 @@ export class QuestionsController {
     await this.questions.reject(user, id);
   }
 
+  /** POST /questions/:id/withdraw — soran cevaplanmamış sorusunu geri çeker (karar #127) */
+  @Post('questions/:id/withdraw')
+  @HttpCode(204)
+  async withdraw(@CurrentUser() user: AuthUser, @Param('id', { schema: questionIdSchema }) id: string): Promise<void> {
+    await this.questions.withdraw(user, id);
+  }
+
   /** POST /admin/questions/:id/remove { reason } — `question.remove` yetkisi olan kaldırır (işlem geçmişine yazılır) */
   @Can('question.remove')
   @Post('admin/questions/:id/remove')

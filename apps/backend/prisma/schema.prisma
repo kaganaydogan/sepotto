@@ -942,6 +942,7 @@ enum QuestionStatus {
   PENDING // satıcının cevabını bekliyor: yalnız soran ve ilan sahibi görür
   ANSWERED // cevaplandı: herkese açık
   REMOVED // satıcı yayımlamadı ya da moderatör kaldırdı: yalnız soran "yayımlanmadı" diye görür
+  WITHDRAWN // soran, cevaplanmadan geri çekti: kimse görmez, saatlik sınırda sayılır (karar #127)
 }
 
 /// İlan sayfasında herkese açık soru ve satıcının cevabı. Soranın adı hiçbir yerde gösterilmez. Cevap bir kez yazılır, değişmez.
@@ -960,9 +961,10 @@ model ListingQuestion {
   removeReason String? // yalnız moderatör kaldırınca
   createdAt    DateTime       @default(now())
 
-  listing   Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
-  asker     User    @relation("QuestionAsker", fields: [askerId], references: [id], onDelete: Cascade)
-  removedBy User?   @relation("QuestionRemover", fields: [removedById], references: [id], onDelete: SetNull)
+  listing   Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  asker     User     @relation("QuestionAsker", fields: [askerId], references: [id], onDelete: Cascade)
+  removedBy User?    @relation("QuestionRemover", fields: [removedById], references: [id], onDelete: SetNull)
+  reports   Report[]
 
   @@index([listingId, status, answeredAt(sort: Desc)]) // ilan sayfası: cevaplananlar en yeni önce; satıcının bekleyenleri
   @@index([askerId, createdAt]) // saatlik sınır ve soranın kendi soruları
@@ -1029,6 +1031,7 @@ enum ReportTarget {
   LISTING
   REVIEW
   CONVERSATION
+  QUESTION // karar #128
 }
 
 enum ReportReason {
@@ -1062,6 +1065,7 @@ model Report {
   listingId      String       @db.Uuid
   reviewId       String?      @db.Uuid
   conversationId String?      @db.Uuid
+  questionId     String?      @db.Uuid
   reporterId     String       @db.Uuid
   reportedUserId String       @db.Uuid
   reason         ReportReason
@@ -1072,18 +1076,20 @@ model Report {
   resolvedAt     DateTime?
   createdAt      DateTime     @default(now())
 
-  listing      Listing       @relation(fields: [listingId], references: [id])
-  review       Review?       @relation(fields: [reviewId], references: [id], onDelete: Cascade)
-  conversation Conversation? @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  reporter     User          @relation("ReportReporter", fields: [reporterId], references: [id])
-  reportedUser User          @relation("ReportReported", fields: [reportedUserId], references: [id])
-  resolvedBy   User?         @relation("ReportResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+  listing      Listing          @relation(fields: [listingId], references: [id])
+  review       Review?          @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  conversation Conversation?    @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  question     ListingQuestion? @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  reporter     User             @relation("ReportReporter", fields: [reporterId], references: [id])
+  reportedUser User             @relation("ReportReported", fields: [reportedUserId], references: [id])
+  resolvedBy   User?            @relation("ReportResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
 
   @@index([status, createdAt])
   @@index([createdAt]) // Raporlar (karar #94)
   @@index([listingId, status])
   @@index([reviewId])
   @@index([conversationId])
+  @@index([questionId])
   @@index([reporterId, createdAt])
   @@index([reportedUserId])
   @@index([resolvedById])

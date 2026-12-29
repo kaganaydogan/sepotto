@@ -80,8 +80,8 @@ export class StaffInboxService {
   /** Şikâyet vakaları (karar #89): hedef başına bir; "yeni" = zil açıldıktan sonra şikâyet gelen ve yetkilinin kendisi hakkında olmayan */
   private async reports(tx: Prisma.TransactionClient, viewerId: string, seenAt: Date | null, acts: boolean) {
     const [row] = await tx.$queryRaw<{ open: number; new: number }[]>`
-      SELECT count(DISTINCT ("targetType", COALESCE("reviewId", "conversationId", "listingId"), "reportedUserId"))::int AS "open",
-        count(DISTINCT ("targetType", COALESCE("reviewId", "conversationId", "listingId"), "reportedUserId"))
+      SELECT count(DISTINCT ("targetType", COALESCE("reviewId", "conversationId", "questionId", "listingId"), "reportedUserId"))::int AS "open",
+        count(DISTINCT ("targetType", COALESCE("reviewId", "conversationId", "questionId", "listingId"), "reportedUserId"))
           FILTER (WHERE ${acts} AND "reportedUserId" <> ${viewerId}::uuid AND (${seenAt}::timestamp IS NULL OR "createdAt" > ${seenAt}::timestamp))::int AS "new"
       FROM "Report" WHERE "status" = 'OPEN' AND NOT ("targetType" = 'CONVERSATION' AND "reportedUserId" = ${viewerId}::uuid)`;
     return row ?? { open: 0, new: 0 };

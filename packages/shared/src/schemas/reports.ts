@@ -7,8 +7,8 @@ import { DAY_ORDER_ERROR, dayOrder, dayRangeFields } from './day.js';
 
 /*
  * Karar #89 · Şikâyetler.
- *   - Üye üç şeyi şikâyet eder: yayındaki ilanı (kendi ilanı değil), yayındaki değerlendirmeyi (kendi yazdığı değil; ürünün satıcısı
- *     da şikâyet edebilir) ve içinde bulunduğu konuşmadaki karşı tarafı (karşı taraf en az bir mesaj yazmış olmalı).
+ *   - Üye dört şeyi şikâyet eder: yayındaki ilanı (kendi ilanı değil), yayındaki değerlendirmeyi (kendi yazdığı değil; ürünün satıcısı
+ *     da şikâyet edebilir), yayımlanmış soruyu (kendi sorduğu değil, karar #128) ve içinde bulunduğu konuşmadaki karşı tarafı (karşı taraf en az bir mesaj yazmış olmalı).
  *   - Aynı kişinin aynı hedefe tek açık şikâyeti olur: tekrar gönderilen şikâyet yeni kayıt açmaz, var olanı döner.
  *   - Üye 24 saatte en çok `REPORT_DAILY_LIMIT` şikâyet gönderir. Şikâyet edilen kişi kimin şikâyet ettiğini hiçbir yerde görmez.
  *   - Yönetimde şikâyetler hedef hedef toplanır ("vaka"): bir ilana gelen on şikâyet tek satırdır. `REPORT_PRIORITY_REPORTERS` ve
@@ -21,7 +21,7 @@ import { DAY_ORDER_ERROR, dayOrder, dayRangeFields } from './day.js';
  *   - Şikâyet edene sonuç olarak yalnız "incelendi" gider, gerekçe gitmez (karar #11; bildirim sonra).
  */
 
-export const REPORT_TARGETS = ['LISTING', 'REVIEW', 'CONVERSATION'] as const;
+export const REPORT_TARGETS = ['LISTING', 'REVIEW', 'QUESTION', 'CONVERSATION'] as const;
 export type ReportTarget = (typeof REPORT_TARGETS)[number];
 
 export const REPORT_REASONS = [
@@ -50,6 +50,7 @@ export const REPORT_STATUS_LABELS: Record<ReportStatus, string> = {
 export const REPORT_TARGET_LABELS: Record<ReportTarget, string> = {
   LISTING: 'İlan',
   REVIEW: 'Değerlendirme',
+  QUESTION: 'Soru',
   CONVERSATION: 'Mesaj',
 };
 
@@ -65,6 +66,12 @@ export const REPORT_REASON_OPTIONS: Record<ReportTarget, readonly { reason: Repo
     { reason: 'OTHER', label: 'Diğer' },
   ],
   REVIEW: [
+    { reason: 'INAPPROPRIATE', label: 'Hakaret ya da uygunsuz dil' },
+    { reason: 'MISLEADING', label: 'Ürünle ilgisiz ya da yanıltıcı' },
+    { reason: 'SPAM', label: 'Reklam ya da spam' },
+    { reason: 'OTHER', label: 'Diğer' },
+  ],
+  QUESTION: [
     { reason: 'INAPPROPRIATE', label: 'Hakaret ya da uygunsuz dil' },
     { reason: 'MISLEADING', label: 'Ürünle ilgisiz ya da yanıltıcı' },
     { reason: 'SPAM', label: 'Reklam ya da spam' },
@@ -107,6 +114,7 @@ export const REPORT_MESSAGES_MAX = 100;
 export const REPORT_ACTION_LABELS: Record<ReportTarget, string> = {
   LISTING: 'Yayından kaldır',
   REVIEW: 'Değerlendirmeyi kaldır',
+  QUESTION: 'Soruyu kaldır',
   CONVERSATION: 'Hesabı askıya al',
 };
 
@@ -129,6 +137,7 @@ export const createReportSchema = z
   .discriminatedUnion('type', [
     z.strictObject({ type: z.literal('LISTING'), listingNo, reason, description }),
     z.strictObject({ type: z.literal('REVIEW'), reviewId: z.uuid({ error: 'Geçersiz değerlendirme' }), reason, description }),
+    z.strictObject({ type: z.literal('QUESTION'), questionId: z.uuid({ error: 'Geçersiz soru' }), reason, description }),
     z.strictObject({
       type: z.literal('CONVERSATION'),
       conversationId: z.uuid({ error: 'Geçersiz konuşma' }),
@@ -159,6 +168,7 @@ export interface CreateReportResult {
 export interface MyOpenReports {
   listings: number[];
   reviews: string[];
+  questions: string[];
   conversations: string[];
 }
 
@@ -184,10 +194,11 @@ export type ReportCasesQuery = z.infer<typeof reportCasesQuerySchema>;
 export const REPORT_TARGET_SLUGS: Record<ReportTarget, string> = {
   LISTING: 'ilan',
   REVIEW: 'degerlendirme',
+  QUESTION: 'soru',
   CONVERSATION: 'mesaj',
 };
 export const reportTargetSlugSchema = z
-  .enum(['ilan', 'degerlendirme', 'mesaj'], { error: 'Geçersiz şikâyet türü' })
+  .enum(['ilan', 'degerlendirme', 'soru', 'mesaj'], { error: 'Geçersiz şikâyet türü' })
   .transform((s) => (Object.keys(REPORT_TARGET_SLUGS) as ReportTarget[]).find((t) => REPORT_TARGET_SLUGS[t] === s)!);
 export const reportTargetIdSchema = z.uuid({ error: 'Geçersiz kayıt' });
 /**
@@ -211,6 +222,29 @@ export const reportDecisionSchema = z.strictObject({
   version: z.iso.datetime({ offset: true, error: 'Geçersiz sürüm bilgisi, sayfayı yenileyin' }),
 });
 export type ReportDecisionInput = z.infer<typeof reportDecisionSchema>;
+
+/** Bir seferde en çok bir sayfa vaka */
+export const BULK_REPORTS_MAX = REPORT_CASES_PAGE_SIZE;
+
+/**
+ * POST /admin/reports/bulk-close (karar #129): seçilen açık vakalar aynı gerekçeyle kapatılır (içerik kalır). `upTo`: listede görülen son
+ * şikâyetin zamanı (`lastAt`). İşlem (kaldırma, askı) toplu yapılmaz: dosya açılarak verilir.
+ */
+export const bulkCloseReportsSchema = z.strictObject({
+  items: z
+    .array(
+      z.strictObject({
+        type: z.enum(REPORT_TARGETS, { error: 'Geçersiz şikâyet türü' }),
+        targetId: reportTargetIdSchema,
+        personId: z.uuid({ error: 'Geçersiz kişi' }),
+        upTo: reportDecisionSchema.shape.upTo,
+      }),
+    )
+    .min(1, 'En az bir şikâyet seçin')
+    .max(BULK_REPORTS_MAX, `Bir seferde en çok ${BULK_REPORTS_MAX} şikâyet seçilebilir`),
+  reason: reasonRequiredSchema.shape.reason,
+});
+export type BulkCloseReportsInput = z.infer<typeof bulkCloseReportsSchema>;
 
 export interface ReportPerson {
   id: string;
@@ -240,7 +274,7 @@ export interface ReportCaseItem {
     title: string;
     listingNumber: number;
     thumbUrl: string | null;
-    /** Değerlendirmede yorumun başı ve puan */
+    /** Değerlendirmede yorum ve puan, soruda sorunun metni */
     excerpt: string | null;
     rating: number | null;
     /** Şikâyet edilen: ilan sahibi, değerlendirme yazarı ya da konuşmadaki kişi */
@@ -309,6 +343,14 @@ export interface ReportCaseDetail {
     photos: { id: string; url: string; thumbUrl: string }[];
     createdAt: string;
     editedAt: string | null;
+  } | null;
+  question: {
+    id: string;
+    text: string;
+    answer: string | null;
+    status: 'PENDING' | 'ANSWERED' | 'REMOVED' | 'WITHDRAWN';
+    askedAt: string;
+    answeredAt: string | null;
   } | null;
   conversation: {
     id: string;

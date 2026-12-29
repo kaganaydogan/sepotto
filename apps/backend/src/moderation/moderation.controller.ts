@@ -3,6 +3,7 @@ import {
   adminListingListQuerySchema,
   adminNextPendingQuerySchema,
   approveListingSchema,
+  bulkListingsSchema,
   listingIdSchema,
   rejectListingSchema,
   type AdminListingDetail,
@@ -12,6 +13,8 @@ import {
   type AdminNextPendingQuery,
   type AdminNextPendingResponse,
   type ApproveListingInput,
+  type BulkListingsInput,
+  type BulkResult,
   type RejectListingInput,
 } from '@sepotto/shared';
 import { CurrentUser, Can, type AuthUser } from '../auth/decorators.js';
@@ -56,6 +59,14 @@ export class ModerationController {
     @Param('id', { schema: listingIdSchema }) id: string,
   ): Promise<AdminListingDetail> {
     return this.moderation.detail(viewer, id);
+  }
+
+  /** POST /admin/listings/bulk { action, items, reason? } — toplu karar; kararın kendi yetkisi serviste aranır (karar #129) */
+  @Can('listing.view')
+  @Post('bulk')
+  @HttpCode(200)
+  bulk(@CurrentUser() viewer: AuthUser, @Body({ schema: bulkListingsSchema }) body: BulkListingsInput): Promise<BulkResult> {
+    return this.moderation.decideMany(viewer, body);
   }
 
   /** Onay bekleyen ilanı yayına al. */

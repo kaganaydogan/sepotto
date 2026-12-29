@@ -9,6 +9,9 @@ export const PUBLIC_QUESTION_WHERE = {
   asker: { status: 'ACTIVE' },
 } satisfies Prisma.ListingQuestionWhereInput;
 
+/** Soranın kendi listesindeki soruları: geri çektiği görünmez (karar #127) */
+export const OWN_QUESTION_WHERE = { status: { not: 'WITHDRAWN' } } satisfies Prisma.ListingQuestionWhereInput;
+
 /** Satıcının cevap bekleyen sorusu: soranı aktif (İlanlarım'daki sayı da bu kuralla) */
 export const PENDING_QUESTION_WHERE = {
   status: 'PENDING',

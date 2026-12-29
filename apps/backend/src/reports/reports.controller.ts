@@ -1,12 +1,15 @@
 import { Body, Controller, Get, Header, HttpCode, Param, Post, Query } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import {
+  bulkCloseReportsSchema,
   createReportSchema,
   reportCasesQuerySchema,
   reportCaseQuerySchema,
   reportDecisionSchema,
   reportTargetIdSchema,
   reportTargetSlugSchema,
+  type BulkCloseReportsInput,
+  type BulkResult,
   type CreateReportBody,
   type CreateReportResult,
   type MyOpenReports,
@@ -28,7 +31,7 @@ export const REPORT_THROTTLE = { limit: 10, ttl: 60_000 };
 export class ReportsController {
   constructor(private readonly reports: ReportsService) {}
 
-  /** POST /reports { type, listingNo | reviewId | conversationId, reason, description?, block? } */
+  /** POST /reports { type, listingNo | reviewId | questionId | conversationId, reason, description?, block? } */
   @Throttle({ default: REPORT_THROTTLE })
   @Post('reports')
   @HttpCode(200)
@@ -56,7 +59,15 @@ export class AdminReportsController {
     return this.reports.list(user, query);
   }
 
-  /** GET /admin/reports/ilan|degerlendirme|mesaj/:id (konuşmada ?kisi=<şikâyet edilen>) */
+  /** POST /admin/reports/bulk-close { items, reason } — seçilen açık vakaları aynı gerekçeyle kapatır (karar #129) */
+  @Can('report.decide')
+  @Post('bulk-close')
+  @HttpCode(200)
+  closeMany(@CurrentUser() viewer: AuthUser, @Body({ schema: bulkCloseReportsSchema }) body: BulkCloseReportsInput): Promise<BulkResult> {
+    return this.reports.closeMany(viewer, body);
+  }
+
+  /** GET /admin/reports/ilan|degerlendirme|soru|mesaj/:id (konuşmada ?kisi=<şikâyet edilen>) */
   @Header('Cache-Control', 'private, no-store')
   @Can('report.view')
   @Get(':type/:id')
