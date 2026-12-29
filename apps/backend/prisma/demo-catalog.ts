@@ -15,6 +15,7 @@ export interface CatalogItem {
 }
 
 /** Sitenin kendi ürün adları: gerçek bir markanın adı kullanılmaz */
+const PHONE = 'Sepotto Mobil';
 const HOME = 'Sepotto Ev';
 const WEAR = 'Sepotto Giyim';
 const SPORT = 'Sepotto Spor';
@@ -45,6 +46,7 @@ export const CATALOG: CatalogItem[] = [
     'Akıllı telefon, 128 GB, kutulu',
     18900,
     'Pil sağlığı %92. Ekranında ve kasasında çizik yok, ilk günden beri kılıfla kullanıldı. Kutusu, kablosu ve faturası duruyor.',
+    { brand: PHONE },
   ),
   used(
     'Telefon',
@@ -52,6 +54,7 @@ export const CATALOG: CatalogItem[] = [
     'Beyaz akıllı telefon, 64 GB',
     6400,
     'Kılıfla kullanıldı, arkasında ve ekranında çizik yok. Şarj aletiyle birlikte verilir.',
+    { brand: PHONE },
   ),
   fresh(
     'Telefon',
@@ -59,6 +62,7 @@ export const CATALOG: CatalogItem[] = [
     'Akıllı telefon, 256 GB, gümüş',
     32500,
     'Kapalı kutu, açılmamış ürün. İki yıl garantili, faturasıyla gönderilir.',
+    { brand: PHONE },
   ),
   used(
     'Telefon',
@@ -66,6 +70,7 @@ export const CATALOG: CatalogItem[] = [
     'İnce çerçeveli akıllı telefon, 128 GB',
     13750,
     'Bir yıl kullanıldı, bütün özellikleri çalışıyor. Ekran koruyucusu yeni takıldı, yedek kılıfı hediye.',
+    { brand: PHONE },
   ),
   used(
     'Telefon',
@@ -73,6 +78,7 @@ export const CATALOG: CatalogItem[] = [
     'Akıllı telefon ve kablosuz kulaklık',
     21900,
     'Telefon ve kulaklık birlikte satılıyor, ayrılmaz. İkisi de sorunsuz, kutuları duruyor.',
+    { brand: PHONE },
   ),
   used(
     'Bilgisayar',

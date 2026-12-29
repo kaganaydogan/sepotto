@@ -262,6 +262,7 @@ function special(p: People): Demo[] {
       owner: p.uye2,
       category: 'Telefon',
       title: 'Akıllı telefon, 64 GB, kutulu',
+      brand: 'Sepotto Mobil',
       price: 8900,
       city: 'Ankara',
       invoice: true,
