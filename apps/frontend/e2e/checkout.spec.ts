@@ -158,6 +158,49 @@ test('yeni adres: il seçilince ilçeler dolar; boş alanlar işaretlenir; kayde
   for (const x of list.filter((x) => x.title === title)) await a.delete(`/api/v1/my/addresses/${x.id}`)
 })
 
+for (const kind of ['teslimat', 'fatura'] as const) {
+  test(`başka sekmede silinen ${kind} adresi: sipariş verilmez, hangi adresin silindiği söylenir, düzeltince devam edilir`, async ({
+    page,
+    api,
+    createListing,
+  }) => {
+    const l = await createListing({ title: `Ödeme silinen adres ${uniq()}`, price: 150 })
+    const a = await api('other')
+    const addresses = async () => (await (await a.get('/api/v1/my/addresses')).json()) as Address[]
+    const { fullName, phone, city, district, neighborhood } = (await addresses())[0]!
+    const title = `Geçici ${uniq()}`
+    const data = { title, fullName, phone, city, district, neighborhood, line: 'Silinecek Sok. No: 1' }
+    expect((await a.post('/api/v1/my/addresses', { data })).ok()).toBe(true)
+    const gone = (await addresses()).find((x) => x.title === title)!
+    await a.post(`/api/v1/my/cart/items/${l.number}`, { data: { quantity: 1 } })
+    await withConsent(page, api)
+    await page.goto('/odeme')
+    const billing = page.getByLabel('Fatura adresi', { exact: true })
+    if (kind === 'teslimat') {
+      await page.getByRole('button', { name: 'Teslimat adresini değiştir' }).click()
+      await page.getByRole('radio', { name: new RegExp(title) }).click()
+    } else {
+      await page.getByRole('checkbox', { name: 'Fatura adresim aynı' }).click()
+      await billing.selectOption(gone.id)
+    }
+    await fillTestCard(page, /Onaylanan kart \(Mastercard\)/)
+    expect((await a.delete(`/api/v1/my/addresses/${gone.id}`)).ok()).toBe(true)
+
+    await payButton(page).click()
+    await expect(page.getByText(kind === 'teslimat' ? 'Seçtiğiniz adres silinmiş.' : 'Seçtiğiniz fatura adresi silinmiş.', { exact: false })).toBeVisible()
+    await expect(page).toHaveURL('/odeme')
+    if (kind === 'fatura') {
+      // Fatura kendiliğinden teslimat adresine dönmez: yeniden seçilmeden ödeme gitmez
+      await expect(billing).toHaveValue('')
+      await payButton(page).click()
+      await expect(page.getByText('Fatura adresi seçin.')).toBeVisible()
+      await billing.selectOption({ index: 1 })
+    }
+    await payButton(page).click()
+    await expect(page).toHaveURL(/\/siparis\/SP-\d{8}$/, { timeout: 10_000 })
+  })
+}
+
 test('telefon ve 320 px: altta toplam ve ödeme düğmesi, sayfa yana taşmaz; Sipariş alındı da taşmaz', async ({
   page,
   api,

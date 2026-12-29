@@ -8,7 +8,7 @@ Her iş kuralının testi, kuralın yazıldığı işte yazılır. Testler gerç
 |---|---|---|---|
 | Birim | Hesaplar, durum geçişleri, yetki listesi, API belgesi | 326 | `pnpm test` |
 | Sunucu | API uçları, gerçek veritabanı, yarış durumları | 523 | `pnpm test:e2e` |
-| Arayüz | Kullanıcının gördüğü akışlar, bilgisayar ve 360 px telefon | 412 | `pnpm test:ui` |
+| Arayüz | Kullanıcının gördüğü akışlar, bilgisayar ve 360 px telefon | 415 | `pnpm test:ui` |
 
 GitHub her gönderimde tip denetimini, lint'i, birim ve sunucu testlerini, derlemeyi ve paket açığı taramasını; `main`'de bunlara ek olarak bütün
 arayüz testlerini koşar (`.github/workflows/kontrol.yml`). `main`'in son koşusu:

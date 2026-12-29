@@ -385,7 +385,7 @@ export class OrdersService {
         line: true,
       },
     });
-    if (!a) throw new ApiException(404, 'ADDRESS_NOT_FOUND', 'Adres bulunamadı. Sayfayı yenileyip adresinizi yeniden seçin.');
+    if (!a) throw new ApiException(404, 'ADDRESS_NOT_FOUND', 'Seçtiğiniz adres silinmiş. Adresinizi kontrol edip yeniden deneyin.');
     return a;
   }
 }

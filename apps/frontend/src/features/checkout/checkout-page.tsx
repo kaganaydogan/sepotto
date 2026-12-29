@@ -58,7 +58,8 @@ export function CheckoutPage() {
         <PageSkeleton />
       </Frame>
     )
-  if (cart.isError || addresses.isError) {
+  // Yalnız hiç veri yoksa: arka plandaki tazeleme düşerse doldurulan form ekranda kalır
+  if (!cart.data || !addresses.data) {
     const retry = () => void Promise.all([cart.refetch(), addresses.refetch()])
     return (
       <Frame>
@@ -69,7 +70,7 @@ export function CheckoutPage() {
     )
   }
   if (!cart.data.lines.length) return <Navigate to="/sepetim" replace />
-  return <Checkout cart={cart.data} refetchCart={cart.refetch} addresses={addresses.data} />
+  return <Checkout cart={cart.data} refetchCart={cart.refetch} addresses={addresses.data} refetchAddresses={addresses.refetch} />
 }
 
 function Frame({ children }: { children: React.ReactNode }) {
@@ -101,7 +102,17 @@ function PageSkeleton() {
 type Busy = 'idle' | 'paying' | 'ok'
 type CardError = { field: keyof CardFields | null; message: string; kind: 'field' | 'declined' | 'notTest' }
 
-function Checkout({ cart, refetchCart, addresses }: { cart: CartResponse; refetchCart: () => Promise<unknown>; addresses: Address[] }) {
+function Checkout({
+  cart,
+  refetchCart,
+  addresses,
+  refetchAddresses,
+}: {
+  cart: CartResponse
+  refetchCart: () => Promise<unknown>
+  addresses: Address[]
+  refetchAddresses: () => Promise<{ data?: Address[] }>
+}) {
   const navigate = useNavigate()
   const place = usePlaceOrder()
   const [idempotencyKey] = useState(() => crypto.randomUUID())
@@ -167,6 +178,11 @@ function Checkout({ cart, refetchCart, addresses }: { cart: CartResponse; refetc
       document.getElementById('pay-address-h')?.focus()
       return
     }
+    if (!billing.same && !billing.addressId) {
+      toast.error('Fatura adresi seçin.')
+      document.getElementById('pay-billing')?.focus()
+      return
+    }
     if (corporate.on) {
       const ce: typeof corpErrors = {}
       if (corporate.companyName.trim().length < 2) ce.companyName = 'Firma adını yazın'
@@ -220,8 +236,10 @@ function Checkout({ cart, refetchCart, addresses }: { cart: CartResponse; refetc
       // Safari'nin motoru bu geçişte bazen çöküyor (sipariş alınmışken boş sayfa kalırdı): orada sayfa geçişsiz açılır (karar #117)
       void navigate(`/siparis/${res.number}`, { replace: true, viewTransition: canViewTransition })
     } catch (e) {
-      setBusy('idle')
       const code = e instanceof ApiRequestError ? e.code : ''
+      // Adres tazelenene kadar düğme kilitli kalır (silinmiş adresle ikinci istek gitmesin)
+      const fresh = code === 'ADDRESS_NOT_FOUND' ? ((await refetchAddresses()).data ?? addresses) : addresses
+      setBusy('idle')
       if (code === 'ORDER_TOTAL_CHANGED') {
         const from = s.total
         const fresh = (await refetchCart()) as { data?: CartResponse }
@@ -239,6 +257,18 @@ function Checkout({ cart, refetchCart, addresses }: { cart: CartResponse; refetc
         clearCheckoutConsent()
         toast.error(e instanceof Error ? e.message : 'Sözleşmeler güncellendi.')
         void navigate('/sepetim', { replace: true })
+      } else if (code === 'ADDRESS_NOT_FOUND') {
+        // Adres başka sekmede silinmiş: hangisi olduğu söylenir ve oraya dönülür (kalan adrese habersiz sipariş ya da fatura gitmesin)
+        const gone = (id: string | null) => id !== null && !fresh.some((a) => a.id === id)
+        const billingGone = !billing.same && gone(billing.addressId)
+        if (billingGone) setBilling({ same: false, addressId: null })
+        if (billingGone && !gone(address.id)) {
+          toast.error('Seçtiğiniz fatura adresi silinmiş. Yeniden seçin.')
+          document.getElementById('pay-billing')?.focus()
+        } else {
+          toast.error((e as ApiRequestError).message)
+          document.getElementById('pay-address-h')?.focus()
+        }
       } else if (code === 'CARD_NOT_ALLOWED') {
         fail({ field: 'number', message: 'Bu tanıtım sitesinde yalnız test kartları geçer.', kind: 'notTest' })
       } else if (code === 'INSTALLMENT_NOT_AVAILABLE') {

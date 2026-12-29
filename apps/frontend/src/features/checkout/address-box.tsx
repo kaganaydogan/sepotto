@@ -231,6 +231,11 @@ function BillingFields({
             value={billing.addressId ?? ''}
             onChange={(e) => onBilling({ same: false, addressId: e.target.value })}
           >
+            {!billing.addressId && (
+              <option value="" disabled>
+                Seçin
+              </option>
+            )}
             {addresses.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.title} · {a.district} / {a.city}
