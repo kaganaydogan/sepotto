@@ -126,7 +126,7 @@ export function AdminActionDialog({
           disabled={busy}
           onChange={(v) => setOutcome(v as 'BUYER' | 'SELLER')}
           options={[
-            { value: 'BUYER', label: 'Alıcı haklı', effect: `${tl(p.paidTotal)} iade edilir, ürünler stoğa döner`, danger: true },
+            { value: 'BUYER', label: 'Alıcı haklı', effect: `${tl(p.paidTotal)} iade edilir`, danger: true },
             { value: 'SELLER', label: 'Satıcı haklı', effect: 'Ret geçerli, paket teslim edildi kalır' },
           ]}
         />

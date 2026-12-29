@@ -145,7 +145,7 @@ function Blocked({ kind, list, onClose }: { kind: Kind; list: NonNullable<Return
     <>
       <DialogHeader>
         <DialogTitle>{kind === 'freeze' ? 'Hesabınızı şimdi donduramazsınız' : 'Hesabınızı şimdi silemezsiniz'}</DialogTitle>
-        <DialogDescription>Önce süren siparişleriniz tamamlanmalı.</DialogDescription>
+        <DialogDescription>Önce süren siparişleriniz ve satışlarınızın iade süresi tamamlanmalı.</DialogDescription>
       </DialogHeader>
       <ul className="max-h-72 overflow-y-auto rounded-xl border">
         {list.map((b) => (

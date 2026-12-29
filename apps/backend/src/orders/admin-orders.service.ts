@@ -355,7 +355,7 @@ export class AdminOrdersService {
   }
 
   /**
-   * Açık itirazı karara bağla. Alıcı haklıysa reddedilen iade kabul edilir (İade edildi, stok geri gelir); satıcı haklıysa red geçerli
+   * Açık itirazı karara bağla. Alıcı haklıysa reddedilen iade kabul edilir (İade edildi); satıcı haklıysa red geçerli
    * kalır. Gerekçe iki tarafa gösterilir, iki tarafa bildirim gider.
    */
   decide(viewer: AuthUser, id: string, input: DisputeDecisionInput): Promise<void> {

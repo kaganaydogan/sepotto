@@ -58,13 +58,13 @@ test.describe('alıcı ve satıcı aynı siparişi sırayla ilerletir', () => {
     const l = await createListing({ title: `Takip ürünü ${uniq()}`, price: 320, stock: 2, condition: 'NEW' })
     const number = await buy(await api('other'), l.number)
 
-    // Satıcı (owner): Satışlarım'da yeni sipariş, alıcının adresi var, telefonu yok
+    // Satıcı (owner): Satışlarım'da yeni sipariş, alıcının adresi ve (teslimata kadar) telefonu var
     // "Tümü": paket ilerledikçe bekleyenler sekmesinden çıkar, kutu ekranda kalsın
     await page.goto(`/satislarim?sekme=tumu&q=${number}`)
     const box = page.getByRole('article').filter({ hasText: number })
     await expect(box.getByRole('heading', { name: 'Yeni sipariş' })).toBeVisible()
     await expect(box.getByText('Deneme Alıcı')).toBeVisible()
-    await expect(box).not.toContainText('0500')
+    await expect(box.getByRole('link', { name: '0500 000 27 47' })).toBeVisible()
     await box.getByRole('button', { name: 'Hazırlamaya başla' }).click()
     await expect(box.getByRole('heading', { name: 'Hazırlanıyor' })).toBeVisible()
 
@@ -100,6 +100,7 @@ test.describe('alıcı ve satıcı aynı siparişi sırayla ilerletir', () => {
 
     await page.reload()
     await expect(page.getByRole('article').filter({ hasText: number }).getByRole('heading', { name: 'Teslim edildi' })).toBeVisible()
+    await expect(page.getByRole('article').filter({ hasText: number }).locator('a[href^="tel:"]')).toHaveCount(0)
   })
 })
 

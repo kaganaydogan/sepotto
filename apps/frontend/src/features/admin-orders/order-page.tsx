@@ -21,6 +21,7 @@ import {
   AUTO_DELIVER_DAYS,
   CARRIERS,
   ITEM_CONDITION_LABELS,
+  BUYER_PHONE_STATUSES,
   PACKAGE_STATUS_LABELS,
   carrierName,
   notificationTitle,
@@ -231,7 +232,14 @@ function asSaleItem(o: AdminOrderDetail, p: AdminPackageView): SaleListItem {
     ...p,
     orderNumber: o.number,
     createdAt: o.createdAt,
-    buyer: { fullName: a.fullName, neighborhood: a.neighborhood, line: a.line, district: a.district, city: a.city },
+    buyer: {
+      fullName: a.fullName,
+      neighborhood: a.neighborhood,
+      line: a.line,
+      district: a.district,
+      city: a.city,
+      phone: BUYER_PHONE_STATUSES.includes(p.status) ? a.phone : null,
+    },
   }
 }
 

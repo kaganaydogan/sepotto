@@ -296,6 +296,26 @@ describe('Karar #91 · Hesabım (e2e)', () => {
     expect((await pc.post('/my/account/freeze', { password: PASSWORD })).body.code).toBe('OPEN_ORDERS');
     await prisma.order.delete({ where: { id: order.id } });
 
+    // Satıcı: teslim edilmiş satışın iade süresi (burada 3 gün) dolmadan da olmaz; dolunca engel kalkar
+    const sold = await openOrder('satici', 'dondur');
+    const deliver = (daysAgo: number) =>
+      prisma.orderPackage.updateMany({
+        where: { orderId: sold.id },
+        data: {
+          status: 'DELIVERED',
+          carrier: 'ARAS',
+          trackingNo: '1',
+          shippedAt: new Date(Date.now() - 20 * 24 * 60 * 60 * 1000),
+          deliveredAt: new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000),
+        },
+      });
+    await deliver(1);
+    expect((await pc.get('/my/account/blockers')).body).toHaveLength(1);
+    expect((await pc.post('/my/account/freeze', { password: PASSWORD })).body.code).toBe('OPEN_ORDERS');
+    await deliver(4);
+    expect((await pc.get('/my/account/blockers')).body).toHaveLength(0);
+    await prisma.order.delete({ where: { id: sold.id } });
+
     expect((await pc.post('/my/account/freeze', { password: 'yanlis' })).body.code).toBe('WRONG_PASSWORD');
     expect((await pc.post('/my/account/freeze', { password: PASSWORD })).status).toBe(204);
     expect((await pc.get('/auth/me')).status).toBe(401);

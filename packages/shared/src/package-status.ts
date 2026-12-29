@@ -34,12 +34,12 @@ export const PACKAGE_STATUS_LABELS: Record<PackageStatus, string> = {
 export type PackageAction =
   | 'PREPARE' // satıcı: hazırlamaya başla
   | 'SHIP' // satıcı: kargoya verdim (firma + takip no); kargodayken takip no düzeltme de bu işlemdir
-  | 'CANCEL' // alıcı ya da satıcı: kargoya verilmeden iptal (gerekçeli), stok geri gelir
+  | 'CANCEL' // alıcı ya da satıcı: kargoya verilmeden iptal (gerekçeli); stok `restocksOnCancel` ise geri gelir
   | 'DELIVER' // alıcı: teslim aldım (ya da sistem, AUTO_DELIVER_DAYS sonra)
   | 'REQUEST_RETURN' // alıcı: iade süresi içinde, gerekçeli
-  | 'APPROVE_RETURN' // satıcı (ya da sistem, AUTO_RETURN_APPROVE_BUSINESS_DAYS sonra): stok geri gelir, tutar iade edilir
+  | 'APPROVE_RETURN' // satıcı (ya da sistem, AUTO_RETURN_APPROVE_BUSINESS_DAYS sonra): tutar iade edilir, stok kendiliğinden artmaz
   | 'REJECT_RETURN' // satıcı: gerekçeli; paket Teslim edildi'ye döner, aynı paket için yeniden iade istenemez
-  | 'REFUND'; // Sepotto ya da sistem: açık itirazda alıcı haklı, reddedilen iade kabul edilir (stok geri gelir, tutar iade edilir)
+  | 'REFUND'; // Sepotto ya da sistem: açık itirazda alıcı haklı, reddedilen iade kabul edilir (tutar iade edilir)
 
 export type PackageActor = 'BUYER' | 'SELLER' | 'SYSTEM' | 'PLATFORM';
 
@@ -69,8 +69,17 @@ export function canPackageTransition(action: PackageAction, from: PackageStatus,
 
 export const packageTargetStatus = (action: PackageAction): PackageStatus => TRANSITIONS[action].to;
 
-/** Stoğun ilana geri döndüğü durumlar (iptal, onaylanan iade) */
-export const STOCK_RETURNING_STATUSES: readonly PackageStatus[] = ['CANCELLED', 'RETURNED'];
+/** Ürünün satıcının elinde satılabilir hâlde kalmadığını söyleyen iptal gerekçeleri */
+const NO_RESTOCK_REASONS: readonly string[] = ['OUT_OF_STOCK', 'DAMAGED'];
+
+/**
+ * İptal edilen adet ilana geri döner mi? "Stokta kalmadı" ve "Ürün hasar gördü" iptalinde dönmez: olmayan ürün yeniden satılmasın.
+ * İadede stok hiç kendiliğinden artmaz: ürün henüz satıcıya ulaşmamıştır, kusurlu da olabilir; satıcı ilanın stoğunu kendisi artırır.
+ */
+export const restocksOnCancel = (reason: string | null | undefined): boolean => !reason || !NO_RESTOCK_REASONS.includes(reason);
+
+/** Satıcının alıcı telefonunu gördüğü durumlar: gönderi hazırlanırken ve yoldayken (kargo etiketi, teslimat) */
+export const BUYER_PHONE_STATUSES: readonly PackageStatus[] = ['PLACED', 'PREPARING', 'SHIPPED'];
 
 // ───────────────────────── Süreler ─────────────────────────
 

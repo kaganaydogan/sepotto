@@ -4,12 +4,12 @@
  *
  * Kontrol listesi (karar #86):
  *   1. Durumlar iki hesapla sırayla ilerler (hazırla → kargo → teslim); alıcı ve satıcı aynı durumu ve geçmişi görür. Satıcı
- *      alıcının adını ve adresini görür, telefonunu görmez.
+ *      alıcının adını ve adresini görür; telefonunu yalnız teslime kadar görür.
  *   2. İptal: stok geri gelir; iptal edilen paket ilerletilemez (409).
  *   3. Alıcı satıcı işlemini, satıcı alıcı işlemini deneyemez (404); yanlış durumdaki işlem 409.
  *   4. Üçüncü hesap siparişi, paketi ve adresi açamaz (her uçta 404, listelerinde görünmez).
  *   5. İade: süre (sıfır 14, ikinci el 3 gün), "Vazgeçtim" yalnız bütün ürünler sıfırsa; reddedilen paket yeniden istenemez;
- *      onaylanan iadede stok geri gelir.
+ *      onaylanan iadede stok kendiliğinden artmaz.
  *   6. Kendiliğinden geçişler: kargodan 14 gün sonra teslim, 3 iş günü yanıtlanmayan iade onayı.
  *   7. "Satıcı zamanında kargoya vermedi" yalnız son gün geçince.
  *   8. Aynı pakete aynı anda alıcı iptali ve satıcı kargosu: yalnız biri olur, stok bir kez döner.
@@ -190,7 +190,7 @@ describe('Karar #86 · Siparişlerim ve Satışlarım (e2e)', () => {
     ((await as('satici').get('/api/v1/my/sales?sekme=tumu').expect(200)).body as MySalesPage).items.find((s) => s.id === id);
   const SHIP = { carrier: 'ARAS', trackingNo: '4021 9937 118' };
 
-  it('1. durumlar iki hesapla ilerler; iki taraf aynı durumu görür; satıcı telefonu görmez', async () => {
+  it('1. durumlar iki hesapla ilerler; iki taraf aynı durumu görür; satıcı telefonu yalnız teslime kadar görür', async () => {
     const l = await listing();
     const o = await order([{ number: l.number }]);
     expect((await detail(o.number)).packages[0]).toMatchObject({ status: 'PLACED', events: [{ status: 'PLACED', actor: 'BUYER' }] });
@@ -208,8 +208,8 @@ describe('Karar #86 · Siparişlerim ve Satışlarım (e2e)', () => {
       line: ADDRESS.line,
       district: ADDRESS.district,
       city: ADDRESS.city,
+      phone: ADDRESS.phone,
     });
-    expect(JSON.stringify(shipped)).not.toContain(ADDRESS.phone);
 
     // Kargodayken takip no düzeltilir; ilk kargo anı değişmez
     const firstShippedAt = shipped?.shippedAt;
@@ -220,7 +220,9 @@ describe('Karar #86 · Siparişlerim ve Satışlarım (e2e)', () => {
     const done = (await detail(o.number)).packages[0];
     expect(done.status).toBe('DELIVERED');
     expect(done.events.map((e) => e.status)).toEqual(['PLACED', 'PREPARING', 'SHIPPED', 'SHIPPED', 'DELIVERED']);
-    expect((await sale(o.id))?.status).toBe('DELIVERED');
+    const sold = await sale(o.id);
+    expect(sold?.status).toBe('DELIVERED');
+    expect(JSON.stringify(sold)).not.toContain(ADDRESS.phone);
 
     const mine = (await as('alici').get('/api/v1/my/orders?sekme=teslim').expect(200)).body as MyOrdersPage;
     expect(mine.items.map((i) => i.number)).toContain(o.number);
@@ -239,15 +241,21 @@ describe('Karar #86 · Siparişlerim ve Satışlarım (e2e)', () => {
     await as('alici').post(`/api/v1/my/orders/packages/${o.id}/cancel`, { reason: 'CHANGED_MIND' }).expect(409);
     expect(await stockOf(l.id)).toBe(3); // ikinci iptal stoğu yeniden artırmaz
 
-    // Satıcı iptali: "Diğer" not ister; stok yine geri gelir
+    // Satıcı iptali: "Diğer" not ister; "Stokta kalmadı" ve "Ürün hasar gördü"de stok geri gelmez (olmayan ürün yeniden satılmasın)
     const l2 = await listing({ stock: 1 });
     const o2 = await order([{ number: l2.number }]);
     expect((await as('satici').post(`/api/v1/my/sales/${o2.id}/cancel`, { reason: 'OTHER' }).expect(400)).body.fieldErrors).toHaveProperty(
       'note',
     );
     await as('satici').post(`/api/v1/my/sales/${o2.id}/cancel`, { reason: 'OUT_OF_STOCK', note: 'Kusura bakmayın' }).expect(204);
-    expect(await stockOf(l2.id)).toBe(1);
+    expect(await stockOf(l2.id)).toBe(0);
     expect((await detail(o2.number)).packages[0].cancel).toMatchObject({ by: 'SELLER', note: 'Kusura bakmayın' });
+    for (const [reason, left] of [['DAMAGED', 1], ['BUYER_ASKED', 2]] as const) {
+      const l3 = await listing({ stock: 2 });
+      const o3 = await order([{ number: l3.number }]);
+      await as('satici').post(`/api/v1/my/sales/${o3.id}/cancel`, { reason }).expect(204);
+      expect(await stockOf(l3.id)).toBe(left);
+    }
   });
 
   it('3. alıcı satıcı işlemini, satıcı alıcı işlemini yapamaz', async () => {
@@ -290,7 +298,7 @@ describe('Karar #86 · Siparişlerim ve Satışlarım (e2e)', () => {
     return { ...o, listings: ls };
   }
 
-  it('5. iade: süre, cayma yalnız sıfırda, ret bir kez, onayda stok', async () => {
+  it('5. iade: süre, cayma yalnız sıfırda, ret bir kez, onayda stok kendiliğinden artmaz', async () => {
     // İkinci el: "Vazgeçtim" yok; kusur gerekçesi olur
     const used = await delivered([{ condition: 'USED', stock: 1 }]);
     expect((await detail(used.number)).packages[0]).toMatchObject({ allowChangeOfMind: false });
@@ -317,7 +325,7 @@ describe('Karar #86 · Siparişlerim ve Satışlarım (e2e)', () => {
     );
     expect(await stockOf(fresh.listings[0].id)).toBe(0);
 
-    // Karışık paket (sıfır + ikinci el): süre 14 gün, cayma yok; onaylanınca iki ürünün stoğu da döner
+    // Karışık paket (sıfır + ikinci el): süre 14 gün, cayma yok; onaylanınca stok artmaz (ürün henüz satıcıda değil)
     const mixed = await delivered([
       { condition: 'NEW', stock: 1 },
       { condition: 'USED', stock: 1 },
@@ -327,11 +335,11 @@ describe('Karar #86 · Siparişlerim ve Satışlarım (e2e)', () => {
     await as('alici').post(`/api/v1/my/orders/packages/${mixed.id}/return`, { reason: 'WRONG_ITEM' }).expect(204);
     await as('satici').post(`/api/v1/my/sales/${mixed.id}/return/approve`).expect(204);
     expect((await detail(mixed.number)).packages[0].status).toBe('RETURNED');
-    expect(await stockOf(mixed.listings[0].id)).toBe(1);
-    expect(await stockOf(mixed.listings[1].id)).toBe(1);
-    // İkinci onay sonucu değiştirmez (aynı sonuç: 204), stok ikinci kez artmaz
+    expect(await stockOf(mixed.listings[0].id)).toBe(0);
+    expect(await stockOf(mixed.listings[1].id)).toBe(0);
+    // İkinci onay sonucu değiştirmez (aynı sonuç: 204)
     await as('satici').post(`/api/v1/my/sales/${mixed.id}/return/approve`).expect(204);
-    expect(await stockOf(mixed.listings[0].id)).toBe(1);
+    expect(await stockOf(mixed.listings[0].id)).toBe(0);
   });
 
   it('6. kendiliğinden geçişler: kargodan 14 gün sonra teslim, 3 iş günü yanıtsız iade onayı', async () => {
@@ -359,7 +367,24 @@ describe('Karar #86 · Siparişlerim ve Satışlarım (e2e)', () => {
     expect(back.status).toBe('RETURNED');
     // (Testte kendiliğinden teslim ileri bir tarihe yazıldı: geçmiş tarihe göre sıralı olduğundan son adıma değil, adımın kendisine bakılır)
     expect(back.events.find((e) => e.status === 'RETURNED')).toMatchObject({ actor: 'SYSTEM' });
-    expect(await stockOf(l.id)).toBe(2);
+    expect(await stockOf(l.id)).toBe(1);
+  });
+
+  it('6b. taramada bir pakette çıkan hata öbür paketleri durdurmaz', async () => {
+    const l = await listing({ stock: 2 });
+    const [bad, good] = [await order([{ number: l.number }]), await order([{ number: l.number }])];
+    for (const o of [bad, good]) await as('satici').post(`/api/v1/my/sales/${o.id}/ship`, SHIP).expect(204);
+    await prisma.orderPackage.update({ where: { id: bad.id }, data: { shippedAt: new Date(Date.now() - 20 * DAY) } });
+    await prisma.orderPackage.update({ where: { id: good.id }, data: { shippedAt: new Date(Date.now() - 15 * DAY) } });
+    // Bozuk paketin geçişi veritabanında reddedilsin
+    await prisma.$executeRawUnsafe(`ALTER TABLE "OrderPackage" ADD CONSTRAINT "test_bozuk" CHECK ("id" <> '${bad.id}' OR "status" <> 'DELIVERED') NOT VALID`);
+    try {
+      await sweeper.sweep();
+    } finally {
+      await prisma.$executeRawUnsafe('ALTER TABLE "OrderPackage" DROP CONSTRAINT "test_bozuk"');
+    }
+    expect((await prisma.orderPackage.findUniqueOrThrow({ where: { id: bad.id } })).status).toBe('SHIPPED');
+    expect((await prisma.orderPackage.findUniqueOrThrow({ where: { id: good.id } })).status).toBe('DELIVERED');
   });
 
   it('7. "Satıcı zamanında kargoya vermedi" yalnız son gün geçince', async () => {
@@ -401,10 +426,10 @@ describe('Karar #86 · Siparişlerim ve Satışlarım (e2e)', () => {
     const p = (await detail(o.number)).packages[0];
     expect(p).toMatchObject({ status: 'RETURNED', returnRequest: { rejectedAt: null } });
     expect(p.events.at(-1)).toMatchObject({ status: 'RETURNED', actor: 'SYSTEM' });
-    expect(await stockOf(l.id)).toBe(1);
-    // Onaylamak ise sorun değil (sonuç aynı), stok yine bir kez
+    expect(await stockOf(l.id)).toBe(0);
+    // Onaylamak ise sorun değil (sonuç aynı)
     await as('satici').post(`/api/v1/my/sales/${o.id}/return/approve`).expect(204);
-    expect(await stockOf(l.id)).toBe(1);
+    expect(await stockOf(l.id)).toBe(0);
 
     // Kargodan 15 gün sonra "Teslim aldım": teslim anı kargo + 14 gün (iade süresi ileri kaymaz)
     const l2 = await listing({ stock: 1 });

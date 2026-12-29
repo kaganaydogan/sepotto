@@ -1,5 +1,6 @@
 import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { AUTO_DELIVER_DAYS, autoCancelDay, istanbulDay } from '@sepotto/shared';
+import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { errorText, trackWork } from '../common/background-jobs.js';
 import { applyDueTransition, isDisputeOpen, lockPackage, notifyParty } from './package-workflow.js';
@@ -13,13 +14,13 @@ const BATCH = 200;
 /**
  * Karar #86 · kendiliğinden geçişler:
  *   - Kargoya verilip `AUTO_DELIVER_DAYS` gün içinde "Teslim aldım" denmeyen paket Teslim edildi olur (teslim anı = kargo + 14 gün).
- *   - Satıcının 3 iş günü içinde yanıtlamadığı iade isteği onaylanır (stok geri gelir).
+ *   - Satıcının 3 iş günü içinde yanıtlamadığı iade isteği onaylanır.
  *   - Karar #92: kargolama son gününden 3 iş günü sonra hâlâ kargoya verilmeyen paket iptal edilir (satıcı geç kaldı, stok geri gelir).
- *   - Karar #92: yönetimin 5 iş günü içinde karara bağlamadığı iade itirazı alıcı lehine kapanır (İade edildi, stok geri gelir).
+ *   - Karar #92: yönetimin 5 iş günü içinde karara bağlamadığı iade itirazı alıcı lehine kapanır (İade edildi).
  *   - Karar #92: kendiliğinden iptal günü gelen (o gün bitince iptal edilecek) pakette satıcıya bir kez uyarı gider.
  * Kuyruk / ayrı süreç YOK (kapsam dışı): sunucu içinde 10 dakikada bir, ayrıca Siparişlerim / Satışlarım okunmadan önce (en çok
  * dakikada bir) tarar. Her paket kendi işleminde, kilitlenip durumu yeniden okunarak geçer: aynı anda gelen alıcı / satıcı
- * işlemiyle çakışırsa yalnız biri olur.
+ * işlemiyle çakışırsa yalnız biri olur. Bir pakette çıkan hata günlüğe yazılır, tarama öbür paketlerle sürer.
  */
 @Injectable()
 export class OrderSweeper implements OnModuleInit, OnModuleDestroy {
@@ -68,7 +69,7 @@ export class OrderSweeper implements OnModuleInit, OnModuleDestroy {
       take: BATCH,
     });
     for (const { id } of shipped) {
-      const done = await this.prisma.$transaction(async (tx) => {
+      const done = await this.each(id, async (tx) => {
         const p = await lockPackage(tx, id);
         return !!p && p.status === 'SHIPPED' && (await applyDueTransition(tx, p, now));
       });
@@ -83,7 +84,7 @@ export class OrderSweeper implements OnModuleInit, OnModuleDestroy {
       take: BATCH,
     });
     for (const { id } of requested) {
-      const done = await this.prisma.$transaction(async (tx) => {
+      const done = await this.each(id, async (tx) => {
         const p = await lockPackage(tx, id);
         return !!p && p.status === 'RETURN_REQUESTED' && (await applyDueTransition(tx, p, now));
       });
@@ -98,7 +99,7 @@ export class OrderSweeper implements OnModuleInit, OnModuleDestroy {
       take: BATCH,
     });
     for (const { id } of late) {
-      const done = await this.prisma.$transaction(async (tx) => {
+      const done = await this.each(id, async (tx) => {
         const p = await lockPackage(tx, id);
         return !!p && (p.status === 'PLACED' || p.status === 'PREPARING') && (await applyDueTransition(tx, p, now));
       });
@@ -113,7 +114,7 @@ export class OrderSweeper implements OnModuleInit, OnModuleDestroy {
       take: BATCH,
     });
     for (const { id } of disputes) {
-      const done = await this.prisma.$transaction(async (tx) => {
+      const done = await this.each(id, async (tx) => {
         const p = await lockPackage(tx, id);
         return !!p && isDisputeOpen(p) && (await applyDueTransition(tx, p, now));
       });
@@ -121,6 +122,16 @@ export class OrderSweeper implements OnModuleInit, OnModuleDestroy {
     }
     const warned = await this.warnSellers(now);
     return { delivered, returned, cancelled, refunded, warned };
+  }
+
+  /** Paketi kendi işleminde ilerletir; hata yalnız o paketi atlatır (bir sonraki taramada yeniden denenir) */
+  private async each(id: string, work: (tx: Prisma.TransactionClient) => Promise<boolean>): Promise<boolean> {
+    try {
+      return await this.prisma.$transaction(work);
+    } catch (e) {
+      this.logger.error(`Paket ${id} kendiliğinden ilerletilemedi: ${errorText(e)}`);
+      return false;
+    }
   }
 
   /**
@@ -146,7 +157,7 @@ export class OrderSweeper implements OnModuleInit, OnModuleDestroy {
     });
     let warned = 0;
     for (const { id } of due) {
-      const done = await this.prisma.$transaction(async (tx) => {
+      const done = await this.each(id, async (tx) => {
         const p = await lockPackage(tx, id);
         if (!p || (p.status !== 'PLACED' && p.status !== 'PREPARING')) return false;
         const n = await tx.orderPackage.updateMany({ where: { id, lateWarnedAt: null }, data: { lateWarnedAt: now } });

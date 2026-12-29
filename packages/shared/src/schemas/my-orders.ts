@@ -300,8 +300,8 @@ export interface MyOrdersPage extends Paginated<MyOrderListItem> {
 export interface SaleListItem extends PackageCoreView {
   orderNumber: string;
   createdAt: string;
-  /** Satıcı yalnız kendi paketinde alıcının adını ve teslimat adresini görür; telefon GÖSTERİLMEZ */
-  buyer: { fullName: string; neighborhood: string; line: string; district: string; city: string };
+  /** Satıcı yalnız kendi paketinde alıcının adını ve teslimat adresini görür; telefonu yalnız paket teslim edilene kadar (sonra `null`) */
+  buyer: { fullName: string; neighborhood: string; line: string; district: string; city: string; phone: string | null };
 }
 
 export interface MySalesPage extends Paginated<SaleListItem> {

@@ -87,7 +87,7 @@ export function DeletionDecision({
     {
       key: 'apply',
       label: 'Silmeyi uygula',
-      effect: blocked ? 'Süren sipariş ya da iade bitmeden uygulanamaz' : 'Kişisel verileri silinir, geri alınamaz',
+      effect: blocked ? 'Süren sipariş, iade ya da iade süresi bitmeden uygulanamaz' : 'Kişisel verileri silinir, geri alınamaz',
       danger: true,
       off: blocked,
       busyLabel: 'Siliniyor…',

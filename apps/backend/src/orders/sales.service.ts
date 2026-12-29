@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
+  BUYER_PHONE_STATUSES,
   MY_ORDERS_PAGE_SIZE,
   MY_SALE_TAB_STATUSES,
   foldForSearch,
@@ -7,6 +8,7 @@ import {
   type MySaleTab,
   type MySalesPage,
   type MySalesQuery,
+  type PackageStatus,
   type RejectReturnData,
   type SellerCancelData,
   type ShipPackageData,
@@ -25,7 +27,7 @@ const WAITING = Prisma.sql`p."status" IN ('PLACED', 'PREPARING')`;
 
 /**
  * Satışlarım (satıcı, karar #86). Satıcı yalnız kendi paketini görür; alıcının adını ve teslimat adresini yalnız o
- * pakette görür, telefonu ve e-postası hiç gelmez. Başkasının paketi ve olmayan paket aynı 404.
+ * pakette görür; telefon yalnız paket teslim edilene kadar gelir, e-posta hiç gelmez. Başkasının paketi ve olmayan paket aynı 404.
  */
 @Injectable()
 export class SalesService {
@@ -91,13 +93,14 @@ export class SalesService {
             ...packageCoreView(p, paidShares(p.order).get(p.id) ?? p.itemsTotal.toNumber() + p.shippingFee.toNumber()),
             orderNumber: p.order.number,
             createdAt: p.order.createdAt.toISOString(),
-            // Yalnız bu alanlar: adres kopyasındaki telefon satıcıya GİTMEZ
+            // Yalnız bu alanlar; telefon teslimden (ya da iptalden) sonra satıcıya GİTMEZ
             buyer: {
               fullName: a.fullName ?? '',
               neighborhood: a.neighborhood ?? '',
               line: a.line ?? '',
               district: a.district ?? '',
               city: a.city ?? '',
+              phone: BUYER_PHONE_STATUSES.includes(p.status as PackageStatus) ? (a.phone ?? null) : null,
             },
           },
         ];

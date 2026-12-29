@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from 'react'
-import { useForm, type FieldValues, type Path, type Resolver } from 'react-hook-form'
+import { useForm, useWatch, type FieldValues, type Path, type Resolver } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { toast } from 'sonner'
 import { CircleAlertIcon } from 'lucide-react'
@@ -12,6 +12,7 @@ import {
   isShipLate,
   openDisputeSchema,
   rejectReturnSchema,
+  restocksOnCancel,
   returnPolicyOf,
   returnRequestSchema,
   sellerCancelSchema,
@@ -51,8 +52,8 @@ const TOASTS: Record<PackageDialogKind, string> = {
   'buyer-cancel': 'Sipariş iptal edildi',
   return: 'İade isteğiniz satıcıya iletildi',
   ship: 'Kargo bilgisi kaydedildi',
-  'seller-cancel': 'Sipariş iptal edildi, stok geri eklendi',
-  'approve-return': 'İade onaylandı, stok geri eklendi',
+  'seller-cancel': 'Sipariş iptal edildi',
+  'approve-return': 'İade onaylandı',
   'reject-return': 'İade reddedildi, gerekçe alıcıya gösterilir',
   dispute: "İtirazınız Sepotto'ya iletildi",
 }
@@ -88,7 +89,7 @@ function Body({ target, mutation, onClose }: { target: DialogTarget; mutation: M
       return (
         <ConfirmBody {...props} title="İadeyi onayla" confirm="Onayla" request={{ kind: 'approve-return', id: p.id }}>
           <p>
-            <b className="font-semibold tabular-nums">{tl(p.paidTotal)}</b> alıcıya iade edilir, ürünler stoğa geri eklenir.
+            <b className="font-semibold tabular-nums">{tl(p.paidTotal)}</b> alıcıya iade edilir, ilan stoğu değişmez.
           </p>
         </ConfirmBody>
       )
@@ -361,10 +362,11 @@ function SellerCancel(props: BodyProps) {
   })
   const { error, send, busy } = useSend(props)
   const formId = useId()
+  const reason = useWatch({ control: form.control, name: 'reason' })
   const qty = props.pkg.items.reduce((a, i) => a + i.quantity, 0)
   return (
     <Shell title="Siparişi iptal et" confirm="İptal et" destructive formId={formId} error={error} busy={busy} onClose={props.onClose}>
-      <p>Tutar alıcıya iade edilir, {qty} adet stok ilanınıza geri eklenir.</p>
+      <p>Tutar alıcıya iade edilir, {restocksOnCancel(reason) ? `${qty} adet stok ilanınıza geri eklenir.` : 'stok geri eklenmez.'}</p>
       <form
         id={formId}
         noValidate

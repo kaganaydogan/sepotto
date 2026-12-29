@@ -10,6 +10,7 @@ import { autoCancelIso, pkgTotal, sellerState } from './package-state'
 import { Crumb, EmptyState, ListSearch, LoadError, PageHead, Pager, TabList } from '@/components/list-page'
 import { BTN_DARK, BTN_LINE, LINK_BTN } from '@/components/list-page-styles'
 import { calDay, calDayWeekday, dayTime, daysFromToday, tl } from './format'
+import { phoneText } from '@/features/account/format'
 import { sellerHref } from '@/features/seller/queries'
 import { StarIcon } from '@/features/reviews/stars'
 import { formatRating, ratingLabel } from '@/features/reviews/rating-format'
@@ -238,6 +239,14 @@ export function SaleBox({
           {s.buyer.neighborhood} {s.buyer.line}
           <br />
           {s.buyer.district} / {s.buyer.city}
+          {s.buyer.phone && (
+            <>
+              <br />
+              <a href={`tel:${s.buyer.phone}`} className="tabular-nums hover:underline">
+                {phoneText(s.buyer.phone)}
+              </a>
+            </>
+          )}
         </div>
         <div className="flex flex-col items-stretch gap-2.25 max-md:flex-row max-md:flex-wrap max-md:items-center md:col-start-2 md:row-start-1 xl:col-start-3 [&>button:not(.link)]:max-md:flex-[1_1_9rem]">
           {s.status === 'PLACED' && (

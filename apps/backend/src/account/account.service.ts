@@ -59,7 +59,7 @@ const wrongPassword = (field: string) =>
 const staffAccount = () =>
   new ApiException(403, 'STAFF_ACCOUNT', 'Yetkili hesaplar dondurulamaz ve silinemez. Önce rolünüzün değiştirilmesi gerekir.');
 const openOrders = () =>
-  new ApiException(409, 'OPEN_ORDERS', 'Süren siparişleriniz ya da iadeleriniz tamamlanmadan bu işlem yapılamaz.');
+  new ApiException(409, 'OPEN_ORDERS', 'Süren siparişleriniz, iadeleriniz ve satışlarınızın iade süresi bitmeden bu işlem yapılamaz.');
 const stateChanged = () => new ApiException(409, 'ACCOUNT_STATE_CHANGED', 'Hesabınızın durumu değişti. Sayfayı yenileyin.');
 
 /**

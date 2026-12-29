@@ -8,7 +8,7 @@
  *      bildirim gider, işlem geçmişine yazılır. Kargodaki paket iptal edilemez; ikinci iptal stoğu yeniden artırmaz.
  *   3. Teslim edildi say: kargodaki pakette; alıcıya bildirim, iade süresi başlar.
  *   4. İtiraz: yalnız reddedilen iadeye, bir kez, 7 gün içinde, yalnız alıcı. Satıcıya bildirim; açık itiraz hesabı dondurmayı engeller.
- *      Alıcı haklı → İade edildi, stok geri gelir; satıcı haklı → red geçerli. Karar iki tarafa gösterilir, ikinci karar 409.
+ *      Alıcı haklı → İade edildi; satıcı haklı → red geçerli. Karar iki tarafa gösterilir, ikinci karar 409.
  *   5. Kendiliğinden: son günden 3 iş günü sonra kargoya verilmeyen paket iptal (satıcı geç kaldı); 5 iş günü karara bağlanmayan itiraz
  *      alıcı lehine kapanır.
  *   6. Liste: dikkat süzgeçleri ve sayıları, durum, kişi, sipariş no ve tarih süzgeçleri; özet; detayda adres, ödeme ve not.
@@ -315,7 +315,7 @@ describe('Karar #92 · Yönetim › Siparişler ve iade itirazı (e2e)', () => {
     expect(await prisma.auditLog.count({ where: { actorId: userId.yonetici, action: 'order.deliver' } })).toBe(1);
   });
 
-  it('4. itiraz: yalnız reddedilen iadeye, bir kez, süresinde; karar iki tarafa görünür, stok yalnız alıcı haklıysa döner', async () => {
+  it('4. itiraz: yalnız reddedilen iadeye, bir kez, süresinde; karar iki tarafa görünür, stok kendiliğinden artmaz', async () => {
     // Reddedilmemiş pakete itiraz edilemez; satıcı itiraz edemez
     const l0 = await listing();
     const plain = await order(l0.number);
@@ -341,9 +341,9 @@ describe('Karar #92 · Yönetim › Siparişler ve iade itirazı (e2e)', () => {
     expect((await adminList('dikkat=itiraz')).items.map((i) => i.id)).toContain(a.id);
     expect((await adminView(a.number)).packages[0]!.can.decide).toBe(true);
 
-    // Alıcı haklı: İade edildi, stok döner, iki tarafa bildirim, karar görünür
+    // Alıcı haklı: İade edildi, iki tarafa bildirim, karar görünür
     await as('yonetici').post(`/api/v1/admin/orders/packages/${a.id}/dispute`, { outcome: 'BUYER', note: 'Fotoğraflar kusuru gösteriyor.' }).expect(204);
-    expect(await stockOf(a.listingId)).toBe(3);
+    expect(await stockOf(a.listingId)).toBe(2);
     const won = await buyerView(a.number);
     expect(won.status).toBe('RETURNED');
     expect(won.dispute?.opened?.decision).toMatchObject({ by: 'PLATFORM', outcome: 'BUYER', note: 'Fotoğraflar kusuru gösteriyor.' });
@@ -351,7 +351,7 @@ describe('Karar #92 · Yönetim › Siparişler ve iade itirazı (e2e)', () => {
     expect(await notices('alici', 'DISPUTE_DECIDED')).toBe(1);
     expect(await notices('satici', 'SALE_DISPUTE_DECIDED')).toBe(1);
     await as('yonetici').post(`/api/v1/admin/orders/packages/${a.id}/dispute`, { outcome: 'SELLER', note: 'Fikir değiştirdim.' }).expect(409);
-    expect(await stockOf(a.listingId)).toBe(3);
+    expect(await stockOf(a.listingId)).toBe(2);
 
     // Satıcı haklı: paket Teslim edildi kalır, stok dönmez, ikinci karar 409
     const b = await rejectedReturn(3);
@@ -397,7 +397,7 @@ describe('Karar #92 · Yönetim › Siparişler ve iade itirazı (e2e)', () => {
     const auto = await buyerView(d.number);
     expect(auto.status).toBe('RETURNED');
     expect(auto.dispute?.opened?.decision).toMatchObject({ by: 'SYSTEM', outcome: 'BUYER', note: null });
-    expect(await stockOf(d.listingId)).toBe(3);
+    expect(await stockOf(d.listingId)).toBe(2);
   });
 
   it('6. liste süzgeçleri, özet ve detay; iç not yalnız yönetimde', async () => {

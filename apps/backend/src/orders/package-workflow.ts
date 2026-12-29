@@ -1,5 +1,4 @@
 import {
-  STOCK_RETURNING_STATUSES,
   autoCancelDay,
   autoDeliverAt,
   autoDisputeDecideDay,
@@ -8,6 +7,7 @@ import {
   istanbulDay,
   canPackageTransition,
   packageTargetStatus,
+  restocksOnCancel,
   returnPolicyOf,
   type PackageAction,
   type PackageActor,
@@ -24,8 +24,8 @@ import { dbDay } from './package-view.js';
  * buradan geçer:
  *   1. `lockPackage`: paket satırı kilitlenir (`FOR UPDATE`), durum kilitten SONRA okunur. Aynı pakete aynı anda gelen iki işlemden
  *      ikincisi birincinin sonucunu görür (ör. alıcı iptal ederken satıcı kargoya verdi: biri 409 alır).
- *   2. `transition`: durum makinesi (`canPackageTransition`) denetlenir, paket güncellenir, geçmişe satır yazılır; iptal ve onaylanan
- *      iadede stok ilana geri eklenir (ham SQL: ilanın içerik sürümü ve updatedAt değişmez, karar #73).
+ *   2. `transition`: durum makinesi (`canPackageTransition`) denetlenir, paket güncellenir, geçmişe satır yazılır; iptalde
+ *      gerekçe uygunsa stok ilana geri eklenir (`restocksOnCancel`; ham SQL: ilanın içerik sürümü ve updatedAt değişmez, karar #73).
  * Yetki (paket kimin?) çağıranın işidir: kilitli kayıttaki `buyerId` / `sellerId`'ye bakar, başkasınınkine 404 döner.
  * Karar #92 · Sepotto (PLATFORM) da aynı yoldan geçer: yönetim müdahalesi ve kendiliğinden iptal / itiraz kararı.
  */
@@ -107,8 +107,8 @@ export async function transition(tx: Prisma.TransactionClient, p: LockedPackage,
     },
   });
 
-  // İptal ve onaylanan iade: adet ilana geri döner. Stok sınırı 999 (CHECK): üstüne çıkmaz.
-  if (STOCK_RETURNING_STATUSES.includes(to)) {
+  // İptal: ürün satıcıda duruyorsa adet ilana geri döner. Stok sınırı 999 (CHECK): üstüne çıkmaz.
+  if (input.action === 'CANCEL' && restocksOnCancel(input.event?.reason)) {
     for (const i of p.items) {
       await tx.$executeRaw`UPDATE "Listing" SET "stock" = LEAST("stock" + ${i.quantity}, 999) WHERE "id" = ${i.listingId}::uuid`;
     }
