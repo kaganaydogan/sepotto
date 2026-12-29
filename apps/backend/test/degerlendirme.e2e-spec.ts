@@ -369,7 +369,18 @@ describe('Karar #87 · Değerlendirme (e2e)', () => {
       .expect(409)
       .expect((res) => expect(res.body.code).toBe('REVIEW_ALREADY_REPLIED'));
     const after = (await as('satici').get(`/api/v1/listings/${l.number}/reviews`).expect(200)).body as ReviewsPage;
-    expect(after.reviews.items[0]).toMatchObject({ canReply: false, reply: { text: 'Geri bildiriminiz için teşekkürler.' } });
+    expect(after.reviews.items[0]).toMatchObject({ canReply: false, reply: { text: 'Geri bildiriminiz için teşekkürler.', stale: false } });
+
+    // Alıcı yanıttan sonra değiştirir: satıcıya bir kez bildirim gider, eski yanıt işaretlenir, satıcı bir kez daha yanıtlar
+    const told = () => prisma.notification.count({ where: { userId: userId.satici, type: 'REVIEW_RECEIVED', targetId: r.id } });
+    await prisma.notification.deleteMany({ where: { userId: userId.satici, type: 'REVIEW_RECEIVED', targetId: r.id } });
+    await as('alici').patch(`/api/v1/my/reviews/${r.id}`).field('rating', '4').field('comment', 'Satıcı ilgilendi, sorun çözüldü.').expect(200);
+    expect(await told()).toBe(1);
+    const list = async () => ((await as('satici').get(`/api/v1/listings/${l.number}/reviews`).expect(200)).body as ReviewsPage).reviews.items[0];
+    expect(await list()).toMatchObject({ rating: 4, canReply: true, reply: { stale: true } });
+    await as('satici').post(`/api/v1/reviews/${r.id}/reply`).send({ text: 'Sorunun çözülmesine sevindik.' }).expect(200);
+    expect(await list()).toMatchObject({ canReply: false, reply: { text: 'Sorunun çözülmesine sevindik.', stale: false } });
+    await as('satici').post(`/api/v1/reviews/${r.id}/reply`).send({ text: 'Üçüncü yanıt' }).expect(409);
   });
 
   it('6. moderatör kaldırır: ortalamadan ve listeden düşer, fotoğraf kapanır, işlem geçmişi; yazar düzenleyemez; üye kaldıramaz', async () => {

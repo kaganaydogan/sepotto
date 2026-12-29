@@ -39,6 +39,10 @@ export function shortName(firstName: string, lastName: string): string {
 /** Bir ondalık, yarım yukarı (4,55 → 4,6) */
 export const roundRating = (n: number) => Math.round(n * 10 + 1e-9) / 10;
 
+/** Yanıttan sonra değerlendirme düzenlendiyse yanıt eski metne aittir: satıcı bir kez daha yanıtlayabilir */
+export const isStaleReply = (r: { repliedAt: Date | null; editedAt: Date | null }) =>
+  r.repliedAt !== null && r.editedAt !== null && r.editedAt > r.repliedAt;
+
 export const PUBLIC_REVIEW_SELECT = {
   id: true,
   rating: true,
@@ -65,10 +69,10 @@ export function toPublicReview(r: PublicReviewRow, viewerId: string | undefined,
     createdAt: r.createdAt.toISOString(),
     editedAt: r.editedAt ? r.editedAt.toISOString() : null,
     photos: r.photos.map(photoView),
-    reply: r.reply && r.repliedAt ? { text: r.reply, at: r.repliedAt.toISOString() } : null,
+    reply: r.reply && r.repliedAt ? { text: r.reply, at: r.repliedAt.toISOString(), stale: isStaleReply(r) } : null,
     // İlan bugün kapalıysa numarası verilmez (bağlantı 404'e gitmesin, kapalı ilanın numarası da sızmasın)
     item: withItem ? { title: r.itemTitle, listingNo: isPubliclyVisible(r.listing) ? r.listing.number : null } : null,
-    canReply: viewerId !== undefined && viewerId === r.sellerId && r.reply === null,
+    canReply: viewerId !== undefined && viewerId === r.sellerId && (r.reply === null || isStaleReply(r)),
     // Kendi değerlendirmesinde "Şikâyet et" çıkmaz (karar #89)
     isMine: viewerId !== undefined && viewerId === r.authorId,
   };
@@ -136,7 +140,7 @@ export async function sellerReviewSummary(
 ): Promise<SellerReviewSummary> {
   const [rating, awaitingReply, user] = await Promise.all([
     ratingSummary(db, { sellerId }),
-    db.review.count({ where: { AND: [{ sellerId, reply: null }, PUBLIC_REVIEW_WHERE, WITH_CONTENT_WHERE] } }),
+    db.review.count({ where: { AND: [{ sellerId, OR: [{ reply: null }, { repliedAt: { lt: db.review.fields.editedAt } }] }, PUBLIC_REVIEW_WHERE, WITH_CONTENT_WHERE] } }),
     db.user.findUniqueOrThrow({ where: { id: sellerId }, select: { sellerHandle: true } }),
   ]);
   return { handle: user.sellerHandle, rating, awaitingReply };

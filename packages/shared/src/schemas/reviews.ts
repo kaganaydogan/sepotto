@@ -11,7 +11,7 @@ import type { PackageItemView } from './my-orders.js';
  *     bütün değerlendirmeleri satıcı sayfasında. Ortalama okunurken hesaplanır (ayrı sayaç yok, sayaçla gerçek ayrışamaz).
  *   - Yalnız yıldız veren ortalamaya ve dağılıma girer, listede görünmez: liste yazılı ya da fotoğraflı değerlendirmelerdir.
  *   - Yazarın adı "Elif K." (ad + soyadın baş harfi). Yorumda ve satıcı yanıtında telefon ve e-posta yazılamaz.
- *   - Satıcı her değerlendirmeye bir kez, herkese açık yanıt yazar. Moderatör ve yönetici gerekçeyle kaldırır (işlem geçmişi);
+ *   - Satıcı her değerlendirmeye bir kez, herkese açık yanıt yazar; değerlendirme sonradan değişirse yanıtını yenileyebilir. Moderatör ve yönetici gerekçeyle kaldırır (işlem geçmişi);
  *     kaldırılan değerlendirme ortalamadan düşer, yazarı düzenleyemez ve silemez. Yazarı askıya alınırsa gizlenir.
  */
 
@@ -152,10 +152,11 @@ export interface PublicReview {
   /** Yazarı sonradan değiştirdiyse */
   editedAt: string | null;
   photos: ReviewPhotoView[];
-  reply: { text: string; at: string } | null;
+  /** `stale`: yazarı değerlendirmeyi yanıttan sonra değiştirdi */
+  reply: { text: string; at: string; stale: boolean } | null;
   /** Satıcı sayfasında ve ikinci el ilanın Satıcı bölümünde: alınan ürün (ilan bugün açıksa numarasıyla, bağlantı için) */
   item: { title: string; listingNo: number | null } | null;
-  /** Görüntüleyen bu değerlendirmenin satıcısı ve henüz yanıtlamamış */
+  /** Görüntüleyen bu değerlendirmenin satıcısı; henüz yanıtlamamış ya da yanıtından sonra değerlendirme değişmiş */
   canReply: boolean;
   /** Görüntüleyen bu değerlendirmenin yazarı ("Şikâyet et" çıkmaz, karar #89) */
   isMine: boolean;

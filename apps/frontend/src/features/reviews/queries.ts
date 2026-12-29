@@ -25,7 +25,7 @@ const isNum = (v: unknown) => typeof v === 'number' && Number.isFinite(v)
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
 const isPhoto = (p: unknown) => isObject(p) && [p.id, p.url, p.thumbUrl].every(isString)
-const isReply = (r: unknown) => r === null || (isObject(r) && isString(r.text) && isDate(r.at))
+const isReply = (r: unknown) => r === null || (isObject(r) && isString(r.text) && isDate(r.at) && typeof r.stale === 'boolean')
 
 const isPublicReview = (r: unknown): r is PublicReview =>
   isObject(r) &&

@@ -132,6 +132,7 @@ export function ReviewItem({
             <StoreIcon className="size-3.5 text-primary" aria-hidden />
             <b className="font-semibold text-foreground">Satıcının yanıtı</b>
             <time dateTime={r.reply.at}>{formatDate(r.reply.at)}</time>
+            {r.reply.stale && <span>· değerlendirme düzenlenmeden önce</span>}
           </p>
           <p className={cn('mt-1 text-[0.94rem] leading-relaxed text-foreground/90', TEXT)}>{r.reply.text}</p>
         </div>
@@ -146,7 +147,7 @@ export function ReviewItem({
               onClick={() => setReplying(true)}
               className="font-semibold text-primary hover:underline"
             >
-              Yanıtla
+              {r.reply ? 'Yanıtı yenile' : 'Yanıtla'}
             </button>
           )}
           {onRemove && (

@@ -30,6 +30,7 @@ import {
   PUBLIC_REVIEW_SELECT,
   PUBLIC_REVIEW_WHERE,
   WITH_CONTENT_WHERE,
+  isStaleReply,
   reviewStats,
   shortName,
   toMyReview,
@@ -254,7 +255,10 @@ export class ReviewsService {
     }
   }
 
-  /** Puan, yorum ve fotoğraflar değişir; satıcının yanıtı kalır. Kaldırılmış değerlendirme değiştirilemez (409). */
+  /**
+   * Puan, yorum ve fotoğraflar değişir. Satıcının yanıtı kalır; satıcıya bildirim gider, yanıtını yenileyebilir.
+   * Kaldırılmış değerlendirme değiştirilemez (409).
+   */
   async update(user: AuthUser, id: string, input: UpdateReviewInput, files: UploadedPhoto[]): Promise<MyReview> {
     const current = await this.ownReview(this.prisma, user, id);
     const keep = new Set(input.keepPhotoIds);
@@ -266,6 +270,10 @@ export class ReviewsService {
       const result = await this.prisma.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT 1 FROM "Review" WHERE "id" = ${id}::uuid FOR UPDATE`;
         const r = await this.ownReview(tx, user, id);
+        const before = await tx.review.findUniqueOrThrow({
+          where: { id },
+          select: { reply: true, repliedAt: true, editedAt: true, sellerId: true, itemTitle: true },
+        });
         dropped = r.photos.filter((p) => !keep.has(p.id));
         const kept = r.photos.filter((p) => keep.has(p.id));
         if (kept.length + added.length > REVIEW_MAX_PHOTOS) throw photoLimit();
@@ -282,6 +290,10 @@ export class ReviewsService {
           },
           select: MY_REVIEW_SELECT,
         });
+        // Yanıtlanmış değerlendirme değişti: satıcı bir kez haberdar edilir (yanıtını yenileyene kadar yinelenmez)
+        if (before.reply && !isStaleReply(before)) {
+          await notify(tx, { userId: before.sellerId, type: 'REVIEW_RECEIVED', subject: before.itemTitle, targetId: id }, user.id);
+        }
         return toMyReview(updated);
       });
       await this.storage.remove(dropped.flatMap((p) => [p.storageKey, p.thumbKey]));
@@ -310,12 +322,17 @@ export class ReviewsService {
 
   // ───────────────────────── Satıcı ve moderatör ─────────────────────────
 
-  /** Satıcının yanıtı: yalnız değerlendirmenin satıcısı, yalnız yayındaki değerlendirmeye, bir kez. Herkese açık. */
+  /** Satıcının yanıtı: yalnız değerlendirmenin satıcısı, yalnız yayındaki değerlendirmeye, bir kez (sonradan değiştiyse yeniden). Herkese açık. */
   async reply(user: AuthUser, id: string, input: ReplyReviewInput): Promise<{ text: string; at: string }> {
     const at = new Date();
     const count = await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.review.updateMany({
-        where: { id, sellerId: user.id, reply: null, ...PUBLIC_REVIEW_WHERE },
+        where: {
+          id,
+          sellerId: user.id,
+          OR: [{ reply: null }, { repliedAt: { lt: tx.review.fields.editedAt } }],
+          ...PUBLIC_REVIEW_WHERE,
+        },
         data: { reply: input.text, repliedAt: at },
       });
       if (count === 1) {
