@@ -13,6 +13,7 @@ export function QuantityStepper({
   label,
   onChange,
   onRemove,
+  limitText,
   disabled = false,
   size = 'md',
   className,
@@ -23,6 +24,8 @@ export function QuantityStepper({
   onChange: (next: number) => void
   /** Verilirse adet 1'de "−" ürünü çıkarır */
   onRemove?: () => void
+  /** Sınıra gelince "+" düğmesinin ipucu (verilmezse stok) */
+  limitText?: string
   disabled?: boolean
   size?: 'sm' | 'md' | 'lg'
   className?: string
@@ -70,7 +73,7 @@ export function QuantityStepper({
         className={btn}
         disabled={disabled || atMax}
         aria-label={`Adedi artır: ${label}`}
-        title={atMax ? `Stokta ${max} adet var` : undefined}
+        title={atMax ? (limitText ?? `Stokta ${max} adet var`) : undefined}
         onClick={() => {
           pressed.current = 'plus'
           onChange(value + 1)

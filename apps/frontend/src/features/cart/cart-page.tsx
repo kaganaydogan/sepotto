@@ -313,6 +313,7 @@ function FullCart({ cart, actions }: { cart: CartResponse; actions: Actions }) {
                     ),
                   )}
                 </ul>
+                {live && <SellerShipping lines={g.lines} fee={cart.summary.shippingBySeller[g.handle] ?? 0} />}
               </section>
             )
           })}
@@ -358,6 +359,32 @@ function useUndoFocus(removed: Actions['removed']) {
   return (number: number) => () => {
     wanted.current = number
   }
+}
+
+/** Karar #126 · satıcının ürünleri tek pakette gider: kargo bir kez, en yüksek ücret ödenir */
+function SellerShipping({ lines, fee }: { lines: CartLine[]; fee: number }) {
+  const separate = lines.reduce((sum, l) => sum + (l.shippingFee ?? 0), 0)
+  return (
+    <p className="flex items-baseline justify-between gap-4 border-t px-5 py-3.5 text-[0.9rem] max-sm:px-4">
+      <span>
+        Kargo
+        {lines.length > 1 && <span className="ml-2 text-[0.8125rem] text-muted-foreground">Tek pakette gönderilir</span>}
+      </span>
+      {fee > 0 ? (
+        <span className="whitespace-nowrap tabular-nums">
+          {separate > fee && (
+            <s className="mr-2 text-muted-foreground">
+              <span className="sr-only">Ayrı ayrı </span>
+              {tl(separate)}
+            </s>
+          )}
+          <b className="font-semibold">{tl(fee)}</b>
+        </span>
+      ) : (
+        <b className="font-semibold text-success-strong">Ücretsiz</b>
+      )}
+    </p>
+  )
 }
 
 function LineRow({ line, busy, onRemove, onSave }: { line: CartLine; busy: boolean; onRemove: () => void; onSave?: () => void }) {
@@ -407,9 +434,6 @@ function LineRow({ line, busy, onRemove, onSave }: { line: CartLine; busy: boole
         </Link>
         <p className="mt-1 text-[0.84rem] text-muted-foreground">
           {[line.condition && ITEM_CONDITION_LABELS[line.condition], line.city].filter(Boolean).join(' · ')}
-        </p>
-        <p className={cn('text-[0.84rem]', line.shippingFee ? 'text-muted-foreground' : 'text-success-strong')}>
-          {line.shippingFee ? `Kargo ${tl(line.shippingFee)}` : 'Ücretsiz kargo'}
         </p>
         {diff !== 0 && (
           <p className="mt-2 text-[0.8125rem] text-foreground/80">

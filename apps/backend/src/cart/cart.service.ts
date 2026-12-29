@@ -3,6 +3,7 @@ import {
   CART_LIMIT,
   cartInstallments,
   effectiveMaxInstallments,
+  packageShipping,
   type CartChangeResponse,
   type CartCountResponse,
   type CartLine,
@@ -144,13 +145,13 @@ export class CartService {
     const others = new Map(listed.map((g) => [g.ownerId, Math.max(0, g._count._all - (inCart.get(g.ownerId) ?? 0))]));
 
     const lines = ok.map((r) => toLine(r, others.get(r.listing.owner.id) ?? 0));
-    let items = 0;
-    let ship = 0;
-    for (const r of ok) {
-      const q = Math.min(r.quantity, r.listing.stock);
-      items += kurus(r.listing.price) * q;
-      if (r.listing.shippingPayer === 'BUYER') ship += kurus(r.listing.shippingFee); // ilan başına bir kez
-    }
+    const feeOf = (l: CartRow['listing']) => (l.shippingPayer === 'BUYER' ? kurus(l.shippingFee) : 0);
+    const items = ok.reduce((sum, r) => sum + kurus(r.listing.price) * Math.min(r.quantity, r.listing.stock), 0);
+    // Satıcının ürünleri tek pakette gider: kargo satıcı başına bir kez, en yüksek ücret (karar #126)
+    const fees = new Map<string, number[]>();
+    for (const { listing: l } of ok) fees.set(l.owner.sellerHandle, [...(fees.get(l.owner.sellerHandle) ?? []), feeOf(l)]);
+    const shipping = [...fees].map(([handle, list]) => [handle, packageShipping(list)] as const);
+    const ship = shipping.reduce((sum, [, fee]) => sum + fee, 0);
     return {
       lines,
       unavailable,
@@ -158,6 +159,7 @@ export class CartService {
         itemCount: lines.reduce((a, l) => a + l.quantity, 0),
         itemsTotal: tl(items),
         shippingTotal: tl(ship),
+        shippingBySeller: Object.fromEntries(shipping.map(([handle, fee]) => [handle, tl(fee)])),
         total: tl(items + ship),
         sellerCount: sellerIds.length,
         contentKey: cartContentKey(
@@ -165,7 +167,7 @@ export class CartService {
             listingNo: r.listing.number,
             quantity: Math.min(r.quantity, r.listing.stock),
             unitKurus: kurus(r.listing.price),
-            shippingKurus: r.listing.shippingPayer === 'BUYER' ? kurus(r.listing.shippingFee) : 0,
+            shippingKurus: feeOf(r.listing),
           })),
         ),
         installments: cartInstallments(

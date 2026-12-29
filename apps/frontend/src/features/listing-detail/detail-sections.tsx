@@ -379,7 +379,7 @@ function ShippingCard({ listing: l }: { listing: ListingDetail }) {
     {
       icon: TruckIcon,
       title: free ? 'Kargo ücretsiz' : `Kargo ücreti ${l.shippingFee === null ? 'alıcıya ait' : tl(l.shippingFee)}`,
-      text: free ? 'Kargo ücretini satıcı öder.' : 'Alıcı öder; ödeme adımında toplama eklenir.',
+      text: free ? 'Kargo ücretini satıcı öder.' : 'Bu satıcıdan birlikte aldığınız ürünler için bir kez ödenir.',
     },
   ]
   if (ship) {

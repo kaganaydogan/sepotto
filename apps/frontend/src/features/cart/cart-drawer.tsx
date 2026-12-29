@@ -17,7 +17,8 @@ import { useCartActions, withRemoved } from './use-cart-actions'
 import type { RemovedLine } from './use-removed-lines'
 
 const tl = (n: number) => formatPrice(n, 'TRY')
-const shipText = (l: CartLine) => (l.shippingFee ? `Kargo ${tl(l.shippingFee)}` : 'Ücretsiz kargo')
+/** Ücretli kargo satıcı başına bir kez ödendiği için satırda değil toplamda yazar (karar #126) */
+const shipText = (l: CartLine) => (l.shippingFee ? null : 'Ücretsiz kargo')
 
 /**
  * Karar #83 · "Sepete eklendi" paneli: geniş ekranda sağdan, telefonda alttan açılır (aşağı çekince kapanır).

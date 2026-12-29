@@ -8,6 +8,7 @@ import {
   addBusinessDays,
   cartInstallments,
   effectiveMaxInstallments,
+  packageShipping,
   shippingSchedule,
   type AddressSnapshot,
   type CardBrand,
@@ -152,12 +153,13 @@ export class OrdersService {
         throw new ApiException(409, 'ORDER_TOTAL_CHANGED', 'Sepetiniz değişti. Güncel sepeti kontrol edip yeniden onaylayın.');
       }
 
-      let items = 0;
-      let ship = 0;
-      for (const { l, q } of lines) {
-        items += kurus(l.price) * q;
-        if (l.shippingPayer === 'BUYER') ship += kurus(l.shippingFee); // ilan başına bir kez
-      }
+      const bySeller = new Map<string, typeof lines>();
+      for (const x of lines) bySeller.set(x.l.ownerId, [...(bySeller.get(x.l.ownerId) ?? []), x]);
+      const feeOf = (l: Line['listing']) => (l.shippingPayer === 'BUYER' ? kurus(l.shippingFee) : 0);
+      // Satıcının ürünleri tek pakette gider: kargo paket başına bir kez, en yüksek ücret (karar #126)
+      const shipOf = new Map([...bySeller].map(([sellerId, xs]) => [sellerId, packageShipping(xs.map(({ l }) => feeOf(l)))]));
+      const items = lines.reduce((sum, { l, q }) => sum + kurus(l.price) * q, 0);
+      const ship = [...shipOf.values()].reduce((sum, fee) => sum + fee, 0);
       const total = items + ship;
       // Ekrandaki sepetle aynı içerik mi: toplam tutsa da ürün, adet, fiyat ya da kargo değiştiyse sipariş yok
       const key = cartContentKey(
@@ -165,7 +167,7 @@ export class OrdersService {
           listingNo: l.number,
           quantity: q,
           unitKurus: kurus(l.price),
-          shippingKurus: l.shippingPayer === 'BUYER' ? kurus(l.shippingFee) : 0,
+          shippingKurus: feeOf(l),
         })),
       );
       if (key !== input.cartKey) {
@@ -200,8 +202,6 @@ export class OrdersService {
 
       const now = new Date();
       const { shipBy } = shippingSchedule(now);
-      const bySeller = new Map<string, typeof lines>();
-      for (const x of lines) bySeller.set(x.l.ownerId, [...(bySeller.get(x.l.ownerId) ?? []), x]);
 
       const order = await tx.order.create({
         data: {
@@ -223,13 +223,16 @@ export class OrdersService {
           contractAcceptedAt: now,
           idempotencyKey: input.idempotencyKey,
           packages: {
-            create: [...bySeller.entries()].map(([sellerId, xs]) => ({
+            create: [...bySeller.entries()].map(([sellerId, xs]) => {
+              // Paketin kargosu hangi üründen geldiyse o satıra yazılır: satırların toplamı paketinkine eşit kalır
+              const feeLine = xs.find(({ l }) => feeOf(l) === shipOf.get(sellerId))?.l.id;
+              return {
               sellerId,
               itemsTotal: money(xs.reduce((a, { l, q }) => a + kurus(l.price) * q, 0)),
-              shippingFee: money(xs.reduce((a, { l }) => a + (l.shippingPayer === 'BUYER' ? kurus(l.shippingFee) : 0), 0)),
+              shippingFee: money(shipOf.get(sellerId) ?? 0),
               shipBy: new Date(Date.UTC(shipBy.year, shipBy.month - 1, shipBy.day)),
               // Paket geçmişinin ilk adımı
-              events: { create: { toStatus: 'PLACED', actor: 'BUYER', actorId: user.id, createdAt: now } },
+              events: { create: { action: 'PLACE', toStatus: 'PLACED', actor: 'BUYER', actorId: user.id, createdAt: now } },
               items: {
                 create: xs.map(({ l, q }) => ({
                   listingId: l.id,
@@ -238,11 +241,12 @@ export class OrdersService {
                   condition: l.condition,
                   unitPrice: money(kurus(l.price)),
                   quantity: q,
-                  shippingFee: money(l.shippingPayer === 'BUYER' ? kurus(l.shippingFee) : 0),
+                  shippingFee: money(l.id === feeLine ? feeOf(l) : 0),
                   coverPhotoId: l.photos[0]?.id ?? null,
                 })),
               },
-            })),
+              };
+            }),
           },
         },
         select: {

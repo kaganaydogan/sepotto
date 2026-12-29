@@ -412,9 +412,9 @@ function Checkout({ cart, refetchCart, addresses }: { cart: CartResponse; refetc
                   </ul>
                   <p className="flex justify-between px-5 pb-4 text-[0.8125rem] text-muted-foreground max-sm:px-4">
                     <span>{g.lines.length} ürün · 1 paket</span>
-                    {g.shipping ? (
+                    {s.shippingBySeller[g.handle] ? (
                       <span>
-                        Kargo <b className="font-semibold text-foreground/80 tabular-nums">{tl(g.shipping)}</b>
+                        Kargo <b className="font-semibold text-foreground/80 tabular-nums">{tl(s.shippingBySeller[g.handle]!)}</b>
                       </span>
                     ) : (
                       <span className="font-semibold text-success-strong">Ücretsiz kargo</span>
@@ -619,11 +619,10 @@ function CountTo({ value, className }: { value: number; className?: string }) {
 }
 
 function groupBySeller(lines: CartLine[]) {
-  const by = new Map<string, { handle: string; name: string; shipping: number; lines: CartLine[] }>()
+  const by = new Map<string, { handle: string; name: string; lines: CartLine[] }>()
   for (const l of lines) {
-    const g = by.get(l.seller.handle) ?? { handle: l.seller.handle, name: l.seller.displayName, shipping: 0, lines: [] }
+    const g = by.get(l.seller.handle) ?? { handle: l.seller.handle, name: l.seller.displayName, lines: [] }
     g.lines.push(l)
-    g.shipping += l.shippingFee ?? 0
     by.set(l.seller.handle, g)
   }
   return [...by.values()]

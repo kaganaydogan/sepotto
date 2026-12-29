@@ -44,6 +44,7 @@ function isCart(b: unknown): b is CartResponse {
     Array.isArray(b.unavailable) &&
     b.unavailable.every(isGone) &&
     isObj(b.summary) &&
+    isObj(b.summary.shippingBySeller) &&
     [b.summary.itemCount, b.summary.itemsTotal, b.summary.shippingTotal, b.summary.total, b.summary.sellerCount].every(isNum)
   )
 }
@@ -55,6 +56,7 @@ const EMPTY: CartResponse = {
     itemCount: 0,
     itemsTotal: 0,
     shippingTotal: 0,
+    shippingBySeller: {},
     total: 0,
     sellerCount: 0,
     contentKey: '',
