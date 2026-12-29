@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { BanIcon, ImageIcon, MessageCircleQuestionIcon, StarIcon } from 'lucide-react'
@@ -95,6 +95,15 @@ function usePageParam() {
   return { params, page, set }
 }
 
+/** Son sayfadaki son kayıt gidince (geri çekilen soru) sayfa boş kalmaz: dolu olan son sayfaya geçilir */
+function useFilledPage(d: { items: unknown[]; total: number; page: number; pageSize: number } | undefined, set: ReturnType<typeof usePageParam>['set']) {
+  const last = d && d.total > 0 && d.items.length === 0 ? Math.ceil(d.total / d.pageSize) : null
+  useEffect(() => {
+    if (last !== null) set({ sayfa: last > 1 ? String(last) : null })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `set` her çizimde yenidir
+  }, [last])
+}
+
 // ───────────────────────── Değerlendirmelerim ─────────────────────────
 
 export function MyReviewsPage() {
@@ -102,6 +111,7 @@ export function MyReviewsPage() {
   const tab = params.get('sekme') === 'yazdiklarim' ? 'yazdiklarim' : 'bekleyen'
   const pending = usePendingReviews(true)
   const written = useWrittenReviews(page)
+  useFilledPage(tab === 'yazdiklarim' ? written.data : undefined, set)
 
   return (
     <AccountPage title="Değerlendirmelerim">
@@ -211,6 +221,7 @@ export function MyQuestionsPage() {
   const tab = params.get('sekme') === 'bekleyen' ? 'waiting' : 'all'
   const q = useMyQuestions(tab, page)
   const d = q.data
+  useFilledPage(d, set)
 
   return (
     <AccountPage title="Sorularım">
