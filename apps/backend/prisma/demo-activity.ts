@@ -12,9 +12,11 @@ import {
   autoCancelDay,
   foldForSearch,
   istanbulDay,
+  packageShipping,
   shippingSchedule,
   type CalendarDay,
   type Carrier,
+  type PackageAction,
   type Permission,
 } from '@sepotto/shared';
 import { Prisma, type NotificationType, type PackageStatus, type PrismaClient } from '../src/generated/prisma/client.js';
@@ -103,14 +105,33 @@ type End =
   | 'CANCELLED_BY_SELLER'
   | 'CANCELLED_BY_PLATFORM'
   | 'RETURN_REQUESTED'
+  | 'RETURN_APPROVED'
+  | 'RETURN_SHIPPED'
+  | 'RETURN_PROBLEM'
   | 'RETURNED'
+  | 'PART_RETURNED'
+  | 'MISSING'
+  | 'MISSING_DISPUTE'
   | 'RETURN_REJECTED'
   | 'DISPUTE_OPEN'
   | 'DISPUTE_BUYER'
   | 'DISPUTE_SELLER';
 
 /** Sipariş anından sonra kaçıncı günde ne olur */
-const STEP = { preparing: 0.3, shipped: 1, delivered: 3, requested: 4, answered: 5, disputed: 5.5, decided: 7 };
+const STEP = {
+  preparing: 0.3,
+  shipped: 1,
+  delivered: 3,
+  requested: 4,
+  answered: 5,
+  disputed: 5.5,
+  sentBack: 6,
+  problem: 6.6,
+  decided: 7,
+  refunded: 8,
+  missing: 7,
+  contested: 7.8,
+};
 /** Vitrinde yeri olmayan ilanın iç adı */
 const HIDDEN = '(askıdaki satıcı)';
 const CARRIER = ['YURTICI', 'ARAS', 'SURAT', 'PTT'] satisfies Carrier[];
@@ -244,15 +265,22 @@ export async function buildActivity(prisma: PrismaClient, storage: PhotoStorage,
   }
   const REASONS = { NEW: ['CHANGED_MIND', 'DEFECTIVE', 'NOT_AS_DESCRIBED'], USED: ['DEFECTIVE', 'NOT_AS_DESCRIBED'] };
 
-  function packageOf(orderNo: string, orderId: string, buyer: Person, at: number, item: Goods, quantity: number, end: End) {
+  /** `goods`: aynı satıcının ürünleri tek pakette; durumu ilk ürün belirler (iade de onun için istenir) */
+  function packageOf(orderNo: string, orderId: string, buyer: Person, at: number, goods: Goods[], quantity: number, end: End) {
     const id = next('package');
-    const itemId = next('item');
+    const item = goods[0]!;
+    const itemIds = goods.map(() => next('item'));
+    const itemId = itemIds[0]!;
     const seller = item.owner;
+    // Paketin kargosu bir kez, en yüksek ücret; hangi üründen geldiyse o satıra yazılır
+    const shippingFee = packageShipping(goods.map((g) => g.shippingFee));
+    const feeLine = goods.findIndex((g) => g.shippingFee === shippingFee);
     const t = (step: keyof typeof STEP) => Math.min(NOW - 60_000, at + STEP[step] * DAY);
     const events: Prisma.OrderPackageEventCreateManyPackageInput[] = [
-      { toStatus: 'PLACED', actor: 'BUYER', actorId: buyer.id, createdAt: date(at) },
+      { action: 'PLACE', toStatus: 'PLACED', actor: 'BUYER', actorId: buyer.id, createdAt: date(at) },
     ];
     const move = (
+      action: PackageAction,
       from: PackageStatus,
       to: PackageStatus,
       actor: 'BUYER' | 'SELLER' | 'PLATFORM',
@@ -260,6 +288,7 @@ export async function buildActivity(prisma: PrismaClient, storage: PhotoStorage,
       extra: { reason?: string; carrier?: string; trackingNo?: string } = {},
     ) =>
       events.push({
+        action,
         fromStatus: from,
         toStatus: to,
         actor,
@@ -273,6 +302,10 @@ export async function buildActivity(prisma: PrismaClient, storage: PhotoStorage,
       createdAt: date(at),
     };
     notify(seller, 'ORDER_RECEIVED', item.title, id, at);
+    // İade sipariş satırına, anlaşmazlık iadeye bağlıdır: ikisi de siparişten sonra yazılır
+    const returns: Prisma.OrderReturnUncheckedCreateInput[] = [];
+    const disputes: Prisma.DisputeCreateManyInput[] = [];
+    let returned = 0;
 
     const cancelled = end.startsWith('CANCELLED');
     if (cancelled) {
@@ -280,7 +313,7 @@ export async function buildActivity(prisma: PrismaClient, storage: PhotoStorage,
       const who = end === 'CANCELLED_BY_BUYER' ? 'BUYER' : end === 'CANCELLED_BY_SELLER' ? 'SELLER' : 'PLATFORM';
       const reason = who === 'BUYER' ? 'CHANGED_MIND' : who === 'SELLER' ? 'OUT_OF_STOCK' : 'SELLER_UNRESPONSIVE';
       const note = who === 'PLATFORM' ? 'Satıcı uyarılara yanıt vermedi, tutar iade edildi.' : null;
-      move('PLACED', 'CANCELLED', who, cancelledAt, { reason });
+      move('CANCEL', 'PLACED', 'CANCELLED', who, cancelledAt, { reason });
       Object.assign(data, {
         status: 'CANCELLED',
         cancelledAt: date(cancelledAt),
@@ -296,100 +329,194 @@ export async function buildActivity(prisma: PrismaClient, storage: PhotoStorage,
         audit(admin, 'order.cancel', 'order', orderId, note, cancelledAt, { number: orderNo, packageId: id, reason });
       }
     } else if (end !== 'PLACED') {
-      move('PLACED', 'PREPARING', 'SELLER', t('preparing'));
+      move('PREPARE', 'PLACED', 'PREPARING', 'SELLER', t('preparing'));
       data.status = 'PREPARING';
       if (end !== 'PREPARING') {
         const carrier = pick(CARRIER);
         const trackingNo = String(whole(100_000_000_000, 999_999_999_999));
-        move('PREPARING', 'SHIPPED', 'SELLER', t('shipped'), { carrier, trackingNo });
+        move('SHIP', 'PREPARING', 'SHIPPED', 'SELLER', t('shipped'), { carrier, trackingNo });
         Object.assign(data, { status: 'SHIPPED', carrier, trackingNo, shippedAt: date(t('shipped')) });
         notify(buyer, 'ORDER_SHIPPED', item.title, id, t('shipped'));
-        if (end !== 'SHIPPED') {
-          move('SHIPPED', 'DELIVERED', 'BUYER', t('delivered'));
+        if (end !== 'SHIPPED' && !end.startsWith('MISSING')) {
+          move('DELIVER', 'SHIPPED', 'DELIVERED', 'BUYER', t('delivered'));
           Object.assign(data, { status: 'DELIVERED', deliveredAt: date(t('delivered')) });
         }
       }
     }
-    if (end.startsWith('RETURN') || end.startsWith('DISPUTE')) {
+    // Karar #125 · ulaşmayan paket: alıcının bildirimi, istenirse satıcının teslim bilgisi (karar bekler)
+    if (end.startsWith('MISSING')) {
+      const issueId = randomUUID();
+      move('REPORT_MISSING', 'SHIPPED', 'NOT_DELIVERED', 'BUYER', t('missing'), { reason: 'MARKED_DELIVERED' });
+      data.status = 'NOT_DELIVERED';
+      data.issues = {
+        create: {
+          id: issueId,
+          reason: 'MARKED_DELIVERED',
+          note: 'Takipte teslim edildi yazıyor ama bana ya da komşularıma bırakılan bir paket yok.',
+          openedAt: date(t('missing')),
+        },
+      };
+      notify(seller, 'PACKAGE_MISSING', item.title, id, t('missing'));
+      if (end === 'MISSING_DISPUTE') {
+        disputes.push({
+          packageId: id,
+          issueId,
+          kind: 'NOT_DELIVERED',
+          openedBy: 'SELLER',
+          openedAt: date(t('contested')),
+          note: 'Kargo şubesiyle görüştüm; paket apartman görevlisine imza karşılığı bırakılmış.',
+        });
+        notify(buyer, 'PACKAGE_ESCALATED', item.title, id, t('contested'));
+      }
+    }
+    // Karar #124 · iade: istek, onay, ürünün gönderilmesi, tutarın ödenmesi; ret ve anlaşmazlık
+    if (end.includes('RETURN') || end.startsWith('DISPUTE')) {
+      const returnId = randomUUID();
       const reason = pick(REASONS[item.condition]);
-      move('DELIVERED', 'RETURN_REQUESTED', 'BUYER', t('requested'), { reason });
-      Object.assign(data, {
-        status: 'RETURN_REQUESTED',
-        returnRequestedAt: date(t('requested')),
-        returnReason: reason,
-        returnNote: 'Paketi açtığımda beklediğim gibi olmadığını gördüm, kutusuyla birlikte geri göndermek istiyorum.',
-      });
+      const all = goods.length === 1 && end !== 'PART_RETURNED';
+      const back = end === 'PART_RETURNED' ? 1 : quantity;
+      const ret: Prisma.OrderReturnUncheckedCreateInput = {
+        id: returnId,
+        packageId: id,
+        reason,
+        note: 'Paketi açtığımda beklediğim gibi olmadığını gördüm, kutusuyla birlikte geri göndermek istiyorum.',
+        requestedAt: date(t('requested')),
+        items: { create: { itemId, quantity: back } },
+      };
+      move('REQUEST_RETURN', 'DELIVERED', 'RETURN_REQUESTED', 'BUYER', t('requested'), { reason });
+      data.status = 'RETURN_REQUESTED';
       notify(seller, 'RETURN_REQUESTED', item.title, id, t('requested'));
-      if (end === 'RETURNED') {
-        move('RETURN_REQUESTED', 'RETURNED', 'SELLER', t('answered'));
-        Object.assign(data, { status: 'RETURNED', returnedAt: date(t('answered')) });
-        notify(buyer, 'RETURN_APPROVED', item.title, id, t('answered'));
-      } else if (end !== 'RETURN_REQUESTED') {
+      if (end.startsWith('DISPUTE') || end === 'RETURN_REJECTED') {
         const why = 'Ürün gönderilmeden önce kontrol edildi, fotoğraflarda anlatılan kusur görünmüyor.';
-        move('RETURN_REQUESTED', 'DELIVERED', 'SELLER', t('answered'), { reason: why });
-        Object.assign(data, { status: 'DELIVERED', returnRejectedAt: date(t('answered')), returnRejectReason: why });
+        move('REJECT_RETURN', 'RETURN_REQUESTED', 'DELIVERED', 'SELLER', t('answered'), { reason: why });
+        data.status = 'DELIVERED';
+        Object.assign(ret, { status: 'REJECTED', rejectedAt: date(t('answered')), rejectReason: why });
         notify(buyer, 'RETURN_REJECTED', item.title, id, t('answered'));
+      } else if (end !== 'RETURN_REQUESTED') {
+        const { fullName, neighborhood, line, district, city } = addressOf(seller);
+        move('APPROVE_RETURN', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'SELLER', t('answered'), { carrier: data.carrier! });
+        data.status = 'RETURN_APPROVED';
+        Object.assign(ret, {
+          status: 'APPROVED',
+          approvedAt: date(t('answered')),
+          carrier: data.carrier,
+          address: { fullName, neighborhood, line, district, city },
+        });
+        notify(buyer, 'RETURN_APPROVED', item.title, id, t('answered'));
+        if (end !== 'RETURN_APPROVED') {
+          const trackingNo = String(whole(100_000_000_000, 999_999_999_999));
+          move('SHIP_RETURN', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'BUYER', t('sentBack'), { carrier: data.carrier!, trackingNo });
+          data.status = 'RETURN_SHIPPED';
+          Object.assign(ret, { status: 'SHIPPED', trackingNo, shippedAt: date(t('sentBack')) });
+          notify(seller, 'RETURN_SENT_BACK', item.title, id, t('sentBack'));
+        }
+        if (end === 'RETURNED' || end === 'PART_RETURNED') {
+          data.status = all ? 'RETURNED' : 'DELIVERED';
+          move('REFUND_RETURN', 'RETURN_SHIPPED', data.status, 'SELLER', t('refunded'));
+          Object.assign(ret, { status: 'REFUNDED', closedAt: date(t('refunded')) });
+          returned = back;
+          notify(buyer, 'RETURN_REFUNDED', item.title, id, t('refunded'));
+        }
+        if (end === 'RETURN_PROBLEM') {
+          disputes.push({
+            packageId: id,
+            returnId,
+            kind: 'RETURN_PROBLEM',
+            openedBy: 'SELLER',
+            openedAt: date(t('problem')),
+            reason: 'USED_OR_DAMAGED',
+            note: 'Ürün kullanılmış geldi, kutusu ve etiketi yok. Yeniden satılabilecek durumda değil.',
+          });
+          notify(buyer, 'RETURN_PROBLEM', item.title, id, t('problem'));
+        }
       }
       if (end.startsWith('DISPUTE')) {
-        Object.assign(data, {
-          disputedAt: date(t('disputed')),
-          disputeNote: 'Satıcıya fotoğrafları da gönderdim ama kabul etmedi. İncelemenizi rica ediyorum.',
-        });
-        notify(seller, 'DISPUTE_OPENED', item.title, id, t('disputed'));
-      }
-      if (end === 'DISPUTE_BUYER' || end === 'DISPUTE_SELLER') {
-        const buyerWins = end === 'DISPUTE_BUYER';
-        const note = buyerWins
-          ? 'Gönderilen fotoğraflarda kusur açıkça görünüyor, iade kabul edildi.'
-          : 'Ürün açıklamadaki gibi; iade koşulları oluşmadı.';
-        if (buyerWins) move('DELIVERED', 'RETURNED', 'PLATFORM', t('decided'));
-        Object.assign(data, {
-          ...(buyerWins && { status: 'RETURNED', returnedAt: date(t('decided')) }),
-          disputeResolvedAt: date(t('decided')),
-          disputeOutcome: buyerWins ? 'BUYER' : 'SELLER',
-          disputeResolvedBy: 'PLATFORM',
-          disputeDecisionNote: note,
-        });
-        notify(buyer, 'DISPUTE_DECIDED', item.title, id, t('decided'));
-        notify(seller, 'SALE_DISPUTE_DECIDED', item.title, id, t('decided'));
-        audit(admin, buyerWins ? 'order.dispute-buyer' : 'order.dispute-seller', 'order', orderId, note, t('decided'), {
-          number: orderNo,
+        const dispute: Prisma.DisputeCreateManyInput = {
           packageId: id,
-        });
+          returnId,
+          kind: 'RETURN_REJECTED',
+          openedBy: 'BUYER',
+          openedAt: date(t('disputed')),
+          note: 'Satıcıya fotoğrafları da gönderdim ama kabul etmedi. İncelemenizi rica ediyorum.',
+        };
+        disputes.push(dispute);
+        notify(seller, 'DISPUTE_OPENED', item.title, id, t('disputed'));
+        if (end !== 'DISPUTE_OPEN') {
+          const buyerWins = end === 'DISPUTE_BUYER';
+          const note = buyerWins
+            ? 'Gönderilen fotoğraflarda kusur açıkça görünüyor, iade kabul edildi.'
+            : 'Ürün açıklamadaki gibi; iade koşulları oluşmadı.';
+          Object.assign(dispute, {
+            resolvedAt: date(t('decided')),
+            outcome: buyerWins ? 'BUYER' : 'SELLER',
+            resolvedBy: 'PLATFORM',
+            decisionNote: note,
+          });
+          if (buyerWins) {
+            // Alıcı haklı: iade onaylanır, ürün geri gider, tutar ödenir
+            const { fullName, neighborhood, line, district, city } = addressOf(seller);
+            const trackingNo = String(whole(100_000_000_000, 999_999_999_999));
+            const sent = Math.min(NOW - 60_000, t('decided') + 1.5 * DAY);
+            const paid = Math.min(NOW - 30_000, t('decided') + 4 * DAY);
+            move('GRANT_RETURN', 'DELIVERED', 'RETURN_APPROVED', 'PLATFORM', t('decided'), { carrier: data.carrier! });
+            move('SHIP_RETURN', 'RETURN_APPROVED', 'RETURN_SHIPPED', 'BUYER', sent, { carrier: data.carrier!, trackingNo });
+            move('REFUND_RETURN', 'RETURN_SHIPPED', 'RETURNED', 'SELLER', paid);
+            data.status = 'RETURNED';
+            returned = back;
+            Object.assign(ret, {
+              status: 'REFUNDED',
+              approvedAt: date(t('decided')),
+              carrier: data.carrier,
+              address: { fullName, neighborhood, line, district, city },
+              trackingNo,
+              shippedAt: date(sent),
+              closedAt: date(paid),
+            });
+          }
+          notify(buyer, 'DISPUTE_DECIDED', item.title, id, t('decided'));
+          notify(seller, 'SALE_DISPUTE_DECIDED', item.title, id, t('decided'));
+          audit(admin, buyerWins ? 'order.dispute-buyer' : 'order.dispute-seller', 'order', orderId, note, t('decided'), {
+            number: orderNo,
+            packageId: id,
+            kind: 'RETURN_REJECTED',
+          });
+        }
       }
+      returns.push(ret);
     }
     const row: Prisma.OrderPackageUncheckedCreateWithoutOrderInput = {
       ...data,
       sellerId: seller.id,
-      itemsTotal: money(item.price * quantity),
-      shippingFee: money(item.shippingFee),
+      itemsTotal: money(goods.reduce((sum, g, i) => sum + g.price * (i === 0 ? quantity : 1), 0)),
+      shippingFee: money(shippingFee),
       shipBy: dbDay(shippingSchedule(date(at)).shipBy),
       events: { createMany: { data: events } },
       items: {
-        create: {
-          id: itemId,
-          listingId: item.id,
-          listingNo: item.number,
-          title: item.title,
-          condition: item.condition,
-          unitPrice: money(item.price),
-          quantity,
-          shippingFee: money(item.shippingFee),
-          coverPhotoId: item.coverId,
-        },
+        create: goods.map((g, i) => ({
+          id: itemIds[i]!,
+          listingId: g.id,
+          listingNo: g.number,
+          title: g.title,
+          condition: g.condition,
+          unitPrice: money(g.price),
+          quantity: i === 0 ? quantity : 1,
+          returnedQuantity: i === 0 ? returned : 0,
+          shippingFee: money(i === feeLine ? shippingFee : 0),
+          coverPhotoId: g.coverId,
+        })),
       },
     };
     const delivered = data.deliveredAt ? t('delivered') : null;
-    return { row, placed: { orderId, number: orderNo, packageId: id, itemId, item, buyer, at, delivered } satisfies Placed };
+    return { row, returns, disputes, placed: { orderId, number: orderNo, packageId: id, itemId, item, buyer, at, delivered } satisfies Placed };
   }
 
-  async function order(buyer: Person, daysAgo: number, ...lines: [item: Goods, end: End, quantity?: number][]): Promise<Placed[]> {
+  async function order(buyer: Person, daysAgo: number, ...lines: [item: Goods | Goods[], end: End, quantity?: number][]): Promise<Placed[]> {
     const at = daytime(NOW - daysAgo * DAY);
     const id = next('order');
     const number = orderNumber();
-    const packages = lines.map(([item, end, quantity = 1]) => packageOf(number, id, buyer, at, item, quantity, end));
-    const itemsTotal = lines.reduce((sum, [item, , q = 1]) => sum + item.price * q, 0);
-    const shippingTotal = lines.reduce((sum, [item]) => sum + item.shippingFee, 0);
+    const packages = lines.map(([item, end, quantity = 1]) => packageOf(number, id, buyer, at, [item].flat(), quantity, end));
+    const itemsTotal = packages.reduce((sum, p) => sum + Number(p.row.itemsTotal), 0);
+    const shippingTotal = packages.reduce((sum, p) => sum + Number(p.row.shippingFee), 0);
     const address = addressOf(buyer);
     await prisma.order.create({
       data: {
@@ -413,6 +540,8 @@ export async function buildActivity(prisma: PrismaClient, storage: PhotoStorage,
         packages: { create: packages.map((p) => p.row) },
       },
     });
+    for (const data of packages.flatMap((p) => p.returns)) await prisma.orderReturn.create({ data });
+    await prisma.dispute.createMany({ data: packages.flatMap((p) => p.disputes) });
     return packages.map((p) => p.placed);
   }
 
@@ -518,6 +647,12 @@ export async function buildActivity(prisma: PrismaClient, storage: PhotoStorage,
   await order(uye, 19, [by('badminton'), 'CANCELLED_BY_SELLER']);
   await order(uye, 23, [by('trenckot'), 'CANCELLED_BY_BUYER']);
   await order(uye, 27, [by('dambil-mat'), 'DISPUTE_BUYER']);
+  // Birden çok ürünlü paketler: ürün seçerek iade, iadenin adımları, bir kısmı iade edilen ve ulaşmayan paket
+  await order(uye, 4.6, [[by('canta-gri'), by('gozluk-altin'), by('sirt-siyah')], 'DELIVERED']);
+  await order(uye, 5.7, [[by('bluz-lacivert'), by('trenckot')], 'RETURN_APPROVED']);
+  await order(uye, 7.5, [by('kulaklik-kirmizi'), 'RETURN_SHIPPED']);
+  await order(uye, 16, [by('oyuncak-halka'), 'PART_RETURNED', 3]);
+  await order(uye, 7.4, [by('saat-spor'), 'MISSING']);
   for (const [photo, days, rating, photoToo] of [
     ['moka-pot', 14, 5, true],
     ['vazo-gri', 21, 4, false],
@@ -538,6 +673,9 @@ export async function buildActivity(prisma: PrismaClient, storage: PhotoStorage,
   await order(b6, 4.3, [by('kazak-triko'), 'RETURN_REQUESTED']);
   await order(b7, 9, [by('canta-deri'), 'CANCELLED_BY_BUYER']);
   await order(b8, 6.2, [by('gozluk-yuvarlak'), 'DISPUTE_OPEN']);
+  await order(b3, 5.6, [by('gozluk-yuvarlak'), 'RETURN_APPROVED']);
+  await order(b1, 7.2, [[by('kazak-triko'), by('canta-deri')], 'RETURN_SHIPPED']);
+  await order(b5, 7.3, [by('oyuncak-gokkusagi'), 'MISSING']);
   // Mehmet: satışları ve siparişleri
   await order(b1, 0.3, [by('kettlebell'), 'PLACED']);
   await order(b2, 2.1, [by('vazo-halka'), 'SHIPPED']);
@@ -561,6 +699,8 @@ export async function buildActivity(prisma: PrismaClient, storage: PhotoStorage,
   const [blocked] = await order(b4, 2, [hidden, 'PLACED']);
   const [disputed] = await order(b7, 6.4, [by('cizme-siyah'), 'DISPUTE_OPEN']);
   await order(b8, 18, [by('saat-mint'), 'DISPUTE_SELLER']);
+  await order(b2, 8.4, [by('tablet-siyah'), 'MISSING_DISPUTE']);
+  await order(b6, 7.6, [by('bot-kahve'), 'RETURN_PROBLEM']);
   await order(b2, 13, [by('oyuncak-blok'), 'CANCELLED_BY_PLATFORM']);
   await order(b1, 10, [by('bisiklet-renkli'), 'RETURNED']);
 
@@ -770,6 +910,12 @@ export async function buildActivity(prisma: PrismaClient, storage: PhotoStorage,
       addressRow('İş', 'İstanbul', 'Şişli', 'Esentepe Mahallesi', 'Büyükdere Caddesi No: 102 Kat: 4'),
       addressRow('Annemler', 'Bursa', 'Nilüfer', 'Ataevler Mahallesi', 'Lale Sokak No: 9 Daire: 2'),
     ],
+  });
+  // Satıcılar: iade edilen ürünün gönderileceği adres
+  const sellerIds = [uye2, ...sellers].map((p) => p.id);
+  const hasAddress = new Set((await prisma.address.findMany({ where: { userId: { in: sellerIds } }, select: { userId: true } })).map((a) => a.userId));
+  await prisma.address.createMany({
+    data: [uye2, ...sellers].filter((p) => !hasAddress.has(p.id)).map((p) => ({ id: next('misc'), userId: p.id, ...addressOf(p), isDefault: true })),
   });
   await prisma.accountEvent.createMany({
     data: (

@@ -26,6 +26,7 @@ import {
   listingSearchText,
   shippingSchedule,
   type Carrier,
+  type PackageAction,
 } from '@sepotto/shared';
 import {
   Prisma,
@@ -285,10 +286,18 @@ type PackageData = Omit<
 type EventData = Prisma.OrderPackageEventCreateManyPackageInput;
 
 /** Paketin yolculuğu: çoğu teslim edildi; bir kısmı iptal ya da iade. Kargo bekleyen bırakılmaz (kendiliğinden iptale düşer). */
-function journey(at: number, buyer: Member, seller: Member, condition: ItemCondition): { data: PackageData; events: EventData[] } {
-  const events: EventData[] = [{ toStatus: 'PLACED', actor: 'BUYER', actorId: buyer.id, createdAt: date(at) }];
-  const move = (from: PackageStatus, to: PackageStatus, ms: number, by: 'BUYER' | 'SELLER', extra: Partial<EventData> = {}) =>
+function journey(at: number, buyer: Member, seller: Member, condition: ItemCondition): { data: PackageData; events: EventData[]; back: Prisma.OrderReturnUncheckedCreateInput | null } {
+  const events: EventData[] = [{ action: 'PLACE', toStatus: 'PLACED', actor: 'BUYER', actorId: buyer.id, createdAt: date(at) }];
+  const move = (
+    action: PackageAction,
+    from: PackageStatus,
+    to: PackageStatus,
+    ms: number,
+    by: 'BUYER' | 'SELLER',
+    extra: { reason?: string; carrier?: string; trackingNo?: string } = {},
+  ) =>
     events.push({
+      action,
       fromStatus: from,
       toStatus: to,
       actor: by,
@@ -301,10 +310,11 @@ function journey(at: number, buyer: Member, seller: Member, condition: ItemCondi
     const by = random() < 0.6 ? 'BUYER' : 'SELLER';
     const reason = by === 'BUYER' ? pick(['CHANGED_MIND', 'BETTER_PRICE', 'WRONG_SELECTION']) : pick(['OUT_OF_STOCK', 'DAMAGED']);
     const [cancelled] = steps(at, [between(0.5, 20) * HOUR]);
-    move('PLACED', 'CANCELLED', cancelled, by, { reason });
+    move('CANCEL', 'PLACED', 'CANCELLED', cancelled, by, { reason });
     return {
       data: { status: 'CANCELLED', createdAt: date(at), cancelledAt: date(cancelled), cancelledBy: by, cancelReason: reason },
       events,
+      back: null,
     };
   }
 
@@ -314,23 +324,46 @@ function journey(at: number, buyer: Member, seller: Member, condition: ItemCondi
   const returned = !recent && random() < 0.07;
   const gaps = [between(1, 16) * HOUR, between(6, 40) * HOUR];
   if (!recent) gaps.push(between(1.5, 4.5) * DAY);
-  if (returned) gaps.push(between(0.3, 2.5) * DAY, between(4, 40) * HOUR);
-  const [preparing, shipped, delivered, requested, accepted] = steps(at, gaps) as [number, number, number?, number?, number?];
-  move('PLACED', 'PREPARING', preparing, 'SELLER');
-  move('PREPARING', 'SHIPPED', shipped, 'SELLER', { carrier, trackingNo });
+  // İstek, satıcının onayı, ürünün geri gönderilmesi, tutarın ödenmesi
+  if (returned) gaps.push(between(0.3, 2.5) * DAY, between(4, 40) * HOUR, between(0.3, 1.5) * DAY, between(1, 3) * DAY);
+  const [preparing, shipped, delivered, requested, accepted, sentBack, refunded] = steps(at, gaps) as [number, number, ...(number | undefined)[]];
+  move('PREPARE', 'PLACED', 'PREPARING', preparing, 'SELLER');
+  move('SHIP', 'PREPARING', 'SHIPPED', shipped, 'SELLER', { carrier, trackingNo });
   const data: PackageData = { status: 'SHIPPED', createdAt: date(at), carrier, trackingNo, shippedAt: date(shipped) };
   if (delivered !== undefined) {
-    move('SHIPPED', 'DELIVERED', delivered, 'BUYER');
+    move('DELIVER', 'SHIPPED', 'DELIVERED', delivered, 'BUYER');
     Object.assign(data, { status: 'DELIVERED', deliveredAt: date(delivered) });
   }
-  if (requested !== undefined && accepted !== undefined) {
+  let back: Prisma.OrderReturnUncheckedCreateInput | null = null;
+  if (requested !== undefined && accepted !== undefined && sentBack !== undefined && refunded !== undefined) {
     // "Vazgeçtim" yalnız sıfır üründe (RETURN_DAYS, returnPolicyOf)
     const reason = pick(condition === 'NEW' ? ['CHANGED_MIND', 'DEFECTIVE', 'NOT_AS_DESCRIBED'] : ['DEFECTIVE', 'NOT_AS_DESCRIBED']);
-    move('DELIVERED', 'RETURN_REQUESTED', requested, 'BUYER', { reason });
-    move('RETURN_REQUESTED', 'RETURNED', accepted, 'SELLER');
-    Object.assign(data, { status: 'RETURNED', returnRequestedAt: date(requested), returnReason: reason, returnedAt: date(accepted) });
+    const backNo = String(whole(100_000_000_000, 999_999_999_999));
+    move('REQUEST_RETURN', 'DELIVERED', 'RETURN_REQUESTED', requested, 'BUYER', { reason });
+    move('APPROVE_RETURN', 'RETURN_REQUESTED', 'RETURN_APPROVED', accepted, 'SELLER', { carrier });
+    move('SHIP_RETURN', 'RETURN_APPROVED', 'RETURN_SHIPPED', sentBack, 'BUYER', { carrier, trackingNo: backNo });
+    move('REFUND_RETURN', 'RETURN_SHIPPED', 'RETURNED', refunded, 'SELLER');
+    data.status = 'RETURNED';
+    back = {
+      packageId: '',
+      status: 'REFUNDED',
+      reason,
+      requestedAt: date(requested),
+      approvedAt: date(accepted),
+      carrier,
+      address: {
+        fullName: `${seller.firstName} ${seller.lastName}`,
+        neighborhood: 'Merkez Mahallesi',
+        line: 'Çınar Sokak No: 5 Daire: 3',
+        district: seller.city[1],
+        city: seller.city[0],
+      },
+      trackingNo: backNo,
+      shippedAt: date(sentBack),
+      closedAt: date(refunded),
+    };
   }
-  return { data, events };
+  return { data, events, back };
 }
 
 // ───────────────────────── Yazma ─────────────────────────
@@ -486,6 +519,7 @@ async function saveOrders(items: Item[], members: Member[], saved: Saved): Promi
       neighborhood: 'Merkez Mahallesi',
       line: 'Çınar Sokak No: 5 Daire: 3',
     };
+    const returns: Prisma.OrderReturnUncheckedCreateInput[] = [];
     await prisma.order.create({
       data: {
         number: orderNumber(),
@@ -506,9 +540,13 @@ async function saveOrders(items: Item[], members: Member[], saved: Saved): Promi
         createdAt: date(first.at),
         packages: {
           create: lines.map(({ item, quantity }) => {
-            const { data, events } = journey(first.at, buyer, item.owner, item.condition);
+            const { data, events, back } = journey(first.at, buyer, item.owner, item.condition);
+            const packageId = randomUUID();
+            const itemId = randomUUID();
+            if (back) returns.push({ ...back, packageId, items: { create: { itemId, quantity } } });
             return {
               ...data,
+              id: packageId,
               seller: { connect: { id: item.owner.id } },
               itemsTotal: money(item.price * quantity),
               shippingFee: money(item.shippingFee),
@@ -516,6 +554,8 @@ async function saveOrders(items: Item[], members: Member[], saved: Saved): Promi
               events: { createMany: { data: events } },
               items: {
                 create: {
+                  id: itemId,
+                  returnedQuantity: back ? quantity : 0,
                   listing: { connect: { id: item.id } },
                   listingNo: saved.get(item.id)!.number,
                   title: item.product.title,
@@ -531,6 +571,8 @@ async function saveOrders(items: Item[], members: Member[], saved: Saved): Promi
         },
       },
     });
+    // İade satırı sipariş satırına bağlıdır: siparişten sonra yazılır
+    for (const back of returns) await prisma.orderReturn.create({ data: back });
     orders++;
     packages += lines.length;
   }
