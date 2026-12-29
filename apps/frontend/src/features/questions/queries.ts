@@ -9,6 +9,7 @@ import {
   type PublicQuestion,
 } from '@sepotto/shared'
 import { withReauth } from '@/features/admin/reauth-request'
+import { ACCOUNT_KEY } from '@/features/account/queries'
 import { api, ApiRequestError, INVALID_RESPONSE } from '@/lib/api'
 
 /*
@@ -90,6 +91,16 @@ export function useAskQuestion(no: number) {
   return useMutation({
     mutationFn: (input: AskQuestionInput) => api<OwnQuestion>(`/listings/${no}/questions`, { method: 'POST', body: input }),
     onSettled: refresh,
+  })
+}
+
+/** Soran cevaplanmamış sorusunu geri çeker (karar #127): ilan sayfası ve Sorularım tazelenir */
+export function useWithdrawQuestion() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api(`/questions/${id}/withdraw`, { method: 'POST' }),
+    onSettled: () =>
+      Promise.all([qc.invalidateQueries({ queryKey: [LISTING_QUESTIONS_KEY] }), qc.invalidateQueries({ queryKey: [...ACCOUNT_KEY, 'questions'] })]),
   })
 }
 

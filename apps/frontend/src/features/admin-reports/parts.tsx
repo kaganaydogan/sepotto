@@ -1,8 +1,8 @@
-import { ImageIcon, MessageCircleIcon, StarIcon } from 'lucide-react'
+import { CircleQuestionMarkIcon, ImageIcon, MessageCircleIcon, StarIcon } from 'lucide-react'
 import { type ReportReason, type ReportTarget } from '@sepotto/shared'
 import { cn } from '@/lib/utils'
 
-/** Vakanın küçük görseli: ilan fotoğrafı; değerlendirmede yıldız, mesajda balon işareti köşede */
+/** Vakanın küçük görseli: ilan fotoğrafı; değerlendirmede yıldız, soruda soru işareti, mesajda balon işareti köşede */
 export function CaseThumb({ type, url, className }: { type: ReportTarget; url: string | null; className?: string }) {
   return (
     <span className={cn('relative grid size-9.5 shrink-0 place-items-center rounded-[5px] bg-muted', className)}>
@@ -18,7 +18,13 @@ export function CaseThumb({ type, url, className }: { type: ReportTarget; url: s
             type === 'REVIEW' ? 'bg-rating text-white' : 'bg-info text-white',
           )}
         >
-          {type === 'REVIEW' ? <StarIcon className="size-2.5 fill-current" /> : <MessageCircleIcon className="size-2.5" />}
+          {type === 'REVIEW' ? (
+            <StarIcon className="size-2.5 fill-current" />
+          ) : type === 'QUESTION' ? (
+            <CircleQuestionMarkIcon className="size-3" />
+          ) : (
+            <MessageCircleIcon className="size-2.5" />
+          )}
         </span>
       )}
     </span>

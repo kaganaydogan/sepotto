@@ -31,6 +31,8 @@ import { ReauthCancelled } from '@/features/admin/reauth-request'
 import { useMe } from '@/features/auth/use-me'
 import type { LoginRedirectState } from '@/features/auth/redirect'
 import { formatDate } from '@/features/admin-users/format'
+import { ReportLink } from '@/features/reports/report-dialog'
+import { WithdrawQuestion } from './withdraw-question'
 import { useAnswerQuestion, useAskQuestion, useListingQuestions, useRejectQuestion, useRemoveQuestion } from './queries'
 
 /*
@@ -46,7 +48,7 @@ const FIRST_SHOWN = 5
 const TEXT = 'whitespace-pre-line [overflow-wrap:anywhere]'
 
 /** Durumu değişmiş soruya işlem (başka sekmede cevaplandı, moderatör kaldırdı): bölüm tazelenir, form kapanır */
-const STALE_CODES = ['QUESTION_ALREADY_ANSWERED', 'QUESTION_REMOVED', 'QUESTION_NOT_FOUND', 'LISTING_NOT_FOUND']
+const STALE_CODES = ['QUESTION_ALREADY_ANSWERED', 'QUESTION_REMOVED', 'QUESTION_WITHDRAWN', 'QUESTION_NOT_FOUND', 'LISTING_NOT_FOUND']
 const isStale = (e: unknown) => e instanceof ApiRequestError && STALE_CODES.includes(e.code)
 
 export function QuestionSection({ listing: l }: { listing: ListingDetail }) {
@@ -182,10 +184,16 @@ function AnsweredList({
             <p className={cn('text-[0.94rem] font-semibold', TEXT)}>{q.text}</p>
             <div className="mt-2 border-l-3 border-primary pl-3.5 text-[0.9rem] leading-relaxed text-foreground/85">
               <p className={TEXT}>{q.answer}</p>
-              <p className="mt-1 text-[0.78rem] text-muted-foreground">
-                Satıcı · <time dateTime={q.answeredAt}>{formatDate(q.answeredAt)}</time>
-                {q.mine && ' · Sizin sorunuz'}
-              </p>
+              <div className="mt-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[0.78rem] text-muted-foreground">
+                <p>
+                  Satıcı · <time dateTime={q.answeredAt}>{formatDate(q.answeredAt)}</time>
+                  {q.mine && ' · Sizin sorunuz'}
+                </p>
+                {/* Karar #128: kendi sorusunda ve kendi ilanında yok; yetkili "Kaldır"ı kullanır */}
+                {!q.mine && !isOwn && moderateIn === null && (
+                  <ReportLink className="text-[0.78rem]" subject={{ type: 'QUESTION', questionId: q.id, title: q.text, caption: q.answer }} />
+                )}
+              </div>
             </div>
             {moderateIn !== null && (
               <Button
@@ -248,19 +256,24 @@ function OwnQuestions({ questions }: { questions: OwnQuestion[] }) {
         {questions.map((q) => (
           <li key={q.id} className="border-t py-3 first:border-t-0 first:pt-1 last:pb-0">
             <p className={cn('text-[0.92rem]', TEXT)}>{q.text}</p>
-            <p className="mt-1.5 flex items-center gap-1.5 text-[0.8rem] text-muted-foreground">
-              {q.status === 'PENDING' ? (
-                <>
-                  <ClockIcon className="size-3.5 shrink-0" aria-hidden />
-                  Satıcının cevabı bekleniyor · <time dateTime={q.askedAt}>{formatDate(q.askedAt)}</time>
-                </>
-              ) : (
-                <>
-                  <EyeOffIcon className="size-3.5 shrink-0" aria-hidden />
-                  Yayımlanmadı: satıcı ya da Sepotto bu soruyu yayımlamadı.
-                </>
-              )}
-            </p>
+            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[0.8rem] text-muted-foreground">
+              <p className="flex items-center gap-1.5">
+                {q.status === 'PENDING' ? (
+                  <>
+                    <ClockIcon className="size-3.5 shrink-0" aria-hidden />
+                    <span>
+                      Satıcının cevabı bekleniyor · <time dateTime={q.askedAt}>{formatDate(q.askedAt)}</time>
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <EyeOffIcon className="size-3.5 shrink-0" aria-hidden />
+                    Yayımlanmadı: satıcı ya da Sepotto bu soruyu yayımlamadı.
+                  </>
+                )}
+              </p>
+              {q.status === 'PENDING' && <WithdrawQuestion id={q.id} text={q.text} focusId="soru-ve-cevap-baslik" />}
+            </div>
           </li>
         ))}
       </ul>

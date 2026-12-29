@@ -11,6 +11,7 @@ import { ratingLabel } from '@/features/reviews/rating-format'
 import { ApiRequestError } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { AccountPage, LINK, LoadFailed, Skeleton } from './account-shell'
+import { WithdrawQuestion } from '@/features/questions/withdraw-question'
 import { useBlockedPeople, useMyQuestions, useUnblock, useWrittenReviews } from './queries'
 import { dateShort } from './format'
 
@@ -213,7 +214,7 @@ export function MyQuestionsPage() {
 
   return (
     <AccountPage title="Sorularım">
-      <section className="min-w-0 rounded-2xl border bg-card">
+      <section id="sorularim" aria-label="Sorularım" className="min-w-0 rounded-2xl border bg-card outline-none">
         <Tabs
           value={tab}
           onChange={(t) => set({ sekme: t === 'waiting' ? 'bekleyen' : null, sayfa: null })}
@@ -260,7 +261,10 @@ export function MyQuestionsPage() {
                           <b className="font-semibold text-foreground">Satıcı</b> · {x.answer}
                         </p>
                       ) : x.status === 'PENDING' ? (
-                        <p className="mt-1.5 text-[0.9rem] font-semibold text-warning-strong">Cevap bekleniyor</p>
+                        <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.9rem]">
+                          <p className="min-w-0 font-semibold [overflow-wrap:anywhere] text-warning-strong">Cevap bekleniyor</p>
+                          <WithdrawQuestion id={x.id} text={x.text} focusId="sorularim" />
+                        </div>
                       ) : (
                         <p className="mt-1.5 text-[0.9rem] text-muted-foreground">Yayımlanmadı</p>
                       )}

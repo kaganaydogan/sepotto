@@ -176,6 +176,7 @@ function Case({ c, listHref, listSearch }: { c: ReportCaseDetail; listHref: stri
           )}
           {c.type === 'CONVERSATION' && c.conversation && <Conversation c={c} conv={c.conversation} />}
           {c.type === 'REVIEW' && c.review && <Review c={c} review={c.review} />}
+          {c.question && <Question c={c} question={c.question} />}
           <Listing c={c} canOpen={may('listing.view')} />
           {c.history.length > 0 && (
             <Band title="Geçmiş kararlar" aside={<span>{c.history.length}</span>}>
@@ -329,6 +330,26 @@ function Review({ c, review: r }: { c: ReportCaseDetail; review: NonNullable<Rep
           <div>
             <b>Satıcının yanıtı</b>
             <p>{r.reply}</p>
+          </div>
+        )}
+      </div>
+    </Band>
+  )
+}
+
+/** Soran şikâyet edilen kişidir; cevabı ilan sahibi yazmıştır */
+function Question({ c, question: q }: { c: ReportCaseDetail; question: NonNullable<ReportCaseDetail['question']> }) {
+  return (
+    <Band title="Şikâyet edilen soru" aside={q.status === 'REMOVED' && <span>Kaldırıldı</span>}>
+      <div className="dk-quote">
+        <p>{q.text}</p>
+        <small>
+          {c.person.name}, <time dateTime={q.askedAt}>{formatDate(q.askedAt)}</time>
+        </small>
+        {q.answer && (
+          <div>
+            <b>Satıcının cevabı</b>
+            <p>{q.answer}</p>
           </div>
         )}
       </div>

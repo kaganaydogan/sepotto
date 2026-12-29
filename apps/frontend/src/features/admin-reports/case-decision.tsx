@@ -8,11 +8,13 @@ import { useRefreshReportCase, useReportDecision } from './queries'
 const ACTION_EFFECT: Record<ReportTarget, string> = {
   LISTING: 'İlan kalkar, satıcı yeniden gönderemez',
   REVIEW: 'Yayından kalkar, puandan düşer',
+  QUESTION: 'Soru ve cevabı ilandan kalkar',
   CONVERSATION: 'Açık oturumları kapanır, giriş yapamaz',
 }
 const ACTION_DONE: Record<ReportTarget, string> = {
   LISTING: 'İlan yayından kaldırıldı.',
   REVIEW: 'Değerlendirme kaldırıldı.',
+  QUESTION: 'Soru kaldırıldı.',
   CONVERSATION: 'Hesap askıya alındı.',
 }
 const BLOCK_TEXT: Record<NonNullable<ReportCaseDetail['actionBlock']>, string> = {
@@ -32,6 +34,10 @@ const PRESETS: Record<ReportDecision, Record<ReportTarget, Preset[]>> = {
       { label: 'Kurallara uygun', text: 'Değerlendirme kurallara uygun; olumsuz görüş tek başına ihlal değil.' },
       { label: 'İlgisiz şikâyet', text: 'Şikâyet değerlendirmeyle ilgili değil.' },
     ],
+    QUESTION: [
+      { label: 'Kurallara uygun', text: 'Soru ve cevap kurallara uygun.' },
+      { label: 'İlgisiz şikâyet', text: 'Şikâyet soruyla ilgili değil.' },
+    ],
     CONVERSATION: [
       { label: 'İhlal yok', text: 'Mesajlarda kural ihlali yok.' },
       { label: 'Anlaşmazlık', text: 'Taraflar arasındaki anlaşmazlık; ihlal yok.' },
@@ -45,6 +51,11 @@ const PRESETS: Record<ReportDecision, Record<ReportTarget, Preset[]>> = {
       { label: 'Yanıltıcı', text: 'İlan yanıltıcı: ürün açıklamayla uyuşmuyor.' },
     ],
     REVIEW: [
+      { label: 'Hakaret', text: 'Hakaret ve uygunsuz dil içeriyor.' },
+      { label: 'Ürünle ilgisiz', text: 'Ürünle ilgisi yok.' },
+      { label: 'Reklam', text: 'Reklam / spam.' },
+    ],
+    QUESTION: [
       { label: 'Hakaret', text: 'Hakaret ve uygunsuz dil içeriyor.' },
       { label: 'Ürünle ilgisiz', text: 'Ürünle ilgisi yok.' },
       { label: 'Reklam', text: 'Reklam / spam.' },

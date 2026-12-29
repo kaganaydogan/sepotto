@@ -51,16 +51,20 @@ const REASON_ICONS: Record<ReportReason, LucideIcon> = {
 const TITLES: Record<ReportTarget, string> = {
   LISTING: 'İlanı şikâyet et',
   REVIEW: 'Değerlendirmeyi şikâyet et',
+  QUESTION: 'Soruyu şikâyet et',
   CONVERSATION: 'Kişiyi şikâyet et',
 }
 
 /** Şikâyet edilen şey: hedef ve pencerenin üstündeki küçük özet */
 export type ReportSubject = (
-  { type: 'LISTING'; listingNo: number } | { type: 'REVIEW'; reviewId: string } | { type: 'CONVERSATION'; conversationId: string }
+  | { type: 'LISTING'; listingNo: number }
+  | { type: 'REVIEW'; reviewId: string }
+  | { type: 'QUESTION'; questionId: string }
+  | { type: 'CONVERSATION'; conversationId: string }
 ) & { title: string; caption?: string; thumbUrl?: string | null }
 
 /**
- * Karar #89 · şikâyet penceresi (ilan, değerlendirme, konuşma). Nedenler hedefe göre; "Diğer"de kısa açıklama zorunlu.
+ * Karar #89 · şikâyet penceresi (ilan, değerlendirme, soru, konuşma). Nedenler hedefe göre; "Diğer"de kısa açıklama zorunlu.
  * Konuşmada "Bu kişiyi engelle" de seçilebilir. Gönderince pencere teşekkür hâline geçer; aynı şikâyet zaten açıksa
  * yeni kayıt açılmaz, aynı teşekkür görünür.
  */
@@ -121,7 +125,9 @@ export function ReportDialog({
         ? { type: 'LISTING', listingNo: subject.listingNo, ...base }
         : subject.type === 'REVIEW'
           ? { type: 'REVIEW', reviewId: subject.reviewId, ...base }
-          : { type: 'CONVERSATION', conversationId: subject.conversationId, block, ...base }
+          : subject.type === 'QUESTION'
+            ? { type: 'QUESTION', questionId: subject.questionId, ...base }
+            : { type: 'CONVERSATION', conversationId: subject.conversationId, block, ...base }
     try {
       const r = await create.mutateAsync(body)
       setDone(r.created ? 'created' : 'exists')

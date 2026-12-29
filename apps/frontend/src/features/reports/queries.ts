@@ -23,9 +23,10 @@ export function useCreateReport() {
     onSuccess: (_r, body) => {
       // Sunucuyu beklemeden düğme "Şikâyet ettiniz" olur; ardından gerçek liste okunur
       qc.setQueryData<MyOpenReports>(MY_OPEN_REPORTS_KEY, (prev) => {
-        const p = prev ?? { listings: [], reviews: [], conversations: [] }
+        const p = prev ?? { listings: [], reviews: [], questions: [], conversations: [] }
         if (body.type === 'LISTING') return { ...p, listings: [...p.listings, body.listingNo] }
         if (body.type === 'REVIEW') return { ...p, reviews: [...p.reviews, body.reviewId] }
+        if (body.type === 'QUESTION') return { ...p, questions: [...p.questions, body.questionId] }
         return { ...p, conversations: [...p.conversations, body.conversationId] }
       })
       void qc.invalidateQueries({ queryKey: MY_OPEN_REPORTS_KEY })
@@ -34,10 +35,11 @@ export function useCreateReport() {
 }
 
 /** Hedef açık şikâyetlerde mi (düğme "Şikâyet ettiniz") */
-export function useReported(subject: { type: ReportTarget; listingNo?: number; reviewId?: string; conversationId?: string }) {
+export function useReported(subject: { type: ReportTarget; listingNo?: number; reviewId?: string; questionId?: string; conversationId?: string }) {
   const open = useMyOpenReports().data
   if (!open) return false
   if (subject.type === 'LISTING') return open.listings.includes(subject.listingNo!)
   if (subject.type === 'REVIEW') return open.reviews.includes(subject.reviewId!)
+  if (subject.type === 'QUESTION') return open.questions.includes(subject.questionId!)
   return open.conversations.includes(subject.conversationId!)
 }
