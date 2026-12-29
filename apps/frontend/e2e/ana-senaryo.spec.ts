@@ -228,7 +228,7 @@ test('ana senaryo: iki yeni üye, bir ilan, bir satış; kayıttan şikâyetle k
     const consents = buyer.getByRole('group', { name: 'Sipariş onayları' }).getByRole('checkbox')
     await consents.nth(0).check()
     await consents.nth(1).check()
-    await buyer.getByRole('button', { name: 'Alışverişi tamamla' }).filter({ visible: true }).click()
+    await buyer.getByRole('button', { name: 'Ödemeye geç' }).filter({ visible: true }).click()
     await expect(buyer).toHaveURL('/odeme')
   })
 

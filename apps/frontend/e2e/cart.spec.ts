@@ -138,7 +138,7 @@ test('boş sepet; telefonda altta toplam çubuğu, sitenin alt çubuğu gizli; 3
   await (await api('other')).post(`/api/v1/my/cart/items/${l.number}`, { data: { quantity: 1 } })
   await page.setViewportSize({ width: 320, height: 720 })
   await page.goto('/sepetim')
-  const checkout = page.getByRole('button', { name: 'Alışverişi tamamla' }).filter({ visible: true })
+  const checkout = page.getByRole('button', { name: 'Ödemeye geç' }).filter({ visible: true })
   await expect(page.getByRole('navigation', { name: 'Alt menü' })).toBeHidden()
   await expectNoHorizontalOverflow(page, 'Sepetim 320 px')
   // İki onay da işaretlenmeden ilerlemez: alt çubuktaki düğme eksiklerin altına hata yazar, odağı ilk eksik kutuya taşır
@@ -196,8 +196,10 @@ test.describe('misafir', () => {
     page,
     createListing,
   }) => {
-    // Sepeti boş misafir: yanda giriş formu
+    // Sepeti boş misafir: boş sepet ve ilanlara dönüş, yanda giriş formu
     await page.goto('/sepetim')
+    await expect(page.getByText('Sepetiniz şimdilik boş.')).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Göz at' })).toHaveAttribute('href', '/ilanlar')
     await expect(page.getByRole('heading', { name: 'Giriş yap' })).toBeVisible()
 
     const l = await createListing({ title: `Sepet misafir ${uniq()}`, price: 320, stock: 3 })
@@ -214,8 +216,18 @@ test.describe('misafir', () => {
     await expect(page.getByRole('complementary', { name: 'Sipariş özeti' })).toContainText('320')
     await expect(page.getByRole('button', { name: 'Favorilere taşı' })).toHaveCount(0)
     await expect(page.getByRole('group', { name: 'Sipariş onayları' })).toHaveCount(0)
-    await page.getByRole('button', { name: 'Alışverişi tamamla' }).filter({ visible: true }).first().click()
+    await page.getByRole('button', { name: 'Ödemeye geç' }).filter({ visible: true }).first().click()
     await expect(page).toHaveURL(/\/giris$/)
+
+    // Aktarma sürerken okunan sepet gecikirse de ürün görünür (ilk okuma eski, boş sepeti getirir)
+    let first = true
+    await page.route('**/api/v1/my/cart', async (route) => {
+      if (!first) return route.continue()
+      first = false
+      const old = await route.fetch()
+      await new Promise((r) => setTimeout(r, 1500))
+      await route.fulfill({ response: old }).catch(() => undefined) // iptal edildiyse yanıt beklenmez
+    })
 
     const { accounts, password } = runData()
     await page.getByLabel('E-posta').fill(accounts.other.email)

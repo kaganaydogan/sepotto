@@ -26,8 +26,10 @@ export function useGuestCartMerge() {
       .catch((e: unknown) => {
         if (e instanceof ApiRequestError && e.status === 400) guestCart.clear()
       })
-      .finally(() => {
+      .finally(async () => {
         running = false
+        // Aktarma sürerken başlamış okuma eski (boş) sepeti getirebilir: ilk okuması süren sorguyu yenileme çağrısı iptal etmez
+        await qc.cancelQueries({ queryKey: CART_KEY })
         void qc.invalidateQueries({ queryKey: CART_KEY })
       })
   }, [me, qc])

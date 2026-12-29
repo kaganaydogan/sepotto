@@ -41,7 +41,7 @@ import './cart.css'
  * Sepetim (`/sepetim`, karar #83). Dolu
  * sepet ödeme ve sipariş sayfalarıyla aynı dilde: gri zemin, satıcı başına çerçeveli kutu,
  * satır = fotoğraf · bilgi · adet · tutar; sağda yapışık özet kutusu (üstünde adım çubuğu), telefonda altta toplam çubuğu.
- * Tutarlar sunucunun hesabıdır. Misafire sayfanın içinde giriş formu (girişten sonra sepet burada açılır); boş sepet bir çizim,
+ * Tutarlar sunucunun hesabıdır. Boş sepetli misafirde yanda giriş formu da durur (girişten sonra sepet burada açılır); boş sepet bir çizim,
  * tek başlık ve "Göz at" düğmesi, altında tek bölüm "Keşfet" (önce favoriler, sonra en yeni ilanlar; tek tıkla ekleme). Açıklayıcı/eğitici metin yok (bilinçli karar).
  */
 const tl = (n: number) => formatPrice(n, 'TRY')
@@ -91,15 +91,14 @@ function PageSkeleton() {
   )
 }
 
-/* ───────── Misafir: sayfanın içinde giriş ───────── */
+/* ───────── Misafir: boş sepet, yanında (telefonda altında) giriş ───────── */
 function GuestCart() {
   return (
     <>
       <Title />
       <div className="grid items-stretch gap-9 pb-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,25rem)] lg:gap-x-12">
-        <div className="flex flex-col items-center justify-center rounded-2xl bg-muted/45 px-6 py-14 text-center max-lg:hidden">
-          <BagArt />
-          <p className="mt-7 text-[1.375rem] font-semibold tracking-[-0.025em]">Sepetiniz sizi bekliyor</p>
+        <div className="flex flex-col items-center justify-center rounded-2xl bg-muted/45 px-6 py-14 text-center">
+          <EmptyMessage />
         </div>
         <section aria-labelledby="cart-login-h" className="rounded-xl border p-7 max-sm:p-5">
           <h2 id="cart-login-h" className="mb-5 text-xl font-semibold tracking-[-0.02em]">
@@ -117,6 +116,25 @@ function GuestCart() {
           </Button>
         </section>
       </div>
+    </>
+  )
+}
+
+/** Boş sepetin çizimi, başlığı ve tek düğmesi (üyede ve misafirde aynı) */
+function EmptyMessage() {
+  return (
+    <>
+      <BagArt />
+      <p className="mt-6 text-[1.375rem] font-semibold tracking-[-0.025em]">Sepetiniz şimdilik boş.</p>
+      <Button
+        asChild
+        className="mt-6 h-12 rounded-full bg-foreground px-9 text-[0.97rem] font-semibold text-background hover:bg-primary"
+      >
+        <Link to="/ilanlar" data-empty-cta>
+          Göz at
+          <ArrowRightIcon aria-hidden />
+        </Link>
+      </Button>
     </>
   )
 }
@@ -508,7 +526,7 @@ function Unavailable({ cart }: { cart: CartResponse }) {
 
 type Consent = ReturnType<typeof useConsent>
 
-/** İki onay da işaretlenmeden "Alışverişi tamamla" ilerlemez: eksiklerin altına hata yazar, ilk eksiğe kaydırıp odaklar (telefonda alt çubuktan da) */
+/** İki onay da işaretlenmeden "Ödemeye geç" ilerlemez: eksiklerin altına hata yazar, ilk eksiğe kaydırıp odaklar (telefonda alt çubuktan da) */
 function useConsent(userId: string | undefined) {
   const member = !!userId
   const [value, setValue] = useState<ConsentState>(NO_CONSENT)
@@ -591,7 +609,7 @@ function Summary({ cart, consent }: { cart: CartResponse; consent: Consent }) {
 }
 
 /**
- * "Alışverişi tamamla": önce iki onay (`useConsent`), sonra ödeme sayfası (`/odeme`).
+ * "Ödemeye geç": önce iki onay (`useConsent`), sonra ödeme sayfası (`/odeme`).
  * Düğme hiç devre dışı olmaz: basınca eksik olanı gösterir (gri düğme nedenini söylemez).
  */
 function CheckoutButton({ className, onClick }: { className?: string; onClick: () => void }) {
@@ -605,7 +623,7 @@ function CheckoutButton({ className, onClick }: { className?: string; onClick: (
         className,
       )}
     >
-      Alışverişi tamamla
+      Ödemeye geç
       <ArrowRightIcon className="size-4.5 transition-transform group-hover:translate-x-0.5" aria-hidden />
     </button>
   )
@@ -685,17 +703,7 @@ function EmptyCart({ actions }: { actions: Actions }) {
       <Title />
       <div className="pb-16">
         <div className="flex flex-col items-center rounded-2xl bg-muted/45 px-6 py-12 text-center sm:py-14">
-          <BagArt />
-          <p className="mt-6 text-[1.375rem] font-semibold tracking-[-0.025em]">Sepetiniz şimdilik boş.</p>
-          <Button
-            asChild
-            className="mt-6 h-12 rounded-full bg-foreground px-9 text-[0.97rem] font-semibold text-background hover:bg-primary"
-          >
-            <Link to="/ilanlar" data-empty-cta>
-              Göz at
-              <ArrowRightIcon aria-hidden />
-            </Link>
-          </Button>
+          <EmptyMessage />
         </div>
         {!favorites.isPending && <Discover favorites={favorites.data?.items ?? []} />}
       </div>

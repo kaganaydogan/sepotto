@@ -132,7 +132,7 @@ test.describe('klavye', () => {
     const cart = (await (await buyer.get('/api/v1/my/cart')).json()) as CartResponse
     for (const n of [...cart.lines.map((x) => x.number), ...cart.unavailable.map((x) => x.number)]) await buyer.delete(`/api/v1/my/cart/items/${n}`)
     if (((await (await buyer.get('/api/v1/my/addresses')).json()) as Address[]).length === 0) {
-      const data = { title: 'Ev', fullName: 'Kerem Öztürk', phone: '05000002747', city: 'İzmir', district: 'Konak', neighborhood: 'Alsancak Mah.', line: 'Kıbrıs Şehitleri Cad. No: 1' }
+      const data = { title: 'Ev', fullName: 'Deneme Alıcı', phone: '05000002747', city: 'İzmir', district: 'Konak', neighborhood: 'Alsancak Mah.', line: 'Kıbrıs Şehitleri Cad. No: 1' }
       expect((await buyer.post('/api/v1/my/addresses', { data })).ok()).toBe(true)
     }
     const l = await createListing({ title: `Klavye ürünü ${uniq()}${uniq()}`, price: 260 })
@@ -170,7 +170,7 @@ test.describe('klavye', () => {
       await page.keyboard.press('Space')
       await expect(consents.nth(n)).toBeChecked()
     }
-    await tabTo(page, page.getByRole('button', { name: 'Alışverişi tamamla' }).filter({ visible: true }))
+    await tabTo(page, page.getByRole('button', { name: 'Ödemeye geç' }).filter({ visible: true }))
     await page.keyboard.press('Enter')
     await expect(page).toHaveURL('/odeme')
     await expectAccessible(page, '/odeme')
