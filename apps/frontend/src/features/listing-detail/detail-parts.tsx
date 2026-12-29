@@ -27,7 +27,7 @@ import { cn } from '@/lib/utils'
 import { formatDateTime, formatRelative } from '@/features/admin-users/format'
 import { categorySearchHref, listingHref } from '@/features/search/search-params'
 import { FavoriteButton } from '@/features/favorites/favorite-button'
-import { AddToCart } from '@/features/cart/add-to-cart'
+import { AddToCart, type BuyQuantity } from '@/features/cart/add-to-cart'
 import { copyText } from './copy-link'
 import { sellerHref } from '@/features/seller/queries'
 import { cityHref, conditionHref, jumpToSection, searchWith, stockStatus } from './detail-format'
@@ -197,7 +197,7 @@ function StockLine({ stock }: { stock: number }) {
  * Tükenen ilanda ana eylem "Benzer ilanları gör": alıcı sayfadan boş dönmez; favori yine eklenebilir (satıcı stok eklerse ilan geri gelir).
  * Kendi ilanında: Düzenle ve stok (İlanlarım'da değişir, yeniden onaya düşmez, karar #69); favori düğmesi yok.
  */
-export function ListingActions({ listing: l }: { listing: ListingDetail }) {
+export function ListingActions({ listing: l, quantity }: { listing: ListingDetail; quantity: BuyQuantity }) {
   const out = l.stock <= 0
   if (l.isOwn) {
     return (
@@ -233,7 +233,7 @@ export function ListingActions({ listing: l }: { listing: ListingDetail }) {
   if (!out) {
     return (
       <div className="space-y-2.5">
-        <AddToCart listing={l}>
+        <AddToCart listing={l} quantity={quantity}>
           <FavoriteButton number={l.number} title={l.title} variant="labeled" className={l.stock > 1 ? 'w-12 px-0 [&>span]:sr-only' : undefined} />
         </AddToCart>
         <MessageSellerButton number={l.number} />

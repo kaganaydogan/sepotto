@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { formatPrice, type ListingDetail } from '@sepotto/shared'
-import { AddToCartButton } from '@/features/cart/add-to-cart'
+import { AddToCartButton, useBuyQuantity, type BuyQuantity } from '@/features/cart/add-to-cart'
 
 /**
  * Telefon ve tablette sabit satın alma çubuğu (karar #130): sayfadaki "Sepete ekle" yukarıda kalınca fiyat ve düğme ekranın altına
  * gelir, düğme yeniden görününce gider. Alt menünün yerini alır (karar #68: sayfanın kendi alt çubuğu varken menü gizlenir). Yazı
  * yazılırken çekilir. Geniş ekranda yok: satın alma kutusu zaten yerinde kalır.
  */
-export function BuyBar({ listing: l }: { listing: ListingDetail }) {
+export function BuyBar({ listing: l, quantity: { pick, setPick } }: { listing: ListingDetail; quantity: BuyQuantity }) {
+  const qty = useBuyQuantity(l, pick)
   const [shown, setShown] = useState(false)
 
   useEffect(() => {
@@ -37,9 +38,12 @@ export function BuyBar({ listing: l }: { listing: ListingDetail }) {
     >
       <p className="min-w-0 flex-1">
         <span className="block truncate text-[0.8125rem] text-muted-foreground max-[20em]:hidden">{l.title}</span>
-        <b className="block text-[1.2rem] leading-tight font-bold tracking-[-0.03em] tabular-nums">{formatPrice(l.price, l.currency)}</b>
+        <b className="block text-[1.2rem] leading-tight font-bold tracking-[-0.03em] tabular-nums">
+          {qty > 1 && <span className="font-semibold text-muted-foreground">{qty} × </span>}
+          {formatPrice(l.price, l.currency)}
+        </b>
       </p>
-      <AddToCartButton listing={l} quantity={1} goWhenFull className="flex-1" />
+      <AddToCartButton listing={l} quantity={qty} onAdded={() => setPick(1)} goWhenFull className="flex-1" />
     </section>,
     document.body,
   )

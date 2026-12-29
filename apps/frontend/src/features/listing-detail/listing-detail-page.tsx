@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import { ArrowRightIcon, HomeIcon, SearchIcon, SearchXIcon } from 'lucide-react'
 import { isListingNumber, type ListingDetail } from '@sepotto/shared'
@@ -76,13 +76,16 @@ const GRID = 'grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_23rem] lg:gap-x
 
 function DetailView({ listing: l }: { listing: ListingDetail }) {
   useDocumentTitle(l.title)
+  // Seçilen adet kutuda ve sabit çubukta aynıdır; başka ilana geçince 1'den başlar
+  const [picked, setPicked] = useState({ id: l.id, n: 1 })
+  const quantity = { pick: picked.id === l.id ? picked.n : 1, setPick: (n: number) => setPicked({ id: l.id, n }) }
   const sections = useMemo(() => sectionsFor(l), [l])
   useJumpToHash(l.number)
   return (
     <div className="detail-page space-y-4 lg:space-y-5">
       {/* Moderatör soru ya da değerlendirme kaldırırken kodun süresi dolduysa sorulur (karar #110) */}
       <ReauthHost />
-      {!l.isOwn && l.stock > 0 && <BuyBar key={l.id} listing={l} />}
+      {!l.isOwn && l.stock > 0 && <BuyBar key={l.id} listing={l} quantity={quantity} />}
       <ListingBreadcrumb listing={l} />
 
       <div className={GRID}>
@@ -97,7 +100,7 @@ function DetailView({ listing: l }: { listing: ListingDetail }) {
             <div key={l.id} className="detail-rise space-y-5 lg:rounded-md lg:border lg:bg-card lg:p-6">
               <ListingSummary listing={l} />
               <PurchaseLines listing={l} />
-              <ListingActions listing={l} />
+              <ListingActions listing={l} quantity={quantity} />
               <TrustList sellerVerified={l.seller.emailVerified} />
             </div>
             <div className="mt-6 border-t pt-6">
@@ -200,7 +203,7 @@ export function ListingSitePreview({ listing: l }: { listing: ListingDetail }) {
           <div className="space-y-5 lg:rounded-md lg:border lg:bg-card lg:p-6">
             <ListingSummary listing={l} />
             <PurchaseLines listing={l} />
-            <ListingActions listing={l} />
+            <ListingActions listing={l} quantity={{ pick: 1, setPick: () => {} }} />
             <TrustList sellerVerified={l.seller.emailVerified} />
           </div>
           <div className="mt-6 border-t pt-6">

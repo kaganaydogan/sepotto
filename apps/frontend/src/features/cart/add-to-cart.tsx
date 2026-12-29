@@ -27,6 +27,17 @@ function useInCart(l: ListingDetail) {
   return { have, left: Math.max(0, l.stock - have) }
 }
 
+/** Sayfada seçilen adet; sabit çubuktaki düğme de aynı adedi ekler */
+export interface BuyQuantity {
+  pick: number
+  setPick: (n: number) => void
+}
+
+/** Seçilen adet, sepettekiyle birlikte stoğu aşamaz */
+export function useBuyQuantity(l: ListingDetail, pick: number) {
+  return Math.min(pick, Math.max(1, useInCart(l).left))
+}
+
 /**
  * "Sepete ekle" düğmesi: ekleyince kısa bir an "Sepete eklendi"; stoğun tamamı sepetteyse bunu söyler, sabit çubukta (`goWhenFull`)
  * sepete götürür.
@@ -107,11 +118,18 @@ export function AddToCartButton({
  * İlan Detay'ın "Sepete ekle"si (karar #83). Stok 2 ve üstüyse yanında adet (sepettekiyle birlikte stoğu aşamaz). Ekleyince kısa
  * bir an "Sepete eklendi"; altında "Sepetinde N adet · Sepete git". Stoğun tamamı sepetteyse düğme bunu söyler. Misafir de ekler (sepeti tarayıcıda).
  */
-export function AddToCart({ listing: l, children }: { listing: ListingDetail; children?: React.ReactNode }) {
+export function AddToCart({
+  listing: l,
+  quantity: { pick, setPick },
+  children,
+}: {
+  listing: ListingDetail
+  quantity: BuyQuantity
+  children?: React.ReactNode
+}) {
   const { have, left } = useInCart(l)
-  const [pick, setPick] = useState(1)
   const [busy, setBusy] = useState(false)
-  const qty = Math.min(pick, Math.max(1, left))
+  const qty = useBuyQuantity(l, pick)
 
   return (
     <div data-buy-main className="space-y-2.5">
