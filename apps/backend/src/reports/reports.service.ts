@@ -59,6 +59,13 @@ const ACTION_PERMISSION: Record<ReportTarget, Permission> = {
   QUESTION: 'question.remove',
   CONVERSATION: 'user.suspend',
 };
+/** Karar verilirken kilitlenen içerik (konuşmada karar kişiyle ilgilidir, konuşma değişmez) */
+const CONTENT_TABLE: Record<ReportTarget, Prisma.Sql | null> = {
+  LISTING: Prisma.sql`"Listing"`,
+  REVIEW: Prisma.sql`"Review"`,
+  QUESTION: Prisma.sql`"ListingQuestion"`,
+  CONVERSATION: null,
+};
 const ACTION_FORBIDDEN: Record<ReportTarget, string> = {
   LISTING: 'İlanı yayından kaldırma yetkiniz yok',
   REVIEW: 'Yorumu kaldırma yetkiniz yok',
@@ -615,6 +622,9 @@ export class ReportsService {
   ): Promise<void> {
     if (type === 'CONVERSATION' && personParam === viewer.id) throw caseNotFound();
     const where = targetWhere(type, targetId, personParam);
+    // Kilit sırası her ekranda aynı: önce içerik, sonra şikâyetleri. İçeriği kendi ekranından kaldıran yetkiliyle karşılıklı beklenmez
+    const target = CONTENT_TABLE[type];
+    if (target) await tx.$queryRaw`SELECT 1 FROM ${target} WHERE "id" = ${targetId}::uuid FOR UPDATE`;
     const lockCol =
       type === 'LISTING'
         ? Prisma.sql`"listingId"`

@@ -150,7 +150,7 @@ export class QuestionsService {
       inbox: inbox.map((q) => ({ id: q.id, text: q.text, askedAt: q.createdAt.toISOString() })),
       canAsk: askBlocked === null,
       askBlocked,
-      canModerate: can(viewer, 'question.remove'),
+      canModerate: !isOwner && can(viewer, 'question.remove'),
     };
   }
 
@@ -275,9 +275,13 @@ export class QuestionsService {
     await tx.$queryRaw`SELECT 1 FROM "ListingQuestion" WHERE "id" = ${id}::uuid FOR UPDATE`;
     const q = await tx.listingQuestion.findUnique({
       where: { id },
-      select: { status: true, text: true, answer: true, listing: { select: { number: true } } },
+      select: { status: true, text: true, answer: true, listing: { select: { number: true, ownerId: true } } },
     });
     if (!q) throw notFound();
+    // Cevabı kendisi yazdı: kendi ürününün değerlendirmesinde olduğu gibi başka bir yetkili karar verir (karar #128)
+    if (q.listing.ownerId === staff.id) {
+      throw new ApiException(403, 'OWN_LISTING', 'Kendi ilanınızdaki soruyu kaldıramazsınız; başka bir yetkili incelemeli');
+    }
     if (q.status === 'REMOVED' || q.status === 'WITHDRAWN') return;
     const now = new Date();
     await tx.listingQuestion.update({

@@ -54,7 +54,7 @@ const isStale = (e: unknown) => e instanceof ApiRequestError && STALE_CODES.incl
 export function QuestionSection({ listing: l }: { listing: ListingDetail }) {
   const query = useListingQuestions(l.number)
   // Kodun 12 saati dolunca sunucu yetkiyi göstermez; düğme yine durur, basınca kod sorulur (karar #110)
-  const mayRemove = useMe().data?.permissions.includes('question.remove')
+  const mayRemove = useMe().data?.permissions.includes('question.remove') && !l.isOwn
   const inbox = query.data?.pages[0]?.inbox
   // Satıcı bir soruyu cevaplayınca ya da yayımlamayınca soru kutudan çıkar, odaktaki düğmesi de kaybolur: odak sıradaki sorunun
   // "Cevapla" düğmesine, soru kalmadıysa bölüm başlığına geçer (bölüm yenilendikten SONRA, soru gerçekten çıkınca)
