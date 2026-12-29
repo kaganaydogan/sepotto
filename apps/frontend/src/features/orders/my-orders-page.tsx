@@ -1,27 +1,27 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import {
-  CARRIERS,
   MY_ORDER_TABS,
+  OPEN_PACKAGE_STATUSES,
   ORDER_MESSAGE_DAYS,
   ORDER_PERIODS,
   isShipLate,
   type BuyerPackageView,
-  type Carrier,
   type MyOrderListItem,
   type MyOrderTab,
   type OrderPeriod,
-  type PackageStatus,
+  type PackageItemView,
 } from '@sepotto/shared'
 import { cn } from '@/lib/utils'
 import { useMyOrders } from './queries'
-import { PackageDialog, type DialogTarget, type PackageDialogKind } from './package-dialog'
-import { ItemList, Progress, ReturnReason, StateHeading } from './package-parts'
+import { PackageDialog } from './package-dialog'
+import { usePackageDialog, type PackageActionHandler } from './use-package-dialog'
+import { ACTIONS, History, IssueStatements, ItemList, Progress, ReturnSection, SECTION, StateHeading, TrackingLink } from './package-parts'
 import { ItemReview } from '@/features/reviews/review-dialog'
 import { PendingReviewsStrip } from '@/features/reviews/pending-reviews'
-import { buyerState, canDispute, canRequestReturn } from './package-state'
+import { buyerState, canDispute, canRequestReturn, isUnderReview, keptItems, shownReturns } from './package-state'
 import { Crumb, EmptyState, ListSearch, LoadError, PageHead, Pager, TabList } from '@/components/list-page'
-import { BTN_CTA, BTN_LINE, BTN_RED, FIELD } from '@/components/list-page-styles'
+import { BTN_CTA, BTN_LINE, BTN_RED, FIELD, LINK_BTN } from '@/components/list-page-styles'
 import { dayMonthYear, tl } from './format'
 
 /*
@@ -33,6 +33,14 @@ import { dayMonthYear, tl } from './format'
 const TAB_LABELS: Record<MyOrderTab, string> = { tumu: 'Tümü', devam: 'Devam eden', teslim: 'Teslim edilen', iptal: 'İptal ve iade' }
 const PERIOD_LABELS: Record<OrderPeriod, string> = { '3ay': 'Son 3 ay', '6ay': 'Son 6 ay', yil: 'Bu yıl', tumu: 'Tümü' }
 
+/** Seçili dönemde ve sekmede sipariş yoksa */
+const EMPTY_TITLES: Record<MyOrderTab, string> = {
+  tumu: 'Bu dönemde siparişiniz yok',
+  devam: 'Devam eden siparişiniz yok',
+  teslim: 'Bu dönemde teslim edilen siparişiniz yok',
+  iptal: 'Bu dönemde iptal ya da iadeniz yok',
+}
+
 export function MyOrdersPage() {
   const [params, setParams] = useSearchParams()
   const tab = MY_ORDER_TABS.find((t) => t === params.get('sekme')) ?? 'tumu'
@@ -40,8 +48,7 @@ export function MyOrdersPage() {
   const q = (params.get('q') ?? '').slice(0, 100)
   const page = Math.max(1, Number(params.get('sayfa')) || 1)
   const list = useMyOrders({ tab, period, q: q.trim(), page })
-  const [dialog, setDialog] = useState<{ target: DialogTarget | null; open: boolean }>({ target: null, open: false })
-  const open = (kind: PackageDialogKind, pkg: BuyerPackageView) => setDialog({ target: { kind, pkg, key: Date.now() }, open: true })
+  const dialog = usePackageDialog()
 
   const set = (key: string, value: string | null) =>
     setParams(
@@ -121,28 +128,26 @@ export function MyOrdersPage() {
               {/* Karar #87: aramada ve sonraki sayfalarda gösterilmez (listeyi iter) */}
               {!q && data!.page === 1 && <PendingReviewsStrip />}
               {data!.items.length === 0 ? (
-                <p className="py-6 text-muted-foreground">
-                  {q
-                    ? `“${q}” ile eşleşen sipariş yok.`
-                    : period !== 'tumu'
-                      ? `${PERIOD_LABELS[period]} içinde bu süzgeçte sipariş yok.`
-                      : 'Bu süzgeçte sipariş yok.'}
-                </p>
+                <EmptyState
+                  title={q ? `“${q}” ile eşleşen sipariş yok` : EMPTY_TITLES[tab]}
+                  action={q ? 'Aramayı temizle' : 'Bütün siparişleri göster'}
+                  to={q ? '/siparislerim' : '/siparislerim?donem=tumu'}
+                />
               ) : (
-                data!.items.map((o) => <OrderBox key={o.number} order={o} onAction={open} />)
+                data!.items.map((o) => <OrderBox key={o.number} order={o} onAction={dialog.show} />)
               )}
               <Pager page={data!.page} total={data!.total} pageSize={data!.pageSize} onPage={(p) => set('sayfa', String(p))} />
             </section>
           </div>
         )}
 
-        <PackageDialog target={dialog.target} open={dialog.open} onClose={() => setDialog((d) => ({ ...d, open: false }))} />
+        <PackageDialog target={dialog.target} open={dialog.open} onClose={dialog.close} />
       </div>
     </>
   )
 }
 
-function OrderBox({ order: o, onAction }: { order: MyOrderListItem; onAction: (k: PackageDialogKind, p: BuyerPackageView) => void }) {
+function OrderBox({ order: o, onAction }: { order: MyOrderListItem; onAction: PackageActionHandler<BuyerPackageView> }) {
   return (
     <article className="overflow-hidden rounded-[0.625rem] border bg-card">
       <div className="flex flex-wrap items-center gap-x-8.5 gap-y-2.5 border-b bg-muted/60 px-5 py-3.5 text-[0.84rem] text-muted-foreground max-sm:gap-x-5 max-sm:px-3.5 max-sm:py-3">
@@ -179,74 +184,118 @@ function OrderBox({ order: o, onAction }: { order: MyOrderListItem; onAction: (k
 export function BuyerPackage({
   p,
   onAction,
-  children,
+  detail,
 }: {
   p: BuyerPackageView
-  onAction: (k: PackageDialogKind, p: BuyerPackageView) => void
-  /** Ayrıntı sayfasında geçmiş */
-  children?: React.ReactNode
+  onAction: PackageActionHandler<BuyerPackageView>
+  /** Ayrıntı sayfasında geçmiş açık gelir */
+  detail?: boolean
 }) {
   // Sayfa açıkken "şimdi" sabit: her çizimde değişen saat düğmeleri oynatmasın
   const [now] = useState(() => new Date())
   const late = isShipLate(p.status, p.shipBy, now)
-  const tracking = p.status === 'SHIPPED' && p.carrier ? CARRIERS[p.carrier as Carrier]?.trackingUrl : undefined
+  const returns = shownReturns(p)
+  const kept = keptItems(p)
+  const seller = (
+    <span className="text-[0.84rem] text-muted-foreground">
+      Satıcı{' '}
+      <Link to={`/satici/${p.seller.handle}`} className="font-semibold text-foreground/85 hover:underline">
+        {p.seller.displayName}
+      </Link>
+    </span>
+  )
+  // Karar #87: teslim alınan ürün değerlendirilir (sonradan iade istense ya da edilse de)
+  const reviewOf = p.deliveredAt ? (i: PackageItemView) => <ItemReview item={i} sellerName={p.seller.displayName} /> : undefined
+  const history = <History p={p} side="buyer" folded={!detail} />
+  const message = canMessageSeller(p, now) && (
+    <Link to={`/mesajlar/ilan/${p.items[0].listingNo}`} className={BTN_LINE}>
+      Satıcıya yaz
+    </Link>
+  )
   return (
-    <div className="grid grid-cols-1 gap-x-7 gap-y-4 px-5 pt-4.5 pb-5 not-first:border-t max-md:px-3.5 max-md:pt-4 md:grid-cols-[minmax(0,1fr)_12.5rem]">
-      <div className="min-w-0">
-        <StateHeading state={buyerState(p, now)}>
-          <span className="text-[0.84rem] text-muted-foreground">
-            Satıcı{' '}
-            <Link to={`/satici/${p.seller.handle}`} className="font-semibold text-foreground/85 hover:underline">
-              {p.seller.displayName}
-            </Link>
-          </span>
-        </StateHeading>
-        <ReturnReason p={p} />
-        <Progress status={p.status} />
-        <ItemList
-          items={p.items}
-          // Karar #87: teslim alınan ürün değerlendirilir (sonradan iade istense ya da edilse de)
-          extra={p.deliveredAt ? (i) => <ItemReview item={i} sellerName={p.seller.displayName} /> : undefined}
-        />
-        {children}
-      </div>
-      <div className="flex flex-col items-stretch gap-2.25 max-md:flex-row max-md:flex-wrap max-md:items-center [&>*]:max-md:flex-[1_1_9rem]">
-        {p.status === 'SHIPPED' && (
-          <button type="button" className={BTN_CTA} onClick={() => onAction('deliver', p)}>
-            Teslim aldım
-          </button>
-        )}
-        {tracking && (
-          <a href={tracking} target="_blank" rel="noopener noreferrer" className={BTN_LINE}>
-            Kargo takibi ↗<span className="sr-only"> (yeni sekmede açılır)</span>
-          </a>
-        )}
-        {(p.status === 'PLACED' || p.status === 'PREPARING') && (
-          <button type="button" className={late ? BTN_RED : BTN_LINE} onClick={() => onAction('buyer-cancel', p)}>
-            Siparişi iptal et
-          </button>
-        )}
-        {canRequestReturn(p, now) && (
-          <button type="button" className={BTN_LINE} onClick={() => onAction('return', p)}>
-            İade iste
-          </button>
-        )}
-        {canDispute(p, now) && (
-          <button type="button" className={BTN_LINE} onClick={() => onAction('dispute', p)}>
-            Sepotto'ya itiraz et
-          </button>
-        )}
-        {canMessageSeller(p, now) && (
-          <Link to={`/mesajlar/ilan/${p.items[0].listingNo}`} className={BTN_LINE}>
-            Satıcıya yaz
-          </Link>
-        )}
-      </div>
-    </div>
+    <>
+      {returns.map((r, i) => {
+        const last = kept.length === 0 && i === returns.length - 1
+        return (
+          <ReturnSection
+            key={r.id}
+            p={p}
+            r={r}
+            side="buyer"
+            now={now}
+            sub={seller}
+            extra={r.closedAt || r.status === 'REJECTED' ? reviewOf : undefined}
+            actions={
+              <>
+                {r.status === 'APPROVED' && (
+                  <button type="button" className={BTN_CTA} onClick={() => onAction('ship-return', p, r)}>
+                    Kargoya verdim
+                  </button>
+                )}
+                {r.status === 'SHIPPED' && <TrackingLink carrier={r.carrier} />}
+                {r.status === 'SHIPPED' && !isUnderReview(r) && (
+                  <button type="button" className={BTN_LINE} onClick={() => onAction('ship-return', p, r)}>
+                    Takip no düzelt
+                  </button>
+                )}
+                {canDispute(p, r, now) && (
+                  <button type="button" className={BTN_LINE} onClick={() => onAction('dispute', p, r)}>
+                    Sepotto'ya itiraz et
+                  </button>
+                )}
+                {last && message}
+                {(r.status === 'REQUESTED' || r.status === 'APPROVED') && (
+                  <button type="button" className={cn(LINK_BTN, 'link py-1')} onClick={() => onAction('withdraw-return', p, r)}>
+                    İadeden vazgeç
+                  </button>
+                )}
+              </>
+            }
+          >
+            {last && history}
+          </ReturnSection>
+        )
+      })}
+      {kept.length > 0 && (
+        <div className={SECTION}>
+          <div className="min-w-0">
+            <StateHeading state={buyerState(p, now)}>{seller}</StateHeading>
+            {returns.length === 0 && <Progress status={p.status} />}
+            <ItemList items={kept} extra={reviewOf} />
+            <IssueStatements p={p} side="buyer" />
+            {history}
+          </div>
+          <div className={ACTIONS}>
+            {(p.status === 'SHIPPED' || p.status === 'NOT_DELIVERED') && (
+              <>
+                <button type="button" className={BTN_CTA} onClick={() => onAction('deliver', p)}>
+                  {p.status === 'SHIPPED' ? 'Teslim aldım' : 'Paket geldi'}
+                </button>
+                <TrackingLink carrier={p.carrier} />
+              </>
+            )}
+            {(p.status === 'PLACED' || p.status === 'PREPARING') && (
+              <button type="button" className={late ? BTN_RED : BTN_LINE} onClick={() => onAction('buyer-cancel', p)}>
+                Siparişi iptal et
+              </button>
+            )}
+            {canRequestReturn(p, now) && (
+              <button type="button" className={BTN_LINE} onClick={() => onAction('return', p)}>
+                İade iste
+              </button>
+            )}
+            {message}
+            {p.status === 'SHIPPED' && (
+              <button type="button" className={cn(LINK_BTN, 'link py-1')} onClick={() => onAction('missing', p)}>
+                Paket ulaşmadı
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </>
   )
 }
-
-const OPEN_PACKAGE: PackageStatus[] = ['PLACED', 'PREPARING', 'SHIPPED', 'RETURN_REQUESTED']
 
 /**
  * Siparişten "Satıcıya yaz" (karar #88): paket sürüyorsa ya da sipariş son `ORDER_MESSAGE_DAYS` günde verildiyse (ilan satıştan
@@ -254,7 +303,7 @@ const OPEN_PACKAGE: PackageStatus[] = ['PLACED', 'PREPARING', 'SHIPPED', 'RETURN
  */
 function canMessageSeller(p: BuyerPackageView, now: Date): boolean {
   if (p.items.length === 0) return false
-  if (OPEN_PACKAGE.includes(p.status)) return true
+  if ((OPEN_PACKAGE_STATUSES as readonly string[]).includes(p.status)) return true
   const placed = p.events[0]?.at
   return !!placed && now.getTime() - Date.parse(placed) < ORDER_MESSAGE_DAYS * 86_400_000
 }

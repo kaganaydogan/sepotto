@@ -4,9 +4,10 @@ import { toast } from 'sonner'
 import { MY_SALE_TABS, type MySaleTab, type SaleListItem } from '@sepotto/shared'
 import { cn } from '@/lib/utils'
 import { useMySales, usePackageAction } from './queries'
-import { PackageDialog, type DialogTarget, type PackageDialogKind } from './package-dialog'
-import { ItemList, Progress, ReturnReason, StateHeading } from './package-parts'
-import { autoCancelIso, pkgTotal, sellerState } from './package-state'
+import { PackageDialog } from './package-dialog'
+import { usePackageDialog, type PackageActionHandler } from './use-package-dialog'
+import { ACTIONS, FACTS, History, IssueStatements, ItemList, Progress, ReturnSection, SECTION, StateHeading, TrackingLink } from './package-parts'
+import { autoCancelIso, isUnderReview, keptItems, pkgTotal, sellerState, shownReturns } from './package-state'
 import { Crumb, EmptyState, ListSearch, LoadError, PageHead, Pager, TabList } from '@/components/list-page'
 import { BTN_DARK, BTN_LINE, LINK_BTN } from '@/components/list-page-styles'
 import { calDay, calDayWeekday, dayTime, daysFromToday, tl } from './format'
@@ -17,7 +18,7 @@ import { formatRating, ratingLabel } from '@/features/reviews/rating-format'
 
 /*
  * Satışlarım (karar #86). Paket başına kutu: gri şeritte sipariş no, zaman ve kargoya son gün (bugünse sarı, geçtiyse
- * kırmızı); altında durum, ürünler, alıcının adı ve teslimat adresi (telefon yok), sağda düğmeler. Sıra sunucuda: iade istekleri,
+ * kırmızı); altında iadeler, durum, ürünler, teslimat adresi ve sağda düğmeler. Sıra sunucuda: ulaşmayan paketler ve iadeler,
  * sonra kargoya son günü en yakın bekleyenler, sonra en yeniler. Seçimler adreste: ?sekme=kargo&q=berjer&sayfa=2.
  */
 
@@ -29,6 +30,14 @@ const TAB_LABELS: Record<MySaleTab, string> = {
   tumu: 'Tümü',
 }
 
+const EMPTY_TITLES: Record<MySaleTab, string> = {
+  bekleyen: 'İşlem bekleyen satışınız yok',
+  kargo: 'Kargoda satışınız yok',
+  teslim: 'Teslim edilen satışınız yok',
+  iptal: 'İptal ya da iade edilen satışınız yok',
+  tumu: 'Satışınız yok',
+}
+
 export function MySalesPage() {
   const [params, setParams] = useSearchParams()
   const tab = MY_SALE_TABS.find((t) => t === params.get('sekme')) ?? 'bekleyen'
@@ -36,8 +45,7 @@ export function MySalesPage() {
   const page = Math.max(1, Number(params.get('sayfa')) || 1)
   const list = useMySales({ tab, q: q.trim(), page })
   const action = usePackageAction()
-  const [dialog, setDialog] = useState<{ target: DialogTarget | null; open: boolean }>({ target: null, open: false })
-  const open = (kind: PackageDialogKind, pkg: SaleListItem) => setDialog({ target: { kind, pkg, key: Date.now() }, open: true })
+  const dialog = usePackageDialog()
   const prepare = (s: SaleListItem) =>
     action.mutate(
       { kind: 'prepare', id: s.id },
@@ -152,15 +160,19 @@ export function MySalesPage() {
             />
             <section aria-label="Satışlar" aria-busy={list.isFetching || undefined} className="grid min-w-0 content-start gap-4">
               {data!.items.length === 0 ? (
-                <p className="py-6 text-muted-foreground">{q ? `“${q}” ile eşleşen satış yok.` : 'Bu süzgeçte satış yok.'}</p>
+                <EmptyState
+                  title={q ? `“${q}” ile eşleşen satış yok` : EMPTY_TITLES[tab]}
+                  action={q ? 'Aramayı temizle' : 'Bütün satışları göster'}
+                  to={q ? '/satislarim' : '/satislarim?sekme=tumu'}
+                />
               ) : (
-                data!.items.map((s) => <SaleBox key={s.id} s={s} busy={action.isPending} onPrepare={prepare} onAction={open} />)
+                data!.items.map((s) => <SaleBox key={s.id} s={s} busy={action.isPending} onPrepare={prepare} onAction={dialog.show} />)
               )}
               <Pager page={data!.page} total={data!.total} pageSize={data!.pageSize} onPage={(p) => set('sayfa', String(p))} />
             </section>
           </div>
         )}
-        <PackageDialog target={dialog.target} open={dialog.open} onClose={() => setDialog((d) => ({ ...d, open: false }))} />
+        <PackageDialog target={dialog.target} open={dialog.open} onClose={dialog.close} />
       </div>
     </>
   )
@@ -198,93 +210,147 @@ export function SaleBox({
   s: SaleListItem
   busy: boolean
   onPrepare: (s: SaleListItem) => void
-  onAction: (k: PackageDialogKind, s: SaleListItem) => void
+  onAction: PackageActionHandler<SaleListItem>
 }) {
+  const [now] = useState(() => new Date())
   const waiting = s.status === 'PLACED' || s.status === 'PREPARING'
+  const missing = s.status === 'NOT_DELIVERED' && !s.issue?.dispute
+  const returns = shownReturns(s)
+  const kept = keptItems(s)
+  const history = <History p={s} side="seller" folded />
   return (
     <article className="overflow-hidden rounded-[0.625rem] border bg-card">
       <div className="flex flex-wrap items-center gap-x-6.5 gap-y-2 border-b bg-muted/60 px-5 py-3.25 text-[0.84rem] text-muted-foreground max-sm:px-3.5 max-sm:py-3">
         <b className="font-semibold text-foreground tabular-nums">{s.orderNumber}</b>
         <span>{dayTime(s.createdAt)}</span>
+        <span>
+          Alıcı <b className="font-semibold text-foreground">{s.buyer.fullName}</b>
+        </span>
         <Deadline s={s} />
       </div>
-      <div className="grid grid-cols-1 gap-x-7 gap-y-4.5 px-5 pt-4.5 pb-5 max-md:px-3.5 max-md:pt-4 md:grid-cols-[minmax(0,1fr)_12.5rem] xl:grid-cols-[minmax(0,1fr)_14rem_12.5rem]">
-        <div className="min-w-0">
-          <StateHeading state={sellerState(s)} />
-          <ReturnReason p={s} />
-          <Progress status={s.status} />
-          <ItemList items={s.items} />
-          <p className="mt-3.5 flex flex-wrap gap-x-4.5 gap-y-1 text-[0.875rem] text-foreground/85">
-            <span>
-              Kargo{' '}
-              {s.shippingFee ? (
-                <>
-                  <b className="font-semibold text-foreground tabular-nums">{tl(s.shippingFee)}</b> (alıcı ödedi)
-                </>
-              ) : (
-                <>
-                  ücretsiz <span className="text-muted-foreground">(siz ödüyorsunuz)</span>
-                </>
-              )}
-            </span>
-            <span>
-              Tutar <b className="font-semibold text-foreground tabular-nums">{tl(pkgTotal(s))}</b>
-            </span>
-          </p>
-        </div>
-        <div className="min-w-0 text-[0.875rem] leading-relaxed break-words text-foreground/85 md:col-span-2 md:row-start-2 xl:col-span-1 xl:row-start-auto">
-          <h4 className="mb-1 text-[0.8125rem] font-medium text-muted-foreground">Teslimat adresi</h4>
-          <b className="font-semibold text-foreground">{s.buyer.fullName}</b>
-          <br />
-          {s.buyer.neighborhood} {s.buyer.line}
-          <br />
-          {s.buyer.district} / {s.buyer.city}
-          {s.buyer.phone && (
-            <>
-              <br />
-              <a href={`tel:${s.buyer.phone}`} className="tabular-nums hover:underline">
-                {phoneText(s.buyer.phone)}
-              </a>
-            </>
-          )}
-        </div>
-        <div className="flex flex-col items-stretch gap-2.25 max-md:flex-row max-md:flex-wrap max-md:items-center md:col-start-2 md:row-start-1 xl:col-start-3 [&>button:not(.link)]:max-md:flex-[1_1_9rem]">
-          {s.status === 'PLACED' && (
-            <button type="button" disabled={busy} className={BTN_DARK} onClick={() => onPrepare(s)}>
-              Hazırlamaya başla
-            </button>
-          )}
-          {waiting && (
-            <button type="button" className={s.status === 'PLACED' ? BTN_LINE : BTN_DARK} onClick={() => onAction('ship', s)}>
-              Kargoya verdim
-            </button>
-          )}
-          {waiting && (
-            <button
-              type="button"
-              className={cn(LINK_BTN, 'link mt-1 text-destructive-strong max-md:mx-1.5 max-md:mt-0')}
-              onClick={() => onAction('seller-cancel', s)}
-            >
-              Siparişi iptal et
-            </button>
-          )}
-          {s.status === 'SHIPPED' && (
-            <button type="button" className={BTN_LINE} onClick={() => onAction('ship', s)}>
-              Takip no düzelt
-            </button>
-          )}
-          {s.status === 'RETURN_REQUESTED' && (
-            <>
-              <button type="button" className={BTN_DARK} onClick={() => onAction('approve-return', s)}>
-                İadeyi onayla
+      {returns.map((r, i) => (
+        <ReturnSection
+          key={r.id}
+          p={s}
+          r={r}
+          side="seller"
+          now={now}
+          actions={
+            isUnderReview(r) ? null : r.status === 'REQUESTED' ? (
+              <>
+                <button type="button" className={BTN_DARK} onClick={() => onAction('approve-return', s, r)}>
+                  İadeyi onayla
+                </button>
+                <button type="button" className={BTN_LINE} onClick={() => onAction('reject-return', s, r)}>
+                  Reddet
+                </button>
+              </>
+            ) : r.status === 'SHIPPED' ? (
+              <>
+                <button type="button" className={BTN_DARK} onClick={() => onAction('receive-return', s, r)}>
+                  Teslim aldım
+                </button>
+                <button type="button" className={BTN_LINE} onClick={() => onAction('return-problem', s, r)}>
+                  Üründe sorun var
+                </button>
+                <TrackingLink carrier={r.carrier} />
+              </>
+            ) : null
+          }
+        >
+          {kept.length === 0 && i === returns.length - 1 && history}
+        </ReturnSection>
+      ))}
+      {kept.length > 0 && (
+        <div className={SECTION}>
+          <div className="min-w-0">
+            <StateHeading state={sellerState(s)} />
+            {returns.length === 0 && <Progress status={s.status} />}
+            <ItemList items={kept} />
+            <IssueStatements p={s} side="seller" />
+            <dl className={FACTS}>
+              <div>
+                <dt>Teslimat adresi</dt>
+                <dd>
+                  {s.buyer.neighborhood} {s.buyer.line}
+                  <br />
+                  {s.buyer.district} / {s.buyer.city}
+                  {s.buyer.phone && (
+                    <>
+                      <br />
+                      <a href={`tel:${s.buyer.phone}`} className="tabular-nums hover:underline">
+                        {phoneText(s.buyer.phone)}
+                      </a>
+                    </>
+                  )}
+                </dd>
+              </div>
+              <div>
+                <dt>Kargo</dt>
+                <dd>
+                  {s.shippingFee ? (
+                    <>
+                      <b className="font-semibold text-foreground tabular-nums">{tl(s.shippingFee)}</b>
+                      <br />
+                      Alıcı ödedi
+                    </>
+                  ) : (
+                    <>
+                      Ücretsiz
+                      <br />
+                      Siz ödüyorsunuz
+                    </>
+                  )}
+                </dd>
+              </div>
+              <div>
+                <dt>{returns.length > 0 ? 'Sipariş tutarı' : 'Tutar'}</dt>
+                <dd className="font-semibold text-foreground tabular-nums">{tl(pkgTotal(s))}</dd>
+              </div>
+            </dl>
+            {history}
+          </div>
+          <div className={ACTIONS}>
+            {s.status === 'PLACED' && (
+              <button type="button" disabled={busy} className={BTN_DARK} onClick={() => onPrepare(s)}>
+                Hazırlamaya başla
               </button>
-              <button type="button" className={BTN_LINE} onClick={() => onAction('reject-return', s)}>
-                Reddet
+            )}
+            {waiting && (
+              <button type="button" className={s.status === 'PLACED' ? BTN_LINE : BTN_DARK} onClick={() => onAction('ship', s)}>
+                Kargoya verdim
               </button>
-            </>
-          )}
+            )}
+            {waiting && (
+              <button
+                type="button"
+                className={cn(LINK_BTN, 'link py-1 text-destructive-strong')}
+                onClick={() => onAction('seller-cancel', s)}
+              >
+                Siparişi iptal et
+              </button>
+            )}
+            {s.status === 'SHIPPED' && (
+              <button type="button" className={BTN_LINE} onClick={() => onAction('ship', s)}>
+                Takip no düzelt
+              </button>
+            )}
+            {missing && (
+              <>
+                <button type="button" className={BTN_DARK} onClick={() => onAction('resend', s)}>
+                  Yeniden gönder
+                </button>
+                <button type="button" className={BTN_LINE} onClick={() => onAction('refund', s)}>
+                  Tutarı iade et
+                </button>
+                <button type="button" className={cn(LINK_BTN, 'link py-1')} onClick={() => onAction('contest', s)}>
+                  Paket teslim edildi
+                </button>
+              </>
+            )}
+          </div>
         </div>
-      </div>
+      )}
     </article>
   )
 }

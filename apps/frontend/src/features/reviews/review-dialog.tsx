@@ -7,7 +7,7 @@ import {
   REVIEW_MAX_PHOTOS,
   createReviewSchema,
   type MyReview,
-  type PackageItemView,
+  type ReviewedItem,
   type ReviewPhotoView,
 } from '@sepotto/shared'
 import { Button } from '@/components/ui/button'
@@ -31,7 +31,7 @@ const ACCEPT = 'image/jpeg,image/png,image/webp'
 const commentSchema = createReviewSchema.shape.comment
 
 /** Paketteki ürünün altındaki değerlendirme satırı (yalnız teslim alınmış pakette çizilir) */
-export function ItemReview({ item, sellerName }: { item: PackageItemView; sellerName: string }) {
+export function ItemReview({ item, sellerName }: { item: ReviewedItem; sellerName: string }) {
   const [open, setOpen] = useState(false)
   const r = item.review
   if (r?.removed) {
@@ -79,7 +79,7 @@ function ReviewDialog({
 }: {
   open: boolean
   onClose: () => void
-  item: PackageItemView
+  item: ReviewedItem
   sellerName: string
 }) {
   const [busy, setBusy] = useState(false)
@@ -112,7 +112,7 @@ function ReviewForm({
   onBusy,
   onDone,
 }: {
-  item: PackageItemView
+  item: ReviewedItem
   sellerName: string
   review: MyReview | null
   onBusy: (busy: boolean) => void

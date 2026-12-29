@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { BanIcon, ImageIcon, MessageCircleQuestionIcon, StarIcon } from 'lucide-react'
-import type { PackageItemView } from '@sepotto/shared'
+import type { ReviewedItem } from '@sepotto/shared'
 import { Pager } from '@/components/list-page'
 import { usePendingReviews } from '@/features/reviews/queries'
 import { ItemReview } from '@/features/reviews/review-dialog'
@@ -169,7 +169,7 @@ export function MyReviewsPage() {
   )
 }
 
-function ReviewRow({ item, sellerName, meta, written }: { item: PackageItemView; sellerName: string; meta: string; written?: boolean }) {
+function ReviewRow({ item, sellerName, meta, written }: { item: ReviewedItem; sellerName: string; meta: string; written?: boolean }) {
   const r = item.review
   return (
     <li className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 border-b py-5 last:border-b-0">

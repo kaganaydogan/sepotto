@@ -116,7 +116,15 @@ function Fact({ to, value, label, star }: { to: string; value: string; label: st
   )
 }
 
-const STEP: Record<OngoingWork['status'], number> = { PLACED: 0.1, PREPARING: 0.36, SHIPPED: 0.68, RETURN_REQUESTED: 0.85 }
+const STEP: Record<OngoingWork['status'], number> = {
+  PLACED: 0.1,
+  PREPARING: 0.36,
+  SHIPPED: 0.68,
+  NOT_DELIVERED: 0.68,
+  RETURN_REQUESTED: 0.8,
+  RETURN_APPROVED: 0.87,
+  RETURN_SHIPPED: 0.94,
+}
 
 function Ongoing({ items }: { items: OngoingWork[] }) {
   return (
@@ -140,22 +148,40 @@ function Ongoing({ items }: { items: OngoingWork[] }) {
   )
 }
 
+/** Kartın başlığı ve notu; `red`: sıra kişide */
+function ongoingText(w: OngoingWork): { title: string; note: string; red: boolean } {
+  const seller = w.side === 'SELLER'
+  switch (w.status) {
+    case 'SHIPPED':
+      return { title: 'Kargoda', note: w.shippedAt ? `${dateShort(w.shippedAt)} tarihinde kargoya verildi.` : 'Kargoya verildi.', red: false }
+    case 'NOT_DELIVERED':
+      return { title: 'Paket ulaşmadı', note: seller ? 'Alıcı paketi almadığını bildirdi.' : 'Paketiniz araştırılıyor.', red: seller }
+    case 'RETURN_REQUESTED':
+      return seller
+        ? { title: 'İade talebi', note: 'Alıcı iade istedi; yanıtınızı bekliyor.', red: true }
+        : { title: 'İade istendi', note: 'Satıcının yanıtı bekleniyor.', red: false }
+    case 'RETURN_APPROVED':
+      return seller
+        ? { title: 'İade onaylandı', note: 'Alıcı ürünü kargoya verecek.', red: false }
+        : { title: 'İade onaylandı', note: 'Ürünü kargoya vermeniz bekleniyor.', red: true }
+    case 'RETURN_SHIPPED':
+      return { title: 'İade kargoda', note: seller ? 'Ürün size geliyor.' : 'Satıcı teslim alınca tutar iade edilir.', red: false }
+    default: {
+      if (!seller)
+        return {
+          title: w.status === 'PREPARING' ? 'Hazırlanıyor' : 'Sipariş alındı',
+          note: `Satıcı en geç ${dateShort(w.shipBy)} tarihinde kargoya verecek.`,
+          red: false,
+        }
+      const late = new Date(`${w.shipBy}T23:59:59+03:00`) < new Date()
+      return { title: 'Kargoya verin', note: `${late ? 'Son gün geçti' : 'Son gün'}: ${dateShort(w.shipBy)}`, red: true }
+    }
+  }
+}
+
 function OngoingCard({ w }: { w: OngoingWork }) {
   const seller = w.side === 'SELLER'
-  const late = seller && w.status !== 'RETURN_REQUESTED' && new Date(`${w.shipBy}T23:59:59+03:00`) < new Date()
-  const { title, note, red } = seller
-    ? w.status === 'RETURN_REQUESTED'
-      ? { title: 'İade talebi', note: 'Alıcı iade istedi; yanıtınızı bekliyor.', red: true }
-      : { title: 'Kargoya verin', note: `${late ? 'Son gün geçti' : 'Son gün'}: ${dateShort(w.shipBy)}`, red: true }
-    : w.status === 'SHIPPED'
-      ? { title: 'Kargoda', note: w.shippedAt ? `${dateShort(w.shippedAt)} tarihinde kargoya verildi.` : 'Kargoya verildi.', red: false }
-      : w.status === 'RETURN_REQUESTED'
-        ? { title: 'İade istendi', note: 'Satıcının yanıtı bekleniyor.', red: false }
-        : {
-            title: w.status === 'PREPARING' ? 'Hazırlanıyor' : 'Sipariş alındı',
-            note: `Satıcı en geç ${dateShort(w.shipBy)} tarihinde kargoya verecek.`,
-            red: false,
-          }
+  const { title, note, red } = ongoingText(w)
   const href = seller ? '/satislarim' : `/siparislerim/${w.orderNumber}`
   return (
     <article className="flex h-full flex-col gap-3.5 rounded-2xl border bg-card p-5">

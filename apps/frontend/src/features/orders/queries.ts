@@ -1,16 +1,22 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type {
-  OpenDisputeInput,
+  ApproveReturnInput,
   BuyerCancelInput,
+  ContestMissingInput,
   MyOrderTab,
   MyOrdersPage,
   MySaleTab,
   MySalesPage,
+  OpenDisputeInput,
   OrderPeriod,
+  ReceiveReturnInput,
   RejectReturnInput,
+  ReportMissingInput,
+  ReturnProblemInput,
   ReturnRequestInput,
   SellerCancelInput,
   ShipPackageInput,
+  ShipReturnInput,
 } from '@sepotto/shared'
 import { api, ApiRequestError, INVALID_RESPONSE } from '@/lib/api'
 
@@ -34,7 +40,9 @@ const isPackage = (p: unknown) =>
   isNum(p.itemsTotal) &&
   isNum(p.shippingFee) &&
   isNum(p.paidTotal) &&
+  isNum(p.refunded) &&
   Array.isArray(p.items) &&
+  Array.isArray(p.returns) &&
   Array.isArray(p.events)
 
 const isCounts = (c: unknown, keys: readonly string[]) => isObj(c) && keys.every((k) => isNum(c[k]))
@@ -82,7 +90,15 @@ export type PackageRequest =
   | { kind: 'prepare'; id: string }
   | { kind: 'ship'; id: string; body: ShipPackageInput }
   | { kind: 'seller-cancel'; id: string; body: SellerCancelInput }
-  | { kind: 'approve-return'; id: string }
+  | { kind: 'missing'; id: string; body: ReportMissingInput }
+  | { kind: 'ship-return'; id: string; body: ShipReturnInput }
+  | { kind: 'withdraw-return'; id: string }
+  | { kind: 'resend'; id: string; body: ShipPackageInput }
+  | { kind: 'refund'; id: string }
+  | { kind: 'contest'; id: string; body: ContestMissingInput }
+  | { kind: 'approve-return'; id: string; body: ApproveReturnInput }
+  | { kind: 'receive-return'; id: string; body: ReceiveReturnInput }
+  | { kind: 'return-problem'; id: string; body: ReturnProblemInput }
   | { kind: 'reject-return'; id: string; body: RejectReturnInput }
   | { kind: 'dispute'; id: string; body: OpenDisputeInput }
 
@@ -102,7 +118,23 @@ function requestOf(r: PackageRequest): { path: string; body?: unknown } {
     case 'seller-cancel':
       return { path: `/my/sales/${id}/cancel`, body: r.body }
     case 'approve-return':
-      return { path: `/my/sales/${id}/return/approve` }
+      return { path: `/my/sales/${id}/return/approve`, body: r.body }
+    case 'missing':
+      return { path: `/my/orders/packages/${id}/missing`, body: r.body }
+    case 'ship-return':
+      return { path: `/my/orders/packages/${id}/return/ship`, body: r.body }
+    case 'withdraw-return':
+      return { path: `/my/orders/packages/${id}/return/withdraw` }
+    case 'resend':
+      return { path: `/my/sales/${id}/resend`, body: r.body }
+    case 'refund':
+      return { path: `/my/sales/${id}/refund` }
+    case 'contest':
+      return { path: `/my/sales/${id}/contest`, body: r.body }
+    case 'receive-return':
+      return { path: `/my/sales/${id}/return/receive`, body: r.body }
+    case 'return-problem':
+      return { path: `/my/sales/${id}/return/problem`, body: r.body }
     case 'reject-return':
       return { path: `/my/sales/${id}/return/reject`, body: r.body }
     case 'dispute':

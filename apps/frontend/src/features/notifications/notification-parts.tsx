@@ -57,6 +57,18 @@ const LOOK: Record<NotificationType, { icon: LucideIcon; tone: string }> = {
   DISPUTE_DECIDED: { icon: ScaleIcon, tone: INFO },
   SALE_DISPUTE_DECIDED: { icon: ScaleIcon, tone: INFO },
   SALE_CANCEL_WARNING: { icon: AlarmClockIcon, tone: WARN },
+  RETURN_WITHDRAWN: { icon: Undo2Icon, tone: INFO },
+  RETURN_LAPSED: { icon: AlarmClockIcon, tone: WARN },
+  RETURN_SENT_BACK: { icon: TruckIcon, tone: INFO },
+  RETURN_PROBLEM: { icon: ScaleIcon, tone: WARN },
+  RETURN_REFUNDED: { icon: BadgeCheckIcon, tone: GOOD },
+  SALE_RETURN_APPROVED: { icon: Undo2Icon, tone: INFO },
+  SALE_RETURN_REFUNDED: { icon: Undo2Icon, tone: INFO },
+  PACKAGE_MISSING: { icon: PackageXIcon, tone: WARN },
+  PACKAGE_RESENT: { icon: TruckIcon, tone: INFO },
+  PACKAGE_ARRIVED: { icon: BadgeCheckIcon, tone: GOOD },
+  PACKAGE_REFUNDED: { icon: BadgeCheckIcon, tone: GOOD },
+  PACKAGE_ESCALATED: { icon: ScaleIcon, tone: INFO },
 }
 
 export function NotificationIcon({ type, className }: { type: NotificationType; className?: string }) {

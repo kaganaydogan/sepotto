@@ -271,7 +271,7 @@ export function EmptyState({ title, action, to }: { title: string; action: strin
         <path d="M52 34v-6a23 23 0 0 1 46 0v6" className="stroke-primary" strokeWidth="2" strokeLinecap="round" />
         <path d="M58 66h34M58 80h22" stroke="#61BDB3" strokeWidth="4" strokeLinecap="round" />
       </svg>
-      <h2 className="mt-5.5 mb-4.5 text-[1.375rem] font-semibold tracking-[-0.02em]">{title}</h2>
+      <h2 className="mt-5.5 mb-4.5 max-w-full text-[1.375rem] break-words font-semibold tracking-[-0.02em]">{title}</h2>
       <Link
         to={to}
         className="flex h-11 items-center rounded-full bg-foreground px-6 text-[0.94rem] font-semibold text-background hover:bg-primary"

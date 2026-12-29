@@ -1,11 +1,9 @@
-import { useState } from 'react'
 import { Link, useParams } from 'react-router'
-import type { BuyerPackageView } from '@sepotto/shared'
 import { ApiRequestError } from '@/lib/api'
 import { SALES_LINK } from '@/app/layouts/legal-links'
 import { useOrder } from '@/features/checkout/queries'
-import { PackageDialog, type DialogTarget, type PackageDialogKind } from './package-dialog'
-import { Timeline } from './package-parts'
+import { PackageDialog } from './package-dialog'
+import { usePackageDialog } from './use-package-dialog'
 import { BuyerPackage } from './my-orders-page'
 import { Crumb, EmptyState, LoadError, PageHead } from '@/components/list-page'
 import { dayTime, tl } from './format'
@@ -21,8 +19,7 @@ export function OrderDetailPage() {
   const { no } = useParams()
   const valid = !!no && /^SP-\d{8}$/.test(no)
   const order = useOrder(valid ? no : undefined)
-  const [dialog, setDialog] = useState<{ target: DialogTarget | null; open: boolean }>({ target: null, open: false })
-  const open = (kind: PackageDialogKind, pkg: BuyerPackageView) => setDialog({ target: { kind, pkg, key: Date.now() }, open: true })
+  const dialog = usePackageDialog()
 
   const notFound = !valid || (order.error instanceof ApiRequestError && order.error.status === 404)
   const o = order.data
@@ -43,6 +40,7 @@ export function OrderDetailPage() {
   }
 
   const a = o?.shippingAddress
+  const refunded = (o?.packages.reduce((n, p) => n + Math.round(p.refunded * 100), 0) ?? 0) / 100
   return (
     <div className="pb-16">
       <PageHead
@@ -66,9 +64,7 @@ export function OrderDetailPage() {
           <div className="grid min-w-0 gap-4">
             {o.packages.map((p) => (
               <article key={p.id} className="overflow-hidden rounded-[0.625rem] border bg-card">
-                <BuyerPackage p={p} onAction={open}>
-                  <Timeline events={p.events} />
-                </BuyerPackage>
+                <BuyerPackage p={p} onAction={dialog.show} detail />
               </article>
             ))}
           </div>
@@ -95,6 +91,7 @@ export function OrderDetailPage() {
                   <dt>Toplam</dt>
                   <dd className="tabular-nums">{tl(o.total)}</dd>
                 </div>
+                {refunded > 0 && <Row k="İade edilen" v={tl(refunded)} />}
               </dl>
             </SideBox>
             <p className="px-1 text-[0.875rem] text-foreground/85">
@@ -107,7 +104,7 @@ export function OrderDetailPage() {
           </div>
         </div>
       )}
-      <PackageDialog target={dialog.target} open={dialog.open} onClose={() => setDialog((d) => ({ ...d, open: false }))} />
+      <PackageDialog target={dialog.target} open={dialog.open} onClose={dialog.close} />
     </div>
   )
 }
