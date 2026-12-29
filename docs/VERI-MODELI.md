@@ -50,6 +50,7 @@ erDiagram
     Review ||--o{ ReviewPhoto : "fotoğraflar (en çok 3)"
     Conversation ||--o{ Message : "mesajlar"
     Review ||--o{ Report : "şikâyet edilir"
+    ListingQuestion ||--o{ Report : "şikâyet edilir (#128)"
     Conversation ||--o{ Report : "şikâyet edilir"
     User ||--o{ Conversation : "alıcı / satıcı"
     User ||--o{ Block : "engeller"
@@ -239,7 +240,7 @@ erDiagram
         uuid listingId
         uuid askerId "soranın adı hiçbir yerde gösterilmez (#82)"
         string text "10-500 karakter, telefon ve e-posta yok"
-        enum status "PENDING / ANSWERED / REMOVED"
+        enum status "PENDING / ANSWERED / REMOVED / WITHDRAWN"
         string answer "yalnız ilan sahibi, bir kez, değiştirilemez"
         datetime answeredAt
         uuid removedById "satıcı (yayımlamadı) ya da moderatör"
@@ -306,7 +307,7 @@ Diyagramda yalnız ilişkisi çizilen tabloların öne çıkan sütunları (tama
 | Konuşmayı silen yalnız kendi ekranından siler; yeni mesajla geri gelir (#88) | `Conversation.buyerClearedAt` / `sellerClearedAt`: o andan önceki mesajlar ona gösterilmez |
 | Okunmamış sayısı hızlı (#88) | Kısmi indeks `Message_unread_idx (conversationId, senderId) WHERE readAt IS NULL` |
 | Gönderim kilit kurallarını atlatamaz; günlük yeni konuşma sınırı aşılamaz (#88) | Gönderim konuşma satırını, yeni konuşma kullanıcı satırını kilitler (`FOR UPDATE`); engel, askı ve ilanın durumu kilitten sonra okunur |
-| Aynı kişinin aynı hedefe (ilan, değerlendirme, konuşma) tek açık şikâyeti (#89) | Kısmi benzersiz indeksler `Report_open_listing_idx`, `Report_open_review_idx`, `Report_open_conversation_idx` (`WHERE status = 'OPEN'`) |
+| Aynı kişinin aynı hedefe (ilan, değerlendirme, soru, konuşma) tek açık şikâyeti (#89, #128) | Kısmi benzersiz indeksler `Report_open_listing_idx`, `Report_open_review_idx`, `Report_open_question_idx`, `Report_open_conversation_idx` (`WHERE status = 'OPEN'`) |
 | Şikâyetin hedefi türüyle uyumlu; açık şikâyette karar yok, kapalıda karar zamanı var; açıklama en çok 500; kişi kendini şikâyet edemez (#89) | `Report_target`, `Report_resolution`, `Report_description`, `Report_not_self` CHECK (migration `sikayetler`) |
 | İçerik kalkınca şikâyetleri kapanır (#89) | Kaldıran işlemin transaction'ında `resolveOpenReports` (kaldırılan / askı: `ACTIONED`; sahibi sildi, satış tamamlandı: `CLOSED`) |
 | Bildirim olayla birlikte yazılır, kendine gitmez; özel içerik yok (#90) | `notify` olayın transaction'ında; `Notification.subject` yalnız ilan / ürün adı (1–200, `Notification_subject` CHECK) |
@@ -341,7 +342,7 @@ Diyagramda yalnız ilişkisi çizilen tabloların öne çıkan sütunları (tama
 | Kategorinin taksit sınırı 0–12 ya da boş (#81) | `Category_max_installments` CHECK (migration `kategori_taksit_siniri`) |
 | Marka ve şehir süzgeci hızlı (#69) | `(status, brandKey)` ve `(status, city)` indeksleri |
 | Kargo ücreti yalnız alıcı öderken ve 1–2.000 TL (#81) | `Listing_shipping_fee` CHECK kısıtı (migration `ilan_kargo_fatura_garanti`) |
-| Soru metni ve cevap tutarlı (#82): cevaplanan soruda cevap ve tarihi dolu, kaldırılanda tarihi dolu, uzunluk üst sınırları | `ListingQuestion_text_length`, `_answer_length`, `_answer_pair`, `_answered`, `_removed` CHECK kısıtları (migration `soru_cevap`) |
+| Soru metni ve cevap tutarlı (#82): cevaplanan soruda cevap ve tarihi dolu, kaldırılanda tarihi dolu, geri çekilende cevap yok (#127), uzunluk üst sınırları | `ListingQuestion_text_length`, `_answer_length`, `_answer_pair`, `_answered`, `_removed`, `_withdrawn` CHECK kısıtları (migration `soru_cevap`, `soru_bildirme`) |
 | Bir üye bir ilanda en çok 3 bekleyen, saatte en çok 10 soru sorar; aynı anda gelen istekler sınırı aşamaz (#82) | Soru, soranın `User` satırı kilitlenerek (`FOR UPDATE`) yazılır; indeks `(askerId, createdAt)` |
 | Aynı soru iki kez cevaplanmaz, cevap ile kaldırma çakışmaz (#82) | Koşullu yazım (`updateMany where status = PENDING`) |
 | Sepette aynı ilan tek satır, adet 1–999 (#83) | Birincil anahtar `(userId, listingId)`; `CartItem_quantity` CHECK kısıtı (migration `sepet`) |
@@ -421,8 +422,8 @@ Değerlerin ekrandaki karşılığı `packages/shared` içindedir.
 | `PackageActor` | OrderPackage, OrderPackageEvent, Dispute | BUYER, SELLER, SYSTEM, PLATFORM |
 | `DisputeOutcome` | Dispute | BUYER, SELLER |
 | `ReviewStatus` | Review | PUBLISHED, REMOVED |
-| `QuestionStatus` | ListingQuestion | PENDING, ANSWERED, REMOVED |
-| `ReportTarget` | Report | LISTING, REVIEW, CONVERSATION |
+| `QuestionStatus` | ListingQuestion | PENDING, ANSWERED, REMOVED, WITHDRAWN |
+| `ReportTarget` | Report | LISTING, REVIEW, CONVERSATION, QUESTION |
 | `ReportReason` | Report | PROHIBITED_ITEM, MISLEADING, INAPPROPRIATE, DUPLICATE, OTHER, FRAUD, COUNTERFEIT, OFF_PLATFORM, HARASSMENT, SPAM |
 | `ReportStatus` | Report | OPEN, CLOSED, ACTIONED |
 | `NotificationType` | Notification | NEW_MESSAGE, LISTING_APPROVED, LISTING_REJECTED, LISTING_REMOVED, PRICE_DROPPED, QUESTION_RECEIVED, QUESTION_ANSWERED, ORDER_RECEIVED, ORDER_CANCELLED_BY_BUYER, RETURN_REQUESTED, ORDER_SHIPPED, ORDER_CANCELLED_BY_SELLER, RETURN_APPROVED, RETURN_REJECTED, REVIEW_RECEIVED, REVIEW_REPLIED, REVIEW_REMOVED, REPORT_RESOLVED, ORDER_CANCELLED_BY_SEPOTTO, SALE_CANCELLED_BY_SEPOTTO, ORDER_MARKED_DELIVERED, DISPUTE_OPENED, DISPUTE_DECIDED, SALE_DISPUTE_DECIDED, SALE_CANCEL_WARNING, RETURN_WITHDRAWN, RETURN_LAPSED, RETURN_SENT_BACK, RETURN_PROBLEM, RETURN_REFUNDED, SALE_RETURN_APPROVED, SALE_RETURN_REFUNDED, PACKAGE_MISSING, PACKAGE_RESENT, PACKAGE_ARRIVED, PACKAGE_REFUNDED, PACKAGE_ESCALATED |

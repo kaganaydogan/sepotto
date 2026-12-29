@@ -152,13 +152,14 @@ Kod: `src/questions/`, `src/reviews/`, `src/reports/`
 | `POST /listings/:no/questions` | Üye | Satıcıya soru sorar |
 | `POST /questions/:id/answer` | Üye | Satıcı soruyu cevaplar (bir kez) |
 | `POST /questions/:id/reject` | Üye | Satıcı soruyu yayımlamaz |
+| `POST /questions/:id/withdraw` | Üye | Soran, cevaplanmamış sorusunu geri çeker |
 | `GET /my/reviews` | Üye | Yazdığım değerlendirmeler |
 | `GET /my/reviews/pending` | Üye | Değerlendirme bekleyen ürünler |
 | `POST /my/reviews` | Üye | Teslim alınan ürünü değerlendirir; fotoğraf eklenebilir |
 | `PATCH /my/reviews/:id` | Üye | Değerlendirmeyi değiştirir |
 | `DELETE /my/reviews/:id` | Üye | Değerlendirmeyi siler |
 | `POST /reviews/:id/reply` | Üye | Satıcı değerlendirmeyi yanıtlar (bir kez; değerlendirme sonradan değiştiyse yeniden) |
-| `POST /reports` | Üye | İlan, değerlendirme ya da konuşma şikâyet eder |
+| `POST /reports` | Üye | İlan, değerlendirme, soru ya da konuşma şikâyet eder |
 | `GET /my/reports/open` | Üye | Açık şikâyetlerim |
 
 ## Mesajlar ve bildirimler
@@ -228,9 +229,11 @@ Kod: `src/moderation/`, `src/reports/`, `src/categories/`
 | `POST /admin/listings/:id/approve` | `listing.review` | Yayına alır |
 | `POST /admin/listings/:id/reject` | `listing.review` | Gerekçeyle geri gönderir |
 | `POST /admin/listings/:id/remove` | `listing.remove` | Gerekçeyle yayından kaldırır |
+| `POST /admin/listings/bulk` | `listing.view` | Seçilen en çok 20 ilana aynı kararı verir (kararın kendi yetkisi de aranır); değişmeyenler nedeniyle döner |
 | `GET /admin/reports` | `report.view` | Şikâyet vakaları |
 | `GET /admin/reports/:type/:id` | `report.view` | Vakanın ayrıntısı |
 | `POST /admin/reports/:type/:id/decision` | `report.decide` | Vakayı karara bağlar |
+| `POST /admin/reports/bulk-close` | `report.decide` | Seçilen en çok 20 vakayı aynı gerekçeyle kapatır |
 | `POST /admin/questions/:id/remove` | `question.remove` | Soruyu gerekçeyle kaldırır |
 | `POST /admin/reviews/:id/remove` | `review.remove` | Değerlendirmeyi gerekçeyle kaldırır |
 | `GET /admin/categories` | `category.view` | Kategori ağacı, pasifler dahil |
