@@ -12,6 +12,7 @@ import {
   type CreateReportBody,
   type CreateReportResult,
   type MyOpenReports,
+  foldForSearch,
   type ReportCaseDetail,
   type ReportCaseItem,
   type ReportCasesPage,
@@ -28,7 +29,8 @@ import {
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ApiException } from '../common/api-exception.js';
-import { escapeLike, searchTerms } from '../common/like.js';
+import { searchTerms } from '../common/like.js';
+import { foldedSql, likePattern } from '../orders/package-view.js';
 import { dayEnd, dayStart } from '../common/istanbul-day.js';
 import type { AuthUser } from '../auth/decorators.js';
 import { requireRecentAuth } from '../auth/roles.guard.js';
@@ -255,10 +257,10 @@ export class ReportsService {
     const parts: Prisma.Sql[] = [Prisma.sql`NOT (r."targetType" = 'CONVERSATION' AND r."reportedUserId" = ${viewer.id}::uuid)`];
     if (q.type) parts.push(Prisma.sql`r."targetType" = ${q.type}::"ReportTarget"`);
     for (const term of searchTerms(q.q)) {
-      const like = `%${escapeLike(term)}%`;
+      const like = likePattern(foldForSearch(term));
       const number = /^\d{1,9}$/.test(term) ? Number(term) : null;
-      parts.push(Prisma.sql`(l."title" ILIKE ${like} OR u."firstName" ILIKE ${like} OR u."lastName" ILIKE ${like}
-        OR u."email" ILIKE ${like}${number !== null ? Prisma.sql` OR l."number" = ${number}` : Prisma.empty})`);
+      parts.push(Prisma.sql`(${foldedSql(Prisma.sql`l."title"`)} LIKE ${like} OR ${foldedSql(Prisma.sql`u."firstName"`)} LIKE ${like}
+        OR ${foldedSql(Prisma.sql`u."lastName"`)} LIKE ${like} OR ${foldedSql(Prisma.sql`u."email"`)} LIKE ${like}${number !== null ? Prisma.sql` OR l."number" = ${number}` : Prisma.empty})`);
     }
     return Prisma.sql`AND ${Prisma.join(parts, ' AND ')}`;
   }

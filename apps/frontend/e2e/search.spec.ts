@@ -34,7 +34,7 @@ async function searchFor(page: Page, text: string) {
   await expect(page).toHaveURL(/\/ilanlar\?/)
 }
 
-/** Bantta ekran okuyucunun duyduğu sayı ("3 ilan yayında"); gözle görülen sayı sayarak gelir, bu son değeri tutar */
+/** Bantta ekran okuyucunun duyduğu sayı ("3 sonuç"); gözle görülen sayı sayarak gelir, bu son değeri tutar */
 const countLine = (page: Page) => page.getByRole('region', { name: 'Arama başlığı' }).locator('[aria-live]')
 
 test('1. kelime + alt kategori + fiyat aralığı birlikte: sonuçlar üç koşulu da karşılar', async ({ page, createListing }) => {
@@ -49,7 +49,7 @@ test('1. kelime + alt kategori + fiyat aralığı birlikte: sonuçlar üç koşu
   await page.goto('/ilanlar')
   await searchFor(page, `${tag} iphone`)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(`"${tag} iphone" için sonuçlar`)
-  await expect(countLine(page)).toHaveText('3 ilan yayında')
+  await expect(countLine(page)).toHaveText('3 sonuç')
 
   // Kategori: önce ana kategori (alt kategoriler açılır), sonra alt kategori; yanlarında kaç ilan kalacağı yazar
   await filters(page).getByRole('link', { name: startsWith(parentName) }).click()
@@ -57,7 +57,7 @@ test('1. kelime + alt kategori + fiyat aralığı birlikte: sonuçlar üç koşu
     `${children.telefon.name} 2`,
   )
   await filters(page).getByRole('link', { name: startsWith(children.telefon.name) }).click()
-  await expect(countLine(page)).toHaveText('2 ilan yayında')
+  await expect(countLine(page)).toHaveText('2 sonuç')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(`"${tag} iphone" için sonuçlar`)
 
   // Fiyat aralığı: noktalı yazım ("4.000") rakama çevrilir
@@ -65,7 +65,7 @@ test('1. kelime + alt kategori + fiyat aralığı birlikte: sonuçlar üç koşu
   await filters(page).getByLabel('En yüksek fiyat', { exact: true }).fill('5000')
   await filters(page).getByRole('button', { name: 'Uygula' }).click()
 
-  await expect(countLine(page)).toHaveText('1 ilan yayında')
+  await expect(countLine(page)).toHaveText('1 sonuç')
   await expect(tileTitles(page)).toHaveText([match.title])
   // Kart: fiyat, "İkinci el · İstanbul", kendi ilanında etiket
   const tile = tiles(page).first()
@@ -86,7 +86,7 @@ test('1. kelime + alt kategori + fiyat aralığı birlikte: sonuçlar üç koşu
 
   // Fiyat filtresini kaldırınca o filtre kalkar, diğerleri korunur
   await applied(page).getByRole('link', { name: /4\.000 – 5\.000 TL/ }).click()
-  await expect(countLine(page)).toHaveText('2 ilan yayında')
+  await expect(countLine(page)).toHaveText('2 sonuç')
   await expect(page).toHaveURL(new RegExp(`kategori=${children.telefon.id}`))
 
   // Hatalı aralık: en yüksek < en düşük → istek gitmez, hata alana bağlı görünür
@@ -118,7 +118,7 @@ test('2. sıralama; sona yaklaşınca sonraki sayfa kendiliğinden eklenir, adre
 
   await page.goto('/ilanlar')
   await searchFor(page, tag)
-  await expect(countLine(page)).toHaveText('26 ilan yayında')
+  await expect(countLine(page)).toHaveText('26 sonuç')
 
   // En yeni: ilk kart son yayımlanan (son onaylanan) ilan
   const newest = await page.request.get(`/api/v1/listings?q=${tag}&sort=newest`).then((r) => r.json())
@@ -157,8 +157,13 @@ test('3. sonuçsuz sorgu: boş durum görünür, filtreler temizlenebilir', asyn
   await page.goto(`/ilanlar?q=${tag}&tarih=7`)
 
   await expect(page.getByText('Aramanıza uygun ilan bulunamadı')).toBeVisible()
-  await expect(countLine(page)).toHaveText('0 ilan yayında')
+  await expect(countLine(page)).toHaveText('0 sonuç')
   await expect(filters(page).getByRole('radio', { name: 'Son 7 gün' })).toBeChecked()
+
+  // Yalnız kelimeyle aranınca öneri "filtre" demez
+  await page.goto(`/ilanlar?q=${tag}`)
+  await expect(results(page).getByRole('link', { name: 'Aramayı temizle' })).toBeVisible()
+  await page.goto(`/ilanlar?q=${tag}&tarih=7`)
 
   await results(page).getByRole('link', { name: 'Filtreleri temizle' }).last().click()
   await expect(page).toHaveURL(/\/ilanlar$/)
@@ -183,7 +188,7 @@ test('4. taslak, bekleyen, reddedilen, kaldırılan ve pasif ilan aramada çıkm
 
   await page.goto('/ilanlar')
   await searchFor(page, tag)
-  await expect(countLine(page)).toHaveText('1 ilan yayında')
+  await expect(countLine(page)).toHaveText('1 sonuç')
   await expect(tileTitles(page)).toHaveText([visible.title])
   await expect(tiles(page).first()).not.toContainText('Sizin ilanınız')
   // Gizli ilanlar seçenek sayılarına da girmez (Tümü 1)
@@ -215,7 +220,7 @@ test('5. durum, şehir ve marka: yanlarında kalacak ilan sayısı; sonuç yoksa
   // Durum: İkinci el → 2 ilan; durum sayıları kendi süzgecinden bağımsız kalır (Sıfır yine 1)
   await conditionSwitch(page).getByRole('button', { name: startsWith('İkinci el') }).click()
   await expect(conditionSwitch(page).getByRole('button', { name: startsWith('İkinci el') })).toHaveAttribute('aria-pressed', 'true')
-  await expect(countLine(page)).toHaveText('2 ilan yayında')
+  await expect(countLine(page)).toHaveText('2 sonuç')
   await expect(conditionSwitch(page).getByRole('button', { name: startsWith('Sıfır') })).toHaveAccessibleName('Sıfır 1')
 
   // Şehir: 81 il içinden yazarak (ok + Enter), "ank" → Ankara
@@ -377,7 +382,7 @@ test('6. telefon: filtreler alttan açılan çekmecede, düğme kalan ilanı say
   await createListing({ title: `${tag} kitap` }) // test kategorisinin "kitap" alt kategorisi
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`/ilanlar?q=${tag}`)
-  await expect(countLine(page)).toHaveText('1 ilan yayında')
+  await expect(countLine(page)).toHaveText('1 sonuç')
 
   // Masaüstü sütunu telefonda yok; "Filtreler" çekmeceyi açar
   await expect(filters(page)).toBeHidden()

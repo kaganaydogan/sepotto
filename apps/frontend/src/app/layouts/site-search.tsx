@@ -308,10 +308,7 @@ function Suggestions({ q, open, onPick, onSubmit }: { q: string; open: boolean; 
         </section>
       )}
 
-      <div className="flex items-center justify-between gap-4 border-t px-6 py-3 text-sm">
-        <span className="hidden text-xs text-muted-foreground lg:pointer-fine:block">
-          <Key>↑</Key> <Key>↓</Key> gez · <Key>Esc</Key> kapat
-        </span>
+      <div className="flex items-center border-t px-6 py-3 text-sm">
         {/* Enter ile aynı iş: İlan Ara'dayken seçili filtreler korunur */}
         <button
           type="button"
@@ -363,10 +360,6 @@ function Highlight({ text, q }: { text: string; q: string }) {
       {text.slice(at + q.length)}
     </>
   )
-}
-
-function Key({ children }: { children: string }) {
-  return <kbd className="rounded border bg-muted px-1.5 font-sans text-[0.7rem]">{children}</kbd>
 }
 
 /** Adı yazılanla eşleşen ana ve alt kategoriler (en çok 3); adı onunla başlayan önce gelir */

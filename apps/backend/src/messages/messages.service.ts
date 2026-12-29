@@ -21,6 +21,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ApiException } from '../common/api-exception.js';
 import type { AuthUser } from '../auth/decorators.js';
+import { caseVariants } from '../common/like.js';
 import { isPubliclyVisible } from '../listings/listing-visibility.js';
 import { ratingSummary, shortName } from '../reviews/review-view.js';
 import { notify, readConversationNotifications } from '../notifications/notify.js';
@@ -87,10 +88,10 @@ export class MessagesService {
     const and: Prisma.ConversationWhereInput[] = [visibleFor(this.prisma, me, side)];
     if (q.filtre === 'okunmamis') and.push({ messages: { some: { senderId: { not: me }, readAt: null } } });
     if (q.q) {
-      const has = { contains: q.q, mode: 'insensitive' } as const;
+      const titles = caseVariants(q.q).map((v) => ({ listing: { title: { contains: v, mode: 'insensitive' as const } } }));
       const person = personSearch(q.q);
       and.push({
-        OR: [{ listing: { title: has } }, { buyerId: me, seller: person }, { sellerId: me, buyer: person }],
+        OR: [...titles, { buyerId: me, seller: person }, { sellerId: me, buyer: person }],
       });
     }
     const where: Prisma.ConversationWhereInput = { AND: and };

@@ -8,7 +8,7 @@ import { findCategory, searchPageHref, withFilter, type SearchFilters } from './
 import { useCountUp } from './search-motion'
 
 /**
- * İlan Ara'nın başı (karar #71): açık nane → krem vitrin bandı. Konum, kelime kelime yükselen başlık, "● 21 ilan yayında"
+ * İlan Ara'nın başı (karar #71): açık nane → krem vitrin bandı. Konum, kelime kelime yükselen başlık, "● 21 ilan yayında" / "● 3 sonuç"
  * (sayı sayarak değişir). Telefonda altında kategori kısa yolu (masaüstünde kategoriler sol sütunda).
  */
 export function SearchBand({
@@ -26,6 +26,8 @@ export function SearchBand({
   counts: Record<string, number> | undefined
 }) {
   const shown = useCountUp(total)
+  // Kelime aranınca (ya da hiç ilan çıkmayınca) sayı sonuç sayısıdır, vitrindeki ilan sayısı değil
+  const unit = filters.q || total === 0 ? 'sonuç' : 'ilan yayında'
   const ref = useRef<HTMLElement>(null)
   useMenuBand(ref)
   const selected = findCategory(categories, filters.kategori)
@@ -87,7 +89,7 @@ export function SearchBand({
           <p className="flex items-center gap-2 text-sm whitespace-nowrap text-muted-foreground sm:text-[0.95rem]">
             <span aria-hidden className="search-live" />
             <span aria-live="polite" className="sr-only">
-              {total === undefined ? 'Aranıyor…' : `${total.toLocaleString('tr-TR')} ilan yayında`}
+              {total === undefined ? 'Aranıyor…' : `${total.toLocaleString('tr-TR')} ${unit}`}
             </span>
             <span aria-hidden className="flex items-center gap-2">
               {shown === undefined ? (
@@ -97,7 +99,7 @@ export function SearchBand({
                   <b className="text-[1.35rem] font-semibold tracking-tight text-primary tabular-nums sm:text-[1.6rem]">
                     {shown.toLocaleString('tr-TR')}
                   </b>{' '}
-                  ilan yayında
+                  {unit}
                 </>
               )}
             </span>

@@ -33,7 +33,7 @@ import {
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ApiException } from '../common/api-exception.js';
-import { escapeLike, searchTerms } from '../common/like.js';
+import { caseVariants, searchTerms } from '../common/like.js';
 import { betweenDays } from '../common/istanbul-day.js';
 import type { AuthUser } from '../auth/decorators.js';
 import { AUTO_RESOLUTIONS, resolveOpenReports } from '../reports/report-closing.js';
@@ -141,7 +141,7 @@ export class AdminUsersService {
       if (!DELETABLE.includes(u.status as UserStatus) || !request) throw stateConflict(u.status as UserStatus);
       if (u.role !== 'MEMBER') throw new ApiException(403, 'PROTECTED_ACCOUNT', 'Yetkili hesap silinemez. Önce rolünün değiştirilmesi gerekir.');
       if ((await tx.orderPackage.count({ where: openPackagesOf(id) })) > 0) {
-        throw new ApiException(409, 'OPEN_ORDERS', 'Hesabın süren siparişi ya da iadesi var. Tamamlanınca uygulayın.');
+        throw new ApiException(409, 'OPEN_ORDERS', 'Hesabın süren siparişi, iadesi ya da iade süresi dolmamış satışı var. Tamamlanınca uygulayın.');
       }
       await tx.user.update({
         where: { id },
@@ -717,15 +717,15 @@ async function careLog(
 /**
  * Arama: ad, soyad veya e-postada "içinde geçiyor", büyük/küçük harf duyarsız.
  * Birden çok kelime yazılırsa her kelime bir alanda geçmeli ("ayşe yılmaz" → ad Ayşe VE soyad Yılmaz).
- * Veritabanı tr-TR kurallarıyla karşılaştırır: "İSTANBUL" ↔ "istanbul", "ılgaz" ↔ "Ilgaz".
+ * Türkçe harfler veritabanının dil ayarına bırakılmaz (`caseVariants`): "İNCE" ↔ "ince", "ışık" ↔ "Işık".
  */
 function searchWhere(q: string | undefined): Prisma.UserWhereInput {
   const terms = searchTerms(q);
   return {
     AND: terms.map((term) => ({
-      OR: (['firstName', 'lastName', 'email'] as const).map((field) => ({
-        [field]: { contains: escapeLike(term), mode: 'insensitive' as const },
-      })),
+      OR: (['firstName', 'lastName', 'email'] as const).flatMap((field) =>
+        caseVariants(term).map((v) => ({ [field]: { contains: v, mode: 'insensitive' as const } })),
+      ),
     })),
   };
 }

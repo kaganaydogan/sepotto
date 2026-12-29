@@ -17,7 +17,7 @@ import {
 } from '@sepotto/shared';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { escapeLike } from '../common/like.js';
+import { caseVariants } from '../common/like.js';
 import { dayEnd, dayStart } from '../common/istanbul-day.js';
 import type { AuthUser } from '../auth/decorators.js';
 import { hrefFor, obj, staffChange, str, subjectOf, type Meta } from './audit-subject.js';
@@ -127,8 +127,9 @@ export class AuditService {
     if (q.from) parts.push(Prisma.sql`a."createdAt" >= ${dayStart(q.from)}`);
     if (q.to) parts.push(Prisma.sql`a."createdAt" < ${dayEnd(q.to)}`);
     if (q.q) {
-      const pattern = `%${escapeLike(q.q)}%`;
-      parts.push(Prisma.sql`(a.metadata::text ILIKE ${pattern} OR a.reason ILIKE ${pattern} OR a."targetId" = ${q.q})`);
+      // `ILIKE` kalır: trigram indeksleri kullanılır
+      const text = caseVariants(q.q).map((v) => Prisma.sql`a.metadata::text ILIKE ${`%${v}%`} OR a.reason ILIKE ${`%${v}%`}`);
+      parts.push(Prisma.sql`(${Prisma.join(text, ' OR ')} OR a."targetId" = ${q.q})`);
     }
     return Prisma.join(parts, ' AND ');
   }

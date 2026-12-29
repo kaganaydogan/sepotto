@@ -10,6 +10,7 @@ import {
   type RatingSummary,
 } from '@sepotto/shared';
 import type { Prisma } from '../generated/prisma/client.js';
+import { caseVariants } from '../common/like.js';
 import { PUBLIC_VISIBILITY_SELECT, isPubliclyVisible } from '../listings/listing-visibility.js';
 import { PHOTO_ORDER, photoUrl } from '../listings/listings.service.js';
 import { shortName } from '../reviews/review-view.js';
@@ -78,10 +79,11 @@ export function toPerson(p: PersonRow): ConversationPerson {
  * deneyen biri karşı tarafın gizlenen soyadını bulabilirdi.
  */
 export function personSearch(q: string): Prisma.UserWhereInput {
-  const has = (s: string) => ({ contains: s, mode: 'insensitive' }) as const;
+  const has = (s: string) => caseVariants(s).map((v) => ({ firstName: { contains: v, mode: 'insensitive' as const } }));
   const [, first, initial] = /^(.*\S)\s+(\p{L})\.?$/u.exec(q) ?? [];
-  if (!first || !initial) return { firstName: has(q) };
-  return { OR: [{ firstName: has(q) }, { firstName: has(first), lastName: { startsWith: initial, mode: 'insensitive' } }] };
+  if (!first || !initial) return { OR: has(q) };
+  const byInitial = caseVariants(initial).map((v) => ({ lastName: { startsWith: v, mode: 'insensitive' as const } }));
+  return { OR: [...has(q), { AND: [{ OR: has(first) }, { OR: byInitial }] }] };
 }
 
 export function toListing(l: ListingRow, viewerId: string): ConversationListing {

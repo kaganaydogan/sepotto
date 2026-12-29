@@ -419,7 +419,9 @@ function NoResults({ filters, applied, lastAdded }: { filters: SearchFilters; ap
       <div className="animate-in rounded-xl bg-muted/70 px-6 py-16 text-center duration-500 fade-in-0 slide-in-from-bottom-2">
         <p className="text-lg font-semibold tracking-tight">Aramanıza uygun ilan bulunamadı</p>
         <p className="mx-auto mt-1 max-w-md text-sm break-words text-muted-foreground">
-          {last ? (
+          {last?.key === 'q' ? (
+            'Farklı bir kelime deneyin.'
+          ) : last ? (
             <>
               En son <b className="font-semibold text-foreground">{last.label}</b> filtresini eklediniz; onu kaldırınca ilanlar geri gelir.
             </>
@@ -432,8 +434,14 @@ function NoResults({ filters, applied, lastAdded }: { filters: SearchFilters; ap
             // Uzun arama kelimesi düğmeyi ekrandan taşırmasın: ad kısalır, "süzgecini kaldır" hep okunur
             <Button asChild size="lg" className="h-10 max-w-full">
               <Link to={searchPageHref(withFilter(filters, last.without))} preventScrollReset>
-                <span className="min-w-0 truncate">“{last.label}”</span>
-                <span className="shrink-0">filtresini kaldır</span>
+                {last.key === 'q' ? (
+                  'Aramayı temizle'
+                ) : (
+                  <>
+                    <span className="min-w-0 truncate">“{last.label}”</span>
+                    <span className="shrink-0">filtresini kaldır</span>
+                  </>
+                )}
               </Link>
             </Button>
           )}

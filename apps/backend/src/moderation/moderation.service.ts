@@ -30,7 +30,7 @@ import {
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ApiException } from '../common/api-exception.js';
-import { escapeLike, searchTerms } from '../common/like.js';
+import { caseVariants, escapeLike, searchTerms } from '../common/like.js';
 import { betweenDays, dayStart } from '../common/istanbul-day.js';
 import type { AuthUser } from '../auth/decorators.js';
 import { CATEGORY_WRITE_LOCK } from '../categories/categories.service.js';
@@ -512,14 +512,13 @@ function listOrder(sort: AdminListingSort): Prisma.ListingOrderByWithRelationInp
 function searchWhere(q: string | undefined): Prisma.ListingWhereInput {
   return {
     AND: searchTerms(q).map((term) => {
-      const like = escapeLike(term);
       const number = /^\d{1,9}$/.test(term) ? Number(term) : null;
       return {
         OR: [
           { searchText: { contains: escapeLike(foldForSearch(term)) } },
-          { owner: { firstName: { contains: like, mode: 'insensitive' as const } } },
-          { owner: { lastName: { contains: like, mode: 'insensitive' as const } } },
-          { owner: { email: { contains: like, mode: 'insensitive' as const } } },
+          ...caseVariants(term).flatMap((v) =>
+            (['firstName', 'lastName', 'email'] as const).map((field) => ({ owner: { [field]: { contains: v, mode: 'insensitive' as const } } })),
+          ),
           ...(number !== null ? [{ number }] : []),
         ],
       };

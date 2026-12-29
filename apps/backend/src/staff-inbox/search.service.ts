@@ -4,6 +4,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import type { AuthUser } from '../auth/decorators.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { photoUrl } from '../listings/listings.service.js';
+import { caseVariants } from '../common/like.js';
 import { foldedSql, likePattern } from '../orders/package-view.js';
 
 const LIMIT = 5;
@@ -28,7 +29,7 @@ export class AdminSearchService {
       status: { notIn: ['DRAFT', 'DELETED'] },
       ...(isNumber && Number(digits) <= 2_147_483_647
         ? { number: Number(digits) }
-        : { title: { contains: q.trim(), mode: 'insensitive' as const } }),
+        : { OR: caseVariants(q.trim()).map((v) => ({ title: { contains: v, mode: 'insensitive' as const } })) }),
     };
 
     const people = (sees.orders || sees.users) && !isNumber
