@@ -93,7 +93,7 @@ export const PERMISSION_AREAS: readonly PermissionArea[] = [
       { key: 'order.note', label: 'İç not yaz' },
       { key: 'order.cancel', label: 'Paketi iptal et' },
       { key: 'order.deliver', label: 'Teslim edildi say' },
-      { key: 'order.dispute', label: 'İade itirazına karar ver' },
+      { key: 'order.dispute', label: 'Anlaşmazlığı karara bağla' },
     ],
   },
   {

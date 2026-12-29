@@ -626,6 +626,28 @@ enum PackageStatus {
   CANCELLED
   RETURN_REQUESTED
   RETURNED
+  // Karar #125 · alıcı "paket ulaşmadı" dedi
+  NOT_DELIVERED
+  // Karar #124 · iadenin adımları
+  RETURN_APPROVED
+  RETURN_SHIPPED
+}
+
+/// Karar #124 · iadenin hâli
+enum ReturnState {
+  REQUESTED
+  APPROVED
+  SHIPPED
+  REFUNDED
+  REJECTED
+  WITHDRAWN
+}
+
+/// Sepotto'nun karar verdiği konu: reddedilen iade, iade edilen üründe sorun, ulaşmayan paket
+enum DisputeKind {
+  RETURN_REJECTED
+  RETURN_PROBLEM
+  NOT_DELIVERED
 }
 
 /// Paket işlemini yapan: alıcı, satıcı, kendiliğinden geçişte sistem ya da (karar #92) Sepotto yönetimi
@@ -683,48 +705,36 @@ model OrderPackage {
   sellerId    String        @db.Uuid
   status      PackageStatus @default(PLACED)
   itemsTotal  Decimal       @db.Decimal(12, 2)
-  shippingFee Decimal       @db.Decimal(12, 2) // alıcının ödediği kargo: ilan başına bir kez, satıcı öderse 0
+  shippingFee Decimal       @db.Decimal(12, 2) // alıcının ödediği kargo: paket başına bir kez, ürünlerin en yüksek ücreti (karar #126); 0: ücretsiz
   shipBy      DateTime      @db.Date // en geç kargoya verilecek gün (3 iş günü, karar #77)
   createdAt   DateTime      @default(now())
 
   // Karar #86 · durumun ayrıntısı. Her geçiş ayrıca OrderPackageEvent'e yazılır (kim, ne zaman).
-  // Migration'daki CHECK'ler: kargodaki ve sonrası firma + takip no + shippedAt, teslim ve sonrası deliveredAt, iptal kim/ne zaman/gerekçe,
-  // iade isteği zaman + gerekçe, iade edildi returnedAt ister; not uzunlukları (OrderPackage_shipped/_delivered/_cancelled/_return/_text_lengths).
-  carrier            String? // CARRIERS kodu (shared); kargodayken satıcı düzeltebilir
-  trackingNo         String?
-  shippedAt          DateTime? // ilk kez kargoya verildiği an (kendiliğinden teslim buradan sayılır)
-  deliveredAt        DateTime? // iade süresi buradan başlar
-  cancelledAt        DateTime?
-  cancelledBy        PackageActor?
-  cancelReason       String? // gerekçe kodu (BUYER_CANCEL_REASONS / SELLER_CANCEL_REASONS)
-  cancelNote         String? // satıcının alıcıya notu
-  returnRequestedAt  DateTime?
-  returnReason       String? // RETURN_REASONS kodu
-  returnNote         String?
-  returnRejectedAt   DateTime? // reddedilen paket yeniden iade istenemez
-  returnRejectReason String?
-  returnedAt         DateTime?
+  // Migration'daki CHECK'ler: kargodaki ve sonrası firma + takip no + shippedAt, teslim ve sonrası deliveredAt, iptal kim/ne zaman/gerekçe
+  // ister; not uzunlukları (OrderPackage_shipped/_delivered/_cancelled/_text_lengths). İade, ulaşmayan paket ve anlaşmazlık kendi tablolarındadır.
+  carrier      String? // CARRIERS kodu (shared); kargodayken satıcı düzeltebilir
+  trackingNo   String?
+  shippedAt    DateTime? // kargoya verildiği an; ulaşmayan paket yeniden gönderilince yenilenir (kendiliğinden teslim buradan sayılır)
+  deliveredAt  DateTime? // iade süresi buradan başlar
+  cancelledAt  DateTime?
+  cancelledBy  PackageActor?
+  cancelReason String? // gerekçe kodu (BUYER_CANCEL_REASONS / SELLER_CANCEL_REASONS)
+  cancelNote   String? // satıcının alıcıya notu
 
-  // Karar #92 · iade itirazı: reddedilen iadeye alıcı bir kez, süresi içinde Sepotto'ya itiraz eder. Kararı yönetici verir; süresinde
-  // verilmezse alıcı lehine kendiliğinden kapanır. Migration'daki CHECK'ler: itiraz red ister, karar alanları birlikte, uzunluklar.
-  disputedAt          DateTime?
-  disputeNote         String? // alıcının açıklaması (isteğe bağlı)
-  disputeResolvedAt   DateTime?
-  disputeOutcome      DisputeOutcome?
-  disputeResolvedBy   PackageActor? // PLATFORM (yönetici) ya da SYSTEM (süre doldu)
-  disputeDecisionNote String? // yöneticinin iki tarafa gösterilen gerekçesi
   // Karar #92 · kendiliğinden iptalden bir gün önce satıcıya uyarı gitti (bir kez)
-  lateWarnedAt        DateTime?
+  lateWarnedAt DateTime?
 
-  order  Order               @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  seller User                @relation("PackageSeller", fields: [sellerId], references: [id])
-  items  OrderItem[]
-  events OrderPackageEvent[]
+  order    Order               @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  seller   User                @relation("PackageSeller", fields: [sellerId], references: [id])
+  items    OrderItem[]
+  events   OrderPackageEvent[]
+  returns  OrderReturn[]
+  issues   DeliveryIssue[]
+  disputes Dispute[]
 
   @@index([orderId])
   @@index([sellerId, createdAt(sort: Desc)])
   @@index([status, shippedAt]) // kendiliğinden teslim taraması
-  @@index([status, returnRequestedAt]) // kendiliğinden iade onayı taraması
   @@index([status, shipBy]) // geciken paket: yönetim süzgeci ve kendiliğinden iptal taraması (karar #92)
 }
 
@@ -732,6 +742,7 @@ model OrderPackage {
 model OrderPackageEvent {
   id         String         @id @default(uuid(7)) @db.Uuid
   packageId  String         @db.Uuid
+  action     String // hangi işlem (PackageAction; ilk adım PLACE)
   fromStatus PackageStatus?
   toStatus   PackageStatus
   actor      PackageActor
@@ -761,22 +772,105 @@ model OrderNote {
   @@index([orderId, createdAt])
 }
 
+/// Karar #124 · ürün bazında iade. Bir pakette aynı anda tek iade sürer (kısmi tekil indeks); biten ve reddedilenler durur.
+model OrderReturn {
+  id           String      @id @default(uuid(7)) @db.Uuid
+  packageId    String      @db.Uuid
+  status       ReturnState @default(REQUESTED)
+  reason       String // RETURN_REASONS kodu
+  note         String?
+  requestedAt  DateTime    @default(now())
+  rejectedAt   DateTime?
+  rejectReason String?
+  approvedAt   DateTime?
+  carrier      String? // CARRIERS kodu: ücretini satıcının ödediği iade kargosu
+  address      Json? // satıcının iade adresinin kopyası (Address alanları)
+  trackingNo   String?
+  shippedAt    DateTime?
+  closedAt     DateTime? // tutarın iade edildiği ya da iadeden vazgeçildiği an
+  restocked    Boolean     @default(false) // satıcı ürünü teslim alırken yeniden satışa çıkardı
+
+  package  OrderPackage      @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  items    OrderReturnItem[]
+  disputes Dispute[]
+
+  // Migration'daki CHECK'ler: her durum kendi bilgisini taşır (OrderReturn_state), metin uzunlukları (OrderReturn_text_lengths)
+  @@index([packageId, requestedAt])
+  @@index([status, requestedAt])
+}
+
+model OrderReturnItem {
+  returnId String @db.Uuid
+  itemId   String @db.Uuid
+  quantity Int
+
+  request OrderReturn @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  item    OrderItem   @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@id([returnId, itemId])
+  @@index([itemId])
+}
+
+/// Karar #125 · alıcının "paket ulaşmadı" bildirimi. Bir pakette en çok bir açık bildirim (kısmi tekil indeks).
+model DeliveryIssue {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  packageId  String    @db.Uuid
+  reason     String // MISSING_REASONS kodu
+  note       String?
+  openedAt   DateTime  @default(now())
+  resolvedAt DateTime? // yeniden gönderildi, teslim alındı ya da tutarı iade edildi
+
+  package  OrderPackage @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  disputes Dispute[]
+
+  @@index([packageId, openedAt])
+}
+
+/// Karar #92, #124, #125 · Sepotto'nun karar verdiği anlaşmazlık. Süresinde karar verilmezse alıcı lehine kendiliğinden kapanır.
+/// Bir pakette en çok bir açık anlaşmazlık (kısmi tekil indeks).
+model Dispute {
+  id           String          @id @default(uuid(7)) @db.Uuid
+  packageId    String          @db.Uuid
+  returnId     String?         @db.Uuid // iade anlaşmazlığında
+  issueId      String?         @db.Uuid // ulaşmayan pakette
+  kind         DisputeKind
+  openedBy     PackageActor // alıcı, satıcı ya da (satıcı süresinde yanıt vermediyse) SYSTEM
+  openedAt     DateTime        @default(now())
+  reason       String? // RETURN_PROBLEMS kodu
+  note         String?
+  resolvedAt   DateTime?
+  outcome      DisputeOutcome?
+  resolvedBy   PackageActor? // PLATFORM (yönetici) ya da SYSTEM (süre doldu)
+  decisionNote String? // yöneticinin iki tarafa gösterilen gerekçesi
+
+  package OrderPackage   @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  request OrderReturn?   @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  issue   DeliveryIssue? @relation(fields: [issueId], references: [id], onDelete: Cascade)
+
+  @@index([packageId, openedAt])
+  @@index([returnId])
+  @@index([issueId])
+}
+
 /// Sipariş satırı: ilanın sipariş anındaki adı, fiyatı, durumu ve kargo ücreti. Adet 1–999 (CHECK `OrderItem_quantity`).
 model OrderItem {
-  id           String         @id @default(uuid(7)) @db.Uuid
-  packageId    String         @db.Uuid
-  listingId    String         @db.Uuid
-  listingNo    Int
-  title        String
-  condition    ItemCondition?
-  unitPrice    Decimal        @db.Decimal(12, 2)
-  quantity     Int
-  shippingFee  Decimal        @db.Decimal(8, 2) // bu ilan için alıcının ödediği kargo (0: satıcı öder)
-  coverPhotoId String?        @db.Uuid // sipariş anındaki kapak; fotoğraf silinirse arayüz boş kutu gösterir
+  id               String         @id @default(uuid(7)) @db.Uuid
+  packageId        String         @db.Uuid
+  listingId        String         @db.Uuid
+  listingNo        Int
+  title            String
+  condition        ItemCondition?
+  unitPrice        Decimal        @db.Decimal(12, 2)
+  quantity         Int
+  shippingFee      Decimal        @db.Decimal(8, 2) // paketin kargosu bu ürünün ücretinden geldiyse o tutar, değilse 0 (karar #126)
+  // Karar #124 · tutarı iade edilmiş adet (CHECK: 0 ile quantity arası)
+  returnedQuantity Int            @default(0)
+  coverPhotoId     String?        @db.Uuid // sipariş anındaki kapak; fotoğraf silinirse arayüz boş kutu gösterir
 
-  package OrderPackage @relation(fields: [packageId], references: [id], onDelete: Cascade)
-  listing Listing      @relation(fields: [listingId], references: [id])
+  package OrderPackage      @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  listing Listing           @relation(fields: [listingId], references: [id])
   review  Review?
+  returns OrderReturnItem[]
 
   @@index([packageId])
   @@index([listingId])
@@ -1025,6 +1119,20 @@ enum NotificationType {
   DISPUTE_DECIDED
   SALE_DISPUTE_DECIDED
   SALE_CANCEL_WARNING
+  // Karar #124 · iadenin adımları
+  RETURN_WITHDRAWN
+  RETURN_LAPSED
+  RETURN_SENT_BACK
+  RETURN_PROBLEM
+  RETURN_REFUNDED
+  SALE_RETURN_APPROVED
+  SALE_RETURN_REFUNDED
+  // Karar #125 · ulaşmayan paket
+  PACKAGE_MISSING
+  PACKAGE_RESENT
+  PACKAGE_ARRIVED
+  PACKAGE_REFUNDED
+  PACKAGE_ESCALATED
 }
 
 /// Kişisel bildirim. Hedef türe göre: ilan, konuşma, soru, paket ya da değerlendirme kimliği (yabancı anahtar YOK: hedef silinse de

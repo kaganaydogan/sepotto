@@ -175,12 +175,15 @@ export interface ReviewsPage {
 /** Siparişlerim'in üstündeki "Değerlendirmeni bekleyenler" şeridinde en çok bu kadar ürün */
 export const PENDING_REVIEWS_LIMIT = 8;
 
+/** Değerlendirme listelerindeki ürün: iade adetleri olmadan */
+export type ReviewedItem = Omit<PackageItemView, 'returnedQuantity' | 'returnableQuantity'>;
+
 /**
  * GET /my/reviews/pending — teslim alınmış ama henüz değerlendirilmemiş ürünler (en son teslim alınan önce). `item` Siparişlerim'deki
  * ürünle aynı biçimde (pencere aynı); `total` hepsinin sayısı.
  */
 export interface PendingReviews {
-  items: { item: PackageItemView; sellerName: string; orderNumber: string; deliveredAt: string }[];
+  items: { item: ReviewedItem; sellerName: string; orderNumber: string; deliveredAt: string }[];
   total: number;
 }
 

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { Paginated } from '../api.js';
-import type { PackageActor, PackageStatus } from '../package-status.js';
+import { RETURN_STATUSES, type PackageActor, type PackageStatus } from '../package-status.js';
 import type { UserStatus } from '../roles.js';
 import type { AddressSnapshot } from './addresses.js';
 import type { NotificationType } from './notifications.js';
@@ -12,9 +12,9 @@ import { DAY_ORDER_ERROR, dayOrder, dayRangeFields } from './day.js';
  *   GET  /admin/orders?q=&durum=&dikkat=&kullanici=&from=&to=&page=  → AdminOrdersPage (paket başına satır)
  *   GET  /admin/orders/summary                                     → AdminOrdersSummary (genel bakış paneli ve menü sayacı)
  *   GET  /admin/orders/:number                                     → AdminOrderDetail
- *   POST /admin/orders/packages/:id/cancel   { reason, note }      kargoya verilmemiş paketi iptal (stok geri gelir)
+ *   POST /admin/orders/packages/:id/cancel   { reason, note }      paketi iptal: tutar iade edilir; kargoya verilmemişse stok geri gelir
  *   POST /admin/orders/packages/:id/deliver  { note }              takılı kalan kargoyu Teslim edildi say
- *   POST /admin/orders/packages/:id/dispute  { outcome, note }     açık itirazı karara bağla
+ *   POST /admin/orders/packages/:id/dispute  { outcome, note }     açık anlaşmazlığı karara bağla
  *   POST /admin/orders/:number/notes          { text }             → AdminOrderNote (yalnız yöneticilerin gördüğü iç not)
  * Müdahaleler gövdesiz 204; işlem geçmişine yazılır, iki tarafa bildirim gider. Yönetici taraf olduğu siparişe müdahale edemez (403
  * ORDER_CONFLICT). Paket o arada değiştiyse 409 PACKAGE_STATE_CHANGED.
@@ -27,9 +27,9 @@ export const ADMIN_ORDERS_PAGE_SIZE = 25;
 /** Aşama sekmeleri (karar #93): siparişin nerede olduğu. "Tümü" sekmesi parametresizdir. */
 export const ADMIN_ORDER_STAGES = {
   'kargo-bekleyen': ['PLACED', 'PREPARING'],
-  kargoda: ['SHIPPED'],
+  kargoda: ['SHIPPED', 'NOT_DELIVERED'],
   teslim: ['DELIVERED'],
-  iade: ['RETURN_REQUESTED', 'RETURNED'],
+  iade: [...RETURN_STATUSES, 'RETURNED'],
   iptal: ['CANCELLED'],
 } as const satisfies Record<string, readonly PackageStatus[]>;
 export type AdminOrderStage = keyof typeof ADMIN_ORDER_STAGES;
@@ -45,7 +45,7 @@ export type AdminOrderSort = (typeof ADMIN_ORDER_SORTS)[number];
 /**
  * Dikkat isteyen paketler:
  *   gecikme: kargolama son günü geçti, hâlâ kargoya verilmedi
- *   itiraz:  açık iade itirazı
+ *   itiraz:  Sepotto'nun kararını bekleyen anlaşmazlık (iade itirazı, iade edilen üründe sorun, ulaşmayan paket)
  *   askida:  satıcısı askıda, donmuş ya da silinmeyi bekleyen, kargoya verilmemiş paket
  */
 export const ADMIN_ORDER_ATTENTION = ['gecikme', 'itiraz', 'askida'] as const;

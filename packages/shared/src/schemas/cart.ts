@@ -63,7 +63,7 @@ export interface CartLine {
   savedQuantity: number;
   stock: number;
   shippingPayer: ShippingPayer;
-  /** Alıcı öderse ilan başına bir kez (adetten bağımsız); satıcı öderse null */
+  /** İlanın kargo ücreti (adetten bağımsız); satıcı öderse null. Sepette satıcı başına tek ücret alınır (`shippingBySeller`) */
   shippingFee: number | null;
   categoryId: string | null;
   seller: CartSeller;
@@ -82,11 +82,19 @@ export interface UnavailableCartLine {
   categoryId: string | null;
 }
 
+/**
+ * Karar #126 · bir satıcının ürünleri tek pakette gider, kargo bir kez ödenir: ürünlerin en yüksek kargo ücreti. Ücreti satıcının ödediği ürün 0
+ * sayılır. Sepet, ödeme ve sipariş aynı kuralı kullanır (kuruş ya da TL).
+ */
+export const packageShipping = (fees: readonly number[]): number => fees.reduce((max, f) => Math.max(max, f), 0);
+
 export interface CartSummary {
   /** Satın alınabilir ürünlerin toplam adedi */
   itemCount: number;
   itemsTotal: number;
   shippingTotal: number;
+  /** Satıcının (adres adıyla) paketinin kargo ücreti; 0: ücretsiz */
+  shippingBySeller: Record<string, number>;
   total: number;
   sellerCount: number;
   /** Satın alınabilir satırların içerik anahtarı: ödeme isteği bunu geri yollar, sepet içeriği değiştiyse sipariş açılmaz (toplam aynı olsa da) */

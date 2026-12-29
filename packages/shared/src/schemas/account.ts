@@ -1,10 +1,11 @@
 import { z } from 'zod';
 import type { Paginated } from '../api.js';
+import type { OPEN_PACKAGE_STATUSES } from '../package-status.js';
 import type { Role } from '../roles.js';
 import type { NotificationTab, NotificationType } from './notifications.js';
 import { emailSchema, newPasswordSchema, personName } from './auth.js';
 import type { TwoFactorInfo } from './two-factor.js';
-import type { PackageItemView } from './my-orders.js';
+import type { ReviewedItem } from './reviews.js';
 
 /*
  * Karar #91 · Hesabım. Kimlik her zaman oturumdan gelir; gövdeler sıkı şemadır (bilinmeyen alan 400, kural 5).
@@ -204,6 +205,18 @@ export const TOPIC_OF: Record<NotificationType, NotificationTopic> = {
   DISPUTE_DECIDED: 'ORDERS',
   SALE_DISPUTE_DECIDED: 'SALES',
   SALE_CANCEL_WARNING: 'SALES',
+  RETURN_WITHDRAWN: 'SALES',
+  RETURN_LAPSED: 'ORDERS',
+  RETURN_SENT_BACK: 'SALES',
+  RETURN_PROBLEM: 'ORDERS',
+  RETURN_REFUNDED: 'ORDERS',
+  SALE_RETURN_APPROVED: 'SALES',
+  SALE_RETURN_REFUNDED: 'SALES',
+  PACKAGE_MISSING: 'SALES',
+  PACKAGE_RESENT: 'ORDERS',
+  PACKAGE_ARRIVED: 'SALES',
+  PACKAGE_REFUNDED: 'ORDERS',
+  PACKAGE_ESCALATED: 'ORDERS',
 };
 
 /** Karar #100 · Bildirimler sayfasında konunun sekmesi. "Tümü" ve "Okunmamış" bütün konulardandır. */
@@ -254,7 +267,7 @@ export interface OngoingWork {
   /** Pakette birden çok ürün varsa ilkinin adı + "ve N ürün daha" arayüzde */
   moreItems: number;
   thumbUrl: string | null;
-  status: 'PLACED' | 'PREPARING' | 'SHIPPED' | 'RETURN_REQUESTED';
+  status: (typeof OPEN_PACKAGE_STATUSES)[number];
   shipBy: string;
   shippedAt: string | null;
   carrier: string | null;
@@ -294,7 +307,7 @@ export interface AccountOverview {
 
 /** GET /my/reviews?page= — yazdığım değerlendirmeler (en yeni önce); `item.review` dolu */
 export interface WrittenReview {
-  item: PackageItemView;
+  item: ReviewedItem;
   sellerName: string;
   orderNumber: string;
   createdAt: string;

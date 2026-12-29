@@ -40,6 +40,20 @@ export const NOTIFICATION_TYPES = [
   'DISPUTE_DECIDED',
   'SALE_DISPUTE_DECIDED',
   'SALE_CANCEL_WARNING',
+  // Karar #124 · iadenin adımları
+  'RETURN_WITHDRAWN',
+  'RETURN_LAPSED',
+  'RETURN_SENT_BACK',
+  'RETURN_PROBLEM',
+  'RETURN_REFUNDED',
+  'SALE_RETURN_APPROVED',
+  'SALE_RETURN_REFUNDED',
+  // Karar #125 · ulaşmayan paket
+  'PACKAGE_MISSING',
+  'PACKAGE_RESENT',
+  'PACKAGE_ARRIVED',
+  'PACKAGE_REFUNDED',
+  'PACKAGE_ESCALATED',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
@@ -91,9 +105,32 @@ export function notificationTitle(type: NotificationType, count = 1): string {
     case 'DISPUTE_OPENED':
       return 'Alıcı iade reddinize itiraz etti';
     case 'DISPUTE_DECIDED':
-      return 'İtirazınız sonuçlandı';
     case 'SALE_DISPUTE_DECIDED':
-      return 'İade itirazı sonuçlandı';
+      return 'Sepotto kararını verdi';
+    case 'RETURN_WITHDRAWN':
+      return 'İade isteği kapandı, ürün alıcıda kaldı';
+    case 'RETURN_LAPSED':
+      return 'İadenizin gönderim süresi doldu';
+    case 'RETURN_SENT_BACK':
+      return 'İade edilen ürün kargoya verildi';
+    case 'RETURN_PROBLEM':
+      return 'Satıcı iade ettiğiniz üründe sorun bildirdi';
+    case 'RETURN_REFUNDED':
+      return 'İade tutarınız ödendi';
+    case 'SALE_RETURN_APPROVED':
+      return 'İade kendiliğinden onaylandı';
+    case 'SALE_RETURN_REFUNDED':
+      return 'İade tutarı alıcıya ödendi';
+    case 'PACKAGE_MISSING':
+      return 'Alıcı paketin ulaşmadığını bildirdi';
+    case 'PACKAGE_RESENT':
+      return 'Siparişiniz yeniden gönderildi';
+    case 'PACKAGE_ARRIVED':
+      return 'Alıcı paketi teslim aldı';
+    case 'PACKAGE_REFUNDED':
+      return 'Ulaşmayan siparişinizin tutarı iade edildi';
+    case 'PACKAGE_ESCALATED':
+      return 'Ulaşmayan paketinizi Sepotto inceliyor';
     case 'SALE_CANCEL_WARNING':
       return 'Kargoya vermezseniz siparişiniz yarın iptal edilecek';
   }
