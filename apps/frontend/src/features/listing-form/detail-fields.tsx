@@ -44,6 +44,7 @@ export function FloatField({
   label,
   required,
   error,
+  warning,
   hint,
   aside,
   floated = false,
@@ -54,6 +55,8 @@ export function FloatField({
   label: string
   required?: boolean
   error?: { message?: string }
+  /** Göndermeye engel olmayan uyarı; ipucunun yerine yazar */
+  warning?: string
   hint?: React.ReactNode
   /** Alanın altında sağda (ör. karakter sayacı) */
   aside?: React.ReactNode
@@ -70,7 +73,7 @@ export function FloatField({
         {children({
           id,
           'aria-invalid': !!error,
-          'aria-describedby': error ? errorId : hint ? hintId : undefined,
+          'aria-describedby': error ? errorId : warning || hint ? hintId : undefined,
           ...(required && { 'aria-required': true }),
           placeholder: ' ',
           'aria-label': label,
@@ -96,6 +99,10 @@ export function FloatField({
         {error?.message ? (
           <p id={errorId} className="font-medium text-destructive-strong">
             {error.message}
+          </p>
+        ) : warning ? (
+          <p id={hintId} role="status" className="font-medium text-warning-strong">
+            {warning}
           </p>
         ) : hint ? (
           <p id={hintId} className="text-muted-foreground">

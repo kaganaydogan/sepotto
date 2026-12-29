@@ -135,3 +135,4 @@ Sonradan değişen kararlar bugünkü hâliyle yazılıdır.
 | 128 | Soru şikâyeti | Yayımlanmış soru şikâyet edilebilir. Kararı ilanın sahibi olmayan yetkili verir; işlem yapılırsa soru yayından kalkar |
 | 129 | Yönetimde toplu işlem | En çok 20 ilan ya da şikâyet birlikte karara bağlanır. Her kayıt ayrı işlenir ve işlem geçmişine ayrı yazılır; uygun olmayan kayıt değişmez, nedeni gösterilir |
 | 130 | Sabit satın alma çubuğu | Telefon ve tablette ilan sayfasındaki "Sepete ekle" yukarıda kalınca fiyat ve düğme ekranın altında durur, alt menünün yerini alır; sayfada seçilen adedi ekler |
+| 131 | İlanda iletişim bilgisi uyarısı | Başlık, marka, metin özellikleri ya da açıklamada telefon veya e-posta görünürse satıcı yazarken ve önizlemede uyarılır. Gönderme engellenmez; kararı moderatör verir |

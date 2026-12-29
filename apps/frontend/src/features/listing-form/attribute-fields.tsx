@@ -10,10 +10,12 @@ interface Props {
   control: Control<ListingFormValues>
   register: UseFormRegister<ListingFormValues>
   errors: RhfErrors<ListingFormValues>
+  /** Alanın kimliğine göre uyarı (telefon, e-posta) */
+  warningFor: (id: string) => string | undefined
 }
 
 /** Seçili alt kategorinin özel alanları (yönetici tanımlar). Her tür kendi giriş biçimiyle. */
-export function AttributeFields({ fields, control, register, errors }: Props) {
+export function AttributeFields({ fields, control, register, errors, warningFor }: Props) {
   return (
     <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
       {fields.map((f) => {
@@ -29,6 +31,7 @@ export function AttributeFields({ fields, control, register, errors }: Props) {
             required={f.required}
             floated={f.type === 'SELECT'}
             error={error}
+            warning={warningFor(id)}
           >
             {({ placeholder, ...a11y }) =>
               f.type === 'SELECT' ? (

@@ -1,7 +1,7 @@
 /**
  * İlan metninde iletişim bilgisi arama (karar #75). İlan kuralı: başlık, açıklama ve fotoğraflarda telefon,
- * e-posta, adres yazılmaz (karar #70). Moderatör ekranı bulduklarını işaretler ve uyarır; KARAR VERMEZ (yanlış pozitif
- * olabilir: kararı moderatör verir). Yalnız biçime bakar, numaranın gerçek olup olmadığını bilemez.
+ * e-posta, adres yazılmaz (karar #70). Moderatör ekranı bulduklarını işaretler, ilan formu satıcıyı göndermeden önce uyarır
+ * (karar #131); ikisi de KARAR VERMEZ (yanlış pozitif olabilir: kararı moderatör verir). Yalnız biçime bakar, numaranın gerçek olup olmadığını bilemez.
  *
  * Telefon: Türkiye numarası; başında +90 / 90 / 0 olabilir, araya boşluk, nokta, tire, parantez girebilir
  * ("0500 000 57 45", "+90 (500) 000-57-45", "05000005745", "212 555 12 34", "0850 123 45 67"). Rakam dizisinin ortasından başlamaz

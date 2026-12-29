@@ -374,6 +374,28 @@ test('eksikler özette ve alanlarında gösterilir; tamamlanan ilan önizlenir v
   expect(list.items[0]).toMatchObject({ title, status: 'PENDING_REVIEW' })
 })
 
+test('açıklamaya telefon yazılınca alanda ve önizlemede uyarır; düzeltince uyarı kalkar, gönderme engellenmez', async ({ page, api, createListing }) => {
+  const l = await createListing({ title: `İletişim uyarısı ${uniq()}`, to: 'DRAFT' })
+  const photo = { name: 'foto.jpg', mimeType: 'image/jpeg', buffer: readFileSync(photoFile('foto.jpg')) }
+  expect((await (await api('owner')).post(`/api/v1/my/listings/${l.id}/photos`, { multipart: { photo } })).status()).toBe(201)
+  await page.goto(`/ilan-ver/${l.id}?adim=2`)
+  const description = page.getByLabel('Açıklama')
+  await description.fill('Kutusu ve faturası duruyor. Bilgi için 0500 000 57 45 numarasını arayın.')
+  await expect(description).toHaveAccessibleDescription('Telefon numarası yazmayın.')
+
+  await actionBar(page).getByRole('button', { name: 'Önizle' }).click()
+  const warning = page.getByRole('status').filter({ hasText: 'İletişim bilgisi olan ilan onaylanmayabilir' })
+  await expect(warning).toContainText('Açıklama: telefon numarası')
+  await expect(actionBar(page).getByRole('button', { name: 'Onaya gönder' })).toBeEnabled()
+
+  await warning.getByRole('button', { name: 'Açıklama alanını düzelt' }).click()
+  await expect(description).toBeFocused()
+  await description.fill('Kutusu ve faturası duruyor, ekranında çizik yok.')
+  await actionBar(page).getByRole('button', { name: 'Önizle' }).click()
+  await expect(page.getByRole('region', { name: 'İlan sayfası' })).toBeVisible()
+  await expect(warning).toHaveCount(0)
+})
+
 test('fiyat Türkçe yazımla okunur: karışık ya da bozuk yazım sessizce başka tutara dönmez, kayda gitmez; doğru yazım önizlemede ve kayıtta aynı', async ({ page, myListing }) => {
   // Gerileme testi: "1,250.50" eskiden 1,25 TL, "12.34,56" 1.234,56 TL, "12 34" 1234 TL, "12,000000001" 12 TL olarak kaydediliyordu
   const title = `Fiyat yazımı denemesi ${uniq()}`

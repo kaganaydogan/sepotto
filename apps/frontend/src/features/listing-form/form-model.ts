@@ -1,5 +1,6 @@
 import {
   checkListingForSubmit,
+  findContactInfo,
   listingDraftSchema,
   parseLocaleNumber,
   shippingFeeFor,
@@ -197,6 +198,35 @@ export function checkBeforeSubmit(
     ...checkListingForSubmit({ ...payload, stock: published ? undefined : payload.stock, photoCount }, fields, limits),
     ...errors,
   }
+}
+
+export interface ContactWarning {
+  /** Alanın kimliği: uyarıdan o alana gidilir */
+  target: string
+  label: string
+  what: string
+}
+
+/**
+ * Karar #131 · Telefon ya da e-posta yazılmış alanlar. Yalnız uyarı: biçime bakar, yanılabilir; kararı moderatör verir. Moderatör ekranının
+ * taradığı alanların aynısı, her biri ayrı ayrı.
+ */
+export function contactWarnings(v: ListingFormValues, fields: readonly CategoryFieldOption[]): ContactWarning[] {
+  const texts = [
+    { target: 'title', label: 'Başlık', text: v.title },
+    { target: 'brand', label: 'Marka', text: v.brand },
+    ...fields.flatMap((f) => {
+      const value = v.attributes[f.key]
+      return f.type === 'TEXT' && typeof value === 'string' ? [{ target: `attr-${f.key}`, label: f.label, text: value }] : []
+    }),
+    { target: 'description', label: 'Açıklama', text: v.description },
+  ]
+  return texts.flatMap(({ target, label, text }) => {
+    const kinds = new Set(findContactInfo(text).map((m) => m.kind))
+    if (kinds.size === 0) return []
+    const what = [kinds.has('phone') && 'telefon numarası', kinds.has('email') && 'e-posta adresi'].filter(Boolean).join(' ve ')
+    return [{ target, label, what }]
+  })
 }
 
 /** Önizleme ve özetlerde özel alan değeri: Evet/Hayır, Türkçe sayı biçimi */

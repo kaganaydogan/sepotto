@@ -38,7 +38,7 @@ import { FLOAT_INPUT } from './field-styles'
 import { LeaveDialog, PublishEditDialog, type Busy } from './editor-parts'
 import { EditorBand, type Heading } from './editor-shell'
 import { MODE_TEXT, editorModeOf, resultNoticeFor, saveStatusText, type EditorMode } from './editor-mode'
-import { checkBeforeSubmit, findSubcategory, parsePrice, readiness, toFormValues, toPayload, type ListingFormValues } from './form-model'
+import { checkBeforeSubmit, contactWarnings, findSubcategory, parsePrice, readiness, toFormValues, toPayload, type ListingFormValues } from './form-model'
 import { PreviewStep } from './listing-preview'
 import { LiveCard, type CardContent } from './live-card'
 import { PhotoManager, type PhotoActions, type PhotoItem } from './photo-manager'
@@ -169,6 +169,11 @@ export function ListingEditor({ formKey, startTitle = '', initial, categories, l
   const submitFields = values.categoryId && !selected ? null : fields
   const photos: PhotoItem[] = published ? editPhotos : (listing?.photos ?? [])
   const ready = readiness(values, submitFields, photos.length, limits, published)
+  const contacts = contactWarnings(values, fields)
+  const warningFor = (id: string) => {
+    const c = contacts.find((x) => x.target === id)
+    return c && `${c.what[0].toUpperCase()}${c.what.slice(1)} yazmayın.`
+  }
 
   // ── Adım: adreste (?adim=). Kategori seçilmeden 2. ve 3. adım açılmaz. ──
   // Adreste adım yoksa: kategorisi seçili kayıtlı ilan 2. adımdan, yeni ilan 1. adımdan açılır (açılıştaki duruma göre;
@@ -361,6 +366,7 @@ export function ListingEditor({ formKey, startTitle = '', initial, categories, l
       const el = document.getElementById(`${target}-alan`) ?? document.getElementById(target)
       el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
       if (target === 'title' || target === 'description' || target === 'price' || target === 'stock' || target === 'city') setFocus(target)
+      if (target === 'brand' || target.startsWith('attr-')) document.getElementById(target)?.focus({ preventScroll: true })
       if (target === 'condition') el?.querySelector<HTMLElement>('[role=radio][tabindex="0"]')?.focus({ preventScroll: true })
       el?.classList.remove('lf-shake')
       void el?.offsetWidth
@@ -838,6 +844,7 @@ export function ListingEditor({ formKey, startTitle = '', initial, categories, l
                     label="İlan başlığı"
                     required
                     error={errors.title}
+                    warning={warningFor('title')}
                     hint={`Marka, model ve en önemli özellik. En az ${LISTING_TITLE_MIN} karakter.`}
                     aside={`${titleLength} / ${LISTING_TITLE_MAX}`}
                   >
@@ -854,7 +861,7 @@ export function ListingEditor({ formKey, startTitle = '', initial, categories, l
                   />
 
                   <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
-                    <FloatField id="brand" label="Marka (isteğe bağlı)" error={errors.brand} hint="Markasız ya da el yapımıysa boş bırakın." className="sm:col-span-2">
+                    <FloatField id="brand" label="Marka (isteğe bağlı)" error={errors.brand} warning={warningFor('brand')} hint="Markasız ya da el yapımıysa boş bırakın." className="sm:col-span-2">
                       {(a11y) => <input {...a11y} {...register('brand')} maxLength={BRAND_MAX} autoComplete="off" className={cn(FLOAT_INPUT, 'h-14')} />}
                     </FloatField>
                     <InvoiceWarrantyFields register={register} />
@@ -862,7 +869,7 @@ export function ListingEditor({ formKey, startTitle = '', initial, categories, l
 
                   {fields.length > 0 && (
                     <div id="ozellikler" className="scroll-mt-28">
-                      <AttributeFields fields={fields} control={control} register={register} errors={errors} />
+                      <AttributeFields fields={fields} control={control} register={register} errors={errors} warningFor={warningFor} />
                     </div>
                   )}
 
@@ -871,6 +878,7 @@ export function ListingEditor({ formKey, startTitle = '', initial, categories, l
                     label="Açıklama"
                     required
                     error={errors.description}
+                    warning={warningFor('description')}
                     hint={`Kullanım süresi, kutu ve fatura durumu, varsa kusurlar. En az ${LISTING_DESCRIPTION_MIN} karakter.`}
                     aside={
                       <span className={cn(descriptionLength > 0 && descriptionLength < LISTING_DESCRIPTION_MIN && 'text-warning-strong')}>
@@ -923,6 +931,29 @@ export function ListingEditor({ formKey, startTitle = '', initial, categories, l
 
           {step === 3 && (
             <>
+              {contacts.length > 0 && (
+                <div role="status" className="lf-in flex gap-3 rounded-lg bg-warning-soft px-4 py-3.5 text-sm ring-1 ring-warning/25">
+                  <AlertTriangleIcon className="mt-0.5 size-4.5 shrink-0 text-warning-strong" aria-hidden />
+                  <div>
+                    <p className="font-semibold text-warning-strong">İletişim bilgisi olan ilan onaylanmayabilir</p>
+                    <ul className="mt-1 grid gap-1">
+                      {contacts.map((c) => (
+                        <li key={c.target}>
+                          {c.label}: {c.what}{' '}
+                          <button
+                            type="button"
+                            onClick={() => jumpTo(c.target)}
+                            aria-label={`${c.label} alanını düzelt`}
+                            className="font-semibold text-warning-strong underline underline-offset-[.2em] hover:no-underline"
+                          >
+                            Düzelt
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              )}
               <PreviewStep
                 values={values}
                 fields={fields}
