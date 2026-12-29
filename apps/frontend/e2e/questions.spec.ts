@@ -223,6 +223,12 @@ test.describe('alıcı', () => {
     await dialog.getByRole('button', { name: 'Gönder' }).click()
     await dialog.getByRole('button', { name: 'Tamam' }).click()
     await expect(item).toContainText('Şikâyet ettiniz')
+
+    // Artık olmayan sayfa (son sorusunu geri çeken) boş kalmaz, dolu olan son sayfaya geçer
+    seedQuestions(listing.number, 'other', 0, 1)
+    await page.goto('/hesabim/sorular?sayfa=99')
+    await expect(page).not.toHaveURL(/sayfa=99/)
+    await expect(page.locator('#sorularim').getByRole('listitem').first()).toBeVisible()
   })
 
   test('yayımlanmayan sorusu yalnız ona "Yayımlanmadı" görünür', async ({ page, api, createListing }) => {

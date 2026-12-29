@@ -558,14 +558,20 @@ test.describe('alıcı, telefonda', () => {
     page,
     createListing,
   }) => {
-    const listing = await createListing({ title: `Sabit çubuk ${uniq()}` })
+    const listing = await createListing({ title: `Sabit çubuk ${uniq()}`, stock: 3 })
     await page.goto(`/ilan/${listing.number}`)
     const bar = page.getByRole('region', { name: 'Satın al' })
     await expect(page.getByRole('button', { name: 'Sepete ekle' })).toHaveCount(1)
     await expect(bottomNav(page)).toBeVisible()
+    await page.getByRole('button', { name: /^Adedi artır/ }).click()
     await page.locator('#satici').scrollIntoViewIfNeeded()
     await expect(bar).toBeInViewport({ ratio: 1 })
     await expect(bottomNav(page)).toBeHidden()
+    // Çubuk, sayfada seçilen adedi gösterir ve ekler
+    await expect(bar).toContainText('2 ×')
+    await bar.getByRole('button', { name: 'Sepete ekle' }).click()
+    await expect(page.getByText('Sepetinizde 2 adet')).toBeAttached()
+    await page.keyboard.press('Escape') // sepet çekmecesi açıldıysa kapanır
     await page.evaluate(() => window.scrollTo(0, 0))
     await expect(bar).toHaveCount(0)
     await expect(bottomNav(page)).toBeVisible()

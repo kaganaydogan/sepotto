@@ -429,10 +429,22 @@ describe('Karar #89 · Şikâyetler (e2e)', () => {
     const own = await detail('moderator', 'soru', q.id);
     expect(own).toMatchObject({ canDecide: false, actionBlock: 'OWN' });
     await decide('moderator', 'soru', q.id, own, 'CLOSE').expect(403);
+    // İlan sayfasındaki "Kaldır" da aynı kurala uyar: şikâyet açık kalır
+    const direct = await as('moderator').post(`/api/v1/admin/questions/${q.id}/remove`).send({ reason: 'Uygunsuz içerik' }).expect(403);
+    expect(direct.body.code).toBe('OWN_LISTING');
+    expect(await prisma.report.count({ where: { questionId: q.id, status: 'OPEN' } })).toBe(1);
 
     const c = await detail('yonetici', 'soru', q.id);
     expect(c.question).toMatchObject({ id: q.id, status: 'ANSWERED', answer: 'Satıcının cevabı.' });
-    const done = (await decide('yonetici', 'soru', q.id, c, 'ACTION', 'Hakaret ve uygunsuz dil içeriyor.').expect(200)).body as ReportCaseDetail;
+    // Karar önce soruyu bekler, beklerken şikâyetleri kilitlemez: öbür ekrandan kaldıranla karşılıklı kilitlenmez
+    const deciding = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM "ListingQuestion" WHERE "id" = ${q.id}::uuid FOR UPDATE`;
+      const pending = Promise.resolve(decide('yonetici', 'soru', q.id, c, 'ACTION', 'Hakaret ve uygunsuz dil içeriyor.'));
+      await new Promise((r) => setTimeout(r, 400));
+      await tx.$queryRaw`SELECT 1 FROM "Report" WHERE "questionId" = ${q.id}::uuid FOR UPDATE NOWAIT`;
+      return { pending };
+    });
+    const done = (await deciding.pending).body as ReportCaseDetail;
     expect(done.question?.status).toBe('REMOVED');
     expect(done.history[0]!.status).toBe('ACTIONED');
     expect((await openReports('baska')).questions).toEqual([]);
