@@ -1,9 +1,9 @@
 import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
-import { AUTO_DELIVER_DAYS, autoCancelDay, istanbulDay } from '@sepotto/shared';
+import { AUTO_DELIVER_DAYS, AUTO_RETURN_REFUND_DAYS, RETURN_SHIP_DAYS, autoCancelDay, istanbulDay } from '@sepotto/shared';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { errorText, trackWork } from '../common/background-jobs.js';
-import { applyDueTransition, isDisputeOpen, lockPackage, notifyParty } from './package-workflow.js';
+import { applyDueTransition, lockPackage, notifyParty } from './package-workflow.js';
 import { dbDay, isoDay } from './package-view.js';
 
 const MINUTE = 60_000;
@@ -11,12 +11,21 @@ const DAY = 24 * 60 * MINUTE;
 /** Bir taramada en çok bu kadar paket (kalanlar bir sonrakinde) */
 const BATCH = 200;
 
+/** Bir taramada kendiliğinden ilerleyen paketler */
+export type SweepResult = Record<
+  /** teslim, iade onayı, gönderilmeyen iade, ödenen iade, iptal, Sepotto'ya geçen, alıcı lehine kapanan anlaşmazlık, satıcı uyarısı */
+  'delivered' | 'approved' | 'lapsed' | 'returned' | 'cancelled' | 'escalated' | 'refunded' | 'warned',
+  number
+>;
+
 /**
  * Karar #86 · kendiliğinden geçişler:
  *   - Kargoya verilip `AUTO_DELIVER_DAYS` gün içinde "Teslim aldım" denmeyen paket Teslim edildi olur (teslim anı = kargo + 14 gün).
- *   - Satıcının 3 iş günü içinde yanıtlamadığı iade isteği onaylanır.
  *   - Karar #92: kargolama son gününden 3 iş günü sonra hâlâ kargoya verilmeyen paket iptal edilir (satıcı geç kaldı, stok geri gelir).
- *   - Karar #92: yönetimin 5 iş günü içinde karara bağlamadığı iade itirazı alıcı lehine kapanır (İade edildi).
+ *   - Karar #124: satıcının 3 iş günü yanıtlamadığı iade onaylanır; alıcının 14 günde göndermediği iade kapanır; satıcının 10 günde
+ *     sonuçlandırmadığı iadenin tutarı ödenir.
+ *   - Karar #125: satıcının 3 iş günü yanıtlamadığı "ulaşmadı" bildirimi Sepotto'ya geçer.
+ *   - Karar #92: yönetimin 5 iş günü içinde karara bağlamadığı anlaşmazlık alıcı lehine kapanır.
  *   - Karar #92: kendiliğinden iptal günü gelen (o gün bitince iptal edilecek) pakette satıcıya bir kez uyarı gider.
  * Kuyruk / ayrı süreç YOK (kapsam dışı): sunucu içinde 10 dakikada bir, ayrıca Siparişlerim / Satışlarım okunmadan önce (en çok
  * dakikada bir) tarar. Her paket kendi işleminde, kilitlenip durumu yeniden okunarak geçer: aynı anda gelen alıcı / satıcı
@@ -55,73 +64,40 @@ export class OrderSweeper implements OnModuleInit, OnModuleDestroy {
     return run;
   }
 
-  /** Testler `now` vererek zamanı ileri alır */
-  async sweep(now = new Date()): Promise<{ delivered: number; returned: number; cancelled: number; refunded: number; warned: number }> {
-    let delivered = 0;
-    let returned = 0;
-    let cancelled = 0;
-    let refunded = 0;
-
-    const shipped = await this.prisma.orderPackage.findMany({
-      where: { status: 'SHIPPED', shippedAt: { lte: new Date(now.getTime() - AUTO_DELIVER_DAYS * DAY) } },
-      select: { id: true },
-      orderBy: { shippedAt: 'asc' },
-      take: BATCH,
-    });
-    for (const { id } of shipped) {
-      const done = await this.each(id, async (tx) => {
-        const p = await lockPackage(tx, id);
-        return !!p && p.status === 'SHIPPED' && (await applyDueTransition(tx, p, now));
-      });
-      if (done) delivered++;
+  /**
+   * Testler `now` vererek zamanı ileri alır. Aşağıdaki sorgular ön süzgeçtir (en az o kadar takvim günü geçmiş olanlar); kesin kural (iş günü,
+   * Türkiye günü) kilitten sonra `applyDueTransition`dadır.
+   */
+  async sweep(now = new Date()): Promise<SweepResult> {
+    const ago = (days: number) => ({ lte: new Date(now.getTime() - days * DAY) });
+    const done: SweepResult = { delivered: 0, approved: 0, lapsed: 0, returned: 0, cancelled: 0, escalated: 0, refunded: 0, warned: 0 };
+    // Açık anlaşmazlığı olan paket yalnız son taramada ele alınır
+    const quiet = { disputes: { none: { resolvedAt: null } } } satisfies Prisma.OrderPackageWhereInput;
+    const scans: [keyof SweepResult, Prisma.OrderPackageWhereInput, Prisma.OrderPackageOrderByWithRelationInput][] = [
+      ['delivered', { status: 'SHIPPED', shippedAt: ago(AUTO_DELIVER_DAYS) }, { shippedAt: 'asc' }],
+      ['cancelled', { status: { in: ['PLACED', 'PREPARING'] }, shipBy: ago(3) }, { shipBy: 'asc' }],
+      ['approved', { status: 'RETURN_REQUESTED', returns: { some: { status: 'REQUESTED', requestedAt: ago(3) } } }, { createdAt: 'asc' }],
+      ['lapsed', { status: 'RETURN_APPROVED', returns: { some: { status: 'APPROVED', approvedAt: ago(RETURN_SHIP_DAYS) } } }, { createdAt: 'asc' }],
+      [
+        'returned',
+        { status: 'RETURN_SHIPPED', returns: { some: { status: 'SHIPPED', shippedAt: ago(AUTO_RETURN_REFUND_DAYS) } }, ...quiet },
+        { createdAt: 'asc' },
+      ],
+      ['escalated', { status: 'NOT_DELIVERED', issues: { some: { resolvedAt: null, openedAt: ago(3) } }, ...quiet }, { createdAt: 'asc' }],
+      ['refunded', { disputes: { some: { resolvedAt: null, openedAt: ago(5) } } }, { createdAt: 'asc' }],
+    ];
+    for (const [key, where, orderBy] of scans) {
+      const due = await this.prisma.orderPackage.findMany({ where, select: { id: true }, orderBy, take: BATCH });
+      for (const { id } of due) {
+        const moved = await this.each(id, async (tx) => {
+          const p = await lockPackage(tx, id);
+          return !!p && (await applyDueTransition(tx, p, now)) !== null;
+        });
+        if (moved) done[key]++;
+      }
     }
-
-    // Ön süzgeç: en az 3 gün önce istenmiş olanlar; kesin kural (3 iş günü, Türkiye günüyle) kilitten sonra
-    const requested = await this.prisma.orderPackage.findMany({
-      where: { status: 'RETURN_REQUESTED', returnRequestedAt: { lte: new Date(now.getTime() - 3 * DAY) } },
-      select: { id: true },
-      orderBy: { returnRequestedAt: 'asc' },
-      take: BATCH,
-    });
-    for (const { id } of requested) {
-      const done = await this.each(id, async (tx) => {
-        const p = await lockPackage(tx, id);
-        return !!p && p.status === 'RETURN_REQUESTED' && (await applyDueTransition(tx, p, now));
-      });
-      if (done) returned++;
-    }
-
-    // Ön süzgeç: son günü en az 3 takvim günü önce geçmiş olanlar; kesin kural (3 iş günü) kilitten sonra
-    const late = await this.prisma.orderPackage.findMany({
-      where: { status: { in: ['PLACED', 'PREPARING'] }, shipBy: { lte: new Date(now.getTime() - 3 * DAY) } },
-      select: { id: true },
-      orderBy: { shipBy: 'asc' },
-      take: BATCH,
-    });
-    for (const { id } of late) {
-      const done = await this.each(id, async (tx) => {
-        const p = await lockPackage(tx, id);
-        return !!p && (p.status === 'PLACED' || p.status === 'PREPARING') && (await applyDueTransition(tx, p, now));
-      });
-      if (done) cancelled++;
-    }
-
-    // Ön süzgeç: en az 5 gün önce açılmış itirazlar; kesin kural (5 iş günü) kilitten sonra
-    const disputes = await this.prisma.orderPackage.findMany({
-      where: { status: 'DELIVERED', disputeResolvedAt: null, disputedAt: { lte: new Date(now.getTime() - 5 * DAY) } },
-      select: { id: true },
-      orderBy: { disputedAt: 'asc' },
-      take: BATCH,
-    });
-    for (const { id } of disputes) {
-      const done = await this.each(id, async (tx) => {
-        const p = await lockPackage(tx, id);
-        return !!p && isDisputeOpen(p) && (await applyDueTransition(tx, p, now));
-      });
-      if (done) refunded++;
-    }
-    const warned = await this.warnSellers(now);
-    return { delivered, returned, cancelled, refunded, warned };
+    done.warned = await this.warnSellers(now);
+    return done;
   }
 
   /** Paketi kendi işleminde ilerletir; hata yalnız o paketi atlatır (bir sonraki taramada yeniden denenir) */

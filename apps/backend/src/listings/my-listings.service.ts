@@ -96,8 +96,9 @@ export class MyListingsService {
     if (!ids.length) return new Map();
     const rows = await this.prisma.$queryRaw<{ listingId: string; sold: number; openOrders: number }[]>`
       SELECT i."listingId",
-        COALESCE(sum(i."quantity") FILTER (WHERE p."status" NOT IN ('CANCELLED', 'RETURNED')), 0)::int AS "sold",
-        count(DISTINCT p."id") FILTER (WHERE p."status" IN ('PLACED', 'PREPARING', 'RETURN_REQUESTED'))::int AS "openOrders"
+        COALESCE(sum(i."quantity" - i."returnedQuantity") FILTER (WHERE p."status" <> 'CANCELLED'), 0)::int AS "sold",
+        count(DISTINCT p."id") FILTER (WHERE p."status" IN ('PLACED', 'PREPARING', 'NOT_DELIVERED', 'RETURN_REQUESTED', 'RETURN_SHIPPED')
+          AND NOT EXISTS (SELECT 1 FROM "Dispute" d WHERE d."packageId" = p."id" AND d."resolvedAt" IS NULL))::int AS "openOrders"
       FROM "OrderItem" i JOIN "OrderPackage" p ON p."id" = i."packageId"
       WHERE i."listingId" = ANY(${ids}::uuid[]) AND p."sellerId" = ${sellerId}::uuid
       GROUP BY i."listingId"`;

@@ -7,7 +7,9 @@ import {
   orderNumberSchema,
   packageIdSchema,
   placeOrderSchema,
+  reportMissingSchema,
   returnRequestSchema,
+  shipReturnSchema,
   type BuyerCancelData,
   type MyOrdersPage,
   type MyOrdersQuery,
@@ -15,7 +17,9 @@ import {
   type OrderDetail,
   type PlaceOrderData,
   type PlaceOrderResponse,
+  type ReportMissingData,
   type ReturnRequestData,
+  type ShipReturnInput,
 } from '@sepotto/shared';
 import { CurrentUser, type AuthUser } from '../auth/decorators.js';
 import { OrdersService } from './orders.service.js';
@@ -78,6 +82,18 @@ export class OrdersController {
     return this.myOrders.deliver(user, id);
   }
 
+  /** Karar #125 · paket ulaşmadı */
+  @Post('packages/:id/missing')
+  @HttpCode(204)
+  @Throttle({ default: PACKAGE_ACTION_THROTTLE })
+  reportMissing(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: packageIdSchema }) id: string,
+    @Body({ schema: reportMissingSchema }) body: ReportMissingData,
+  ): Promise<void> {
+    return this.myOrders.reportMissing(user, id, body);
+  }
+
   @Post('packages/:id/return')
   @HttpCode(204)
   @Throttle({ default: PACKAGE_ACTION_THROTTLE })
@@ -87,6 +103,28 @@ export class OrdersController {
     @Body({ schema: returnRequestSchema }) body: ReturnRequestData,
   ): Promise<void> {
     return this.myOrders.requestReturn(user, id, body);
+  }
+
+  /** Karar #124 · iade ürünü kargoya verdim / takip no düzelt */
+  @Post('packages/:id/return/ship')
+  @HttpCode(204)
+  @Throttle({ default: PACKAGE_ACTION_THROTTLE })
+  shipReturn(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: packageIdSchema }) id: string,
+    @Body({ schema: shipReturnSchema }) body: ShipReturnInput,
+  ): Promise<void> {
+    return this.myOrders.shipReturn(user, id, body);
+  }
+
+  @Post('packages/:id/return/withdraw')
+  @HttpCode(204)
+  @Throttle({ default: PACKAGE_ACTION_THROTTLE })
+  withdrawReturn(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: packageIdSchema }) id: string,
+  ): Promise<void> {
+    return this.myOrders.withdrawReturn(user, id);
   }
 
   /** Karar #92 · reddedilen iadeye Sepotto'ya itiraz */

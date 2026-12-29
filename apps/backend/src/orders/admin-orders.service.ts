@@ -27,6 +27,8 @@ import {
   type PackageActor,
   type PackageStatus,
   type UserStatus,
+  OPEN_PACKAGE_STATUSES,
+  PLATFORM_CANCEL_REASONS,
 } from '@sepotto/shared';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -36,11 +38,13 @@ import { photoUrl } from '../listings/listings.service.js';
 import { OrderSweeper } from './order-sweeper.service.js';
 import {
   catchUpPackage,
-  isDisputeOpen,
+  decideDispute,
+  deliverPackage,
   isOrderParty,
   lockPackage,
-  notifyParty,
+  openDispute,
   packageNotFound,
+  refundPackage,
   stateChanged,
   transition,
   type LockedPackage,
@@ -56,7 +60,8 @@ const AUDIT_TARGET = 'order';
 const NAME_MATCH_LIMIT = 200;
 
 const UNSHIPPED: PackageStatus[] = ['PLACED', 'PREPARING'];
-const OPEN: PackageStatus[] = ['PLACED', 'PREPARING', 'SHIPPED', 'RETURN_REQUESTED'];
+/** Kargoya verilmiş, henüz teslim edilmemiş: yönetici teslim edildi sayabilir ya da tutarı iade edebilir */
+const IN_TRANSIT: PackageStatus[] = ['SHIPPED', 'NOT_DELIVERED'];
 /** Satıcısı işlem yapamayan hesaplar: askıda ya da donmuş (silinme bekleyen de donmuştur) */
 const INACTIVE_SELLER: UserStatus[] = ['SUSPENDED', 'FROZEN'];
 
@@ -82,8 +87,7 @@ const ROW_SELECT = {
   shipBy: true,
   carrier: true,
   trackingNo: true,
-  disputedAt: true,
-  disputeResolvedAt: true,
+  disputes: { select: { resolvedAt: true } },
   seller: { select: PARTY_SELECT },
   order: { select: { number: true, createdAt: true, buyer: { select: PARTY_SELECT }, ...PAID_SHARE_SELECT } },
   items: { select: { title: true, coverPhotoId: true }, orderBy: { id: 'asc' }, take: 1 },
@@ -169,14 +173,10 @@ export class AdminOrdersService {
     const today = istanbulDay(new Date());
     const [orders, open, attention, unshipped, oldestDispute] = await Promise.all([
       this.prisma.order.aggregate({ where: { createdAt: { gte: dayStart(today) } }, _count: { _all: true }, _sum: { installmentTotal: true } }),
-      this.prisma.orderPackage.count({ where: { status: { in: OPEN } } }),
+      this.prisma.orderPackage.count({ where: { status: { in: [...OPEN_PACKAGE_STATUSES] } } }),
       this.attentionCounts(today),
       this.prisma.orderPackage.groupBy({ by: ['shipBy'], where: { status: { in: UNSHIPPED } }, _count: { _all: true } }),
-      this.prisma.orderPackage.findFirst({
-        where: { status: 'DELIVERED', disputedAt: { not: null }, disputeResolvedAt: null },
-        orderBy: { disputedAt: 'asc' },
-        select: { disputedAt: true },
-      }),
+      this.prisma.dispute.findFirst({ where: { resolvedAt: null }, orderBy: { openedAt: 'asc' }, select: { openedAt: true } }),
     ]);
     const todayIso = isoDay(today);
     let toShip = 0;
@@ -197,7 +197,7 @@ export class AdminOrdersService {
       toShip,
       dueToday,
       cancelTomorrow,
-      nextDecideDay: oldestDispute?.disputedAt ? isoDay(autoDisputeDecideDay(oldestDispute.disputedAt)) : null,
+      nextDecideDay: oldestDispute ? isoDay(autoDisputeDecideDay(oldestDispute.openedAt)) : null,
     };
   }
 
@@ -225,7 +225,6 @@ export class AdminOrdersService {
           orderBy: { createdAt: 'asc' },
           select: {
             ...PACKAGE_CORE_SELECT,
-            disputedAt: true,
             seller: { select: { ...PARTY_SELECT, sellerHandle: true, email: true, phone: true } },
           },
         },
@@ -241,7 +240,7 @@ export class AdminOrdersService {
     const sellerIds = [...new Set(o.packages.map((p) => p.seller.id))];
     const [buyerOrders, buyerReturns, notices, cards] = await Promise.all([
       this.prisma.order.count({ where: { buyerId: o.buyer.id } }),
-      this.prisma.orderPackage.count({ where: { status: 'RETURNED', order: { buyerId: o.buyer.id } } }),
+      this.prisma.orderPackage.count({ where: { returns: { some: { status: 'REFUNDED' } }, order: { buyerId: o.buyer.id } } }),
       // Paketin bildirim kaydı (karar #93): tür, kime, ne zaman, e-posta gitti mi. Konu ve içerik değil.
       this.prisma.notification.findMany({
         where: { targetId: { in: packageIds }, userId: { in: [o.buyer.id, ...sellerIds] } },
@@ -284,8 +283,11 @@ export class AdminOrdersService {
       packages: o.packages.map((p) => {
         const status = p.status as PackageStatus;
         const unshipped = UNSHIPPED.includes(status);
+        const view = packageCoreView(p, shares.get(p.id) ?? p.itemsTotal.toNumber() + p.shippingFee.toNumber());
+        const disputed = [...view.returns.flatMap((r) => r.disputes), view.issue?.dispute].some((d) => d && !d.decision);
+        const inTransit = IN_TRANSIT.includes(status) && !disputed;
         return {
-          ...packageCoreView(p, shares.get(p.id) ?? p.itemsTotal.toNumber() + p.shippingFee.toNumber()),
+          ...view,
           seller: {
             ...party(p.seller),
             handle: p.seller.sellerHandle,
@@ -317,12 +319,9 @@ export class AdminOrdersService {
           lateDays: lateDays(status, p.shipBy, today),
           autoCancelDay: unshipped ? isoDay(autoCancelDay(dbDay(p.shipBy))) : null,
           can: {
-            cancel: !isParty && unshipped && can(viewer, 'order.cancel'),
-            deliver: !isParty && status === 'SHIPPED' && can(viewer, 'order.deliver'),
-            decide:
-              !isParty &&
-              isDisputeOpen({ status, disputedAt: p.disputedAt, disputeResolvedAt: p.disputeResolvedAt }) &&
-              can(viewer, 'order.dispute'),
+            cancel: !isParty && (unshipped || inTransit) && can(viewer, 'order.cancel'),
+            deliver: !isParty && inTransit && can(viewer, 'order.deliver'),
+            decide: !isParty && disputed && can(viewer, 'order.dispute'),
           },
         };
       }),
@@ -331,9 +330,21 @@ export class AdminOrdersService {
     };
   }
 
-  /** Kargoya verilmemiş paketi iptal: stok geri gelir, iki tarafa bildirim; gerekçe ve not iki tarafa gösterilir */
+  /**
+   * Paketi iptal: tutar iade edilir, iki tarafa bildirim; gerekçe ve not iki tarafa gösterilir. Kargoya verilmemiş pakette stok geri gelir;
+   * kargodaki ya da ulaşmayan pakette gelmez (karar #125). Açık anlaşmazlık varsa önce karar verilir.
+   */
   cancel(viewer: AuthUser, id: string, input: AdminCancelPackageInput): Promise<void> {
     return this.act(viewer, id, async (tx, p, now) => {
+      if (IN_TRANSIT.includes(p.status)) {
+        if (openDispute(p)) throw stateChanged();
+        await refundPackage(tx, p, { actor: 'PLATFORM', actorId: viewer.id, at: now, reason: input.reason, note: input.note });
+        return { action: 'order.refund', reason: input.note, metadata: { reason: input.reason } };
+      }
+      // Kargoya verilmemiş paket "ulaşmadı" olamaz (o gerekçede stok da geri gelmezdi)
+      if (input.reason === 'NOT_DELIVERED') {
+        throw new ApiException(422, 'REASON_NOT_ALLOWED', `"${PLATFORM_CANCEL_REASONS.NOT_DELIVERED}" yalnız kargoya verilmiş pakette seçilebilir.`);
+      }
       await transition(tx, p, {
         action: 'CANCEL',
         actor: 'PLATFORM',
@@ -349,28 +360,19 @@ export class AdminOrdersService {
   /** Takılı kalan kargoyu Teslim edildi say (iade süresi şimdiden başlar); not yalnız işlem geçmişinde */
   deliver(viewer: AuthUser, id: string, input: AdminDeliverPackageInput): Promise<void> {
     return this.act(viewer, id, async (tx, p, now) => {
-      await transition(tx, p, { action: 'DELIVER', actor: 'PLATFORM', actorId: viewer.id, at: now, data: { deliveredAt: now } });
+      if (openDispute(p)) throw stateChanged();
+      await deliverPackage(tx, p, { actor: 'PLATFORM', actorId: viewer.id, at: now });
       return { action: 'order.deliver', reason: input.note, metadata: {} };
     });
   }
 
-  /**
-   * Açık itirazı karara bağla. Alıcı haklıysa reddedilen iade kabul edilir (İade edildi); satıcı haklıysa red geçerli
-   * kalır. Gerekçe iki tarafa gösterilir, iki tarafa bildirim gider.
-   */
+  /** Açık anlaşmazlığı karara bağla (sonuçları `decideDispute`ta). Gerekçe iki tarafa gösterilir, iki tarafa bildirim gider. */
   decide(viewer: AuthUser, id: string, input: DisputeDecisionInput): Promise<void> {
     return this.act(viewer, id, async (tx, p, now) => {
-      if (!isDisputeOpen(p)) throw stateChanged();
-      const decided = { disputeResolvedAt: now, disputeOutcome: input.outcome, disputeResolvedBy: 'PLATFORM' as const, disputeDecisionNote: input.note };
-      if (input.outcome === 'BUYER') {
-        await transition(tx, p, { action: 'REFUND', actor: 'PLATFORM', actorId: viewer.id, at: now, data: { ...decided, returnedAt: now } });
-      } else {
-        const n = await tx.orderPackage.updateMany({ where: { id: p.id, status: 'DELIVERED', disputeResolvedAt: null }, data: decided });
-        if (n.count !== 1) throw stateChanged();
-        await notifyParty(tx, p, 'BUYER', 'DISPUTE_DECIDED', now, viewer.id);
-        await notifyParty(tx, p, 'SELLER', 'SALE_DISPUTE_DECIDED', now, viewer.id);
-      }
-      return { action: input.outcome === 'BUYER' ? 'order.dispute-buyer' : 'order.dispute-seller', reason: input.note, metadata: {} };
+      const kind = openDispute(p)?.kind;
+      if (!kind) throw stateChanged();
+      await decideDispute(tx, p, { outcome: input.outcome, by: 'PLATFORM', note: input.note, at: now }, viewer.id);
+      return { action: input.outcome === 'BUYER' ? 'order.dispute-buyer' : 'order.dispute-seller', reason: input.note, metadata: { kind } };
     });
   }
 
@@ -428,7 +430,7 @@ export class AdminOrdersService {
       case 'gecikme':
         return { status: { in: UNSHIPPED }, shipBy: { lt: dbDate(today) } };
       case 'itiraz':
-        return { status: 'DELIVERED', disputedAt: { not: null }, disputeResolvedAt: null };
+        return { disputes: { some: { resolvedAt: null } } };
       case 'askida':
         return { status: { in: UNSHIPPED }, seller: { status: { in: INACTIVE_SELLER } } };
     }
@@ -485,7 +487,7 @@ export class AdminOrdersService {
       carrier: carrierName(r.carrier),
       trackingNo: r.trackingNo,
       lateDays: lateDays(status, r.shipBy, today),
-      dispute: r.disputedAt ? (r.disputeResolvedAt ? 'DECIDED' : 'OPEN') : null,
+      dispute: r.disputes.some((d) => d.resolvedAt === null) ? 'OPEN' : r.disputes.length ? 'DECIDED' : null,
       lastEvent: last
         ? { at: last.createdAt.toISOString(), actor: last.actor as PackageActor, status: last.toStatus as PackageStatus }
         : { at: r.order.createdAt.toISOString(), actor: 'BUYER', status },

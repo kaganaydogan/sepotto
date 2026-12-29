@@ -1,5 +1,6 @@
 import {
   MESSAGE_PREVIEW_MAX,
+  OPEN_PACKAGE_STATUSES,
   ORDER_MESSAGE_DAYS,
   type ConversationDetail,
   type ConversationListing,
@@ -145,7 +146,7 @@ export function orderLinkWhere(buyerId: string, listingIds: string[]): Prisma.Or
     listingId: { in: listingIds },
     package: {
       order: { buyerId },
-      OR: [{ status: { in: ['PLACED', 'PREPARING', 'SHIPPED', 'RETURN_REQUESTED'] } }, { createdAt: { gte: since } }],
+      OR: [{ status: { in: [...OPEN_PACKAGE_STATUSES] } }, { createdAt: { gte: since } }],
     },
   };
 }

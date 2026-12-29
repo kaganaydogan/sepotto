@@ -52,6 +52,12 @@ const SELLER_PACKAGE_TYPES = new Set<NotificationType>([
   'DISPUTE_OPENED',
   'SALE_DISPUTE_DECIDED',
   'SALE_CANCEL_WARNING',
+  'RETURN_WITHDRAWN',
+  'RETURN_SENT_BACK',
+  'SALE_RETURN_APPROVED',
+  'SALE_RETURN_REFUNDED',
+  'PACKAGE_MISSING',
+  'PACKAGE_ARRIVED',
 ]);
 
 /**
@@ -216,7 +222,19 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       case 'DISPUTE_OPENED':
       case 'DISPUTE_DECIDED':
       case 'SALE_DISPUTE_DECIDED':
-      case 'SALE_CANCEL_WARNING': {
+      case 'SALE_CANCEL_WARNING':
+      case 'RETURN_WITHDRAWN':
+      case 'RETURN_LAPSED':
+      case 'RETURN_SENT_BACK':
+      case 'RETURN_PROBLEM':
+      case 'RETURN_REFUNDED':
+      case 'SALE_RETURN_APPROVED':
+      case 'SALE_RETURN_REFUNDED':
+      case 'PACKAGE_MISSING':
+      case 'PACKAGE_RESENT':
+      case 'PACKAGE_ARRIVED':
+      case 'PACKAGE_REFUNDED':
+      case 'PACKAGE_ESCALATED': {
         const p = await this.prisma.orderPackage.findUnique({
           where: { id: targetId },
           select: { sellerId: true, order: { select: { number: true, buyerId: true } } },

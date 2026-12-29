@@ -38,9 +38,21 @@ const MAIL: Record<NotificationType, { subject: (count: number) => string; path:
   SALE_CANCELLED_BY_SEPOTTO: { subject: () => 'Bir satışınız iptal edildi', path: '/satislarim' },
   ORDER_MARKED_DELIVERED: { subject: () => 'Siparişiniz teslim edildi sayıldı', path: '/siparislerim' },
   DISPUTE_OPENED: { subject: () => 'Alıcı iade reddinize itiraz etti', path: '/satislarim' },
-  DISPUTE_DECIDED: { subject: () => 'İtirazınız sonuçlandı', path: '/siparislerim' },
-  SALE_DISPUTE_DECIDED: { subject: () => 'İade itirazı sonuçlandı', path: '/satislarim' },
+  DISPUTE_DECIDED: { subject: () => 'Sepotto kararını verdi', path: '/siparislerim' },
+  SALE_DISPUTE_DECIDED: { subject: () => 'Sepotto kararını verdi', path: '/satislarim' },
   SALE_CANCEL_WARNING: { subject: () => 'Kargoya vermezseniz siparişiniz yarın iptal edilecek', path: '/satislarim' },
+  RETURN_WITHDRAWN: { subject: () => 'İade isteği kapandı, ürün alıcıda kaldı', path: '/satislarim' },
+  RETURN_LAPSED: { subject: () => 'İadenizin gönderim süresi doldu', path: '/siparislerim' },
+  RETURN_SENT_BACK: { subject: () => 'İade edilen ürün kargoya verildi', path: '/satislarim' },
+  RETURN_PROBLEM: { subject: () => 'Satıcı iade ettiğiniz üründe sorun bildirdi', path: '/siparislerim' },
+  RETURN_REFUNDED: { subject: () => 'İade tutarınız ödendi', path: '/siparislerim' },
+  SALE_RETURN_APPROVED: { subject: () => 'İade kendiliğinden onaylandı', path: '/satislarim' },
+  SALE_RETURN_REFUNDED: { subject: () => 'İade tutarı alıcıya ödendi', path: '/satislarim' },
+  PACKAGE_MISSING: { subject: () => 'Alıcı paketin ulaşmadığını bildirdi', path: '/satislarim' },
+  PACKAGE_RESENT: { subject: () => 'Siparişiniz yeniden gönderildi', path: '/siparislerim' },
+  PACKAGE_ARRIVED: { subject: () => 'Alıcı paketi teslim aldı', path: '/satislarim' },
+  PACKAGE_REFUNDED: { subject: () => 'Ulaşmayan siparişinizin tutarı iade edildi', path: '/siparislerim' },
+  PACKAGE_ESCALATED: { subject: () => 'Ulaşmayan paketinizi Sepotto inceliyor', path: '/siparislerim' },
 };
 
 interface DueRow {

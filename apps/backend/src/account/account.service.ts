@@ -23,6 +23,7 @@ import {
   type NotificationType,
   type OngoingWork,
   type UpdateNotificationSettingsInput,
+  OPEN_PACKAGE_STATUSES,
   REAUTH_MINUTES,
   isStaff,
 } from '@sepotto/shared';
@@ -40,7 +41,7 @@ import { photoUrl } from '../listings/listings.service.js';
 import { ratingSummary } from '../reviews/review-view.js';
 import { accountMail, webUrl } from './account-mail.js';
 import { deviceLabel, forgetDevices, recordEvent } from './device.js';
-import { openPackagesOf } from '../orders/open-packages.js';
+import { openPackagesOf, sellerTurnWhere } from '../orders/open-packages.js';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -454,9 +455,9 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
           where: { id },
           select: { firstName: true, lastName: true, email: true, role: true, createdAt: true, emailVerifiedAt: true, sellerHandle: true, phone: true, passwordChangedAt: true },
         }),
-        this.prisma.orderPackage.count({ where: { order: { buyerId: id }, status: { in: ['PLACED', 'PREPARING', 'SHIPPED'] } } }),
+        this.prisma.orderPackage.count({ where: { order: { buyerId: id }, status: { in: ['PLACED', 'PREPARING', 'SHIPPED', 'NOT_DELIVERED'] } } }),
         this.prisma.listing.count({ where: { ownerId: id, status: 'PUBLISHED' } }),
-        this.prisma.orderPackage.count({ where: { sellerId: id, status: { in: ['PLACED', 'PREPARING', 'RETURN_REQUESTED'] } } }),
+        this.prisma.orderPackage.count({ where: sellerTurnWhere(id) }),
         this.prisma.address.count({ where: { userId: id } }),
         this.prisma.address.findFirst({ where: { userId: id, isDefault: true }, select: { title: true } }),
         this.prisma.block.count({ where: { blockerId: id } }),
@@ -471,13 +472,13 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
           select: { createdAt: true, device: true },
         }),
         this.prisma.orderPackage.findMany({
-          where: { sellerId: id, status: { in: ['PLACED', 'PREPARING', 'RETURN_REQUESTED'] } },
+          where: sellerTurnWhere(id),
           orderBy: { shipBy: 'asc' },
           take: 3,
           select: ONGOING_SELECT,
         }),
         this.prisma.orderPackage.findMany({
-          where: { order: { buyerId: id }, status: { in: ['PLACED', 'PREPARING', 'SHIPPED', 'RETURN_REQUESTED'] } },
+          where: { order: { buyerId: id }, status: { in: [...OPEN_PACKAGE_STATUSES] } },
           orderBy: { createdAt: 'desc' },
           take: 3,
           select: ONGOING_SELECT,

@@ -91,15 +91,17 @@ export class StaffInboxService {
   private async orders(tx: Prisma.TransactionClient, viewerId: string, seenAt: Date | null, acts: boolean) {
     const [row] = await tx.$queryRaw<{ attention: number; new: number }[]>`
       WITH t AS (
-        SELECT p."disputedAt", p."shipBy",
+        SELECT d."openedAt" AS "disputedAt", p."shipBy",
           (p."status" IN ('PLACED', 'PREPARING') AND p."shipBy" < (now() AT TIME ZONE 'Europe/Istanbul')::date) AS "late",
-          (p."status" = 'DELIVERED' AND p."disputedAt" IS NOT NULL AND p."disputeResolvedAt" IS NULL) AS "disputed",
+          (d."id" IS NOT NULL) AS "disputed",
           (p."status" IN ('PLACED', 'PREPARING') AND u."status" IN ('SUSPENDED', 'FROZEN')) AS "inactive",
           (p."sellerId" = ${viewerId}::uuid OR o."buyerId" = ${viewerId}::uuid) AS "mine"
         FROM "OrderPackage" p
         JOIN "User" u ON u."id" = p."sellerId"
         JOIN "Order" o ON o."id" = p."orderId"
-        WHERE p."status" IN ('PLACED', 'PREPARING', 'DELIVERED')
+        -- Pakette en çok bir açık anlaşmazlık olur (kısmi tekil indeks): satır çoğalmaz
+        LEFT JOIN "Dispute" d ON d."packageId" = p."id" AND d."resolvedAt" IS NULL
+        WHERE p."status" IN ('PLACED', 'PREPARING') OR d."id" IS NOT NULL
       )
       SELECT count(*) FILTER (WHERE "late" OR "disputed" OR "inactive")::int AS "attention",
         count(*) FILTER (WHERE ${acts} AND NOT "mine" AND (${seenAt}::timestamp IS NULL
