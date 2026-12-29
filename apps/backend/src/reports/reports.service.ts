@@ -642,7 +642,7 @@ export class ReportsService {
     if (!open.length) {
       const any = await tx.report.count({ where, take: 1 });
       if (!any) throw caseNotFound();
-      throw new ApiException(409, 'REPORT_RESOLVED', 'Bu şikâyetler az önce karara bağlandı. Sayfayı yenileyin.');
+      throw new ApiException(409, 'REPORT_RESOLVED', 'Bu şikâyetler az önce karara bağlandı.');
     }
     // Vakanın kişisi tektir (konuşmada adresteki kişi, ötekilerde sahibi / yazarı); çıkar çatışmasında karar yok
     const personId = open[0]!.reportedUserId;
@@ -663,7 +663,7 @@ export class ReportsService {
     const upTo = new Date(input.upTo);
     const seen = open.filter((r) => r.createdAt.getTime() <= upTo.getTime());
     if (!seen.length) {
-      throw new ApiException(409, 'REPORT_CHANGED', 'Siz bakarken yeni şikâyet geldi. Sayfayı yenileyip yeniden bakın.');
+      throw new ApiException(409, 'REPORT_CHANGED', 'Siz bakarken yeni şikâyet geldi. Yeniden bakın.');
     }
 
     const now = new Date();

@@ -391,7 +391,7 @@ export class ReviewsService {
       throw new ApiException(403, 'OWN_LISTING', 'Kendi ürününüzün değerlendirmesini kaldıramazsınız; başka bir yetkili incelemeli');
     }
     if (version !== undefined && (r.editedAt ?? r.createdAt).getTime() !== new Date(version).getTime()) {
-      throw new ApiException(409, 'REVIEW_CHANGED', 'Değerlendirme siz bakarken değişti. Sayfayı yenileyip yeniden bakın.');
+      throw new ApiException(409, 'REVIEW_CHANGED', 'Değerlendirme siz bakarken değişti. Yeniden bakın.');
     }
     if (r.status === 'REMOVED') return;
     const now = new Date();

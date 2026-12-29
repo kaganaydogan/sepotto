@@ -605,7 +605,7 @@ function stateConflict(status: ListingStatus) {
   return new ApiException(
     409,
     'LISTING_STATE_CONFLICT',
-    `Bu ilan "${LISTING_STATUS_LABELS[status]}" durumunda; bu işlem yapılamaz. Sayfayı yenileyin.`,
+    `Bu ilan "${LISTING_STATUS_LABELS[status]}" durumunda; bu işlem yapılamaz.`,
   );
 }
 

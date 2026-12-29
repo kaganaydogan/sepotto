@@ -549,7 +549,7 @@ export function listingNotFound() {
 export function stateConflict(status?: ListingStatus) {
   const message = status
     ? `Bu ilan "${LISTING_STATUS_LABELS[status]}" durumunda; bu işlem yapılamaz`
-    : 'İlan başka bir işlemle değişti, sayfayı yenileyin';
+    : 'İlan az önce başka bir işlemle değişti';
   return new ApiException(409, 'LISTING_STATE_CONFLICT', message);
 }
 

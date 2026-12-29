@@ -143,7 +143,7 @@ export class StaffRolesService {
       if (!role) throw roleNotFound();
       if (role.builtIn) throw new ApiException(409, 'BUILT_IN_ROLE', 'Moderatör rolü silinemez');
       const to = locked.find((r) => r.id === input.moveToId);
-      if (input.moveToId && !to) throw new ApiException(404, 'STAFF_ROLE_NOT_FOUND', 'Taşınacak rol silinmiş. Sayfayı yenileyin.');
+      if (input.moveToId && !to) throw new ApiException(404, 'STAFF_ROLE_NOT_FOUND', 'Taşınacak rol silinmiş. Başka bir rol seçin.');
       const now = await tx.user.findMany({ where: { staffRoleId: id }, select: { id: true } });
       if (now.length > 0 && !to) throw new ApiException(409, 'ROLE_HAS_MEMBERS', `Bu rolde ${now.length} kişi var. Taşınacakları rolü seçin.`);
       // Kilitlemeden önce okunan kişiler değiştiyse (o arada biri bu role alındı) yönetici güncel listeyi görmeli

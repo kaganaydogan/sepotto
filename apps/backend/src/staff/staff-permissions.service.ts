@@ -162,7 +162,7 @@ export class StaffPermissionsService {
       // Önce kaldırılır: aynı istekte verilen yetkinin ön koşulu yeniden verilebilsin
       const revoked = input.revoke.length ? await this.revokeFrom(tx, actor, p!, input.revoke, input.reason, now) : [];
       const granted = input.grant.length ? await this.grantTo(tx, actor, p!, input.grant, input.reason, now) : [];
-      if (revoked.length + granted.length === 0) throw new ApiException(409, 'NO_CHANGES', 'Değişiklik yok. Sayfayı yenileyin.');
+      if (revoked.length + granted.length === 0) throw new ApiException(409, 'NO_CHANGES', 'Değişiklik yok.');
       const back = new Set(granted.map((g) => g.permission));
       return accountMail.permissionsChanged(p!.email, p!.firstName, granted.map(grantText), revoked.filter((r) => !back.has(r)).map(permissionLabel), now);
     });
@@ -453,4 +453,4 @@ function checkDay(until: string | null, now: Date): void {
 
 const personNotFound = () => new ApiException(404, 'USER_NOT_FOUND', 'Kullanıcı bulunamadı');
 const requestNotFound = () => new ApiException(404, 'REQUEST_NOT_FOUND', 'İstek bulunamadı');
-const requestClosed = () => new ApiException(409, 'REQUEST_CLOSED', 'Bu istek az önce sonuçlandı. Sayfayı yenileyin.');
+const requestClosed = () => new ApiException(409, 'REQUEST_CLOSED', 'Bu istek az önce sonuçlandı.');

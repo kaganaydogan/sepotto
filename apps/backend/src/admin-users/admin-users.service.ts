@@ -272,7 +272,7 @@ export class AdminUsersService {
     const target = await this.prisma.$transaction(async (tx) => {
       const t = await lockForCare(tx, actor, id);
       const row = await tx.twoFactor.findUnique({ where: { userId: id }, select: { enabledAt: true } });
-      if (!row?.enabledAt) throw new ApiException(409, 'TWO_FACTOR_NOT_ENABLED', 'İki adımlı giriş kurulu değil. Sayfayı yenileyin.');
+      if (!row?.enabledAt) throw new ApiException(409, 'TWO_FACTOR_NOT_ENABLED', 'İki adımlı giriş kurulu değil.');
       await forgetTwoFactor(tx, id);
       const { count } = await tx.session.deleteMany({ where: { userId: id } });
       await recordEvent(tx, id, 'TWO_FACTOR_RESET', null);
@@ -515,7 +515,7 @@ export class AdminUsersService {
                 SELECT id, name FROM "StaffRole" WHERE ${staffRoleId ? Prisma.sql`id = ${staffRoleId}::uuid` : Prisma.sql`"builtIn"`} FOR SHARE`
             )[0] ?? null)
           : null;
-      if (role === 'MODERATOR' && !next) throw new ApiException(404, 'STAFF_ROLE_NOT_FOUND', 'Bu rol silinmiş. Sayfayı yenileyin.');
+      if (role === 'MODERATOR' && !next) throw new ApiException(404, 'STAFF_ROLE_NOT_FOUND', 'Bu rol silinmiş.');
       if (t.role === role && t.staffRoleId === (next?.id ?? null)) throw new ApiException(409, 'ROLE_UNCHANGED', 'Hesap zaten bu rolde');
       if (t.status !== 'ACTIVE') throw new ApiException(409, 'ROLE_TARGET_NOT_ACTIVE', 'Yalnız aktif hesabın rolü değiştirilebilir');
       if (role !== 'MEMBER' && !t.verified) {
@@ -793,5 +793,5 @@ function userNotFound() {
 /** Hesap bu arada başka bir işlemle değişti (veya bu durumda bu işlem yapılamaz). */
 function stateConflict(current?: UserStatus) {
   const now = current ? ` Hesabın şu anki durumu: ${USER_STATUS_LABELS[current]}.` : '';
-  return new ApiException(409, 'USER_STATE_CONFLICT', `Bu işlem artık yapılamıyor.${now} Sayfayı yenileyin.`);
+  return new ApiException(409, 'USER_STATE_CONFLICT', `Bu işlem artık yapılamıyor.${now}`);
 }

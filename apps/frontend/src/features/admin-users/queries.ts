@@ -131,6 +131,7 @@ export function useResetTwoFactor(id: string) {
       void queryClient.invalidateQueries({ queryKey: [...KEY, 'list'] })
       void queryClient.invalidateQueries({ queryKey: ['admin-audit'] })
     },
+    onError: () => void queryClient.invalidateQueries({ queryKey: [...KEY, 'detail', id] }),
   })
 }
 
