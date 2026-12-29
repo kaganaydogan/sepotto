@@ -246,6 +246,7 @@ export const PRIVACY: LegalDoc = {
         'İlanlarınız herkese açıktır; ilanda yalnız adınız, soyadınızın baş harfi ve üyelik tarihiniz görünür.',
         'Profilinizdeki telefon numarasını yalnız siz izin verirseniz ve yalnız giriş yapmış üyeler görür.',
         'Sipariş verdiğinizde ad, soyad ve teslimat adresiniz yalnız o siparişin satıcısıyla paylaşılır; adresinizdeki telefonu satıcı yalnız sipariş teslim edilene kadar görür.',
+        'Sattığınız üründe iade onaylanırsa ürünün gönderilebilmesi için iade adresiniz ve adresteki ad, soyad o siparişin alıcısıyla paylaşılır; telefonunuz paylaşılmaz. Süresinde yanıt vermezseniz varsayılan adresiniz kullanılır.',
         'Şifreniz geri döndürülemez biçimde saklanır; yöneticiler dahil kimse göremez.',
       ],
     },
@@ -374,9 +375,11 @@ export const SALES: LegalDoc = {
       title: 'Kargo ve teslimat',
       items: [
         'Satıcı siparişi en geç 3 iş günü içinde kargoya verir ve kargo takip bilgisini Platforma girer.',
+        'Aynı satıcıdan birlikte aldığınız ürünler tek pakette gönderilir ve kargo ücreti bir kez alınır; ürünlerin ücretleri farklıysa en yükseği geçerlidir.',
         'Satıcı bu süre içinde göndermezse siparişinizi iptal edebilirsiniz. Son günden sonraki 3 iş günü içinde de kargoya verilmeyen sipariş kendiliğinden iptal edilir. İki durumda da ödediğiniz tutarın tamamı iade edilir.',
         "Teslim alırken paketi kontrol edin. Hasarlı paket için kargo görevlisine tutanak tutturun ve durumu Siparişlerim'den bildirin.",
         "Ürünü aldığınızda Siparişlerim'de \"Teslim aldım\"ı işaretlersiniz. İşaretlenmezse paket, kargoya verildiği günden 14 gün sonra teslim edilmiş sayılır.",
+        `Paket size ulaşmadıysa bu süre dolmadan Siparişlerim'den "Paket ulaşmadı"yı seçerek bildirirsiniz. Satıcı 3 iş günü içinde paketi yeniden gönderir, tutarı iade eder ya da paketin teslim edildiğini bildirir. Satıcı yanıt vermezse ya da teslim edildiğini bildirirse kararı ${BRAND.name} verir.`,
       ],
     },
     {
@@ -393,8 +396,8 @@ export const SALES: LegalDoc = {
       id: 'cayma-hakki',
       title: 'Cayma hakkı',
       paragraphs: [
-        "Sıfır ürünlerde, ürünü teslim aldığınız günden itibaren 14 gün içinde hiçbir gerekçe göstermeden ve cezai şart ödemeden sözleşmeden cayabilirsiniz. Talebinizi Siparişlerim'den \"Vazgeçtim\" gerekçesiyle iletmeniz yeterlidir. Pakette sıfır ve ikinci el ürün birlikteyse iade süresi 14 gündür; gerekçesiz cayma yalnız bütün ürünler sıfırsa seçilebilir.",
-        'Ürünü, cayma bildiriminizi gönderdiğiniz tarihten itibaren 14 gün içinde satıcıya geri gönderirsiniz. Satıcının belirttiği kargo firmasıyla gönderdiğinizde iade masrafı sizden istenmez. Satıcı, cayma bildiriminin kendisine ulaştığı tarihten itibaren 14 gün içinde ödediğiniz tutarın tamamını iade eder.',
+        "Sıfır ürünlerde, ürünü teslim aldığınız günden itibaren 14 gün içinde hiçbir gerekçe göstermeden ve cezai şart ödemeden sözleşmeden cayabilirsiniz. Talebinizi Siparişlerim'den \"Vazgeçtim\" gerekçesiyle iletmeniz yeterlidir. Pakette sıfır ve ikinci el ürün birlikteyse iade süresi 14 gündür; gerekçesiz cayma yalnız sıfır ürünler için seçilebilir. Paketteki bir ürünün iadesi ya da itirazı sürerken öbür ürünlerin süresi durur.",
+        'İadeniz onaylanınca ürünü 14 gün içinde satıcıya geri gönderirsiniz. Satıcının belirttiği kargo firmasıyla gönderdiğinizde iade masrafı sizden istenmez. Ürünlerin bir bölümünden cayarsanız o ürünlerin tutarı, tamamından cayarsanız kargo ücreti dahil ödediğiniz tutarın tamamı iade edilir. Satıcı bu tutarı, ürünü kargoya verdiğiniz tarihten itibaren 14 gün içinde iade eder.',
         'Ürünü işleyişine, teknik özelliklerine ve kullanım talimatlarına uygun biçimde denemeniz cayma hakkınızı ortadan kaldırmaz; bu kullanımdan doğan değişiklik ve bozulmalardan sorumlu tutulmazsınız.',
       ],
     },
@@ -429,17 +432,19 @@ export const SALES: LegalDoc = {
       id: 'iade-nasil-yapilir',
       title: 'İade nasıl yapılır?',
       items: [
-        "Siparişlerim'de ilgili paketin \"İade iste\" düğmesine basın, iade nedenini seçin ve gerekiyorsa kısa bir açıklama yazın. İade paket bütünüyle istenir.",
-        'Ürünü satıcıya gönderin; mümkünse orijinal ambalajını kullanın.',
+        "Siparişlerim'de ilgili paketin \"İade iste\" düğmesine basın, iade edeceğiniz ürünleri, adetlerini ve iade nedenini seçin. İade tutarını istemeden önce görürsünüz.",
         'Satıcı talebinizi 3 iş günü içinde onaylar ya da gerekçesini yazarak reddeder. Bu sürede yanıt vermezse iade kendiliğinden onaylanır.',
-        'Onaylanan iadede tutar ödeme yaptığınız karta iade edilir. Reddedilen talep için aşağıdaki Anlaşmazlıklar bölümünde yazılı itiraz yolunu kullanabilirsiniz.',
+        'Onaylanan iadede ürünü 14 gün içinde, siparişinizde yazan adrese ve kargo firmasıyla gönderip takip numarasını girersiniz. İade kargo ücretini satıcı öder. Bu sürede gönderilmeyen ürünün iadesi kapanır.',
+        'Satıcı ürünü teslim alınca tutar ödeme yaptığınız karta iade edilir. Satıcı, ürün kargoya verildikten sonraki 10 gün içinde teslim aldığını ya da bir sorun olduğunu bildirmezse tutar kendiliğinden iade edilir.',
+        'Reddedilen talep için aşağıdaki Anlaşmazlıklar bölümünde yazılı itiraz yolunu kullanabilirsiniz.',
       ],
     },
     {
       id: 'anlasmazliklar',
       title: 'Anlaşmazlıklar',
       paragraphs: [
-        `Satıcı iade talebinizi reddederse, redden itibaren 7 gün içinde Siparişlerim'den bir kez ${BRAND.name}'ya itiraz edebilirsiniz. ${BRAND.name} iki tarafın beyanını inceleyerek en geç 5 iş günü içinde karar verir; bu sürede karar verilmezse itirazınız kabul edilmiş sayılır. Haklı bulunursanız iade kabul edilir ve ödediğiniz tutar kartınıza iade edilir. Karar ve gerekçesi iki tarafa da gösterilir.`,
+        `Satıcı iade talebinizi reddederse, redden itibaren 7 gün içinde Siparişlerim'den bir kez ${BRAND.name}'ya itiraz edebilirsiniz. ${BRAND.name} iki tarafın beyanını inceleyerek en geç 5 iş günü içinde karar verir; bu sürede karar verilmezse itirazınız kabul edilmiş sayılır. Haklı bulunursanız iade onaylanır ve ürünü satıcıya gönderirsiniz.`,
+        `Satıcı iade ettiğiniz üründe sorun bildirirse ya da ulaşmayan paketin teslim edildiğini savunursa kararı aynı süre içinde yine ${BRAND.name} verir. Süresinde karar verilmezse tutar size iade edilir. Kararlar ve gerekçeleri iki tarafa da gösterilir.`,
         `Satıcıyla anlaşamadığınız öbür durumlarda ${MAIL} adresinden ${BRAND.name}'ya başvurabilirsiniz; talebiniz incelenir ve iki tarafın da görüşü alınır. Tüketici sıfatıyla, yasal parasal sınırlar içinde Tüketici Hakem Heyeti'ne, sınırın üstünde Tüketici Mahkemesi'ne başvurma hakkınız saklıdır.`,
       ],
     },
@@ -468,7 +473,7 @@ export const PRE_INFO: LegalDoc = {
       items: [
         'Ürünün temel nitelikleri, durumu (sıfır veya ikinci el) ve fotoğrafları ilan sayfasında yer alır.',
         'Ürün fiyatı, adet ve toplam tutar vergiler dahil olarak sipariş özetinde gösterilir.',
-        'Kargo ücretini alıcı ödüyorsa tutarı ürün satırında ve sipariş özetinde ayrıca yazılır; bunun dışında ek ücret alınmaz.',
+        'Kargo ücretini alıcı ödüyorsa aynı satıcının ürünleri için bir kez alınır, satıcının ürünlerinin altında ve sipariş özetinde ayrıca yazılır; bunun dışında ek ücret alınmaz.',
       ],
     },
     {
