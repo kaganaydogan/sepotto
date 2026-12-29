@@ -52,7 +52,7 @@ packages/shared: iki tarafın ortak doğrulama şemaları, yetkileri ve sipariş
 | Klasör | İçinde |
 |---|---|
 | `apps/frontend` | React 19, React Router, TanStack Query, Tailwind 4 |
-| `apps/backend` | NestJS 12, Prisma 7; 206 API ucu, 38 tablo |
+| `apps/backend` | NestJS 12, Prisma 7; 217 API ucu, 42 tablo |
 | `packages/shared` | zod şemaları: aynı kural formda da sunucuda da çalışır |
 
 1.200'den fazla test (birim, sunucu, arayüz) GitHub'da kendiliğinden koşar: [test sonuçları](docs/TEST-SONUCLARI.md).

@@ -93,7 +93,7 @@ Sonradan değişen kararlar bugünkü hâliyle yazılıdır.
 | 86 | Sipariş ve iade | Alındı, Hazırlanıyor, Kargoda, Teslim edildi; iptal ve iade gerekçeli. Sıfır üründe 14, ikinci elde 3 gün iade süresi; süresi dolan adımlar kendiliğinden ilerler. Stok yalnız iptalde ve ürün satıcıda duruyorsa geri gelir; iadede satıcı ürünü teslim alırken seçer (#124). Satıcı alıcının telefonunu teslime kadar görür |
 | 87 | Değerlendirme | Yalnız teslim alan alıcı, her ürün için bir kez. Satıcı bir kez yanıtlar; değerlendirme sonradan değişirse yanıtını yenileyebilir |
 | 88 | Mesajlar | Konuşma bir ilana ve iki kişiye bağlıdır; şikâyet edilmedikçe başka kimse göremez. Engelleme ve kişiye özel silme vardır. Kişi araması yalnız görünen ada bakar (ad ve soyadın baş harfi) |
-| 89 | Şikâyetler | İlan, değerlendirme ve konuşma şikâyet edilir. Yetkili, tarafı olduğu şikâyete karar veremez |
+| 89 | Şikâyetler | İlan, değerlendirme, soru (#128) ve konuşma şikâyet edilir. Yetkili, tarafı olduğu şikâyete karar veremez |
 | 90 | Bildirimler | Olayla aynı işlemde yazılır; mesaj metni ve gerekçe içermez, tıklanınca hedef yeniden denetlenir |
 | 91 | Hesabım | Bilgiler, oturumlar, bildirim tercihleri, verilerini indirme, dondurma, silme. Süren sipariş ya da iade süresi dolmamış satış varken hesap kapatılamaz |
 | 92 | Sipariş yönetimi ve itiraz | Reddedilen iadeye bir kez itiraz edilir. Yönetici taraf olduğu siparişe dokunamaz |
@@ -134,4 +134,4 @@ Sonradan değişen kararlar bugünkü hâliyle yazılıdır.
 | 127 | Soruyu geri çekme | Soran, cevaplanmamış sorusunu geri çekebilir; soru satıcının kutusundan kalkar. Geri çekilen soru saatlik soru sınırında sayılır |
 | 128 | Soru şikâyeti | Yayımlanmış soru şikâyet edilebilir. Kararı ilanın sahibi olmayan yetkili verir; işlem yapılırsa soru yayından kalkar |
 | 129 | Yönetimde toplu işlem | En çok 20 ilan ya da şikâyet birlikte karara bağlanır. Her kayıt ayrı işlenir ve işlem geçmişine ayrı yazılır; uygun olmayan kayıt değişmez, nedeni gösterilir |
-| 130 | Sabit satın alma çubuğu | Telefonda ilan sayfasındaki "Sepete ekle" yukarıda kalınca fiyat ve düğme ekranın altında durur, alt menünün yerini alır |
+| 130 | Sabit satın alma çubuğu | Telefon ve tablette ilan sayfasındaki "Sepete ekle" yukarıda kalınca fiyat ve düğme ekranın altında durur, alt menünün yerini alır; sayfada seçilen adedi ekler |
