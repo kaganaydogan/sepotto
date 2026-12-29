@@ -43,7 +43,7 @@ function Highlights({ doc, headingAs: Heading }: { doc: LegalDoc; headingAs: 'h2
             >
               <CheckIcon className="size-2.5" strokeWidth={3.5} />
             </span>
-            {text}
+            <span className="min-w-0 [overflow-wrap:anywhere]">{text}</span>
           </li>
         ))}
       </ul>

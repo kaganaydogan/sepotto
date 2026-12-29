@@ -10,9 +10,9 @@ export interface Notice {
 
 const STYLES = {
   error: { icon: CircleAlertIcon, className: 'border-destructive/30 bg-destructive/5 text-destructive' },
-  warning: { icon: ClockIcon, className: 'border-amber-300 bg-amber-50 text-amber-900 *:[svg]:text-amber-600' },
+  warning: { icon: ClockIcon, className: 'border-warning/30 bg-warning-soft text-warning-strong' },
   info: { icon: InfoIcon, className: 'border-primary/20 bg-accent text-accent-foreground' },
-  success: { icon: CircleCheckIcon, className: 'border-emerald-300 bg-emerald-50 text-emerald-900 *:[svg]:text-emerald-600' },
+  success: { icon: CircleCheckIcon, className: 'border-success/30 bg-success-soft text-success-strong' },
 } as const
 
 export function FormNotice({ notice }: { notice: Notice }) {

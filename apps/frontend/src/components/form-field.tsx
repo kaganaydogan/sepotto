@@ -29,6 +29,10 @@ interface FormFieldProps {
  *     {(field) => <Input {...field} {...register('email')} />}
  *   </FormField>
  */
+/*
+ * Hata satırının yeri baştan ayrılır: hata çıkınca alttaki alanlar ve basılmak üzere olan düğme kaymaz. Yardım metni olan alanda hata onun
+ * yerine geçer. Giriş ve kayıt ekranları kendi aralıklarını korur.
+ */
 export function FormField({ id, label, error, hint, required, aside, children }: FormFieldProps) {
   const errorId = `${id}-error`
   const hintId = `${id}-hint`
@@ -63,7 +67,13 @@ export function FormField({ id, label, error, hint, required, aside, children }:
         ...(required && { 'aria-required': true }),
       })}
       {hint && !error && <FieldDescription id={hintId}>{hint}</FieldDescription>}
-      <FieldError id={errorId} errors={[error]} />
+      {hint ? (
+        <FieldError id={errorId} errors={[error]} />
+      ) : (
+        <div className="-mt-1 -mb-2 min-h-4 in-[.auth-page]:contents">
+          <FieldError id={errorId} errors={[error]} className="leading-4 in-[.auth-page]:leading-normal" />
+        </div>
+      )}
     </Field>
   )
 }

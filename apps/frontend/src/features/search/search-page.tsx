@@ -385,9 +385,9 @@ function MoreBar({
 }) {
   const all = shown >= total
   return (
-    <div className="mt-12 grid justify-items-center gap-3 text-center text-sm text-muted-foreground">
+    <div className="mt-12 grid grid-cols-1 justify-items-center gap-3 text-center text-sm text-muted-foreground">
       <p>{all ? `${total.toLocaleString('tr-TR')} ilanın hepsini gördünüz` : `${total.toLocaleString('tr-TR')} ilanın ${shown.toLocaleString('tr-TR')} tanesini görüyorsunuz`}</p>
-      <span aria-hidden className="h-[3px] w-48 overflow-hidden rounded-full bg-border">
+      <span aria-hidden className="h-[3px] w-48 max-w-full overflow-hidden rounded-full bg-border">
         <span
           className="block h-full origin-left bg-foreground transition-transform duration-600 ease-[cubic-bezier(.22,1,.36,1)]"
           style={{ transform: `scaleX(${Math.min(1, shown / total)})` }}
@@ -395,7 +395,7 @@ function MoreBar({
       </span>
       {limited && <p>Daha fazlası için aramayı daraltın: kategori, fiyat ya da şehir seçin.</p>}
       {button && !all && (
-        <Button size="lg" className="h-11 min-w-56" onClick={onMore} disabled={busy}>
+        <Button size="lg" className="h-11 w-56 max-w-full" onClick={onMore} disabled={busy}>
           {busy ? 'Yükleniyor…' : 'Daha fazla göster'}
         </Button>
       )}
