@@ -26,11 +26,11 @@ Görüntülerdeki kişiler, ürünler ve siparişler örnektir. Ödeme yalnız t
 **Alıcı için**
 - Kategori, şehir, marka, durum ve fiyata göre arama; her seçeneğin yanında kalacak ilan sayısı
 - Favoriler ve fiyat düşüşü bildirimi, satıcı başına paketlenen sepet, taksit seçenekli ödeme
-- Kargo takibi, iptal, iade ve reddedilen iadeye itiraz; fotoğraflı değerlendirme, satıcıya soru ve mesaj
+- Kargo takibi, iptal, ürün seçerek iade, ulaşmayan paket bildirimi ve itiraz; fotoğraflı değerlendirme, satıcıya soru ve mesaj
 
 **Satıcı için**
 - Üç adımlı ilan formu: canlı önizleme, kendiliğinden kaydedilen taslak, fiyat yardımcısı
-- Stok, satış ve kargo takibi; iade kararı; sorulara ve değerlendirmelere yanıt; satıcı sayfası
+- Stok, satış ve kargo takibi; iade ve ulaşmayan paket işlemleri; sorulara ve değerlendirmelere yanıt; satıcı sayfası
 
 **Yönetim için**
 - İlan inceleme, şikâyetler, siparişler, üyeler, kategoriler ve raporlar; açık ve koyu tema

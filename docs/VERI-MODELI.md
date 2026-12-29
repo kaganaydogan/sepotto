@@ -35,6 +35,13 @@ erDiagram
     User ||--o{ OrderPackage : "satıcı"
     OrderPackage ||--|{ OrderItem : "satırlar"
     OrderPackage ||--|{ OrderPackageEvent : "durum geçmişi (#86)"
+    OrderPackage ||--o{ OrderReturn : "iadeler (#124)"
+    OrderReturn ||--|{ OrderReturnItem : "seçilen ürünler"
+    OrderItem ||--o{ OrderReturnItem : "iade edilir"
+    OrderPackage ||--o{ DeliveryIssue : "ulaşmadı bildirimi (#125)"
+    OrderPackage ||--o{ Dispute : "Sepotto'nun kararını bekler"
+    OrderReturn ||--o{ Dispute : "iade anlaşmazlığı"
+    DeliveryIssue ||--o{ Dispute : "teslimat anlaşmazlığı"
     Order ||--o{ OrderNote : "yönetimin iç notu (#92)"
     User ||--o{ OrderNote : "notu yazan yönetici"
     Listing ||--o{ OrderItem : "satılır"
@@ -146,9 +153,9 @@ erDiagram
     OrderPackage {
         uuid orderId
         uuid sellerId
-        enum status "PLACED, PREPARING, SHIPPED, DELIVERED, CANCELLED, RETURN_REQUESTED, RETURNED"
+        enum status "PackageStatus: 10 durum"
         decimal itemsTotal
-        decimal shippingFee "ilan başına bir kez"
+        decimal shippingFee "paket başına bir kez, en yükseği (#126)"
         date shipBy "en geç kargo günü"
         string carrier "kargo firması kodu (#86)"
         string trackingNo
@@ -156,17 +163,49 @@ erDiagram
         datetime deliveredAt "iade süresi buradan"
         enum cancelledBy "BUYER | SELLER | SYSTEM | PLATFORM (#92)"
         string cancelReason "gerekçe kodu"
-        datetime returnRequestedAt
-        string returnReason
-        datetime returnRejectedAt "reddedilen yeniden istenemez"
-        datetime returnedAt
-        datetime disputedAt "iade itirazı: redden 7 gün içinde, bir kez (#92)"
-        string disputeNote "alıcının açıklaması"
-        datetime disputeResolvedAt
-        enum disputeOutcome "BUYER | SELLER"
-        enum disputeResolvedBy "PLATFORM | SYSTEM (5 iş günü dolunca)"
-        string disputeDecisionNote "iki tarafa gösterilir"
         datetime lateWarnedAt "satıcıya kendiliğinden iptal uyarısı gitti (bir kez, #93)"
+    }
+    OrderReturn {
+        uuid packageId "pakette en çok bir süren iade"
+        enum status "REQUESTED, APPROVED, SHIPPED, REFUNDED, REJECTED, WITHDRAWN"
+        string reason "gerekçe kodu"
+        string note "alıcının açıklaması"
+        datetime requestedAt
+        datetime rejectedAt
+        string rejectReason "alıcıya gösterilir"
+        datetime approvedAt
+        string carrier "ücretini satıcının ödediği firma"
+        json address "satıcının iade adresinin kopyası; telefon yok"
+        string trackingNo
+        datetime shippedAt
+        datetime closedAt "tutar iade edildi ya da vazgeçildi"
+        boolean restocked "ürün yeniden satışa çıktı"
+    }
+    OrderReturnItem {
+        uuid returnId
+        uuid itemId
+        int quantity
+    }
+    DeliveryIssue {
+        uuid packageId "pakette en çok bir açık bildirim"
+        string reason "gerekçe kodu"
+        string note
+        datetime openedAt
+        datetime resolvedAt
+    }
+    Dispute {
+        uuid packageId "pakette en çok bir açık anlaşmazlık"
+        uuid returnId "iade anlaşmazlığında"
+        uuid issueId "ulaşmayan pakette"
+        enum kind "RETURN_REJECTED, RETURN_PROBLEM, NOT_DELIVERED"
+        enum openedBy "BUYER | SELLER | SYSTEM"
+        datetime openedAt
+        string reason
+        string note
+        datetime resolvedAt
+        enum outcome "BUYER | SELLER"
+        enum resolvedBy "PLATFORM | SYSTEM (5 iş günü dolunca)"
+        string decisionNote "iki tarafa gösterilir"
     }
     OrderNote {
         uuid orderId
@@ -176,6 +215,7 @@ erDiagram
     }
     OrderPackageEvent {
         uuid packageId
+        string action "işlem kodu"
         enum fromStatus
         enum toStatus
         enum actor "BUYER | SELLER | SYSTEM | PLATFORM"
@@ -191,6 +231,7 @@ erDiagram
         enum condition "NEW | USED (kopya)"
         decimal unitPrice "sipariş anındaki fiyat"
         int quantity "1-999"
+        int returnedQuantity "iade edilen adet (#124)"
         decimal shippingFee "satırın kargosu (kopya)"
         uuid coverPhotoId "sipariş anındaki kapak fotoğrafı"
     }
@@ -309,8 +350,10 @@ Diyagramda yalnız ilişkisi çizilen tabloların öne çıkan sütunları (tama
 | Aynı son ürüne aynı anda iki sipariş: yalnız biri alır; stok eksiye düşmez (#84) | Sipariş kullanıcı satırını ve sepetteki ilanları (`FOR UPDATE`, kimlik sırasıyla) kilitler; stok koşullu düşer (`stock >= adet`); `Listing` stok CHECK'i |
 | Sipariş tutarları tutarlı; sipariş sonradan değişmez (#84) | `Order_totals`, `Order_installments`, `Order_card_last4`, `OrderPackage_totals`, `OrderItem_quantity`, `OrderItem_amounts` CHECK; ad, fiyat ve adres siparişe kopyalanır |
 | Aynı sipariş isteği iki kez işlenmez (#84) | `Order (buyerId, idempotencyKey)` tekil |
-| Paketin durumu yalnız izinli geçişle değişir; aynı pakete aynı anda gelen iki işlemden yalnız biri olur; stok bir kez döner (#86) | Paket satırı kilitlenir (`FOR UPDATE`), yazım beklenen durum koşullu (`updateMany where status`); `OrderPackage_shipped`, `_delivered`, `_cancelled`, `_return`, `_text_lengths` CHECK (her durum kendi bilgisini taşır; migration `siparis_takibi`) |
-| İtiraz yalnız reddedilen iadeye; karar alanları birlikte dolar; alıcı lehine karar paketi İade edildi yapar; iç not 1–1000 (#92) | `OrderPackage_dispute` CHECK; açık itiraz için kısmi indeks `OrderPackage_open_dispute_idx`; `OrderNote_text_len` CHECK (migration `siparis_yonetimi`); itiraz ve kararlar paket kilidi altında koşullu yazılır (`updateMany where disputedAt / disputeResolvedAt IS NULL`) |
+| Paketin durumu yalnız izinli geçişle değişir; aynı pakete aynı anda gelen iki işlemden yalnız biri olur; stok bir kez döner (#86) | Paket satırı kilitlenir (`FOR UPDATE`), yazım beklenen durum koşullu (`updateMany where status`); `OrderPackage_shipped`, `_delivered`, `_cancelled`, `_text_lengths` CHECK (her durum kendi bilgisini taşır; migration `siparis_takibi`, `iade_ve_teslimat`) |
+| Pakette aynı anda en çok bir süren iade, bir açık bildirim ve bir açık anlaşmazlık; aynı iadeye bir kez itiraz (#92, #124, #125) | Kısmi tekil indeksler `OrderReturn_one_active`, `DeliveryIssue_one_open`, `Dispute_one_open`, `Dispute_once_per_return` (migration `iade_ve_teslimat`); kayıtlar paket kilidi altında koşullu yazılır |
+| İadenin her durumu kendi bilgisini taşır; iade edilen adet satın alınanı aşmaz; kararın alanları birlikte dolar (#124) | `OrderReturn_state`, `OrderReturnItem_quantity`, `OrderItem_returned`, `Dispute_subject`, `Dispute_decision` CHECK |
+| Yönetimin iç notu 1–1000 karakter (#92) | `OrderNote_text_len` CHECK (migration `siparis_yonetimi`) |
 | Bir sipariş satırına tek değerlendirme; aynı anda gelen iki istekte de (#87) | `Review.orderItemId` tekil (ikinci istek 409); puan, uzunluklar, yanıt ve kaldırma tutarlılığı, yazarın satıcı olmaması `Review_rating`, `_text_lengths`, `_reply`, `_removed`, `_not_own` CHECK (migration `degerlendirme`); satıcı yanıtı koşullu yazım (`reply IS NULL`) |
 | Satıcı sayfasının adresi tahmin edilemez ve hiç değişmez (#81) | `User.sellerHandle` benzersiz; veritabanı üretir (`gen_random_uuid`), uygulama yazmaz |
 | Yayındaki ilanın kaydedilmemiş düzenlemesi ilana sızmaz (#49) | Yeni fotoğraflar ayrı tabloda (`StagedListingPhoto`); ilanı gösteren sorgular yalnız `ListingPhoto`'yu okur |
@@ -372,12 +415,14 @@ Değerlerin ekrandaki karşılığı `packages/shared` içindedir.
 | `ShippingPayer` | Listing | SELLER, BUYER |
 | `WarrantyStatus` | Listing | NONE, ACTIVE, EXPIRED |
 | `ListingStatus` | Listing, ListingStatusHistory | DRAFT, PENDING_REVIEW, PUBLISHED, REJECTED, INACTIVE, COMPLETED, REMOVED, DELETED |
-| `PackageStatus` | OrderPackage, OrderPackageEvent | PLACED, PREPARING, SHIPPED, DELIVERED, CANCELLED, RETURN_REQUESTED, RETURNED |
-| `PackageActor` | OrderPackage, OrderPackageEvent | BUYER, SELLER, SYSTEM, PLATFORM |
-| `DisputeOutcome` | OrderPackage | BUYER, SELLER |
+| `PackageStatus` | OrderPackage, OrderPackageEvent | PLACED, PREPARING, SHIPPED, NOT_DELIVERED, DELIVERED, CANCELLED, RETURN_REQUESTED, RETURN_APPROVED, RETURN_SHIPPED, RETURNED |
+| `ReturnState` | OrderReturn | REQUESTED, APPROVED, SHIPPED, REFUNDED, REJECTED, WITHDRAWN |
+| `DisputeKind` | Dispute | RETURN_REJECTED, RETURN_PROBLEM, NOT_DELIVERED |
+| `PackageActor` | OrderPackage, OrderPackageEvent, Dispute | BUYER, SELLER, SYSTEM, PLATFORM |
+| `DisputeOutcome` | Dispute | BUYER, SELLER |
 | `ReviewStatus` | Review | PUBLISHED, REMOVED |
 | `QuestionStatus` | ListingQuestion | PENDING, ANSWERED, REMOVED |
 | `ReportTarget` | Report | LISTING, REVIEW, CONVERSATION |
 | `ReportReason` | Report | PROHIBITED_ITEM, MISLEADING, INAPPROPRIATE, DUPLICATE, OTHER, FRAUD, COUNTERFEIT, OFF_PLATFORM, HARASSMENT, SPAM |
 | `ReportStatus` | Report | OPEN, CLOSED, ACTIONED |
-| `NotificationType` | Notification | NEW_MESSAGE, LISTING_APPROVED, LISTING_REJECTED, LISTING_REMOVED, PRICE_DROPPED, QUESTION_RECEIVED, QUESTION_ANSWERED, ORDER_RECEIVED, ORDER_CANCELLED_BY_BUYER, RETURN_REQUESTED, ORDER_SHIPPED, ORDER_CANCELLED_BY_SELLER, RETURN_APPROVED, RETURN_REJECTED, REVIEW_RECEIVED, REVIEW_REPLIED, REVIEW_REMOVED, REPORT_RESOLVED, ORDER_CANCELLED_BY_SEPOTTO, SALE_CANCELLED_BY_SEPOTTO, ORDER_MARKED_DELIVERED, DISPUTE_OPENED, DISPUTE_DECIDED, SALE_DISPUTE_DECIDED, SALE_CANCEL_WARNING |
+| `NotificationType` | Notification | NEW_MESSAGE, LISTING_APPROVED, LISTING_REJECTED, LISTING_REMOVED, PRICE_DROPPED, QUESTION_RECEIVED, QUESTION_ANSWERED, ORDER_RECEIVED, ORDER_CANCELLED_BY_BUYER, RETURN_REQUESTED, ORDER_SHIPPED, ORDER_CANCELLED_BY_SELLER, RETURN_APPROVED, RETURN_REJECTED, REVIEW_RECEIVED, REVIEW_REPLIED, REVIEW_REMOVED, REPORT_RESOLVED, ORDER_CANCELLED_BY_SEPOTTO, SALE_CANCELLED_BY_SEPOTTO, ORDER_MARKED_DELIVERED, DISPUTE_OPENED, DISPUTE_DECIDED, SALE_DISPUTE_DECIDED, SALE_CANCEL_WARNING, RETURN_WITHDRAWN, RETURN_LAPSED, RETURN_SENT_BACK, RETURN_PROBLEM, RETURN_REFUNDED, SALE_RETURN_APPROVED, SALE_RETURN_REFUNDED, PACKAGE_MISSING, PACKAGE_RESENT, PACKAGE_ARRIVED, PACKAGE_REFUNDED, PACKAGE_ESCALATED |

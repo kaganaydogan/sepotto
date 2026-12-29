@@ -90,7 +90,7 @@ Sonradan değişen kararlar bugünkü hâliyle yazılıdır.
 | 83 | Sepet | Üyede sunucuda, misafirde tarayıcıda; girişte birleşir. Fiyat sepette saklanmaz, her açılışta güncel fiyat okunur |
 | 84 | Ödeme | Yalnız test kartı; kart bilgisi tarayıcıdan çıkmaz. Sipariş tek işlemde yazılır: fiyat ve stok kilit altında yeniden okunur, tutar değiştiyse sipariş oluşmaz |
 | 85 | Logo | İki halkalı simge ve "sepotto" yazısı; ana sayfada kısa açılış hareketi |
-| 86 | Sipariş ve iade | Alındı, Hazırlanıyor, Kargoda, Teslim edildi; iptal ve iade gerekçeli. Sıfır üründe 14, ikinci elde 3 gün iade süresi; süresi dolan adımlar kendiliğinden ilerler. Stok yalnız iptalde ve ürün satıcıda duruyorsa geri gelir; iadede satıcı kendisi artırır. Satıcı alıcının telefonunu teslime kadar görür |
+| 86 | Sipariş ve iade | Alındı, Hazırlanıyor, Kargoda, Teslim edildi; iptal ve iade gerekçeli. Sıfır üründe 14, ikinci elde 3 gün iade süresi; süresi dolan adımlar kendiliğinden ilerler. Stok yalnız iptalde ve ürün satıcıda duruyorsa geri gelir; iadede satıcı ürünü teslim alırken seçer (#124). Satıcı alıcının telefonunu teslime kadar görür |
 | 87 | Değerlendirme | Yalnız teslim alan alıcı, her ürün için bir kez. Satıcı bir kez yanıtlar; değerlendirme sonradan değişirse yanıtını yenileyebilir |
 | 88 | Mesajlar | Konuşma bir ilana ve iki kişiye bağlıdır; şikâyet edilmedikçe başka kimse göremez. Engelleme ve kişiye özel silme vardır. Kişi araması yalnız görünen ada bakar (ad ve soyadın baş harfi) |
 | 89 | Şikâyetler | İlan, değerlendirme ve konuşma şikâyet edilir. Yetkili, tarafı olduğu şikâyete karar veremez |
@@ -128,3 +128,6 @@ Sonradan değişen kararlar bugünkü hâliyle yazılıdır.
 | 121 | Hitap | Site üyeye "siz" der; düğmeler kısa emir kipindedir |
 | 122 | Ayrılmış adlar | Üye, adında site adını ya da "destek", "yönetici", "moderatör" gibi görev adlarını kullanamaz |
 | 123 | Aramada harfler | Türkçe büyük ve küçük harf eşleşmesi veritabanının dil ayarına bırakılmaz |
+| 124 | Ürün seçerek iade | Alıcı paketten ürün ve adet seçer. Satıcı 3 iş günü içinde onaylar (yanıtsız kalırsa kendiliğinden onaylanır), iade adresini ve ücretini kendisinin ödediği kargo firmasını belirtir; alıcı 14 gün içinde gönderir. Tutar satıcı ürünü teslim alınca, en geç kargodan 10 gün sonra ödenir. Kargo ücreti paketin tamamı dönünce iade edilir. Üründe sorun varsa kararı yönetici verir. Bir ürünün iadesi ya da itirazı sürerken paketteki öbür ürünlerin süresi durur |
+| 125 | Ulaşmayan paket | Alıcı kargodaki paketi bildirir, kendiliğinden teslim durur. Satıcı 3 iş günü içinde yeniden gönderir, tutarı iade eder ya da teslim edildiğini bildirir; son durumda ve yanıtsız kalırsa kararı yönetici verir. 5 iş günü karar verilmezse tutar alıcıya iade edilir |
+| 126 | Kargo ücreti | Aynı satıcının ürünleri tek pakette gider; ücret satıcı başına bir kez, en yüksek olanı alınır |

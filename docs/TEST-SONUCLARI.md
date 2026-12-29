@@ -6,9 +6,9 @@ Her iş kuralının testi, kuralın yazıldığı işte yazılır. Testler gerç
 
 | Tür | Ne dener | Sayı | Komut |
 |---|---|---|---|
-| Birim | Hesaplar, durum geçişleri, yetki listesi, API belgesi | 321 | `pnpm test` |
-| Sunucu | API uçları, gerçek veritabanı, yarış durumları | 506 | `pnpm test:e2e` |
-| Arayüz | Kullanıcının gördüğü akışlar, bilgisayar ve 360 px telefon | 407 | `pnpm test:ui` |
+| Birim | Hesaplar, durum geçişleri, yetki listesi, API belgesi | 326 | `pnpm test` |
+| Sunucu | API uçları, gerçek veritabanı, yarış durumları | 519 | `pnpm test:e2e` |
+| Arayüz | Kullanıcının gördüğü akışlar, bilgisayar ve 360 px telefon | 409 | `pnpm test:ui` |
 
 GitHub her gönderimde tip denetimini, lint'i, birim ve sunucu testlerini, derlemeyi ve paket açığı taramasını; `main`'de bunlara ek olarak bütün
 arayüz testlerini koşar (`.github/workflows/kontrol.yml`). `main`'in son koşusu:
@@ -25,7 +25,7 @@ Sunucu dosyaları `apps/backend/test/*.e2e-spec.ts`, arayüz dosyaları `apps/fr
 | Geçersiz dosya | Sahte, büyük, bozuk ya da türü yanlış fotoğraf | `listings`, `listing-edit`, `degerlendirme` · `listing-form` | Geçti |
 | Boş liste ve sunucu hatası | Yeni üyenin listeleri, sonuçsuz arama, ulaşılamayan sunucu | `listing-search` · `ana-senaryo`, `liste-durumlari`, `search`, `favorites`, `home` | Geçti |
 | Telefon ve dar ekran | 320 ve 360 px, %150 ve %200 yazı, yana taşma | · `mobile`, `responsive`, `header`, `checkout`, `orders`, `messages` | Geçti |
-| Sipariş | Fiyat ve stok sunucuda; son ürünü iki kişi aynı anda alamaz; iptal, iade, itiraz süreleri | `siparis`, `siparis-takibi`, `siparis-yonetimi` · `checkout`, `orders` | Geçti |
+| Sipariş | Fiyat ve stok sunucuda; son ürünü iki kişi aynı anda alamaz; iptal, ürün seçerek iade, ulaşmayan paket, itiraz süreleri | `siparis`, `siparis-takibi`, `iade-ve-teslimat`, `siparis-yonetimi` · `checkout`, `orders` | Geçti |
 | Güvenlik | Giriş kilidi, oturumsuz uçlar, iki adımlı giriş, içerik kuralı, çerçeveleme | `hesap-kilidi`, `uc-guvenligi`, `iki-adimli-giris` · `guvenlik`, `iki-adimli-giris` | Geçti |
 | Canlı koruması | Örnek veri ve silme komutları canlıda durur, eksik ayarla açılmaz | `canli-kurulum`, `kapanis`, `yedek-ve-kullanici` | Geçti |
 

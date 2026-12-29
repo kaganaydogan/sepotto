@@ -125,14 +125,22 @@ Kod: `src/orders/`
 | `GET /my/orders/:number` | Üye | Sipariş ayrıntısı |
 | `POST /my/orders/packages/:id/cancel` | Üye | Alıcı paketi iptal eder |
 | `POST /my/orders/packages/:id/deliver` | Üye | Alıcı teslim aldığını bildirir |
-| `POST /my/orders/packages/:id/return` | Üye | İade ister |
+| `POST /my/orders/packages/:id/missing` | Üye | Kargodaki paketin ulaşmadığını bildirir |
+| `POST /my/orders/packages/:id/return` | Üye | Seçilen ürün ve adetler için iade ister |
+| `POST /my/orders/packages/:id/return/ship` | Üye | Onaylanan iadeyi kargoya verir; takip numarası |
+| `POST /my/orders/packages/:id/return/withdraw` | Üye | Ürün gönderilmeden iadeden vazgeçer |
 | `POST /my/orders/packages/:id/dispute` | Üye | Reddedilen iadeye itiraz eder |
 | `GET /my/sales` | Üye | Satışlarım |
 | `POST /my/sales/:id/prepare` | Üye | Satıcı hazırlamaya başlar |
 | `POST /my/sales/:id/ship` | Üye | Kargoya verir; takip numarası |
 | `POST /my/sales/:id/cancel` | Üye | Satıcı paketi iptal eder |
-| `POST /my/sales/:id/return/approve` | Üye | İadeyi onaylar |
+| `POST /my/sales/:id/resend` | Üye | Ulaşmayan paketi yeniden gönderir |
+| `POST /my/sales/:id/refund` | Üye | Ulaşmayan paketin tutarını iade eder |
+| `POST /my/sales/:id/contest` | Üye | Paketin teslim edildiğini bildirir; kararı Sepotto verir |
+| `POST /my/sales/:id/return/approve` | Üye | İadeyi onaylar; iade adresi ve kargo firması |
 | `POST /my/sales/:id/return/reject` | Üye | İadeyi gerekçeyle reddeder |
+| `POST /my/sales/:id/return/receive` | Üye | İade edilen ürünü teslim alır; tutar iade edilir |
+| `POST /my/sales/:id/return/problem` | Üye | İade edilen üründe sorun bildirir; kararı Sepotto verir |
 
 ## Soru, değerlendirme, şikâyet
 
@@ -250,9 +258,9 @@ Kod: `src/orders/`, `src/admin-users/`
 | `GET /admin/orders/summary` | `order.view` | Dikkat isteyen işlerin sayısı |
 | `GET /admin/orders/:number` | `order.view` | Sipariş ayrıntısı |
 | `POST /admin/orders/:number/notes` | `order.note` | İç not yazar |
-| `POST /admin/orders/packages/:id/cancel` | `order.cancel` + şifre | Paketi iptal eder |
+| `POST /admin/orders/packages/:id/cancel` | `order.cancel` + şifre | Paketi iptal eder; kargodaysa tutarını iade eder |
 | `POST /admin/orders/packages/:id/deliver` | `order.deliver` + şifre | Teslim edildi sayar |
-| `POST /admin/orders/packages/:id/dispute` | `order.dispute` + şifre | İade itirazını karara bağlar |
+| `POST /admin/orders/packages/:id/dispute` | `order.dispute` + şifre | İade ve ulaşmayan paket anlaşmazlığını karara bağlar |
 | `GET /admin/users` | `user.view` | Üye listesi |
 | `GET /admin/users/summary` | `user.view` | Duruma göre sayılar |
 | `GET /admin/users/history` | `user.view` | Üyelerle ilgili işlemler |
