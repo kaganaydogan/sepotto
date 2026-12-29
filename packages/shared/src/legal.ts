@@ -5,4 +5,4 @@
  * üyenin kabul ettiği sürüm de bu değerle veritabanına yazılır (sunucu yazar, istekten alınmaz).
  * Biçim: YYYY-AA-GG.
  */
-export const LEGAL_VERSION = '2026-12-17';
+export const LEGAL_VERSION = '2026-12-29';

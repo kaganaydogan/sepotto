@@ -181,7 +181,7 @@ export const TERMS: LegalDoc = {
       title: 'Değişiklikler ve üyeliğin sona ermesi',
       paragraphs: [
         `${BRAND.name} bu koşulları güncelleyebilir. Önemli değişiklikler yürürlüğe girmeden önce sitede duyurulur; güncel metin her zaman bu sayfadadır ve "Son güncelleme" tarihi değişir.`,
-        'Üyeliğinizi dilediğiniz zaman sonlandırabilirsiniz. Devam eden siparişlerden doğan yükümlülükler üyelik sona erse de geçerliliğini korur.',
+        'Üyeliğinizi dilediğiniz zaman sonlandırabilirsiniz. Süren siparişiniz ya da iade süresi dolmamış satışınız varken hesabınızı kapatamazsınız. Devam eden siparişlerden doğan yükümlülükler üyelik sona erse de geçerliliğini korur.',
       ],
     },
     {
@@ -196,9 +196,9 @@ export const PRIVACY: LegalDoc = {
   ...PRIVACY_LINK,
   summary: 'Kişisel verilerinizin nasıl işlendiği ve KVKK kapsamındaki haklarınız',
   highlights: [
-    'Yalnız hizmet için gereken veriyi toplarız: ad, soyad, e-posta, isteğe bağlı telefon ve ilan içerikleri.',
+    'Yalnız hizmet için gereken veriyi toplarız: ad, soyad, e-posta, ilan içerikleri ve sipariş için teslimat bilgileri.',
     'İlanınızda adınız ve soyadınızın baş harfi görünür; e-postanız hiçbir zaman gösterilmez.',
-    'Telefonunuzu yalnız siz izin verirseniz ve yalnız giriş yapmış üyeler görür.',
+    'Profil telefonunuzu yalnız siz izin verirseniz ve yalnız giriş yapmış üyeler görür.',
     'Verilerinizi satmaz, reklam amacıyla paylaşmayız.',
   ],
   sections: [
@@ -213,9 +213,10 @@ export const PRIVACY: LegalDoc = {
       id: 'islenen-veriler',
       title: 'İşlenen kişisel veriler',
       items: [
-        { term: 'Kimlik ve iletişim', text: 'ad, soyad, e-posta adresi; isteğe bağlı olarak telefon numarası.' },
-        { term: 'Müşteri işlem', text: 'ilanlar, ilan fotoğrafları, siparişler, teslimat adresleri, mesajlar, favoriler ve şikâyetler.' },
-        { term: 'İşlem güvenliği', text: 'şifrenizin geri döndürülemez özeti, oturum kayıtları, IP adresi ve yönetim işlemleri geçmişi.' },
+        { term: 'Kimlik ve iletişim', text: 'ad, soyad, e-posta adresi; profilinizde isteğe bağlı, teslimat adresinizde zorunlu olarak telefon numarası.' },
+        { term: 'Müşteri işlem', text: 'ilanlar, ilan fotoğrafları, siparişler, teslimat adresleri, değerlendirmeler, sorular, mesajlar, favoriler ve şikâyetler.' },
+        { term: 'Ödeme ve fatura', text: 'kartınızın türü, banka adı ve son dört hanesi, taksit sayısı; kurumsal faturada firma adı, vergi numarası ve vergi dairesi. Kart numaranızın tamamı sunucularımıza gönderilmez.' },
+        { term: 'İşlem güvenliği', text: 'şifrenizin geri döndürülemez özeti, oturum kayıtları, giriş yaptığınız cihaz ve tarayıcının türü, IP adresi ve yönetim işlemleri geçmişi.' },
         { term: 'Hukuki işlem', text: 'kabul ettiğiniz Kullanım Koşulları sürümü ve kabul tarihi.' },
       ],
     },
@@ -243,8 +244,8 @@ export const PRIVACY: LegalDoc = {
       title: 'Kimler görebilir?',
       items: [
         'İlanlarınız herkese açıktır; ilanda yalnız adınız, soyadınızın baş harfi ve üyelik tarihiniz görünür.',
-        'Telefon numaranızı yalnız siz izin verirseniz ve yalnız giriş yapmış üyeler görür.',
-        'Sipariş verdiğinizde ad, soyad ve teslimat adresiniz yalnız o siparişin satıcısıyla paylaşılır.',
+        'Profilinizdeki telefon numarasını yalnız siz izin verirseniz ve yalnız giriş yapmış üyeler görür.',
+        'Sipariş verdiğinizde ad, soyad ve teslimat adresiniz yalnız o siparişin satıcısıyla paylaşılır; adresinizdeki telefonu satıcı yalnız sipariş teslim edilene kadar görür.',
         'Şifreniz geri döndürülemez biçimde saklanır; yöneticiler dahil kimse göremez.',
       ],
     },
@@ -292,7 +293,7 @@ export const COOKIES: LegalDoc = {
   ...COOKIES_LINK,
   summary: 'Sitede hangi çerezlerin neden kullanıldığı',
   highlights: [
-    'Yalnız sitenin çalışması için zorunlu olan tek bir oturum çerezi kullanırız.',
+    'Yalnız sitenin çalışması ve hesabınızın güvenliği için zorunlu iki çerez kullanırız.',
     'Reklam, takip veya analiz çerezi kullanmayız; bu yüzden çerez onayı istemeyiz.',
   ],
   sections: [
@@ -309,10 +310,13 @@ export const COOKIES: LegalDoc = {
       table: {
         caption: 'Sitede kullanılan çerezler',
         head: ['Ad', 'Tür', 'Amaç', 'Süre'],
-        rows: [['sid', 'Zorunlu', 'Giriş yaptığınızı hatırlar; oturumunuzu güvenle sürdürür.', '7 gün veya çıkış yapana kadar']],
+        rows: [
+          ['sid', 'Zorunlu', 'Giriş yaptığınızı hatırlar; oturumunuzu güvenle sürdürür.', '7 gün veya çıkış yapana kadar'],
+          ['did', 'Zorunlu (güvenlik)', 'Daha önce giriş yaptığınız tarayıcıyı tanır; yeni cihaz uyarısı ve giriş denemesi kilidi için kullanılır.', '1 yıl'],
+        ],
       },
       after: [
-        'Bu çerez sayfadaki betikler tarafından okunamaz, başka sitelerden gönderilen form isteklerine eklenmez ve site güvenli bağlantıyla (HTTPS) yayındayken yalnız şifreli bağlantı üzerinden gönderilir.',
+        'Bu çerezler sayfadaki betikler tarafından okunamaz, başka sitelerden gönderilen form isteklerine eklenmez ve site güvenli bağlantıyla (HTTPS) yayındayken yalnız şifreli bağlantı üzerinden gönderilir.',
       ],
     },
     {
@@ -326,7 +330,7 @@ export const COOKIES: LegalDoc = {
       id: 'tarayici-depolamasi',
       title: 'Tarayıcı depolaması',
       paragraphs: [
-        'Bazı ekran tercihleri (örneğin yönetim panelindeki görünüm seçimleri) çerez yerine tarayıcınızın yerel depolamasında tutulur. Bu bilgiler sunucuya gönderilmez ve kişisel veri içermez.',
+        'Bazı ekran tercihleri (örneğin yönetim panelindeki görünüm seçimleri) çerez yerine tarayıcınızın yerel depolamasında tutulur ve sunucuya gönderilmez. Giriş yapmadan sepete eklediğiniz ürünler de burada durur; tutarı hesaplamak ve girişte hesabınıza aktarmak için yalnız ürün numarası ve adet gönderilir.',
       ],
     },
     {

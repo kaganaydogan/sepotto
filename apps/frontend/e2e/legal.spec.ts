@@ -148,11 +148,12 @@ test('sonda önceki / sonraki belgeye geçilir; metindeki bağlantılar öteki b
   }
 })
 
-test('Çerez Politikası kullanılan tek çerezi (sid) ve süresini yazar; telefonda tablo yerine alt alta gösterilir', async ({ page }) => {
+test('Çerez Politikası kullanılan iki çerezi (sid, did) ve sürelerini yazar; telefonda tablo yerine alt alta gösterilir', async ({ page }) => {
   await page.goto('/cerez-politikasi')
   const table = page.getByRole('table', { name: 'Sitede kullanılan çerezler' })
-  await expect(table.getByRole('row')).toHaveCount(2) // başlık + sid
+  await expect(table.getByRole('row')).toHaveCount(3) // başlık + sid + did
   await expect(table.getByRole('row').nth(1)).toContainText('sid')
+  await expect(table.getByRole('row').nth(2)).toContainText('did')
   await expect(table.getByRole('row').nth(1)).toContainText('7 gün')
 
   await page.setViewportSize({ width: 360, height: 740 })
