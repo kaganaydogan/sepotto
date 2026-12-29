@@ -20,7 +20,7 @@ Sonradan değişen kararlar bugünkü hâliyle yazılıdır.
 | 13 | Saklama süresi | Aydınlatma Metni'ndeki "Saklama süresi" bölümüne göre |
 | 14 | Fotoğraf sınırı | En çok 8 adet, 5 MB, JPEG / PNG / WEBP; yönetim ekranından değişir (#94) |
 | 15 | Yasal metinler | Tek yerde durur, sayfa ve kayıt penceresi aynı metni gösterir; metin değişince sürümü ilerler (#77) |
-| 16 | Şifre kuralı | En az 8 karakter, en az bir harf ve bir rakam |
+| 16 | Şifre kuralı | En az 8 karakter, en az bir harf ve bir rakam; çok yaygın şifreler kabul edilmez |
 | 17 | Giriş denemesi | Art arda 5 hatalı denemede 15 dakika kilit; ayrıca IP başına istek sınırı (#107) |
 | 18 | Oturum | 7 gün; çıkışta ve askıda hemen kapanır |
 | 19 | Kullanıcı yönetimi | En az yetki ilkesi: herkes yalnız işinin gerektirdiği ekranı görür (#104) |
@@ -90,12 +90,12 @@ Sonradan değişen kararlar bugünkü hâliyle yazılıdır.
 | 83 | Sepet | Üyede sunucuda, misafirde tarayıcıda; girişte birleşir. Fiyat sepette saklanmaz, her açılışta güncel fiyat okunur |
 | 84 | Ödeme | Yalnız test kartı; kart bilgisi tarayıcıdan çıkmaz. Sipariş tek işlemde yazılır: fiyat ve stok kilit altında yeniden okunur, tutar değiştiyse sipariş oluşmaz |
 | 85 | Logo | İki halkalı simge ve "sepotto" yazısı; ana sayfada kısa açılış hareketi |
-| 86 | Sipariş ve iade | Alındı, Hazırlanıyor, Kargoda, Teslim edildi; iptal ve iade gerekçeli. Sıfır üründe 14, ikinci elde 3 gün iade süresi; süresi dolan adımlar kendiliğinden ilerler |
-| 87 | Değerlendirme | Yalnız teslim alan alıcı, her ürün için bir kez. Satıcı bir kez yanıtlar |
+| 86 | Sipariş ve iade | Alındı, Hazırlanıyor, Kargoda, Teslim edildi; iptal ve iade gerekçeli. Sıfır üründe 14, ikinci elde 3 gün iade süresi; süresi dolan adımlar kendiliğinden ilerler. Stok yalnız iptalde ve ürün satıcıda duruyorsa geri gelir; iadede satıcı kendisi artırır. Satıcı alıcının telefonunu teslime kadar görür |
+| 87 | Değerlendirme | Yalnız teslim alan alıcı, her ürün için bir kez. Satıcı bir kez yanıtlar; değerlendirme sonradan değişirse yanıtını yenileyebilir |
 | 88 | Mesajlar | Konuşma bir ilana ve iki kişiye bağlıdır; şikâyet edilmedikçe başka kimse göremez. Engelleme ve kişiye özel silme vardır. Kişi araması yalnız görünen ada bakar (ad ve soyadın baş harfi) |
 | 89 | Şikâyetler | İlan, değerlendirme ve konuşma şikâyet edilir. Yetkili, tarafı olduğu şikâyete karar veremez |
 | 90 | Bildirimler | Olayla aynı işlemde yazılır; mesaj metni ve gerekçe içermez, tıklanınca hedef yeniden denetlenir |
-| 91 | Hesabım | Bilgiler, oturumlar, bildirim tercihleri, verilerini indirme, dondurma, silme. Süren sipariş varken hesap kapatılamaz |
+| 91 | Hesabım | Bilgiler, oturumlar, bildirim tercihleri, verilerini indirme, dondurma, silme. Süren sipariş ya da iade süresi dolmamış satış varken hesap kapatılamaz |
 | 92 | Sipariş yönetimi ve itiraz | Reddedilen iadeye bir kez itiraz edilir. Yönetici taraf olduğu siparişe dokunamaz |
 | 93 | Hassas işlemler | Son 15 dakikada şifresi yeniden doğrulanmış oturum ister |
 | 94 | Roller, ayarlar, raporlar | Rol değişikliği gerekçe ve şifre ister. Rapordaki her sayı, aynı süzgeçle açılan listeyle tutar |
@@ -126,3 +126,5 @@ Sonradan değişen kararlar bugünkü hâliyle yazılıdır.
 | 119 | API belgesi | Belge koddan saparsa test kırılır |
 | 120 | Sistem kullanıcıları | Site ve bakım komutları ayrı kullanıcılarla çalışır; günlüklere arama metni yazılmaz |
 | 121 | Hitap | Site üyeye "siz" der; düğmeler kısa emir kipindedir |
+| 122 | Ayrılmış adlar | Üye, adında site adını ya da "destek", "yönetici", "moderatör" gibi görev adlarını kullanamaz |
+| 123 | Aramada harfler | Türkçe büyük ve küçük harf eşleşmesi veritabanının dil ayarına bırakılmaz |

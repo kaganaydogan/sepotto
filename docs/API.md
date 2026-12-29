@@ -149,7 +149,7 @@ Kod: `src/questions/`, `src/reviews/`, `src/reports/`
 | `POST /my/reviews` | Üye | Teslim alınan ürünü değerlendirir; fotoğraf eklenebilir |
 | `PATCH /my/reviews/:id` | Üye | Değerlendirmeyi değiştirir |
 | `DELETE /my/reviews/:id` | Üye | Değerlendirmeyi siler |
-| `POST /reviews/:id/reply` | Üye | Satıcı değerlendirmeyi yanıtlar (bir kez) |
+| `POST /reviews/:id/reply` | Üye | Satıcı değerlendirmeyi yanıtlar (bir kez; değerlendirme sonradan değiştiyse yeniden) |
 | `POST /reports` | Üye | İlan, değerlendirme ya da konuşma şikâyet eder |
 | `GET /my/reports/open` | Üye | Açık şikâyetlerim |
 
@@ -202,7 +202,7 @@ Kod: `src/account/`, `src/profile/`
 | `POST /my/account/sessions/close-others` | Üye | Öteki oturumları kapatır |
 | `GET /my/account/events` | Üye | Hesabın güvenlik hareketleri |
 | `GET /my/account/export` | Üye | Kişisel verilerin JSON dosyası |
-| `GET /my/account/blockers` | Üye | Dondurmayı ya da silmeyi engelleyen süren siparişler |
+| `GET /my/account/blockers` | Üye | Dondurmayı ya da silmeyi engelleyen süren siparişler ve iade süresi dolmamış satışlar |
 | `POST /my/account/freeze` | Üye | Hesabı dondurur |
 | `POST /my/account/delete-request` | Üye | Hesap silme talebi açar |
 
