@@ -356,7 +356,8 @@ describe('Karar #90 · Bildirimler (e2e)', () => {
     expect(await open('alici', shipped[0]!.id)).toEqual({ href: `/siparislerim/${orderNo}`, notice: null });
 
     await as('alici').post(`/api/v1/my/orders/packages/${pkg.id}/deliver`).expect(204);
-    await as('alici').post(`/api/v1/my/orders/packages/${pkg.id}/return`).send({ reason: 'CHANGED_MIND' }).expect(204);
+    const { id: itemId } = await prisma.orderItem.findFirstOrThrow({ where: { packageId: pkg.id }, select: { id: true } });
+    await as('alici').post(`/api/v1/my/orders/packages/${pkg.id}/return`).send({ items: [{ itemId, quantity: 1 }], reason: 'CHANGED_MIND' }).expect(204);
     expect(await rows('satici', 'RETURN_REQUESTED')).toHaveLength(1);
     await as('satici').post(`/api/v1/my/sales/${pkg.id}/return/reject`).send({ reason: 'Ürün kullanılmış geldi' }).expect(204);
     const [rejected] = await rows('alici', 'RETURN_REJECTED');

@@ -139,7 +139,7 @@ test.describe('yönetici', () => {
     await page.goto('/yonetim')
     const kpis = page.getByRole('group', { name: 'Özet' })
     await expect(kpis.getByRole('link', { name: /^Onay bekleyen ilan/ })).toHaveAttribute('href', '/yonetim/ilanlar')
-    await expect(kpis.getByRole('link', { name: /^İade itirazı/ })).toHaveAttribute('href', '/yonetim/siparisler?dikkat=itiraz')
+    await expect(kpis.getByRole('link', { name: /^Karar bekleyen/ })).toHaveAttribute('href', '/yonetim/siparisler?dikkat=itiraz')
     await kpis.getByRole('link', { name: /^Kargo gecikti/ }).click()
     await expect(page).toHaveURL('/yonetim/siparisler?dikkat=gecikme')
     await page.goto('/yonetim')

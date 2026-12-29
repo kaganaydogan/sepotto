@@ -233,15 +233,17 @@ describe('Karar #84 · Adres ve sipariş (e2e)', () => {
     const a = await addAddress('a2');
     const l1 = await listing({ price: 250, stock: 4, shippingPayer: 'BUYER', shippingFee: 40 });
     const l2 = await listing({ ownerId: userId.satici2, price: 100, stock: 1 });
+    const sameSeller = await listing({ price: 50, stock: 1, shippingPayer: 'BUYER', shippingFee: 25 });
     const gone = await listing({ stock: 1 });
     await addToCart('a2', l1.number, 2);
     await addToCart('a2', l2.number, 1);
+    await addToCart('a2', sameSeller.number, 1);
     await addToCart('a2', gone.number, 1);
     await prisma.listing.update({ where: { id: gone.id }, data: { stock: 0 } });
     const c = await cart('a2');
-    expect(c.summary.total).toBe(640); // 2 × 250 + 100 + kargo 40 (ilan başına bir kez)
+    expect(c.summary.total).toBe(690); // 2 × 250 + 100 + 50 + kargo 40 (satıcı başına bir kez, en yükseği: karar #126)
 
-    const { number } = (await as('a2').post('/api/v1/my/orders', await orderBody('a2', a.id, 640)).expect(201)).body as { number: string };
+    const { number } = (await as('a2').post('/api/v1/my/orders', await orderBody('a2', a.id, 690)).expect(201)).body as { number: string };
     expect(number).toMatch(/^SP-\d{8}$/);
     expect((await prisma.listing.findUnique({ where: { id: l1.id }, select: { stock: true } }))?.stock).toBe(2);
     expect((await prisma.listing.findUnique({ where: { id: l2.id }, select: { stock: true } }))?.stock).toBe(0);
@@ -254,13 +256,14 @@ describe('Karar #84 · Adres ve sipariş (e2e)', () => {
       .patch(`/api/v1/my/addresses/${a.id}`, { ...ADDRESS, line: 'Başka Sok. No: 1' })
       .expect(200);
     const o = (await as('a2').get(`/api/v1/my/orders/${number}`).expect(200)).body as OrderDetail;
-    expect(o).toMatchObject({ number, itemsTotal: 600, shippingTotal: 40, total: 640, installments: 1, card: { last4: '4242' } });
+    expect(o).toMatchObject({ number, itemsTotal: 650, shippingTotal: 40, total: 690, installments: 1, card: { last4: '4242' } });
     expect(o.shippingAddress.line).toBe(ADDRESS.line);
     expect(o.packages).toHaveLength(2);
     const p1 = o.packages.find((p) => p.items.some((i) => i.listingNo === l1.number))!;
-    expect(p1).toMatchObject({ status: 'PLACED', itemsTotal: 500, shippingFee: 40 });
-    expect(p1.items[0]).toMatchObject({ unitPrice: 250, quantity: 2 });
-    expect(p1.items[0].title).not.toBe('Yeni başlık');
+    expect(p1).toMatchObject({ status: 'PLACED', itemsTotal: 550, shippingFee: 40 });
+    const first = p1.items.find((i) => i.listingNo === l1.number)!;
+    expect(first).toMatchObject({ unitPrice: 250, quantity: 2 });
+    expect(first.title).not.toBe('Yeni başlık');
     expect(JSON.stringify(o)).not.toContain(userId.satici);
   });
 

@@ -1,5 +1,5 @@
 import type { APIRequestContext, Locator, Page } from '@playwright/test'
-import { LEGAL_VERSION, type Address, type CartResponse } from '@sepotto/shared'
+import { LEGAL_VERSION, type Address, type CartResponse, type OrderDetail } from '@sepotto/shared'
 import { expect, test, uniq } from './support/fixtures.ts'
 import { expectNoHorizontalOverflow } from './support/layout.ts'
 import { runData, sessionFile } from './support/run-data.ts'
@@ -162,13 +162,15 @@ test.describe('iade itirazı', () => {
     const buyerApi = await api('other')
     const sellerApi = await api('owner')
     const { number, packageId } = await buy(buyerApi, l.number)
+    const bought = (await (await buyerApi.get(`/api/v1/my/orders/${number}`)).json()) as OrderDetail
+    const items = [{ itemId: bought.packages[0]!.items[0]!.id, quantity: 1 }]
     expect((await sellerApi.post(`/api/v1/my/sales/${packageId}/ship`, { data: { carrier: 'ARAS', trackingNo: 'AR-1' } })).status()).toBe(
       204,
     )
     expect((await buyerApi.post(`/api/v1/my/orders/packages/${packageId}/deliver`)).status()).toBe(204)
     expect(
       (
-        await buyerApi.post(`/api/v1/my/orders/packages/${packageId}/return`, { data: { reason: 'DEFECTIVE', note: 'Kapak kırık.' } })
+        await buyerApi.post(`/api/v1/my/orders/packages/${packageId}/return`, { data: { items, reason: 'DEFECTIVE', note: 'Kapak kırık.' } })
       ).status(),
     ).toBe(204)
     expect(
@@ -184,7 +186,7 @@ test.describe('iade itirazı', () => {
     await dialog.getByLabel(/Açıklamanız/).fill('Kutu açılır açılmaz kırık çıktı, fotoğrafı var.')
     await dialog.getByRole('button', { name: 'İtiraz et' }).click()
     await expect(dialog).toHaveCount(0)
-    await expect(page.getByText('İtirazınız inceleniyor')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Sepotto inceliyor' })).toBeVisible()
     await expect(page.getByRole('button', { name: "Sepotto'ya itiraz et" })).toHaveCount(0)
 
     // Yönetici: itiraz süzgecinde, karar penceresinde iki tarafın sözü
@@ -198,20 +200,20 @@ test.describe('iade itirazı', () => {
     await expect(adminPage).toHaveURL(/sirala=yeni/)
     await expect(sort).toHaveValue('yeni')
     await adminPage.getByRole('link', { name: `${number}, ${l.title}` }).click()
-    await adminPage.getByRole('button', { name: 'İtirazı karara bağla' }).click()
-    const decide = adminPage.getByRole('dialog', { name: 'İtirazı karara bağla' })
+    await adminPage.getByRole('button', { name: 'Karara bağla' }).click()
+    const decide = adminPage.getByRole('dialog', { name: 'Karara bağla' })
     await expect(decide.getByText('Kutu açılır açılmaz kırık çıktı, fotoğrafı var.')).toBeVisible()
     await decide.getByRole('radio', { name: /^Satıcı haklı/ }).check()
     await decide.getByLabel(/Açıklama/).fill('Gönderim videosu ürünü sağlam gösteriyor.')
     await decide.getByRole('button', { name: 'Kararı kaydet' }).click()
     await confirmPassword(adminPage, decide)
     await expect(decide).toHaveCount(0)
-    await expect(adminPage.getByRole('button', { name: 'İtirazı karara bağla' })).toHaveCount(0)
+    await expect(adminPage.getByRole('button', { name: 'Karara bağla' })).toHaveCount(0)
     await expect(adminPage.getByText('Satıcı haklı bulundu')).toBeVisible()
     await admin.close()
 
     await page.reload()
-    await expect(page.getByText(/İtirazınız sonuçlandı/)).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'İade kabul edilmedi' })).toBeVisible()
     await expect(page.getByText(/Gönderim videosu ürünü sağlam gösteriyor/)).toBeVisible()
   })
 })

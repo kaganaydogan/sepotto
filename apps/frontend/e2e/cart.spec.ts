@@ -74,6 +74,8 @@ test('Sepetim: satıcıya göre gruplu, sunucunun toplamı; adet değişir, kald
   // 2 × 100 + 250 = 450; kargo 49,90 (yalnız B) → 499,90
   await expect(summary).toContainText('Ürünler (3)')
   await expect(summary).toContainText('499,90 TL')
+  // Karar #126: kargo ücreti ürün satırında değil, satıcının altında bir kez yazar
+  await expect(page.getByRole('region', { name: `${owner.firstName} ${owner.lastName.charAt(0)}. tarafından gönderilenler` })).toContainText('49,90 TL')
   await expect(page.getByRole('heading', { level: 1 })).toContainText('3 ürün')
 
   await page.getByRole('button', { name: `Adedi artır: ${a.title}` }).click()

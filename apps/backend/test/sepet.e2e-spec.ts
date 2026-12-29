@@ -158,7 +158,7 @@ describe('Karar #83 · Sepet (e2e)', () => {
     );
   });
 
-  it('3. tutarlar sunucuda: satır tutarı, kargo ilan başına bir kez, satıcı sayısı, rozet', async () => {
+  it('3. tutarlar sunucuda: satır tutarı, kargo satıcı başına bir kez, satıcı sayısı, rozet', async () => {
     const free = await listing({ price: 1250.5, stock: 4 });
     const paid = await listing({ ownerId: userId.satici2, price: 99.99, shippingPayer: 'BUYER', shippingFee: 49.9, stock: 5 });
     await add('a2', free.number, 2).expect(200);
@@ -172,6 +172,13 @@ describe('Karar #83 · Sepet (e2e)', () => {
     // Özette taksit seçenekleri de var (ayrı birim testi: cart-installments.spec.ts)
     expect(c.summary).toMatchObject({ itemCount: 5, itemsTotal: 2800.97, shippingTotal: 49.9, total: 2850.87, sellerCount: 2 });
     expect(await count('a2')).toBe(5);
+    // Karar #126: aynı satıcının ikinci ücretli ürünü kargoyu toplamaz, yükseği geçerli olur; alıcının ücretsiz gönderilen ürünü etkilemez
+    const dearer = await listing({ ownerId: userId.satici2, price: 10, shippingPayer: 'BUYER', shippingFee: 60 });
+    await add('a2', dearer.number, 1).expect(200);
+    const both = await cart('a2');
+    expect(both.summary).toMatchObject({ shippingTotal: 60, total: 2870.97, sellerCount: 2 });
+    expect(Object.values(both.summary.shippingBySeller).sort((a, b) => a - b)).toEqual([0, 60]);
+    await as('a2').del(`/api/v1/my/cart/items/${dearer.number}`).expect(204);
     expect(c.lines[0].seller).toMatchObject({ displayName: 'Test S.' });
     expect(JSON.stringify(c)).not.toContain(userId.satici); // satıcının kimliği ve e-postası yok
     expect(JSON.stringify(c)).not.toContain(testEmail('satici'));

@@ -9,7 +9,7 @@
  *   3. Alıcı satıcı işlemini, satıcı alıcı işlemini deneyemez (404); yanlış durumdaki işlem 409.
  *   4. Üçüncü hesap siparişi, paketi ve adresi açamaz (her uçta 404, listelerinde görünmez).
  *   5. İade: süre (sıfır 14, ikinci el 3 gün), "Vazgeçtim" yalnız bütün ürünler sıfırsa; reddedilen paket yeniden istenemez;
- *      onaylanan iadede stok kendiliğinden artmaz.
+ *      onaylanan iadede stok kendiliğinden artmaz (iadenin sonrası: iade-ve-teslimat.e2e-spec.ts).
  *   6. Kendiliğinden geçişler: kargodan 14 gün sonra teslim, 3 iş günü yanıtlanmayan iade onayı.
  *   7. "Satıcı zamanında kargoya vermedi" yalnız son gün geçince.
  *   8. Aynı pakete aynı anda alıcı iptali ve satıcı kargosu: yalnız biri olur, stok bir kez döner.
@@ -110,7 +110,7 @@ describe('Karar #86 · Siparişlerim ve Satışlarım (e2e)', () => {
     }
     category.main = (await prisma.category.create({ data: { name: `E2E ${runId} Ana` } })).id;
     category.sub = (await prisma.category.create({ data: { name: `E2E ${runId} Alt`, parentId: category.main } })).id;
-    for (const who of ['alici', 'baska']) {
+    for (const who of ['alici', 'baska', 'satici']) {
       addressId[who] = (await as(who).post('/api/v1/my/addresses', ADDRESS).expect(201)).body.id as string;
     }
   });
@@ -189,6 +189,15 @@ describe('Karar #86 · Siparişlerim ve Satışlarım (e2e)', () => {
   const sale = async (id: string) =>
     ((await as('satici').get('/api/v1/my/sales?sekme=tumu').expect(200)).body as MySalesPage).items.find((s) => s.id === id);
   const SHIP = { carrier: 'ARAS', trackingNo: '4021 9937 118' };
+  /** Paketin bütün ürünleri için iade isteği */
+  const wholeReturn = async (id: string, reason: string, note?: string) => ({
+    items: (await prisma.orderItem.findMany({ where: { packageId: id }, select: { id: true, quantity: true } })).map((i) => ({ itemId: i.id, quantity: i.quantity })),
+    reason,
+    note,
+  });
+  const askReturn = async (id: string, reason: string, note?: string) =>
+    as('alici').post(`/api/v1/my/orders/packages/${id}/return`, await wholeReturn(id, reason, note));
+  const approval = () => ({ addressId: addressId.satici, carrier: 'YURTICI' });
 
   it('1. durumlar iki hesapla ilerler; iki taraf aynı durumu görür; satıcı telefonu yalnız teslime kadar görür', async () => {
     const l = await listing();
@@ -278,7 +287,8 @@ describe('Karar #86 · Siparişlerim ve Satışlarım (e2e)', () => {
     const l = await listing();
     const o = await order([{ number: l.number }]);
     await as('baska').get(`/api/v1/my/orders/${o.number}`).expect(404);
-    for (const p of ['prepare', 'return/approve']) await as('baska').post(`/api/v1/my/sales/${o.id}/${p}`).expect(404);
+    await as('baska').post(`/api/v1/my/sales/${o.id}/prepare`).expect(404);
+    await as('baska').post(`/api/v1/my/sales/${o.id}/return/approve`, { ...approval(), addressId: addressId.baska }).expect(404);
     await as('baska').post(`/api/v1/my/sales/${o.id}/ship`, SHIP).expect(404);
     await as('baska').post(`/api/v1/my/orders/packages/${o.id}/cancel`, { reason: 'CHANGED_MIND' }).expect(404);
     await as('baska').post(`/api/v1/my/orders/packages/${o.id}/deliver`).expect(404);
@@ -301,28 +311,24 @@ describe('Karar #86 · Siparişlerim ve Satışlarım (e2e)', () => {
   it('5. iade: süre, cayma yalnız sıfırda, ret bir kez, onayda stok kendiliğinden artmaz', async () => {
     // İkinci el: "Vazgeçtim" yok; kusur gerekçesi olur
     const used = await delivered([{ condition: 'USED', stock: 1 }]);
-    expect((await detail(used.number)).packages[0]).toMatchObject({ allowChangeOfMind: false });
-    expect((await as('alici').post(`/api/v1/my/orders/packages/${used.id}/return`, { reason: 'CHANGED_MIND' }).expect(422)).body.code).toBe(
-      'REASON_NOT_ALLOWED',
-    );
+    const mind = await askReturn(used.id, 'CHANGED_MIND');
+    expect([mind.status, mind.body.code]).toEqual([422, 'REASON_NOT_ALLOWED']);
     // 3 gün geçince süre dolar
     await prisma.orderPackage.update({ where: { id: used.id }, data: { deliveredAt: new Date(Date.now() - 3 * DAY - 60_000) } });
-    expect((await as('alici').post(`/api/v1/my/orders/packages/${used.id}/return`, { reason: 'DEFECTIVE' }).expect(409)).body.code).toBe(
-      'RETURN_WINDOW_CLOSED',
-    );
+    const late = await askReturn(used.id, 'DEFECTIVE');
+    expect([late.status, late.body.code]).toEqual([409, 'RETURN_WINDOW_CLOSED']);
 
     // Sıfır: 13. günde cayma olur; satıcı reddeder; yeniden istenemez
     const fresh = await delivered([{ condition: 'NEW', stock: 1 }]);
     await prisma.orderPackage.update({ where: { id: fresh.id }, data: { deliveredAt: new Date(Date.now() - 13 * DAY) } });
-    await as('alici').post(`/api/v1/my/orders/packages/${fresh.id}/return`, { reason: 'CHANGED_MIND', note: 'Bedeni olmadı' }).expect(204);
-    expect((await sale(fresh.id))?.returnRequest).toMatchObject({ reason: 'CHANGED_MIND', note: 'Bedeni olmadı' });
+    expect((await askReturn(fresh.id, 'CHANGED_MIND', 'Bedeni olmadı')).status).toBe(204);
+    expect((await sale(fresh.id))?.returns[0]).toMatchObject({ reason: 'CHANGED_MIND', note: 'Bedeni olmadı' });
     await as('satici').post(`/api/v1/my/sales/${fresh.id}/return/reject`, { reason: 'kısa' }).expect(400);
     await as('satici').post(`/api/v1/my/sales/${fresh.id}/return/reject`, { reason: 'Ürün kullanılmış geldi' }).expect(204);
     const rejected = (await detail(fresh.number)).packages[0];
-    expect(rejected).toMatchObject({ status: 'DELIVERED', returnRequest: { rejectReason: 'Ürün kullanılmış geldi' } });
-    expect((await as('alici').post(`/api/v1/my/orders/packages/${fresh.id}/return`, { reason: 'DEFECTIVE' }).expect(409)).body.code).toBe(
-      'RETURN_ALREADY_REJECTED',
-    );
+    expect(rejected).toMatchObject({ status: 'DELIVERED', returns: [{ status: 'REJECTED', rejectReason: 'Ürün kullanılmış geldi' }] });
+    const again = await askReturn(fresh.id, 'DEFECTIVE');
+    expect([again.status, again.body.code]).toEqual([409, 'RETURN_ALREADY_REJECTED']);
     expect(await stockOf(fresh.listings[0].id)).toBe(0);
 
     // Karışık paket (sıfır + ikinci el): süre 14 gün, cayma yok; onaylanınca stok artmaz (ürün henüz satıcıda değil)
@@ -330,15 +336,15 @@ describe('Karar #86 · Siparişlerim ve Satışlarım (e2e)', () => {
       { condition: 'NEW', stock: 1 },
       { condition: 'USED', stock: 1 },
     ]);
-    expect((await detail(mixed.number)).packages[0]).toMatchObject({ allowChangeOfMind: false });
     await prisma.orderPackage.update({ where: { id: mixed.id }, data: { deliveredAt: new Date(Date.now() - 10 * DAY) } });
-    await as('alici').post(`/api/v1/my/orders/packages/${mixed.id}/return`, { reason: 'WRONG_ITEM' }).expect(204);
-    await as('satici').post(`/api/v1/my/sales/${mixed.id}/return/approve`).expect(204);
-    expect((await detail(mixed.number)).packages[0].status).toBe('RETURNED');
+    expect((await askReturn(mixed.id, 'CHANGED_MIND')).status).toBe(422);
+    expect((await askReturn(mixed.id, 'WRONG_ITEM')).status).toBe(204);
+    await as('satici').post(`/api/v1/my/sales/${mixed.id}/return/approve`, approval()).expect(204);
+    expect((await detail(mixed.number)).packages[0].status).toBe('RETURN_APPROVED');
     expect(await stockOf(mixed.listings[0].id)).toBe(0);
     expect(await stockOf(mixed.listings[1].id)).toBe(0);
-    // İkinci onay sonucu değiştirmez (aynı sonuç: 204)
-    await as('satici').post(`/api/v1/my/sales/${mixed.id}/return/approve`).expect(204);
+    // İkinci onay sonucu değiştirmez
+    await as('satici').post(`/api/v1/my/sales/${mixed.id}/return/approve`, approval()).expect(409);
     expect(await stockOf(mixed.listings[0].id)).toBe(0);
   });
 
@@ -357,16 +363,17 @@ describe('Karar #86 · Siparişlerim ve Satışlarım (e2e)', () => {
 
     // İade isteği bir pazartesi öğlen (Türkiye) yapılmış olsun: perşembe biter, cuma onaylanır
     await prisma.orderPackage.update({ where: { id: o.id }, data: { deliveredAt: new Date() } });
-    await as('alici').post(`/api/v1/my/orders/packages/${o.id}/return`, { reason: 'CHANGED_MIND' }).expect(204);
+    expect((await askReturn(o.id, 'CHANGED_MIND')).status).toBe(204);
     const monday = new Date('2026-12-14T09:00:00Z');
-    await prisma.orderPackage.update({ where: { id: o.id }, data: { returnRequestedAt: monday } });
+    await prisma.orderReturn.updateMany({ where: { packageId: o.id }, data: { requestedAt: monday } });
     await sweeper.sweep(new Date('2026-12-17T20:00:00Z')); // perşembe 23:00
     expect((await detail(o.number)).packages[0].status).toBe('RETURN_REQUESTED');
     await sweeper.sweep(new Date('2026-12-18T06:00:00Z')); // cuma 09:00
     const back = (await detail(o.number)).packages[0];
-    expect(back.status).toBe('RETURNED');
+    expect(back).toMatchObject({ status: 'RETURN_APPROVED', returns: [{ carrier: 'ARAS', address: { line: ADDRESS.line } }] });
+    expect(JSON.stringify(back.returns)).not.toContain(ADDRESS.phone);
     // (Testte kendiliğinden teslim ileri bir tarihe yazıldı: geçmiş tarihe göre sıralı olduğundan son adıma değil, adımın kendisine bakılır)
-    expect(back.events.find((e) => e.status === 'RETURNED')).toMatchObject({ actor: 'SYSTEM' });
+    expect(back.events.find((e) => e.status === 'RETURN_APPROVED')).toMatchObject({ actor: 'SYSTEM' });
     expect(await stockOf(l.id)).toBe(1);
   });
 
@@ -418,17 +425,17 @@ describe('Karar #86 · Siparişlerim ve Satışlarım (e2e)', () => {
     const o = await order([{ number: l.number }]);
     await as('satici').post(`/api/v1/my/sales/${o.id}/ship`, SHIP).expect(204);
     await as('alici').post(`/api/v1/my/orders/packages/${o.id}/deliver`).expect(204);
-    await as('alici').post(`/api/v1/my/orders/packages/${o.id}/return`, { reason: 'CHANGED_MIND' }).expect(204);
+    expect((await askReturn(o.id, 'CHANGED_MIND')).status).toBe(204);
     // İstek 10 gün önce yapılmış olsun (3 iş günü çoktan geçti); tarama henüz çalışmadı
-    await prisma.orderPackage.update({ where: { id: o.id }, data: { returnRequestedAt: new Date(Date.now() - 10 * DAY) } });
+    await prisma.orderReturn.updateMany({ where: { packageId: o.id }, data: { requestedAt: new Date(Date.now() - 10 * DAY) } });
     const rejected = await as('satici').post(`/api/v1/my/sales/${o.id}/return/reject`, { reason: 'Ürün kullanılmış geldi' }).expect(409);
     expect(rejected.body.code).toBe('RETURN_AUTO_APPROVED');
     const p = (await detail(o.number)).packages[0];
-    expect(p).toMatchObject({ status: 'RETURNED', returnRequest: { rejectedAt: null } });
-    expect(p.events.at(-1)).toMatchObject({ status: 'RETURNED', actor: 'SYSTEM' });
+    expect(p).toMatchObject({ status: 'RETURN_APPROVED', returns: [{ status: 'APPROVED', rejectedAt: null }] });
+    expect(p.events.at(-1)).toMatchObject({ status: 'RETURN_APPROVED', actor: 'SYSTEM' });
     expect(await stockOf(l.id)).toBe(0);
-    // Onaylamak ise sorun değil (sonuç aynı)
-    await as('satici').post(`/api/v1/my/sales/${o.id}/return/approve`).expect(204);
+    // Geç onayda seçilen adres kullanılmaz: satıcı bilgilendirilir
+    await as('satici').post(`/api/v1/my/sales/${o.id}/return/approve`, approval()).expect(409);
     expect(await stockOf(l.id)).toBe(0);
 
     // Kargodan 15 gün sonra "Teslim aldım": teslim anı kargo + 14 gün (iade süresi ileri kaymaz)

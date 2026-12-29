@@ -1,12 +1,12 @@
 import type { APIRequestContext } from '@playwright/test'
-import { LEGAL_VERSION, type Address, type CartResponse } from '@sepotto/shared'
+import { LEGAL_VERSION, type Address, type CartResponse, type OrderDetail } from '@sepotto/shared'
 import { expect, test, uniq } from './support/fixtures.ts'
 import { expectNoHorizontalOverflow } from './support/layout.ts'
 import { NO_SESSION, sessionFile } from './support/run-data.ts'
 
 /**
  * Karar #86 · Siparişlerim ve Satışlarım, kullanıcının gördüğü hâliyle. Sunucu kuralları (durum makinesi, yetki, iade süreleri,
- * kendiliğinden geçişler, yarış) backend testinde: `apps/backend/test/siparis-takibi.e2e-spec.ts`. Alıcı "other", satıcı "owner".
+ * kendiliğinden geçişler, yarış) backend testinde: `apps/backend/test/siparis-takibi.e2e-spec.ts` ve `iade-ve-teslimat.e2e-spec.ts`. Alıcı "other", satıcı "owner".
  */
 
 async function ensureAddress(a: APIRequestContext): Promise<string> {
@@ -27,11 +27,11 @@ async function ensureAddress(a: APIRequestContext): Promise<string> {
 }
 
 /** "other" ilanı API'den satın alır (sepet → sipariş); sipariş numarası döner */
-async function buy(a: APIRequestContext, listingNo: number): Promise<string> {
+async function buy(a: APIRequestContext, ...listingNos: number[]): Promise<string> {
   const cart = (await (await a.get('/api/v1/my/cart')).json()) as CartResponse
   for (const n of [...cart.lines.map((l) => l.number), ...cart.unavailable.map((u) => u.number)])
     await a.delete(`/api/v1/my/cart/items/${n}`)
-  await a.post(`/api/v1/my/cart/items/${listingNo}`, { data: { quantity: 1 } })
+  for (const n of listingNos) await a.post(`/api/v1/my/cart/items/${n}`, { data: { quantity: 1 } })
   const { total, contentKey } = ((await (await a.get('/api/v1/my/cart')).json()) as CartResponse).summary
   const r = await a.post('/api/v1/my/orders', {
     data: {
@@ -148,5 +148,102 @@ test.describe('alıcı', () => {
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
       await expectNoHorizontalOverflow(page, path)
     }
+  })
+})
+
+test.describe('iade ve ulaşmayan paket (karar #124, #125)', () => {
+  test.use({ storageState: sessionFile('other') })
+
+  /** Satıcısı "owner" olan kargodaki paket; istenirse teslim alınmış */
+  async function shippedOrder(api: (who: 'other' | 'owner') => Promise<APIRequestContext>, listingNos: number[], deliver: boolean) {
+    const buyer = await api('other')
+    const seller = await api('owner')
+    const number = await buy(buyer, ...listingNos)
+    const { packages } = (await (await buyer.get(`/api/v1/my/orders/${number}`)).json()) as OrderDetail
+    const id = packages[0]!.id
+    expect((await seller.post(`/api/v1/my/sales/${id}/ship`, { data: { carrier: 'ARAS', trackingNo: 'AR-1' } })).status()).toBe(204)
+    if (deliver) expect((await buyer.post(`/api/v1/my/orders/packages/${id}/deliver`)).status()).toBe(204)
+    return number
+  }
+
+  test('ürün seçilerek iade: istek → onay → kargo → teslim; öbür ürün alıcıda kalır', async ({ page, browser, api, createListing }) => {
+    const keep = await createListing({ title: `Kalan ürün ${uniq()}`, price: 200, stock: 1, condition: 'NEW' })
+    const back = await createListing({ title: `İade ürünü ${uniq()}`, price: 130, stock: 1, condition: 'NEW' })
+    const number = await shippedOrder(api, [keep.number, back.number], true)
+
+    await page.goto(`/siparislerim?q=${number}`)
+    const order = page.getByRole('article').filter({ hasText: number })
+    await order.getByRole('button', { name: 'İade iste' }).click()
+    const ask = page.getByRole('dialog', { name: 'İade iste' })
+    await ask.getByRole('button', { name: 'İade iste' }).click()
+    await expect(ask.getByText('İade edeceğiniz ürünü seçin')).toBeVisible()
+    await ask.getByRole('checkbox', { name: new RegExp(back.title) }).check()
+    await expect(ask.getByText('İade edeceğiniz ürünü seçin')).toHaveCount(0)
+    await expect(ask).toContainText(/İade tutarı\s*130 TL/)
+    await ask.getByRole('button', { name: 'İade iste' }).click()
+    await expect(order.getByRole('heading', { name: 'İade istendi' })).toBeVisible()
+    await expect(order.getByRole('heading', { name: 'Teslim edildi' })).toBeVisible()
+
+    // Satıcı onaylar: kayıtlı adresi yoksa pencerede eklenir
+    const ctx = await browser.newContext({ storageState: sessionFile('owner') })
+    const seller = await ctx.newPage()
+    await ensureAddress(await api('owner'))
+    await seller.goto(`/satislarim?sekme=tumu&q=${number}`)
+    const box = seller.getByRole('article').filter({ hasText: number })
+    await box.getByRole('button', { name: 'İadeyi onayla' }).click()
+    const approve = seller.getByRole('dialog', { name: 'İadeyi onayla' })
+    await expect(approve.getByLabel('İade adresi')).toContainText('Alsancak')
+    await approve.getByRole('button', { name: 'Onayla' }).click()
+    await expect(box.getByRole('heading', { name: 'İade onaylandı' })).toBeVisible()
+
+    await page.reload()
+    await expect(order).toContainText('Kıbrıs Şehitleri Cad. No: 1')
+    await order.getByRole('button', { name: 'Kargoya verdim' }).click()
+    const ship = page.getByRole('dialog', { name: 'Kargoya verdim' })
+    await ship.getByLabel('Takip numarası').fill('IADE-77')
+    await ship.getByRole('button', { name: 'Kaydet' }).click()
+    await expect(order.getByRole('heading', { name: 'İade kargoda' })).toBeVisible()
+
+    await seller.reload()
+    await box.getByRole('button', { name: 'Teslim aldım' }).click()
+    const receive = seller.getByRole('dialog', { name: 'İade ürünü teslim aldınız mı?' })
+    await expect(receive).toContainText('130 TL')
+    await receive.getByRole('button', { name: 'Teslim aldım' }).click()
+    await expect(receive).toBeHidden()
+    await ctx.close()
+
+    await page.reload()
+    await expect(order.getByRole('heading', { name: 'İade edildi' })).toBeVisible()
+    await expect(order.getByRole('heading', { name: 'Teslim edildi' })).toBeVisible()
+    await page.setViewportSize({ width: 360, height: 780 })
+    await expectNoHorizontalOverflow(page, 'iadeli sipariş')
+  })
+
+  test('paket ulaşmadı: satıcı yeniden gönderir, alıcı yeni takip numarasını görür', async ({ page, browser, api, createListing }) => {
+    const l = await createListing({ title: `Kayıp paket ${uniq()}`, price: 90, stock: 1 })
+    const number = await shippedOrder(api, [l.number], false)
+    await page.goto(`/siparislerim?q=${number}`)
+    const order = page.getByRole('article').filter({ hasText: number })
+    await order.getByRole('button', { name: 'Paket ulaşmadı' }).click()
+    const missing = page.getByRole('dialog', { name: 'Paket ulaşmadı' })
+    await missing.getByRole('radio', { name: 'Teslim edildi görünüyor, almadım' }).check()
+    await missing.getByRole('button', { name: 'Bildir' }).click()
+    await expect(order.getByRole('heading', { name: 'Paketiniz araştırılıyor' })).toBeVisible()
+
+    const ctx = await browser.newContext({ storageState: sessionFile('owner') })
+    const seller = await ctx.newPage()
+    await seller.goto(`/satislarim?q=${number}`)
+    const box = seller.getByRole('article').filter({ hasText: number })
+    await expect(box.getByRole('heading', { name: 'Paket alıcıya ulaşmadı' })).toBeVisible()
+    await box.getByRole('button', { name: 'Yeniden gönder' }).click()
+    const resend = seller.getByRole('dialog', { name: 'Yeniden gönder' })
+    await resend.getByLabel('Yeni takip numarası').fill('YENI-5')
+    await resend.getByRole('button', { name: 'Kaydet' }).click()
+    await expect(resend).toBeHidden()
+    await ctx.close()
+
+    await page.reload()
+    await expect(order.getByRole('heading', { name: 'Kargoda' })).toBeVisible()
+    await expect(order).toContainText('YENI-5')
   })
 })
