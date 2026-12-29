@@ -373,6 +373,34 @@ describe('Karar #82 · Soru ve cevap (e2e)', () => {
     await expect(prisma.listingQuestion.create({ data: { ...base, text: 'Tarihsiz cevap?', answer: 'Cevap' } })).rejects.toThrow(/ListingQuestion_answer_pair/);
   });
 
+  it('8b. geri çekme (karar #127): yalnız soran ve yalnız cevaplanmamışken; kimse görmez, satıcının bildirimi kalkar, saatlik sınırda sayılır', async () => {
+    const l = await listing();
+    const own = (await ask('baska', l.number, 'Bu soruyu birazdan geri çekeceğim?').expect(201)).body as OwnQuestion;
+    const notices = () => prisma.notification.count({ where: { type: 'QUESTION_RECEIVED', targetId: own.id } });
+    const withdraw = (who: string, id = own.id) => as(who).post(`/api/v1/questions/${id}/withdraw`);
+    expect(await notices()).toBe(1);
+
+    await http().post(`/api/v1/questions/${own.id}/withdraw`).expect(401);
+    for (const who of ['alici', 'satici', 'moderator']) await withdraw(who).expect(404);
+    await withdraw('baska').expect(204);
+    await withdraw('baska').expect(204); // ikinci tıklama
+
+    expect((await list('baska', l.number)).mine).toEqual([]);
+    expect((await list('satici', l.number)).inbox).toEqual([]);
+    expect(await notices()).toBe(0);
+    const my = (await as('baska').get('/api/v1/my/questions').expect(200)).body as { items: { id: string }[] };
+    expect(my.items.some((q) => q.id === own.id)).toBe(false);
+    for (const action of ['answer', 'reject']) {
+      const res = await as('satici').post(`/api/v1/questions/${own.id}/${action}`, { text: 'Bu cevap artık verilemez.' }).expect(409);
+      expect(res.body.code).toBe('QUESTION_WITHDRAWN');
+    }
+    // Kayıt durur: sor / geri çek ile saatlik sınır aşılamaz
+    expect(await prisma.listingQuestion.count({ where: { id: own.id, status: 'WITHDRAWN' } })).toBe(1);
+
+    const published = await answered(l.id, 1, userId.baska);
+    expect((await withdraw('baska', published.id).expect(409)).body.code).toBe('QUESTION_ALREADY_ANSWERED');
+  });
+
   it('9. aynı adresten gelen soru yağmuru adres başına sınırda durur (hesap değiştirse de)', async () => {
     const l = await listing();
     const ip = '10.82.250.1';

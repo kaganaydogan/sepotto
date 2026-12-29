@@ -274,6 +274,36 @@ test('yayındaki ilan gerekçeyle kaldırılır; gerekçe ve karar veren saklan�
   expect(detail.history[0]).toMatchObject({ toStatus: 'REMOVED', reason: text, actor: { name: moderator } })
 })
 
+test('toplu işlem (karar #129): seçilen ilanlar birlikte onaylanır; bu arada karar verilen ilan nedeniyle yazılır', async ({
+  page,
+  api,
+  createListing,
+  myListing,
+}) => {
+  const word = uniq()
+  const a = await createListing({ title: `Toplu bir ${word}`, to: 'PENDING_REVIEW' })
+  const b = await createListing({ title: `Toplu iki ${word}`, to: 'PENDING_REVIEW' })
+  await page.goto(`/yonetim/ilanlar?ara=${word}`)
+  await page.getByRole('checkbox', { name: `Seç: Toplu bir ${word}` }).check()
+  const bar = page.getByRole('region', { name: 'Toplu işlem' })
+  await expect(bar).toContainText('1 ilan seçildi')
+  await bar.getByRole('button', { name: 'Hepsini seç' }).click()
+  await expect(bar).toContainText('2 ilan seçildi')
+
+  // Liste açıkken başka bir moderatör birini onaylar
+  const mod = await api('moderator')
+  const { updatedAt: version } = (await (await mod.get(`/api/v1/admin/listings/${b.id}`)).json()) as AdminListingDetail
+  expect((await mod.post(`/api/v1/admin/listings/${b.id}/approve`, { data: { version } })).ok()).toBe(true)
+
+  await bar.getByRole('button', { name: 'Onayla' }).click()
+  await page.getByRole('dialog', { name: '2 ilanı onayla' }).getByRole('button', { name: 'Onayla' }).click()
+  const result = page.getByRole('dialog', { name: '1 kayıt değişmedi' })
+  await expect(result).toContainText(`Toplu iki ${word}`)
+  await result.getByRole('button', { name: 'Tamam' }).click()
+  await expect(bar).toHaveCount(0)
+  expect((await myListing(a.id)).status).toBe('PUBLISHED')
+})
+
 test('moderatör kendi ilanı hakkında karar veremez', async ({ page, api, createListing }) => {
   const own = await createListing({ title: `Moderatörün kendi ilanı ${uniq()}`, to: 'PENDING_REVIEW', owner: 'moderator' })
 

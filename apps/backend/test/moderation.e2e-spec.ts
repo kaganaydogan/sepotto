@@ -16,6 +16,7 @@ import type {
   AdminListingListResponse,
   AdminListingSummary,
   MyListing,
+  BulkResult,
 } from '@sepotto/shared';
 import { loadEnv } from '../src/env.js';
 import { AppModule } from '../src/app.module.js';
@@ -488,6 +489,34 @@ describe('Yönetim › İlanlar ve İlan İnceleme (e2e)', () => {
     expect(await ids_(rootCategory)).toContain(l.id);
     expect(await ids_(randomUUID())).toEqual([]);
     await mod.get(`${ADMIN}?categoryId=bozuk`).expect(400);
+  });
+
+  it('toplu karar (karar #129): uygun ilanlar kaydedilir, kendi ilanı ve değişen ilan nedeniyle döner; gerekçesiz ret ve yetkisiz karar yok', async () => {
+    const a = await listing('uye', `${runId} Toplu bir`);
+    const b = await listing('baska', `${runId} Toplu iki`);
+    const own = await listing('moderator', `${runId} Toplu kendi`);
+    const changed = await listing('uye', `${runId} Toplu değişen`);
+    const versions = (ls: { id: string }[]) => Promise.all(ls.map(async (l) => ({ id: l.id, version: (await detail(l.id)).updatedAt })));
+    const items = await versions([a, b, own, changed]);
+    items[3]!.version = new Date(0).toISOString();
+
+    await as('uye').post(`${ADMIN}/bulk`, { action: 'APPROVE', items }).expect(403);
+    await mod.post(`${ADMIN}/bulk`, { action: 'REJECT', items }).expect(400);
+    await mod.post(`${ADMIN}/bulk`, { action: 'APPROVE', items: [] }).expect(400);
+
+    // Aynı ilan iki kez seçilmiş: bir kez işlenir
+    const res = (await mod.post(`${ADMIN}/bulk`, { action: 'APPROVE', items: [...items, items[0]] }).expect(200)).body as BulkResult;
+    expect(res.done).toBe(2);
+    expect(res.failed.map((f) => f.key)).toEqual([own.id, changed.id]);
+    expect((await detail(a.id)).status).toBe('PUBLISHED');
+    for (const l of [own, changed]) expect((await detail(l.id)).status).toBe('PENDING_REVIEW');
+    expect(await prisma.auditLog.count({ where: { targetId: { in: [a.id, b.id] }, action: 'listing.approve' } })).toBe(2);
+
+    const removed = await mod
+      .post(`${ADMIN}/bulk`, { action: 'REMOVE', items: await versions([a, b]), reason: 'Yasaklı ürün satılamaz.' })
+      .expect(200);
+    expect(removed.body).toEqual({ done: 2, failed: [] });
+    expect((await detail(b.id)).status).toBe('REMOVED');
   });
 
   it('yanıtta sahibin parolası, telefonu veya oturum bilgisi yer almaz', async () => {

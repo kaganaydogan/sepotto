@@ -28,6 +28,7 @@ import {
   type ReportCasesPage,
   type StaffInbox,
   type StartConversationResult,
+  type BulkResult,
 } from '@sepotto/shared';
 import { loadEnv } from '../src/env.js';
 import { AppModule } from '../src/app.module.js';
@@ -394,6 +395,73 @@ describe('Karar #89 · Şikâyetler (e2e)', () => {
     const c = await detail('moderator', 'degerlendirme', reviewId);
     await decide('moderator', 'degerlendirme', reviewId, c, 'CLOSE').expect(200);
     await as('alici2').delete(`/api/v1/my/reviews/${reviewId}`).expect(204);
+  });
+
+  it('5c. soru (karar #128): yayımlanmış soru şikâyet edilir, kendi sorusu ve bekleyen edilemez; ilan sahibi karar veremez; karar soruyu kaldırır', async () => {
+    const l = await listing('moderator');
+    const question = (status: 'PENDING' | 'ANSWERED') =>
+      prisma.listingQuestion.create({
+        data: {
+          listingId: l.id,
+          askerId: userId.alici!,
+          text: 'Uygunsuz bir soru metni burada mı?',
+          status,
+          ...(status === 'ANSWERED' && { answer: 'Satıcının cevabı.', answeredAt: new Date() }),
+        },
+        select: { id: true },
+      });
+    const pending = await question('PENDING');
+    await report('baska', { type: 'QUESTION', questionId: pending.id, reason: 'SPAM' }).expect(404);
+    const q = await question('ANSWERED');
+    await report('alici', { type: 'QUESTION', questionId: q.id, reason: 'SPAM' })
+      .expect(400)
+      .expect((r) => expect(r.body.code).toBe('OWN_QUESTION'));
+    await report('baska', { type: 'QUESTION', questionId: q.id, reason: 'FRAUD' }).expect(400); // soruda bu neden yok
+    const twice = await Promise.all([1, 2].map(() => report('baska', { type: 'QUESTION', questionId: q.id, reason: 'INAPPROPRIATE' }).expect(200)));
+    expect(twice.filter((r) => (r.body as CreateReportResult).created)).toHaveLength(1);
+    expect((await openReports('baska')).questions).toEqual([q.id]);
+
+    const page = await cases('yonetici', `?type=QUESTION&q=${l.number}`);
+    expect(page.items).toHaveLength(1);
+    expect(page.items[0]).toMatchObject({ targetId: q.id, subject: { person: { id: userId.alici }, excerpt: 'Uygunsuz bir soru metni burada mı?' } });
+
+    // Cevabı kendisi yazmış olan yetkili karar veremez
+    const own = await detail('moderator', 'soru', q.id);
+    expect(own).toMatchObject({ canDecide: false, actionBlock: 'OWN' });
+    await decide('moderator', 'soru', q.id, own, 'CLOSE').expect(403);
+
+    const c = await detail('yonetici', 'soru', q.id);
+    expect(c.question).toMatchObject({ id: q.id, status: 'ANSWERED', answer: 'Satıcının cevabı.' });
+    const done = (await decide('yonetici', 'soru', q.id, c, 'ACTION', 'Hakaret ve uygunsuz dil içeriyor.').expect(200)).body as ReportCaseDetail;
+    expect(done.question?.status).toBe('REMOVED');
+    expect(done.history[0]!.status).toBe('ACTIONED');
+    expect((await openReports('baska')).questions).toEqual([]);
+    expect(await prisma.auditLog.count({ where: { targetId: q.id, action: 'question.remove' } })).toBe(1);
+  });
+
+  it('5d. toplu kapatma (karar #129): açık vakalar kapanır, kendi hakkındaki ve karara bağlanmış olan nedeniyle döner; içerik kalır', async () => {
+    const [a, b, c] = [await listing(), await listing(), await listing('moderator')];
+    for (const l of [a, b, c]) await reportListing('alici3', l.number).expect(200);
+    const item = async (l: { id: string; number: number }) => {
+      const i = (await cases('yonetici', `?q=${l.number}`)).items.find((x) => x.targetId === l.id)!;
+      return { type: i.type, targetId: i.targetId, personId: i.subject.person.id, upTo: i.lastAt };
+    };
+    const items = [await item(a), await item(b), await item(c)];
+    const reason = 'İlanlar kurallara uygun.';
+    const close = (who: string, body: object) => as(who).post('/api/v1/admin/reports/bulk-close').send(body);
+    await close('baska', { items, reason }).expect(403);
+    await close('moderator', { items: [], reason }).expect(400);
+    await close('moderator', { items, reason: 'ok' }).expect(400);
+
+    const first = (await close('moderator', { items, reason }).expect(200)).body as BulkResult;
+    expect(first.done).toBe(2);
+    expect(first.failed.map((f) => f.key)).toEqual([`LISTING:${c.id}:${userId.moderator}`]);
+    const again = (await close('moderator', { items: items.slice(0, 1), reason }).expect(200)).body as BulkResult;
+    expect(again.done).toBe(0);
+    expect(again.failed[0]!.message).toContain('karara bağlandı');
+    expect(await prisma.report.count({ where: { listingId: { in: [a.id, b.id] }, status: 'CLOSED', resolution: reason } })).toBe(2);
+    expect(await prisma.listing.count({ where: { id: { in: [a.id, b.id] }, status: 'PUBLISHED' } })).toBe(2);
+    expect(await prisma.auditLog.count({ where: { targetId: { in: [a.id, b.id] }, action: 'report.close' } })).toBe(2);
   });
 
   it('6. konuşma: yalnız taraflar; karşı taraf yazmadıysa 409; engelle birlikte; askı yalnız yönetici; yazışma şikâyet anına kadar', async () => {

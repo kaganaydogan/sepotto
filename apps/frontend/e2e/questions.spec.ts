@@ -203,6 +203,28 @@ test.describe('alıcı', () => {
     await expect(barLink(page)).toHaveText('Soru ve cevap (1)')
   })
 
+  test('cevaplanmamış sorusunu geri çeker (karar #127); başkasının sorusunu şikâyet eder (karar #128)', async ({ page, createListing }) => {
+    const listing = await createListing({ title: `Geri çekme ${uniq()}` })
+    seedQuestions(listing.number, 'other', 0, 1)
+    seedQuestions(listing.number, 'moderator', 1, 0)
+    await page.goto(`/ilan/${listing.number}`)
+
+    await section(page).getByRole('button', { name: /^Geri çek/ }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Geri çek' }).click()
+    await expect(page.getByText('Sorunuz geri çekildi.')).toBeVisible()
+    await expect(section(page).getByRole('region', { name: 'Sorularınız' })).toHaveCount(0)
+    await expect(section(page).getByRole('heading', { name: 'Soru ve cevap' })).toBeFocused()
+
+    const item = publicList(page).getByRole('listitem')
+    await item.getByRole('button', { name: 'Şikâyet et' }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toContainText('Soruyu şikâyet et')
+    await dialog.getByText('Reklam ya da spam').click()
+    await dialog.getByRole('button', { name: 'Gönder' }).click()
+    await dialog.getByRole('button', { name: 'Tamam' }).click()
+    await expect(item).toContainText('Şikâyet ettiniz')
+  })
+
   test('yayımlanmayan sorusu yalnız ona "Yayımlanmadı" görünür', async ({ page, api, createListing }) => {
     const listing = await createListing({ title: `Yayımlanmayan ${uniq()}` })
     seedQuestions(listing.number, 'other', 0, 1)

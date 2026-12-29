@@ -551,6 +551,27 @@ test.describe('üye, telefonda', () => {
   })
 })
 
+test.describe('alıcı, telefonda', () => {
+  test.use({ storageState: sessionFile('other') })
+
+  test('ilan sayfası: "Sepete ekle" yukarıda kalınca fiyat ve düğme altta durur, alt menünün yerini alır (karar #130)', async ({
+    page,
+    createListing,
+  }) => {
+    const listing = await createListing({ title: `Sabit çubuk ${uniq()}` })
+    await page.goto(`/ilan/${listing.number}`)
+    const bar = page.getByRole('region', { name: 'Satın al' })
+    await expect(page.getByRole('button', { name: 'Sepete ekle' })).toHaveCount(1)
+    await expect(bottomNav(page)).toBeVisible()
+    await page.locator('#satici').scrollIntoViewIfNeeded()
+    await expect(bar).toBeInViewport({ ratio: 1 })
+    await expect(bottomNav(page)).toBeHidden()
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await expect(bar).toHaveCount(0)
+    await expect(bottomNav(page)).toBeVisible()
+  })
+})
+
 test.describe('moderatör, telefonda', () => {
   test.use({ storageState: sessionFile('moderator') })
 
