@@ -289,7 +289,7 @@ function SellerCard({ card }: { card: NonNullable<AdminUserDetail['seller']> }) 
     {
       k: 'İade oranı',
       v: pct(card.returnRate),
-      note: card.disputes > 0 ? `${card.disputes} itiraz, ${card.disputesLost} kez alıcı haklı` : 'İtiraz yok',
+      note: card.disputes > 0 ? `${card.disputes} anlaşmazlık, ${card.disputesLost} kez alıcı haklı` : 'Anlaşmazlık yok',
       bad: card.returnRate !== null && card.returnRate > 0.2,
     },
     {

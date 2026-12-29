@@ -62,7 +62,7 @@ const PAGES: { title: string; to: string; icon: LucideIcon; permission?: Permiss
     permission: 'order.view',
     words: 'gecikme geciken',
   },
-  { title: 'İade itirazları', to: '/yonetim/siparisler?dikkat=itiraz', icon: PackageIcon, permission: 'order.view', words: 'itiraz' },
+  { title: 'Karar bekleyen siparişler', to: '/yonetim/siparisler?dikkat=itiraz', icon: PackageIcon, permission: 'order.view', words: 'itiraz anlasmazlik iade ulasmayan' },
   { title: 'Kullanıcılar', to: '/yonetim/kullanicilar', icon: UsersIcon, permission: 'user.view', words: 'hesap uye' },
   { title: 'Roller ve yetkiler', to: '/yonetim/roller', icon: ShieldCheckIcon, adminOnly: true, words: 'rol yetki izin moderator' },
   {

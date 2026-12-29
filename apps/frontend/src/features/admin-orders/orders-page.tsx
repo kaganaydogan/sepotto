@@ -24,7 +24,7 @@ import { useAdminOrders, useAdminOrdersSummary } from './queries'
 
 const ATTENTION_LABELS: Record<AdminOrderAttention, string> = {
   gecikme: 'Kargo süresi geçen',
-  itiraz: 'İade itirazı',
+  itiraz: 'Karar bekleyen',
   askida: 'Satıcısı askıda',
 }
 const SORT_LABELS: Record<AdminOrderSort, string> = { yeni: 'En yeni', eski: 'En eski', gecikme: 'En geç kalan' }
@@ -221,7 +221,7 @@ function OrderRow({ r, state }: { r: AdminPackageRow; state: OrderListState }) {
       <td>
         <span className="inline-flex items-center gap-1.5">
           <PackageStatusPill status={r.status} />
-          {disputed && <Flag tone="warning">İtiraz</Flag>}
+          {disputed && <Flag tone="warning">Karar bekliyor</Flag>}
         </span>
       </td>
       <td className="dk-two">

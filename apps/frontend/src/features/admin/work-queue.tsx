@@ -54,7 +54,7 @@ const LEVEL_CLASS: Record<WaitLevel, string | undefined> = { overdue: 'dk-soon',
 const ORDER_WORK: Record<AdminOrderAttention, { label: string; icon: LucideIcon; action: string }> = {
   askida: { label: 'Satıcısı askıda', icon: TruckIcon, action: 'Aç' },
   gecikme: { label: 'Kargo gecikti', icon: TruckIcon, action: 'Aç' },
-  itiraz: { label: 'İade itirazı', icon: ScaleIcon, action: 'Karar ver' },
+  itiraz: { label: 'Karar bekleyen', icon: ScaleIcon, action: 'Karar ver' },
 }
 
 const orderParams = (dikkat: AdminOrderAttention) => ({

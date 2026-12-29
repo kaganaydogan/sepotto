@@ -32,6 +32,9 @@ import {
   type AdminPackageView,
   type BuyerPackageView,
   type Carrier,
+  type DisputeKind,
+  type DisputeView,
+  type PackageEventView,
   type PackageStatus,
   type SaleListItem,
 } from '@sepotto/shared'
@@ -47,7 +50,7 @@ import { phoneText } from '@/features/account/format'
 import { BuyerPackage } from '@/features/orders/my-orders-page'
 import { SaleBox } from '@/features/orders/my-sales-page'
 import { AdminActionDialog, type AdminActionKind } from './action-dialog'
-import { ItemThumb, PackageStatusPill, actorLabel, calDay, calDayWeekday, shortDayTime, tl } from './parts'
+import { CASE_TITLES, ItemThumb, PackageStatusPill, actorLabel, calDay, calDayWeekday, openCase, shortDayTime, tl } from './parts'
 import { useAddOrderNote, useAdminOrder } from './queries'
 import type { OrderListState } from './orders-page'
 
@@ -106,7 +109,7 @@ function Order({ o }: { o: AdminOrderDetail }) {
   // Yazılan not, başka görünüme ya da pakete bakıp dönünce durur
   const [note, setNote] = useState('')
   const single = o.packages.length === 1
-  const p = o.packages.find((x) => hash === `#paket-${x.id}`) ?? o.packages.find((x) => x.lateDays !== null || openDispute(x)) ?? o.packages[0]!
+  const p = o.packages.find((x) => hash === `#paket-${x.id}`) ?? o.packages.find((x) => x.lateDays !== null || openCase(x)) ?? o.packages[0]!
   const view = VIEWS.find((v) => v.key === params.get('gorunum'))?.key ?? null
   const act = (kind: AdminActionKind) =>
     dialogs.show((close) => <AdminActionDialog number={o.number} kind={kind} pkg={p} onClose={close} />)
@@ -129,7 +132,7 @@ function Order({ o }: { o: AdminOrderDetail }) {
           <div className="dk-head-acts">
             {p.can.cancel && (
               <DeskButton className="dk-red" onClick={() => act('cancel')}>
-                <PackageXIcon aria-hidden /> Paketi iptal et
+                <PackageXIcon aria-hidden /> {p.shippedAt ? 'Tutarı iade et' : 'Paketi iptal et'}
               </DeskButton>
             )}
             {p.can.deliver && (
@@ -139,7 +142,7 @@ function Order({ o }: { o: AdminOrderDetail }) {
             )}
             {p.can.decide && (
               <DeskButton kind="main" onClick={() => act('decide')}>
-                <ScaleIcon aria-hidden /> İtirazı karara bağla
+                <ScaleIcon aria-hidden /> Karara bağla
               </DeskButton>
             )}
           </div>
@@ -243,21 +246,17 @@ function asSaleItem(o: AdminOrderDetail, p: AdminPackageView): SaleListItem {
   }
 }
 
-/** Karar bekleyen itiraz */
-const openDispute = (p: AdminPackageView) => (p.dispute?.opened && !p.dispute.opened.decision ? p.dispute.opened : null)
-
-/** Para iadesi anı: iptal ya da iade edildiyse */
-function refundOf(p: AdminPackageView): string | null {
+/** Son para iadesinin anı: iptal ya da tamamlanan iade */
+function refundedAt(p: AdminPackageView): string | null {
   if (p.status === 'CANCELLED') return p.cancel?.at ?? null
-  if (p.status === 'RETURNED') return p.returnedAt
-  return null
+  return p.returns.filter((r) => r.status === 'REFUNDED').at(-1)?.closedAt ?? null
 }
 
 // ───────────────────────── Bir bakışta ─────────────────────────
 
 function Glance({ o, p, single }: { o: AdminOrderDetail; p: AdminPackageView; single: boolean }) {
   const pay = o.payment
-  const dispute = openDispute(p)
+  const dispute = openCase(p)?.dispute
   const cells: { k: string; v: React.ReactNode; note?: React.ReactNode; bad?: boolean }[] = [
     {
       k: single ? 'Tutar' : 'Paketin tutarı',
@@ -289,10 +288,17 @@ function Glance({ o, p, single }: { o: AdminOrderDetail; p: AdminPackageView; si
       ),
     })
   }
+  const r = p.returns.at(-1)
   if (dispute) cells.push({ k: 'Karar için son gün', v: calDay(dispute.decideDay), note: 'sonra alıcı haklı sayılır' })
-  else if (p.status === 'RETURN_REQUESTED' && p.returnRequest)
-    cells.push({ k: 'Satıcının yanıtı için son gün', v: calDay(p.returnRequest.autoApproveDay), note: 'sonra iade onaylanır' })
-  else if (p.status === 'DELIVERED' && p.returnDeadline && !p.returnRequest)
+  else if (p.status === 'NOT_DELIVERED' && p.issue)
+    cells.push({ k: 'Satıcının yanıtı için son gün', v: calDay(p.issue.answerDay), note: 'sonra Sepotto karar verir' })
+  else if (p.status === 'RETURN_REQUESTED' && r)
+    cells.push({ k: 'Satıcının yanıtı için son gün', v: calDay(r.autoApproveDay), note: 'sonra iade onaylanır' })
+  else if (p.status === 'RETURN_APPROVED' && r?.shipDay)
+    cells.push({ k: 'Alıcının göndermesi için son gün', v: calDay(r.shipDay), note: 'sonra iade kapanır' })
+  else if (p.status === 'RETURN_SHIPPED' && r?.refundDay)
+    cells.push({ k: 'Satıcının yanıtı için son gün', v: calDay(r.refundDay), note: 'sonra tutar iade edilir' })
+  else if (p.status === 'DELIVERED' && p.returnDeadline && p.returns.length === 0)
     cells.push({ k: new Date(p.returnDeadline) > new Date() ? 'İade süresi sonu' : 'İade süresi doldu', v: shortDayTime(p.returnDeadline) })
   cells.push({ k: 'Ödeme', v: [pay.cardBrand, pay.cardBank].filter(Boolean).join(', ') || 'Kart', note: `•••• ${pay.cardLast4}` })
   return (
@@ -329,25 +335,32 @@ function stepsOf(p: AdminPackageView): Step[] {
     return { key: s, label: PACKAGE_STATUS_LABELS[s], state, note: when && shortDayTime(when) }
   }
   if (p.status === 'CANCELLED') {
+    const label = p.shippedAt ? 'Tutar iade edildi' : PACKAGE_STATUS_LABELS.CANCELLED
     return [
       ...ROAD.filter((s) => at(s)).map((s) => step(s, 'done')),
-      { key: 'end', label: PACKAGE_STATUS_LABELS.CANCELLED, state: 'bad', note: p.cancel ? shortDayTime(p.cancel.at) : undefined },
+      { key: 'end', label, state: 'bad', note: p.cancel ? shortDayTime(p.cancel.at) : undefined },
     ]
   }
+  const missing = p.status === 'NOT_DELIVERED'
   const reached = ROAD.indexOf(p.status)
-  const last = reached === -1 ? ROAD.length : reached
-  const steps = ROAD.map((s, i): Step => {
+  const last = missing ? ROAD.indexOf('DELIVERED') : reached === -1 ? ROAD.length : reached
+  const steps = ROAD.slice(0, missing ? last : undefined).map((s, i): Step => {
     if (i < last) return step(s, 'done')
     if (i === last) return step(s, s === 'DELIVERED' ? 'done' : 'now')
     if (s === 'SHIPPED') return { ...step(s, 'next'), note: `Son gün ${calDay(p.shipBy)}`, late: p.lateDays !== null }
     return { ...step(s, 'next'), note: undefined }
   })
-  const dispute = openDispute(p)
-  const r = p.returnRequest
-  if (dispute) steps.push({ key: 'end', label: 'İade itirazı', state: 'warn', note: `Karar son günü ${calDay(dispute.decideDay)}` })
-  else if (p.status === 'RETURN_REQUESTED') steps.push({ key: 'end', label: PACKAGE_STATUS_LABELS.RETURN_REQUESTED, state: 'warn', note: r ? shortDayTime(r.at) : undefined })
-  else if (p.status === 'RETURNED') steps.push({ key: 'end', label: PACKAGE_STATUS_LABELS.RETURNED, state: 'done', note: p.returnedAt ? shortDayTime(p.returnedAt) : undefined })
-  else if (r?.rejectedAt) steps.push({ key: 'end', label: 'İade reddedildi', state: 'bad', note: shortDayTime(r.rejectedAt) })
+  const open = openCase(p)
+  const r = p.returns.filter((x) => x.status !== 'WITHDRAWN').at(-1)
+  const end = (label: string, state: Step['state'], when: string | null | undefined) =>
+    steps.push({ key: 'end', label, state, note: when ? shortDayTime(when) : undefined })
+  if (open) steps.push({ key: 'end', label: CASE_TITLES[open.dispute.kind], state: 'warn', note: `Karar son günü ${calDay(open.dispute.decideDay)}` })
+  else if (missing) end(PACKAGE_STATUS_LABELS.NOT_DELIVERED, 'warn', p.issue?.at)
+  else if (r && p.status === 'RETURN_REQUESTED') end(PACKAGE_STATUS_LABELS.RETURN_REQUESTED, 'warn', r.at)
+  else if (r && p.status === 'RETURN_APPROVED') end(PACKAGE_STATUS_LABELS.RETURN_APPROVED, 'warn', r.approvedAt)
+  else if (r && p.status === 'RETURN_SHIPPED') end(PACKAGE_STATUS_LABELS.RETURN_SHIPPED, 'warn', r.shippedAt)
+  else if (r?.status === 'REFUNDED') end(p.status === 'RETURNED' ? PACKAGE_STATUS_LABELS.RETURNED : 'Bir kısmı iade edildi', 'done', r.closedAt)
+  else if (r?.status === 'REJECTED') end('İade reddedildi', 'bad', r.rejectedAt)
   return steps
 }
 
@@ -367,33 +380,64 @@ function Track({ p }: { p: AdminPackageView }) {
 
 // ───────────────────────── Tarafların sözü ─────────────────────────
 
-/** İptalin nedeni; iade isteği, satıcının reddi, alıcının itirazı ve karar yan yana */
+interface Statement {
+  title: string
+  lead?: string
+  text?: string | null
+  at?: string | null
+  mark?: boolean
+}
+
+const DISPUTE_TITLES: Record<DisputeKind, string> = {
+  RETURN_REJECTED: 'Alıcının itirazı',
+  RETURN_PROBLEM: 'Satıcının bildirdiği sorun',
+  NOT_DELIVERED: 'Satıcının teslim bilgisi',
+}
+
+/** Anlaşmazlık ve (verildiyse) kararı */
+const disputeStatements = (d: DisputeView): Statement[] => [
+  d.openedBy === 'SYSTEM'
+    ? { title: 'Satıcı', text: 'Süresinde yanıt vermedi', at: d.at, mark: !d.decision }
+    : { title: DISPUTE_TITLES[d.kind], lead: d.reason ? reasonLabel(d.reason) : undefined, text: d.note ?? 'Açıklama yazmadı', at: d.at, mark: !d.decision },
+  ...(d.decision
+    ? [
+        {
+          title: d.decision.by === 'SYSTEM' ? 'Süresinde karar verilmedi' : d.decision.by === 'BUYER' ? 'Paket geldi' : "Sepotto'nun kararı",
+          lead: d.decision.by === 'BUYER' ? 'Alıcı teslim aldığını bildirdi' : d.decision.outcome === 'BUYER' ? 'Alıcı haklı bulundu' : 'Satıcı haklı bulundu',
+          text: d.decision.note,
+          at: d.decision.at,
+        },
+      ]
+    : []),
+]
+
+/** İptalin nedeni; iade isteği, satıcının yanıtı, "ulaşmadı" bildirimi, anlaşmazlık ve karar yan yana */
 function Statements({ p }: { p: AdminPackageView }) {
-  const r = p.returnRequest
-  const d = p.dispute?.opened
-  const cards: { title: string; lead?: string; text?: string | null; at?: string | null; mark?: boolean }[] = []
-  if (p.cancel)
+  const cards: Statement[] = []
+  if (p.issue) {
+    cards.push({ title: 'Alıcının bildirimi', lead: reasonLabel(p.issue.reason), text: p.issue.note, at: p.issue.at })
+    if (p.issue.dispute) cards.push(...disputeStatements(p.issue.dispute))
+  }
+  if (p.cancel && !p.issue?.dispute?.decision)
     cards.push({
-      title: `${p.cancel.by === 'SYSTEM' ? 'Kendiliğinden' : actorLabel(p.cancel.by)} iptal etti`.replace('Kendiliğinden iptal etti', 'Kendiliğinden iptal edildi'),
+      title:
+        p.cancel.by === 'SYSTEM'
+          ? 'Kendiliğinden iptal edildi'
+          : `${actorLabel(p.cancel.by)} ${p.shippedAt ? 'tutarı iade etti' : 'iptal etti'}`,
       lead: reasonLabel(p.cancel.reason),
       text: p.cancel.note,
       at: p.cancel.at,
     })
-  if (r) cards.push({ title: 'Alıcının iade isteği', lead: reasonLabel(r.reason), text: r.note, at: r.at })
-  if (r?.rejectReason) cards.push({ title: 'Satıcının reddi', text: r.rejectReason, at: r.rejectedAt })
-  if (d) cards.push({ title: 'Alıcının itirazı', text: d.note ?? 'Açıklama yazmadı', at: d.at, mark: !d.decision })
-  if (d?.decision)
-    cards.push({
-      title: d.decision.by === 'SYSTEM' ? 'Süresinde karar verilmedi' : "Sepotto'nun kararı",
-      lead: d.decision.outcome === 'BUYER' ? 'Alıcı haklı bulundu' : 'Satıcı haklı bulundu',
-      text: d.decision.note,
-      at: d.decision.at,
-    })
+  for (const r of p.returns.filter((x) => x.status !== 'WITHDRAWN')) {
+    cards.push({ title: 'Alıcının iade isteği', lead: reasonLabel(r.reason), text: r.note, at: r.at })
+    if (r.rejectReason) cards.push({ title: 'Satıcının reddi', text: r.rejectReason, at: r.rejectedAt })
+    cards.push(...r.disputes.flatMap(disputeStatements))
+  }
   if (cards.length === 0) return null
   return (
     <div className="dk-says">
-      {cards.map((c) => (
-        <section key={c.title} data-mark={c.mark || undefined}>
+      {cards.map((c, i) => (
+        <section key={i} data-mark={c.mark || undefined}>
           <h3>{c.title}</h3>
           {c.lead && <b>{c.lead}</b>}
           {c.text && <p>{c.text}</p>}
@@ -408,7 +452,7 @@ function Statements({ p }: { p: AdminPackageView }) {
 
 function Lines({ p }: { p: AdminPackageView }) {
   const extra = p.paidTotal - p.itemsTotal - p.shippingFee
-  const refundAt = refundOf(p)
+  const refundAt = refundedAt(p)
   return (
     <table className="dk-lines">
       <thead>
@@ -437,7 +481,10 @@ function Lines({ p }: { p: AdminPackageView }) {
               </div>
             </td>
             <td>{tl(i.unitPrice)}</td>
-            <td>{i.quantity}</td>
+            <td>
+              {i.quantity}
+              {i.returnedQuantity > 0 && <small> ({i.returnedQuantity} iade)</small>}
+            </td>
             <td>
               <b>{tl(i.unitPrice * i.quantity)}</b>
             </td>
@@ -448,7 +495,7 @@ function Lines({ p }: { p: AdminPackageView }) {
         <Sum label="Kargo" value={p.shippingFee > 0 ? tl(p.shippingFee) : 'Ücretsiz'} />
         {extra > 0 && <Sum label="Vade farkı payı" value={tl(extra)} />}
         <Sum label="Alıcının ödediği" value={tl(p.paidTotal)} strong />
-        {refundAt && <Sum label={`Karta iade edildi, ${shortDayTime(refundAt)}`} value={`−${tl(p.paidTotal)}`} />}
+        {refundAt && p.refunded > 0 && <Sum label={`Karta iade edildi, ${shortDayTime(refundAt)}`} value={`−${tl(p.refunded)}`} />}
       </tfoot>
     </table>
   )
@@ -472,55 +519,66 @@ type Entry = { at: string; text: string; sub?: string; kind: Kind; id: string }
 
 const NOTICE_TO = { BUYER: 'Alıcıya', SELLER: 'Satıcıya' } as const
 
-function eventText(
-  status: PackageStatus,
-  actor: AdminPackageView['events'][number]['actor'],
-  prev: PackageStatus | undefined,
-  firstShip: boolean,
-  carrier: string | null,
-  trackingNo: string | null,
-  reason: string | null,
-): { text: string; sub?: string; kind: Kind } {
-  const sub = reason ? reasonLabel(reason) : undefined
-  switch (status) {
-    case 'PLACED':
+/** `prev`: bir önceki işlem (takip no düzeltmesini ayırır) */
+function eventText(e: PackageEventView, prev: PackageEventView['action'] | undefined): { text: string; sub?: string; kind: Kind } {
+  const sub = e.reason ? reasonLabel(e.reason) : undefined
+  const cargo = `${carrierName(e.carrier) ?? ''} ${e.trackingNo ?? ''}`.trim() || undefined
+  const system = e.actor === 'SYSTEM'
+  const platform = e.actor === 'PLATFORM'
+  switch (e.action) {
+    case 'PLACE':
       return { text: 'Alıcı sipariş verdi', kind: 'ok' }
-    case 'PREPARING':
+    case 'PREPARE':
       return { text: 'Satıcı hazırlamaya başladı', kind: 'ok' }
-    case 'SHIPPED':
+    case 'SHIP':
+      return { text: prev === 'SHIP' || prev === 'RESEND' ? 'Satıcı takip numarasını düzeltti' : 'Satıcı kargoya verdi', sub: cargo, kind: 'ok' }
+    case 'RESEND':
+      return { text: 'Satıcı yeniden gönderdi', sub: cargo, kind: 'ok' }
+    case 'DELIVER':
       return {
-        text: firstShip ? 'Satıcı kargoya verdi' : 'Satıcı takip numarasını düzeltti',
-        sub: `${carrierName(carrier) ?? ''} ${trackingNo ?? ''}`.trim() || undefined,
+        text: system
+          ? `Kargodan ${AUTO_DELIVER_DAYS} gün sonra teslim edildi sayıldı`
+          : platform
+            ? 'Sepotto teslim edildi saydı'
+            : 'Alıcı teslim aldı',
         kind: 'ok',
       }
-    case 'DELIVERED':
-      if (actor === 'SELLER') return { text: 'Satıcı iadeyi reddetti', kind: 'bad' }
-      return {
-        text:
-          actor === 'SYSTEM'
-            ? `Kargodan ${AUTO_DELIVER_DAYS} gün sonra teslim edildi sayıldı`
-            : actor === 'PLATFORM'
-              ? 'Sepotto teslim edildi saydı'
-              : 'Alıcı teslim aldı',
-        kind: 'ok',
-      }
-    case 'CANCELLED':
-      return { text: actor === 'SYSTEM' ? 'Kendiliğinden iptal edildi' : `${actorLabel(actor)} iptal etti`, sub, kind: 'bad' }
-    case 'RETURN_REQUESTED':
+    case 'CANCEL':
+      return { text: system ? 'Kendiliğinden iptal edildi' : `${actorLabel(e.actor)} iptal etti`, sub, kind: 'bad' }
+    case 'REPORT_MISSING':
+      return { text: 'Alıcı paketin ulaşmadığını bildirdi', sub, kind: 'warn' }
+    case 'REFUND_PACKAGE':
+      return { text: system ? 'Süresinde karar verilmedi; tutar iade edildi' : `${actorLabel(e.actor)} tutarı iade etti`, sub, kind: 'bad' }
+    case 'REQUEST_RETURN':
       return { text: 'Alıcı iade istedi', sub, kind: 'warn' }
-    case 'RETURNED':
+    case 'APPROVE_RETURN':
+      return { text: system ? 'Satıcı yanıt vermedi; iade kendiliğinden onaylandı' : 'Satıcı iadeyi onayladı', kind: 'warn' }
+    case 'REJECT_RETURN':
+      return { text: 'Satıcı iadeyi reddetti', kind: 'bad' }
+    case 'GRANT_RETURN':
+      return { text: system ? 'Süresinde karar verilmedi; iade onaylandı' : 'Sepotto alıcıyı haklı buldu; iade onaylandı', kind: 'warn' }
+    case 'WITHDRAW_RETURN':
+      return { text: system ? 'Ürün süresinde gönderilmedi; iade kapandı' : 'Alıcı iadeden vazgeçti', kind: 'ok' }
+    case 'SHIP_RETURN':
+      return { text: prev === 'SHIP_RETURN' ? 'Alıcı iade takip numarasını düzeltti' : 'Alıcı ürünü geri gönderdi', sub: cargo, kind: 'warn' }
+    case 'REFUND_RETURN':
       return {
-        text:
-          prev === 'DELIVERED'
-            ? actor === 'PLATFORM'
-              ? 'Sepotto itirazı alıcı lehine karara bağladı; iade edildi'
-              : 'İtiraz süresinde karara bağlanmadı; alıcı lehine iade edildi'
-            : actor === 'SYSTEM'
-              ? 'Satıcı yanıt vermedi; iade kendiliğinden onaylandı'
-              : 'Satıcı iadeyi onayladı',
+        text: system
+          ? 'İade kendiliğinden tamamlandı; tutar iade edildi'
+          : platform
+            ? 'Sepotto alıcıyı haklı buldu; tutar iade edildi'
+            : 'Satıcı iadeyi teslim aldı; tutar iade edildi',
         kind: 'warn',
       }
+    case 'DENY_RETURN':
+      return { text: 'Sepotto satıcıyı haklı buldu; iade kabul edilmedi', kind: 'ok' }
   }
+}
+
+const DISPUTE_OPENED: Record<DisputeKind, string> = {
+  RETURN_REJECTED: "Alıcı Sepotto'ya itiraz etti",
+  RETURN_PROBLEM: 'Satıcı iade edilen üründe sorun bildirdi',
+  NOT_DELIVERED: 'Satıcı paketin teslim edildiğini bildirdi',
 }
 
 const mailState = (n: AdminPackageView['notices'][number]) =>
@@ -533,13 +591,9 @@ function entriesOf(o: AdminOrderDetail): Entry[] {
   const rows: Entry[] = []
   o.packages.forEach((p, pi) => {
     const tag = multi ? `Paket ${pi + 1}: ` : ''
-    let prev: PackageStatus | undefined
-    let shipped = false
     p.events.forEach((e, ei) => {
-      const row = eventText(e.status, e.actor, prev, e.status === 'SHIPPED' && !shipped, e.carrier, e.trackingNo, e.reason)
-      if (e.status === 'SHIPPED') shipped = true
+      const row = eventText(e, p.events[ei - 1]?.action)
       rows.push({ ...row, id: `${p.id}-e${ei}`, at: e.at, text: tag + row.text })
-      prev = e.status
     })
     // Kargolama süresi geçti: son günün ertesi günü 00:00 (Türkiye)
     if (p.lateDays !== null) {
@@ -553,13 +607,15 @@ function entriesOf(o: AdminOrderDetail): Entry[] {
         kind: 'bad',
       })
     }
-    const d = p.dispute?.opened
-    if (d) {
-      rows.push({ id: `${p.id}-d`, at: d.at, text: `${tag}Alıcı Sepotto'ya itiraz etti`, kind: 'warn' })
-      if (d.decision?.outcome === 'SELLER') {
-        rows.push({ id: `${p.id}-dd`, at: d.decision.at, text: `${tag}Sepotto itirazı satıcı lehine karara bağladı`, kind: 'ok' })
+    // Anlaşmazlığın açılması durumu değiştirmez, adım olarak yazılmaz; reddi geçerli bulan karar da öyle
+    const disputes = [...p.returns.flatMap((r) => r.disputes), ...(p.issue?.dispute ? [p.issue.dispute] : [])]
+    disputes.forEach((d, di) => {
+      const text = d.openedBy === 'SYSTEM' ? 'Satıcı yanıt vermedi; karar Sepotto\'nun' : DISPUTE_OPENED[d.kind]
+      rows.push({ id: `${p.id}-d${di}`, at: d.at, text: tag + text, kind: 'warn' })
+      if (d.kind === 'RETURN_REJECTED' && d.decision?.outcome === 'SELLER') {
+        rows.push({ id: `${p.id}-dd${di}`, at: d.decision.at, text: `${tag}Sepotto iadenin reddini geçerli buldu`, kind: 'ok' })
       }
-    }
+    })
     p.notices.forEach((n, ni) => {
       rows.push({
         id: `${p.id}-n${ni}`,
@@ -732,7 +788,7 @@ function Context({ o, p }: { o: AdminOrderDetail; p: AdminPackageView }) {
 }
 
 function Payment({ o }: { o: AdminOrderDetail }) {
-  const refunded = o.packages.filter((p) => refundOf(p)).reduce((n, p) => n + p.paidTotal, 0)
+  const refunded = o.packages.reduce((n, p) => n + Math.round(p.refunded * 100), 0) / 100
   const pay = o.payment
   const rows: [string, React.ReactNode][] = [
     ['Taksit', pay.installments > 1 ? `${pay.installments} taksit` : 'Tek çekim'],

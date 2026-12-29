@@ -94,10 +94,10 @@ export function AdminHomePage() {
       },
       {
         key: 'itiraz',
-        label: 'İade itirazı',
+        label: 'Karar bekleyen',
         value: orders?.attention.itiraz ?? 0,
         tone: 'warning',
-        note: orders && orders.attention.itiraz > 0 ? 'Karar bekliyor' : undefined,
+        note: orders && orders.attention.itiraz > 0 ? 'İade ve ulaşmayan paket' : undefined,
         to: '/yonetim/siparisler?dikkat=itiraz',
       },
       {

@@ -7,12 +7,13 @@ import {
   disputeDecisionSchema,
   reasonLabel,
   type AdminPackageView,
+  type DisputeKind,
   type PlatformCancelReason,
 } from '@sepotto/shared'
 import { ApiRequestError } from '@/lib/api'
 import { DeskDialog, FieldNote } from '@/features/admin/desk'
 import { ReauthCancelled } from '@/features/admin/reauth'
-import { tl } from './parts'
+import { CASE_TITLES, openCase, tl } from './parts'
 import { useAdminPackageAction, type AdminPackageAction } from './queries'
 
 export type AdminActionKind = AdminPackageAction['kind']
@@ -20,13 +21,20 @@ export type AdminActionKind = AdminPackageAction['kind']
 const TITLES: Record<AdminActionKind, string> = {
   cancel: 'Paketi iptal et',
   deliver: 'Teslim edildi say',
-  decide: 'İtirazı karara bağla',
+  decide: 'Karara bağla',
 }
 const DONE: Record<string, string> = {
   cancel: 'Paket iptal edildi; alıcıya iade, stok geri eklendi.',
+  refund: 'Tutar alıcıya iade edildi, paket kapandı.',
   deliver: 'Paket teslim edildi sayıldı.',
-  BUYER: 'İtiraz alıcı lehine karara bağlandı; paket iade edildi.',
-  SELLER: 'İtiraz satıcı lehine karara bağlandı.',
+  BUYER: 'Karar kaydedildi: alıcı haklı.',
+  SELLER: 'Karar kaydedildi: satıcı haklı.',
+}
+/** Kararın sonucu, anlaşmazlığın konusuna göre */
+const EFFECTS: Record<DisputeKind, { BUYER: (amount: string) => string; SELLER: string }> = {
+  RETURN_REJECTED: { BUYER: (a) => `İade onaylanır; satıcı ürünü alınca ${a} ödenir`, SELLER: 'Ret geçerli, ürün alıcıda kalır' },
+  RETURN_PROBLEM: { BUYER: (a) => `${a} alıcıya iade edilir`, SELLER: 'İade kabul edilmez, tutar iade edilmez' },
+  NOT_DELIVERED: { BUYER: (a) => `${a} alıcıya iade edilir`, SELLER: 'Paket teslim edilmiş sayılır' },
 }
 const NOTE_MAX: Record<AdminActionKind, number> = { cancel: 300, deliver: 300, decide: 500 }
 
@@ -53,6 +61,11 @@ export function AdminActionDialog({
   const [tried, setTried] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const busy = mutation.isPending
+  const open = openCase(p)
+  // Kargoya verilmiş paket iptal edilmez, tutarı iade edilir: stok geri gelmez (karar #125)
+  const refund = kind === 'cancel' && p.shippedAt !== null
+  const title = refund ? 'Tutarı iade et' : TITLES[kind]
+  const amount = tl(open?.ret?.amount ?? p.paidTotal)
 
   const parsed =
     kind === 'cancel'
@@ -69,7 +82,7 @@ export function AdminActionDialog({
     setProblem(null)
     mutation.mutate({ kind, id: p.id, body: parsed.data } as AdminPackageAction, {
       onSuccess: () => {
-        toast.success(kind === 'decide' ? DONE[outcome!] : DONE[kind])
+        toast.success(DONE[kind === 'decide' ? outcome! : refund ? 'refund' : kind])
         onClose()
       },
       onError: (err) => {
@@ -91,34 +104,33 @@ export function AdminActionDialog({
 
   return (
     <DeskDialog
-      title={TITLES[kind]}
+      title={title}
       description={what}
       onClose={onClose}
       onSubmit={submit}
-      submitLabel={kind === 'decide' ? 'Kararı kaydet' : TITLES[kind]}
+      submitLabel={kind === 'decide' ? 'Kararı kaydet' : title}
       danger={kind === 'cancel' || outcome === 'BUYER'}
       busy={busy}
       problem={problem}
     >
       <p className="dk-subline">
         <b>{what}</b>
-        <span>{tl(p.paidTotal)}</span>
+        <span>{kind === 'decide' && open ? `${CASE_TITLES[open.dispute.kind]}, ${amount}` : amount}</span>
       </p>
-      {kind === 'decide' && <DisputeContext p={p} />}
+      {kind === 'decide' && open && <DisputeContext p={p} open={open} />}
       {kind === 'cancel' && (
         <Choice
-          legend="İptal nedeni"
+          legend={refund ? 'İade nedeni' : 'İptal nedeni'}
           error={issue('reason')}
           value={reason}
           disabled={busy}
           onChange={(v) => setReason(v as PlatformCancelReason)}
-          options={(Object.keys(PLATFORM_CANCEL_REASONS) as PlatformCancelReason[]).map((k) => ({
-            value: k,
-            label: PLATFORM_CANCEL_REASONS[k],
-          }))}
+          options={(Object.keys(PLATFORM_CANCEL_REASONS) as PlatformCancelReason[])
+            .filter((k) => refund || k !== 'NOT_DELIVERED')
+            .map((k) => ({ value: k, label: PLATFORM_CANCEL_REASONS[k] }))}
         />
       )}
-      {kind === 'decide' && (
+      {kind === 'decide' && open && (
         <Choice
           legend="Karar"
           error={issue('outcome')}
@@ -126,8 +138,8 @@ export function AdminActionDialog({
           disabled={busy}
           onChange={(v) => setOutcome(v as 'BUYER' | 'SELLER')}
           options={[
-            { value: 'BUYER', label: 'Alıcı haklı', effect: `${tl(p.paidTotal)} iade edilir`, danger: true },
-            { value: 'SELLER', label: 'Satıcı haklı', effect: 'Ret geçerli, paket teslim edildi kalır' },
+            { value: 'BUYER', label: 'Alıcı haklı', effect: EFFECTS[open.dispute.kind].BUYER(amount), danger: true },
+            { value: 'SELLER', label: 'Satıcı haklı', effect: EFFECTS[open.dispute.kind].SELLER },
           ]}
         />
       )}
@@ -154,7 +166,10 @@ export function AdminActionDialog({
         </p>
       </div>
       <p className="dk-note">
-        {kind === 'cancel' && 'Tutar alıcının kartına iade edilir, ürünler stoğa döner. İki tarafa bildirim gider.'}
+        {kind === 'cancel' &&
+          (refund
+            ? 'Tutar alıcının kartına iade edilir, stok değişmez. İki tarafa bildirim gider.'
+            : 'Tutar alıcının kartına iade edilir, ürünler stoğa döner. İki tarafa bildirim gider.')}
         {kind === 'deliver' && 'Alıcının iade süresi bugünden başlar, alıcıya bildirim gider.'}
         {kind === 'decide' && 'Karar kesindir, değiştirilemez. İki tarafa bildirim gider.'}
       </p>
@@ -198,30 +213,25 @@ function Choice({
   )
 }
 
-/** İtirazın bağlamı: alıcının iade gerekçesi, satıcının reddi, alıcının itirazı */
-function DisputeContext({ p }: { p: AdminPackageView }) {
-  const r = p.returnRequest
-  const d = p.dispute?.opened
+/** İki tarafın sözü yan yana */
+function DisputeContext({ p, open }: { p: AdminPackageView; open: NonNullable<ReturnType<typeof openCase>> }) {
+  const { dispute: d, ret: r } = open
+  const buyer = r ?? p.issue
+  const sellerSays =
+    d.kind === 'RETURN_REJECTED' ? r?.rejectReason : [d.reason && `${reasonLabel(d.reason)}.`, d.note].filter(Boolean).join(' ')
   return (
     <dl className="dk-dispute">
-      {r && (
-        <div>
-          <dt>Alıcının iade isteği</dt>
-          <dd>
-            <b>{reasonLabel(r.reason)}</b>
-            {r.note && <span>{r.note}</span>}
-          </dd>
-        </div>
-      )}
-      {r?.rejectReason && (
-        <div>
-          <dt>Satıcının reddi</dt>
-          <dd>{r.rejectReason}</dd>
-        </div>
-      )}
       <div>
-        <dt>Alıcının itirazı</dt>
-        <dd>{d?.note ?? 'Açıklama yazmadı'}</dd>
+        <dt>Alıcı</dt>
+        <dd>
+          {buyer && <b>{reasonLabel(buyer.reason)}</b>}
+          {buyer?.note && <span>{buyer.note}</span>}
+          {d.kind === 'RETURN_REJECTED' && d.note && <span>İtirazı: {d.note}</span>}
+        </dd>
+      </div>
+      <div>
+        <dt>Satıcı</dt>
+        <dd>{sellerSays || 'Süresinde yanıt vermedi'}</dd>
       </div>
     </dl>
   )

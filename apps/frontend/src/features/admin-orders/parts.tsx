@@ -1,5 +1,15 @@
 import { ImageIcon } from 'lucide-react'
-import { PACKAGE_ACTOR_LABELS, PACKAGE_STATUS_LABELS, formatPrice, type PackageActor, type PackageStatus } from '@sepotto/shared'
+import {
+  PACKAGE_ACTOR_LABELS,
+  PACKAGE_STATUS_LABELS,
+  formatPrice,
+  type DisputeKind,
+  type DisputeView,
+  type PackageActor,
+  type PackageCoreView,
+  type PackageStatus,
+  type ReturnView,
+} from '@sepotto/shared'
 import { cn } from '@/lib/utils'
 import { Pill, type Tone } from '@/features/admin/ui'
 
@@ -8,8 +18,11 @@ const PILL: Record<PackageStatus, Tone> = {
   PLACED: 'info',
   PREPARING: 'info',
   SHIPPED: 'primary',
+  NOT_DELIVERED: 'warning',
   DELIVERED: 'success',
   RETURN_REQUESTED: 'warning',
+  RETURN_APPROVED: 'warning',
+  RETURN_SHIPPED: 'warning',
   RETURNED: 'muted',
   CANCELLED: 'danger',
 }
@@ -42,6 +55,22 @@ const dayWeekdayF = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'l
 /** Takvim günü ("2026-12-17") → "17 Aralık" */
 export const calDay = (day: string) => dayF.format(new Date(`${day}T00:00:00Z`))
 export const calDayWeekday = (day: string) => dayWeekdayF.format(new Date(`${day}T00:00:00Z`))
+
+/** Sepotto'nun kararını bekleyen anlaşmazlık ve (iadeyse) iadesi: pakette en çok bir tane */
+export function openCase(p: PackageCoreView): { dispute: DisputeView; ret: ReturnView | null } | null {
+  for (const r of p.returns) {
+    const dispute = r.disputes.find((d) => !d.decision)
+    if (dispute) return { dispute, ret: r }
+  }
+  const d = p.issue?.dispute
+  return d && !d.decision ? { dispute: d, ret: null } : null
+}
+
+export const CASE_TITLES: Record<DisputeKind, string> = {
+  RETURN_REJECTED: 'İade itirazı',
+  RETURN_PROBLEM: 'İade edilen üründe sorun',
+  NOT_DELIVERED: 'Ulaşmayan paket',
+}
 
 /** Ürünün küçük görseli (sipariş anındaki kapak; silindiyse boş kutu) */
 export function ItemThumb({ url, className }: { url: string | null; className?: string }) {
