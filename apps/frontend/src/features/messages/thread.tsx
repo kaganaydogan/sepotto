@@ -12,6 +12,7 @@ import {
   MoreHorizontalIcon,
   ShieldCheckIcon,
   ShoppingCartIcon,
+  TriangleAlertIcon,
 } from 'lucide-react'
 import type { ConversationDetail, ConversationRole, MessageLock, MessageView } from '@sepotto/shared'
 import { Button } from '@/components/ui/button'
@@ -28,7 +29,7 @@ import { useAddToCartFlow } from '@/features/cart/use-add-to-cart-flow'
 import { StarIcon } from '@/features/reviews/stars'
 import { formatRating } from '@/features/reviews/rating-format'
 import { Composer, LockedComposer } from './composer'
-import { clock, dayKey, dayLabel, tl } from './format'
+import { clock, dayKey, dayLabel, paymentWarning, tl } from './format'
 import { ListingThumb, PersonAvatar } from './parts'
 import { ReportDialog } from '@/features/reports/report-dialog'
 import { useReported } from '@/features/reports/queries'
@@ -526,6 +527,15 @@ function MessageRows({
                 </span>
               </div>
             </div>
+            {/* Site dışı ödeme isteyen mesajda uyarı, mesajı ALAN kişiye de çıkar */}
+            {!r.mine && paymentWarning(r.body) && (
+              <p className="msg-warn msg-warn-in">
+                <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
+                <span>
+                  <b className="font-bold">Ödeme yalnız Sepotto üzerinden yapılır.</b> Site dışı ödeme isteyen kişiyi şikâyet edin.
+                </span>
+              </p>
+            )}
             {r.out?.failed && (
               <div className="msg-under" data-failed>
                 {r.out.failed} ·

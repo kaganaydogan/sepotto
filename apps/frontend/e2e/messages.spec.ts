@@ -45,8 +45,17 @@ test.describe('alıcı ilandan satıcıya yazar', () => {
       ).status(),
     ).toBe(200)
     await page.reload()
-    await expect(page.getByRole('log').getByText('Evet, satışta.')).toBeVisible()
+    await expect(page.getByRole('log').getByText('Evet, satışta.').first()).toBeVisible()
     await expect(page.getByRole('log').getByText(/siz, \d{2}:\d{2}, görüldü/)).toHaveCount(1)
+
+    // Site dışı ödeme isteyen mesaj gelince uyarı alan kişiye de çıkar (yalnız o mesajın altında)
+    await expect(page.getByText('Ödeme yalnız Sepotto üzerinden yapılır.')).toHaveCount(0)
+    for (const body of ['IBAN atayım, havale yapın', 'Evet, satışta.']) {
+      const sent = await seller.post(`/api/v1/my/conversations/${id}/messages`, { data: { body, clientMessageId: crypto.randomUUID() } })
+      expect(sent.status()).toBe(200)
+    }
+    await page.reload()
+    await expect(page.getByRole('log').getByText('Ödeme yalnız Sepotto üzerinden yapılır.')).toHaveCount(1)
 
     // Yanıt gelince konuşma listesinde son mesaj olarak görünür
     await expect(page.getByRole('link', { name: new RegExp(`${l.title}.*Evet, satışta`) })).toBeVisible()

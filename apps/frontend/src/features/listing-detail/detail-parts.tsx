@@ -278,9 +278,8 @@ function MessageSellerButton({ number }: { number: number }) {
   )
 }
 
-/** Güven satırları: bütün yayındaki ilanlar moderatör onayından geçer (karar #5), satıcının e-postası doğrulanmıştır (karar #62) */
 /**
- * Güven satırları. "Doğrulanmış satıcı" yalnız e-postası gerçekten doğrulanmış satıcıda (karar #81): yönetici doğrulama bekleyen
+ * Güven satırları: her ilan moderatör onayından geçer (karar #5). "E-postası doğrulanmış" yalnız e-postası gerçekten doğrulanmış satıcıda (karar #81): yönetici doğrulama bekleyen
  * hesabı da onaylayabildiği için aktif hesap her zaman doğrulanmış değildir.
  */
 export function TrustList({ sellerVerified }: { sellerVerified: boolean }) {
@@ -297,8 +296,8 @@ export function TrustList({ sellerVerified }: { sellerVerified: boolean }) {
         <li className="flex gap-3 pt-3">
           <UserRoundCheckIcon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
           <span className="text-muted-foreground">
-            <b className="block font-semibold text-foreground">Doğrulanmış satıcı</b>
-            E-posta adresi doğrulanmış üye.
+            <b className="block font-semibold text-foreground">E-postası doğrulanmış</b>
+            Satıcı, e-posta adresinin kendisine ait olduğunu doğruladı.
           </span>
         </li>
       )}

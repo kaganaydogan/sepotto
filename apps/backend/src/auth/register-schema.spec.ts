@@ -35,6 +35,19 @@ describe('kayıt şeması', () => {
     expect(data).not.toHaveProperty('status');
   });
 
+  it('site adına yazıyormuş gibi görünen adları kabul etmez', () => {
+    for (const firstName of ['Sepotto', 'SEPOTTO', 'Se-potto', 'Müşteri Destek', 'Yönetici', 'YÖNETİCİ', 'Moderatör', 'Admin']) {
+      expect(errorsOf({ ...valid, firstName }), firstName).toEqual({ firstName: ['Ad olarak bu sözcük kullanılamaz'] });
+    }
+    for (const lastName of ['Destekoğlu', 'Yönet', 'Adminoğlu']) expect(errorsOf({ ...valid, lastName }), lastName).toEqual({});
+  });
+
+  it('çok yaygın şifreyi kabul etmez', () => {
+    for (const p of ['12345678a', 'Password1', 'SIFRE123', 'Şifre123', 'Qwerty123']) {
+      expect(errorsOf({ ...valid, password: p, passwordConfirm: p }), p).toEqual({ password: ['Bu şifre çok yaygın, başka bir şifre seçin'] });
+    }
+  });
+
   it('boş formda her alan için tek, Türkçe hata verir', () => {
     expect(errorsOf({})).toEqual({
       firstName: ['Ad zorunlu'],
@@ -62,7 +75,7 @@ describe('kayıt şeması', () => {
     expect(pw('sadeceharf')).toEqual(['Şifre en az bir rakam içermeli']);
     expect(pw('12345678')).toEqual(['Şifre en az bir harf içermeli']);
     expect(pw('a1'.repeat(65))).toEqual(['Şifre en fazla 128 karakter olabilir']);
-    expect(pw('Şifre1234')).toBeUndefined();
+    expect(pw('Çınar1234')).toBeUndefined();
   });
 
   it('ad ve soyadda yalnız harf ve ad işaretlerine izin verir', () => {

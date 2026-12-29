@@ -744,6 +744,12 @@
   line-height: 1.45;
   animation: msg-pop 0.2s var(--msg-ease);
 }
+/* Gelen mesajın altındaki uyarı */
+.msg-warn-in {
+  width: fit-content;
+  max-width: min(34rem, 100%);
+  margin: 0.375rem 0 0.5rem;
+}
 .msg-locked {
   display: flex;
   align-items: center;

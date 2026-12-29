@@ -24,14 +24,31 @@ export const emailSchema = requiredText(
 /** Harfle başlar; harf, boşluk, kesme işareti ve tire içerebilir (ör. "Ayşe Nur", "O'Brien", "Jean-Luc"). */
 const NAME_PATTERN = /^\p{L}[\p{L}\p{M}'’ -]*$/u;
 
+/** Üyenin alamayacağı adlar: site adına yazıyormuş izlenimi verir ("Sepotto Destek"). Aksansız ve küçük harfle karşılaştırılır. */
+const RESERVED_WORDS = new Set(['destek', 'moderator', 'yonetici', 'admin']);
+const plainText = (s: string) => s.toLocaleLowerCase('tr').replace(/ı/g, 'i').normalize('NFD').replace(/\p{M}/gu, '');
+export function isReservedName(name: string): boolean {
+  const plain = plainText(name);
+  return plain.replace(/[^\p{L}]/gu, '').includes('sepotto') || plain.split(/[^\p{L}]+/u).some((w) => RESERVED_WORDS.has(w));
+}
+
 export const personName = (label: string) =>
   requiredText(
     `${label} zorunlu`,
     z
       .string()
       .max(60, `${label} en fazla 60 karakter olabilir`)
-      .regex(NAME_PATTERN, `${label} yalnız harf, boşluk, kesme işareti ve tire içerebilir`),
+      .regex(NAME_PATTERN, `${label} yalnız harf, boşluk, kesme işareti ve tire içerebilir`)
+      .refine((s) => !isReservedName(s), `${label} olarak bu sözcük kullanılamaz`),
   );
+
+/** Harf ve rakam kuralını geçen ama ilk denenen şifreler (aksansız ve küçük harfle karşılaştırılır) */
+const COMMON_PASSWORDS = new Set([
+  '12345678a', '123456789a', 'a12345678', 'a123456789', '1234567a', 'abcd1234', 'abc12345', 'abc123456', 'abcd12345', '1234abcd', 'aa123456', 'aa12345678',
+  'password1', 'password12', 'password123', 'passw0rd', 'qwerty12', 'qwerty123', 'qwerty1234', 'qwer1234', '1q2w3e4r', '1qaz2wsx', 'q1w2e3r4', 'asdf1234',
+  'sifre123', 'sifre1234', 'sifre12345', 'parola12', 'parola123', 'parola1234', 'sepotto1', 'sepotto123', 'admin123',
+  'admin1234', 'iloveyou1', 'welcome1', 'welcome123', 'letmein1', 'galatasaray1905', 'fenerbahce1907', 'besiktas1903', 'istanbul34', 'turkiye1923',
+]);
 
 /**
  * Yeni şifre kuralı. Kayıt, şifre sıfırlama ve şifre değiştirme aynısını kullanır.
@@ -44,7 +61,8 @@ export const newPasswordSchema = requiredText(
     .min(8, 'Şifre en az 8 karakter olmalı')
     .max(128, 'Şifre en fazla 128 karakter olabilir')
     .regex(/\p{L}/u, 'Şifre en az bir harf içermeli')
-    .regex(/\d/, 'Şifre en az bir rakam içermeli'),
+    .regex(/\d/, 'Şifre en az bir rakam içermeli')
+    .refine((s) => !COMMON_PASSWORDS.has(plainText(s)), 'Bu şifre çok yaygın, başka bir şifre seçin'),
   false,
 );
 

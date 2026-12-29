@@ -54,7 +54,7 @@ export interface ListingSeller {
   listingCount: number;
   /**
    * E-postası doğrulanmış mı (doğrulama bağlantısı ya da şifre yenileme ile kanıtlandı). Aktif hesap her zaman doğrulanmış
-   * DEĞİLDİR: yönetici doğrulama bekleyen hesabı onaylayabilir. "Doğrulanmış satıcı" rozeti yalnız bununla gösterilir.
+   * DEĞİLDİR: yönetici doğrulama bekleyen hesabı onaylayabilir. "E-postası doğrulanmış" satırı yalnız bununla gösterilir.
    */
   emailVerified: boolean;
   /** Satıcının bütün ürünlerindeki değerlendirmelerin ortalaması (karar #87); hiç yoksa `null` */
