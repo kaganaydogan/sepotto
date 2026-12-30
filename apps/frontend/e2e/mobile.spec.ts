@@ -453,12 +453,14 @@ test.describe('üye, telefonda', () => {
     const nav = bottomNav(page)
     await expect(nav).toBeInViewport({ ratio: 1 })
     await expect(nav.getByRole('link', { name: 'Ana sayfa' })).toHaveAttribute('aria-current', 'page')
-    // En alta inince alt bilginin tamamı çubuğun üstünde biter (yuvarlama payı 1 px)
+    // En alta inince alt bilginin son satırı çubuğun üstünde biter, zemini ekranın dibine iner
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
     const footer = page.getByRole('contentinfo')
     await expect(footer.getByText(/© \d{4}/)).toBeInViewport({ ratio: 1 })
-    const [footerBox, navBox] = await Promise.all([footer.boundingBox(), nav.boundingBox()])
-    expect(Math.abs(footerBox!.y + footerBox!.height - navBox!.y)).toBeLessThanOrEqual(1)
+    const mail = footer.getByRole('link', { name: /@/ })
+    const [mailBox, footerBox, navBox] = await Promise.all([mail.boundingBox(), footer.boundingBox(), nav.boundingBox()])
+    expect(mailBox!.y + mailBox!.height).toBeLessThanOrEqual(navBox!.y)
+    expect(footerBox!.y + footerBox!.height).toBeGreaterThanOrEqual(navBox!.y + navBox!.height)
     // Arama kutusuna yazarken (ekran klavyesi) çubuk aşağı çekilir
     await page.evaluate(() => window.scrollTo(0, 0))
     const box = page.getByRole('banner').getByRole('searchbox').filter({ visible: true })

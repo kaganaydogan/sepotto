@@ -83,7 +83,7 @@ export function AccountMenu({ me, placement = 'header', active = false }: { me: 
       <DropdownMenuContent
         side={inBar ? 'top' : 'bottom'}
         align="end"
-        sideOffset={inBar ? 8 : 12}
+        sideOffset={inBar ? 14 : 12}
         collisionPadding={8}
         className={cn(
           'account-menu overflow-hidden rounded-[1.1rem] p-0 shadow-[0_28px_56px_-20px_rgb(16_32_31/0.4),0_8px_18px_-10px_rgb(16_32_31/0.18)]',
@@ -228,7 +228,7 @@ export function GuestMenu({ placement = 'header' }: { placement?: Placement }) {
       <DropdownMenuContent
         side={inBar ? 'top' : 'bottom'}
         align="end"
-        sideOffset={inBar ? 8 : 12}
+        sideOffset={inBar ? 14 : 12}
         collisionPadding={8}
         className="w-60 rounded-xl p-1.5 shadow-xl duration-200"
         {...hoverProps}

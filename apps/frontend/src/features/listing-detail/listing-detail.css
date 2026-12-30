@@ -74,7 +74,7 @@
   html[data-buybar] {
     scroll-padding-bottom: 5rem;
   }
-  html[data-buybar] .app-frame {
+  html[data-buybar] .bottom-nav-room {
     padding-bottom: calc(4.25rem + 1px + env(safe-area-inset-bottom));
   }
   html[data-buybar] nav[aria-label='Alt menü'] {

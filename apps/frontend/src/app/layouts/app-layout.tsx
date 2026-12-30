@@ -54,8 +54,8 @@ export function AppFrame({
       className={cn(
         'app-frame flex min-h-svh flex-col',
         wide || plain ? 'bg-background' : 'bg-muted/60',
-        // Alt çubuğun yüksekliği kadar boşluk: sayfanın sonu (alt bilgi) çubuğun altında kalmasın
-        bottomNav && 'max-md:pb-[calc(3.6rem+1px)]',
+        // Sayfanın sonu alt çubuğun altında kalmasın; alt bilgi varsa boşluk onun içindedir (koyu zemin ekranın dibine iner)
+        bottomNav && app && 'bottom-nav-room',
       )}
     >
       <a
@@ -78,7 +78,7 @@ export function AppFrame({
       >
         {children}
       </main>
-      {!app && <SiteFooter wide={wide} />}
+      {!app && <SiteFooter wide={wide} className={bottomNav ? 'bottom-nav-room' : undefined} />}
       {/* Sepete eklenince açılan panel (karar #83): sitede tek yerde kurulur */}
       <CartDrawer />
     </div>

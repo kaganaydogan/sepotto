@@ -19,8 +19,8 @@ html[data-cart-full] .app-frame {
   html[data-paybar] nav[aria-label='Alt menü'] {
     display: none;
   }
-  html[data-paybar] .cart-paybar {
-    margin-bottom: calc(-3.6rem - 1px);
+  html[data-paybar] {
+    --bottom-nav-space: 0px;
   }
 }
 

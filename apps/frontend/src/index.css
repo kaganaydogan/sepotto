@@ -290,6 +290,6 @@
  */
 @media (width < 48rem) {
   [data-sonner-toaster][data-y-position='bottom'] {
-    bottom: calc(4.5rem + env(safe-area-inset-bottom)) !important;
+    bottom: max(var(--bottom-nav-space), 5rem) !important; /* menü gizliyken sayfanın kendi alt çubuğunun üstünde */
   }
 }

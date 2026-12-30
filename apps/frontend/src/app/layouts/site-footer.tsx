@@ -16,14 +16,14 @@ import './site-footer.css'
  * okuyucuya kapalı). Hesap sütunu misafirde Giriş Yap / Kayıt Ol, üyede Hesabım. `wide`: ana sayfanın geniş alanıyla aynı hiza.
  * Dar ekranda iki sütun; sütun 7rem'den daralacaksa (tarayıcıda büyük yazı, ör. 320 px'de %200) tek sütuna iner, yana taşmaz.
  */
-export function SiteFooter({ wide = false }: { wide?: boolean }) {
+export function SiteFooter({ wide = false, className }: { wide?: boolean; className?: string }) {
   const area = wide ? WIDE : 'mx-auto max-w-7xl px-4 sm:px-6'
   const { data: me } = useMe()
   const [year] = useState(() => new Date().getFullYear())
   const all = readFilters(new URLSearchParams())
 
   return (
-    <footer className="relative overflow-hidden bg-footer text-sm text-white print:hidden">
+    <footer className={cn('relative overflow-hidden bg-footer text-sm text-white print:hidden', className)}>
       <div
         className={cn(
           area,
