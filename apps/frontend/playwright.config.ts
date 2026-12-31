@@ -32,7 +32,8 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   timeout: 30_000,
   expect: { timeout: 7_000 },
-  reporter: [['list'], ['html', { open: 'never' }]],
+  // GitHub'da düşen testin adı ve satırı koşu sayfasında not olarak görünür
+  reporter: [['list'], ['html', { open: 'never' }], ...(process.env.CI ? ([['github']] as const) : [])],
   globalSetup: './e2e/global-setup.ts',
   globalTeardown: './e2e/global-teardown.ts',
   use: {
